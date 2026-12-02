@@ -14,16 +14,30 @@
 //      page loaded and while it still loads (slow network); the worker answers
 //      fast while cnn.com runs its request loop
 //   B  ad and tracker requests on news articles, visible ad boxes (also in
-//      cross-origin frames), the article; a blocked request repeated in a loop
+//      cross-origin frames), the article; a blocked request repeated in a loop;
+//      the fake replies of src/guards/fake-replies.js on a cnn.com article
+//      (B-cnn-fake), and the DNR block when their switch is off (B-cnn-fake-off);
+//      each of the two also sends one fetch and one XMLHttpRequest probe to a
+//      table host from the page and reads how they end
 //   C  ordinary sites still work (GitHub, React docs, Wikipedia, a shop)
 //   D  YouTube watch page, not signed in: seconds to play, ad, toast; five
 //      related videos one after the other; Share / Copy link, More, Save
 //   E  Twitch and Kick live channel, not signed in: plays, ad marker
 //   F  popup actions: Allow, Block again, Fix this site (No, No) on
-//      foxnews.com and cnn.com, Fix this site (Yes) and Undo fix on foxnews.com
+//      foxnews.com and cnn.com, Fix this site (Yes) and Undo fix on foxnews.com;
+//      Allow this site on cnn.com turns the fake replies off (F-cnn-fake-allow,
+//      with the same two probes)
 //   G  clipboard guard on a live page: bad command refused, plain text and
 //      known safe commands written, Ctrl+C of a selection
 //   X  service worker errors during the run
+// Errors: an error with an extension frame on its stack fails B to F
+// ("extension errors"). One exception: a "page error after a fake reply" has
+// page code in the top frame, every extension frame below it is
+// src/guards/fake-replies.js with its fire() among them (the dispatch of a
+// fake-reply event to ad code that throws on an empty reply), and no error
+// text names another extension file. Those are counted and printed, and do
+// not fail a check, except on an allowed site (F-cnn-fake-allow). Errors
+// after a faked fetch have no extension frame and are not counted.
 // Live network is used. No sign-in, no consent click, no bot-wall click: a
 // wall gives SKIP. Each check has its own time limit and one retry; a failed
 // site does not stop the others. A try that reaches its time limit is stopped.
@@ -127,6 +141,7 @@ const NOT_COVERED = [
   "The owner's PC, his Chrome version and his other extensions. UNVERIFIED.",
   "A consent banner is never clicked. On a site that holds its ads until consent, B gives SKIP.",
   "The YouTube premiere page: no stable upcoming premiere address exists.",
+  "Fake replies on discoveryplus.com and hbomax.com: both need an account. Only cnn.com is checked. UNVERIFIED.",
 ];
 
 // ---------- report ----------
@@ -249,12 +264,32 @@ async function openPage(c, url, attempt, { width = 1280, height = 900, focus = f
   guard();
   const { targetId } = await c.send("Target.createTarget", { url: "about:blank" });
   // In the list at once, so the runner closes the tab even if a later step fails.
-  const page = { c, targetId, sessionId: null, sessions: new Set(), frames: new Set(), reqs: new Map(), extErrors: [], loaded: false, committed: false, t0: 0, uaHeaders: { headless: 0, seen: 0 } };
+  const page = { c, targetId, sessionId: null, sessions: new Set(), frames: new Set(), reqs: new Map(), extErrors: [], fakeErrors: [], loaded: false, committed: false, t0: 0, uaHeaders: { headless: 0, seen: 0 } };
   attempt.pages.push(page);
   const { sessionId } = await c.send("Target.attachToTarget", { targetId, flatten: true });
   page.sessionId = sessionId;
   page.sessions.add(sessionId);
   const extId = (s) => /chrome-extension:\/\//.test(s || "");
+  // "fake": page code on top; every extension frame below it is
+  // src/guards/fake-replies.js, one of them its fire() (the dispatch of a
+  // fake-reply event); and no error text names another extension file (a
+  // rethrown error keeps the stack of its first throw in its text). null: the
+  // same, but with no fire() frame. That is a page handler that a native
+  // open/send/abort ran under the pass-through wrappers: a page error, not
+  // counted, as before the wrappers. UNVERIFIED in a live run.
+  const FAKE_FILE = /\/src\/guards\/fake-replies\.js$/;
+  const isFakeUrl = (u) => FAKE_FILE.test(String(u).split(/[?#]/)[0]);
+  const otherExt = (t) => (String(t || "").match(/chrome-extension:\/\/[^\s)'"]+/g) || []).some((u) => !isFakeUrl(u.replace(/(:\d+)+$/, "")));
+  const kind = (frames, ...texts) => {
+    const fr = frames || [];
+    const ours = fr.filter((f) => extId(f.url));
+    if (fr.length && !extId(fr[0].url) && ours.length && ours.every((f) => isFakeUrl(f.url)) && !texts.some(otherExt)) return ours.some((f) => f.functionName === "fire") ? "fake" : null;
+    return ours.length || texts.some(extId) ? "ext" : null;
+  };
+  const note = (k, text) => {
+    if (k === "fake") page.fakeErrors.push(text.slice(0, 200));
+    else if (k === "ext") page.extErrors.push(text.slice(0, 200));
+  };
   page.off = c.on((m) => {
     if (!m.sessionId || !page.sessions.has(m.sessionId)) return;
     const p = m.params || {};
@@ -310,13 +345,13 @@ async function openPage(c, url, attempt, { width = 1280, height = 900, focus = f
       case "Runtime.exceptionThrown": {
         const d = p.exceptionDetails || {};
         const text = (d.exception && d.exception.description) || d.text || "";
-        if (extId(d.url) || extId(text) || (d.stackTrace && d.stackTrace.callFrames.some((f) => extId(f.url)))) page.extErrors.push(text.slice(0, 200));
+        note(kind(d.stackTrace && d.stackTrace.callFrames, d.url, text), text);
         break;
       }
       case "Runtime.consoleAPICalled": {
         if (p.type !== "error") break;
         const text = (p.args || []).map((a) => a.value || a.description || "").join(" ");
-        if (extId(text) || (p.stackTrace && p.stackTrace.callFrames.some((f) => extId(f.url)))) page.extErrors.push(text.slice(0, 200));
+        note(kind(p.stackTrace && p.stackTrace.callFrames, text), text);
         break;
       }
       case "Log.entryAdded": {
@@ -345,6 +380,7 @@ const THROTTLE = { offline: false, latency: 300, downloadThroughput: 50000, uplo
 async function reloadPage(page) {
   page.reqs.clear();
   page.extErrors.length = 0;
+  page.fakeErrors.length = 0;
   page.loaded = false;
   page.t0 = Date.now();
   await page.c.send("Page.reload", { ignoreCache: true }, page.sessionId, 30000).catch((e) => { guard(); page.navError = e.message; });
@@ -718,7 +754,7 @@ async function checkNewsAds(site) {
     await shot(pb, `B-${site.id}-base-try${n}`);
     const consent = `consent banner ${ib.consent ? "shown" : "none"} (baseline), ${ie.consent ? "shown" : "none"} (extension)`;
     const data = { url, consentBase: !!ib.consent, consentExt: !!ie.consent, ext: { stats: se, boxes: be, frames: fe, info: ie, extErrors: pe.extErrors, uaHeaders: pe.uaHeaders }, base: { stats: sb, boxes: bb, frames: fb, info: ib, uaHeaders: pb.uaHeaders }, shot: shotE };
-    const nums = `ad requests that loaded: ${se.ok} with the extension (${se.blocked} blocked), ${sb.ok} without (of ${sb.ad}); visible ad boxes ${be.adBoxes} vs ${bb.adBoxes} (with an ad frame: ${be.adFrames} vs ${bb.adFrames}); in cross-origin frames ${fe.boxes} vs ${fb.boxes} boxes (${fe.frames} vs ${fb.frames} frames); text ${ie.textLen} vs ${ib.textLen} chars; ${consent}; extension errors ${pe.extErrors.length}${pe.extErrors.length ? ": " + pe.extErrors[0] : ""}; ${shotE}`;
+    const nums = `ad requests that loaded: ${se.ok} with the extension (${se.blocked} blocked), ${sb.ok} without (of ${sb.ad}); visible ad boxes ${be.adBoxes} vs ${bb.adBoxes} (with an ad frame: ${be.adFrames} vs ${bb.adFrames}); in cross-origin frames ${fe.boxes} vs ${fb.boxes} boxes (${fe.frames} vs ${fb.frames} frames); text ${ie.textLen} vs ${ib.textLen} chars; ${consent}; extension errors ${pe.extErrors.length}${pe.extErrors.length ? ": " + pe.extErrors[0] : ""}; page errors after a fake reply ${pe.fakeErrors.length}; ${shotE}`;
     if (sb.ad === 0) return { status: "SKIP", line: `baseline makes no request to a known ad host${ib.consent ? " (consent banner not accepted: the site holds its ads)" : ""}, nothing to judge; ${nums}`, data };
     // Few known ad requests in the baseline: judge by the ad boxes that hold
     // a real ad frame, when the baseline shows at least 3 of them.
@@ -743,6 +779,274 @@ async function checkLoop(site) {
     const nums = `requests in 15 s: ${se.total} with the extension, ${sb.total} without; most repeated blocked request: ${se.loopUrl || "none"} x ${se.loop}`;
     return { status: se.loop > 100 ? "FAIL" : "PASS", line: (se.loop > 100 ? "the page retries a blocked request in a loop (limit 100 in 15 s); " : "") + nums, data };
   });
+}
+
+// ---------- B and F: fake replies (docs/proposals/stand-ins.md, Part A) ----------
+// The reply table is read from the extension folder at run time (the block
+// of src/guards/fake-replies.js), so this file keeps no second copy.
+const FAKE_START = "/*FAKE-REPLY-TABLE-START*/";
+const FAKE_END = "/*FAKE-REPLY-TABLE-END*/";
+function readFakeTable() {
+  try {
+    const text = fs.readFileSync(path.join(EXT_DIR, "src", "guards", "fake-replies.js"), "utf8");
+    const a = text.indexOf(FAKE_START);
+    const b = text.indexOf(FAKE_END);
+    return a < 0 || b < a ? {} : JSON.parse(text.slice(a + FAKE_START.length, b));
+  } catch {
+    return {};
+  }
+}
+const FAKE_TABLE = readFakeTable();
+// true when the manifest of the extension folder loads the script. A build
+// that only holds the file (owner decision 26 is open) gives SKIP, not FAIL.
+function fakeWired() {
+  try {
+    const m = JSON.parse(fs.readFileSync(path.join(EXT_DIR, "manifest.json"), "utf8"));
+    return (m.content_scripts || []).some((c) => (c.js || []).includes("src/guards/fake-replies.js"));
+  } catch {
+    return false;
+  }
+}
+const FAKE_WIRED = fakeWired();
+const FAKE_HELD = { status: "SKIP", line: "the manifest of this build does not load src/guards/fake-replies.js (held: owner decision 26), fake replies not tested" };
+// The request hosts of the table for a page host (its entry and each parent's).
+function fakeHostsFor(host) {
+  const out = new Set();
+  for (const [p, hs] of Object.entries(FAKE_TABLE)) if (host === p || host.endsWith("." + p)) for (const h of hs) out.add(h);
+  return [...out];
+}
+// Requests to the table hosts in the request log: seen (any state), ok (an
+// answer came from the server), blocked (net::ERR_BLOCKED_BY_CLIENT). A fake
+// reply makes no request at all, so it is not in the log.
+// types (optional): count only the entries with one of these resource types.
+function fakeStats(page, hosts, types) {
+  const s = { seen: 0, ok: 0, blocked: 0, failed: 0, pending: 0, top: "none" };
+  const urls = {};
+  for (const r of page.reqs.values()) {
+    let h = "";
+    let key = "";
+    try {
+      const u = new URL(r.first);
+      h = u.hostname;
+      key = h + u.pathname;
+    } catch { continue; }
+    if (!hosts.some((d) => h === d || h.endsWith("." + d))) continue;
+    if (types && !types.includes(r.type)) continue;
+    s.seen++;
+    s[r.st] = (s[r.st] || 0) + 1;
+    urls[key] = (urls[key] || 0) + 1;
+  }
+  const top = Object.entries(urls).sort((a, b) => b[1] - a[1])[0];
+  if (top) s.top = `${top[0]} x ${top[1]}`;
+  return s;
+}
+const fakeLine = (s) => `${s.seen} requests (${s.ok} answered by the server, ${s.blocked} blocked, ${s.failed} failed, ${s.pending} pending; most: ${s.top})`;
+const FAKE_MS = 15000;
+// The resource types that the request log (Network.requestWillBeSent) stores
+// for XMLHttpRequest and fetch calls. Only these calls can get a fake reply.
+const FAKE_TYPES = ["XHR", "Fetch"];
+const settingsNow = () => swEval("chrome.storage.local.get('settings').then((s) => s.settings === undefined ? null : s.settings)");
+const settingsSet = (v) => swEval(v === null ? "chrome.storage.local.remove('settings').then(() => true)" : `chrome.storage.local.set({ settings: ${JSON.stringify(v)} }).then(() => true)`);
+
+// The probe: one fetch and one XMLHttpRequest from the main world of the page
+// to a table host, each with its own path. The expression never rejects: each
+// call has a 5 s limit and gives a plain object. The handlers of the
+// XMLHttpRequest cannot throw, so the probe adds no page error. UNVERIFIED in
+// a live run.
+let probeSeq = 0;
+const PROBE_JS = (fetchUrl, xhrUrl) => `(() => {
+  const text = (e) => String((e && e.message) || e).slice(0, 120);
+  const limit = (p) => Promise.race([p, new Promise((r) => setTimeout(() => r({ end: "timeout" }), 5000))]);
+  const a = limit((async () => {
+    try {
+      const r = await fetch(${JSON.stringify(fetchUrl)});
+      const t = await r.text();
+      return { end: "reply", status: r.status, len: t.length, url: String(r.url) };
+    } catch (e) {
+      return { end: "rejected", error: text(e) };
+    }
+  })());
+  const b = limit(new Promise((done) => {
+    try {
+      const q = new XMLHttpRequest();
+      const end = (name) => () => {
+        let status = -1;
+        let len = -1;
+        try { status = q.status; len = String(q.responseText).length; } catch (e) { status = -1; }
+        done({ end: name, status, len });
+      };
+      for (const name of ["load", "error", "abort", "timeout"]) q.addEventListener(name, end(name));
+      q.open("GET", ${JSON.stringify(xhrUrl)});
+      q.send();
+    } catch (e) {
+      done({ end: "threw", error: text(e) });
+    }
+  }));
+  return Promise.all([a, b]).then((r) => ({ fetch: r[0], xhr: r[1] }));
+})()`;
+// The state of a probe path in the request log: "none" (no entry: the call
+// did not reach the network stack), "blocked", "ok", "failed" or "pending".
+function probeState(page, host, probePath) {
+  const seen = new Set();
+  for (const r of page.reqs.values()) {
+    try {
+      const u = new URL(r.first);
+      if (u.hostname === host && u.pathname === probePath) seen.add(r.st);
+    } catch { continue; }
+  }
+  for (const st of ["blocked", "ok", "failed", "pending"]) if (seen.has(st)) return st;
+  return "none";
+}
+// Runs the probe on a page. It does not throw: an error of the evaluation is
+// in .error, and the caller makes a FAIL line of it. Network events and the
+// result of the evaluation come in no fixed order, so the log is read when
+// both paths have a final state, or after 3 s (a fake reply gives no entry).
+async function fakeProbe(page, host) {
+  const paths = [`/gk-probe-${++probeSeq}`, `/gk-probe-${++probeSeq}`];
+  const out = { fetch: { path: paths[0], end: "none", net: "none" }, xhr: { path: paths[1], end: "none", net: "none" }, error: "" };
+  try {
+    const r = await evalIn(page.c, page.sessionId, PROBE_JS("https://" + host + paths[0], "https://" + host + paths[1]), 10000);
+    Object.assign(out.fetch, (r && r.fetch) || {});
+    Object.assign(out.xhr, (r && r.xhr) || {});
+  } catch (e) {
+    guard();
+    out.error = String((e && e.message) || e).slice(0, 200);
+  }
+  const states = () => paths.map((p) => probeState(page, host, p));
+  await poll(() => states().every((st) => st !== "none" && st !== "pending"), 3000, 250);
+  [out.fetch.net, out.xhr.net] = states();
+  return out;
+}
+// The fake reply as the page sees it: fetch gives status 200, an empty text
+// and the request address; the XMLHttpRequest ends with load and status 200.
+const fetchFaked = (p) => p.fetch.end === "reply" && p.fetch.status === 200 && p.fetch.len === 0 && String(p.fetch.url || "").endsWith(p.fetch.path);
+const xhrFaked = (p) => p.xhr.end === "load" && p.xhr.status === 200;
+const probeEnd = (r) => r.end + (r.status === undefined ? "" : " status " + r.status) + (r.len === undefined ? "" : ", " + r.len + " chars") + (r.error ? " (" + r.error + ")" : "");
+const probeLine = (p) => `probe fetch ${p.fetch.path}: ${probeEnd(p.fetch)}, request log ${p.fetch.net}; probe XMLHttpRequest ${p.xhr.path}: ${probeEnd(p.xhr)}, request log ${p.xhr.net}${p.error ? "; probe error: " + p.error : ""}`;
+
+// B-cnn-fake: with the fake replies on, no request to a table host reaches
+// the network, and the article is shown as in the baseline. The probe shows
+// that the script answers: a build that answers nothing fails.
+async function checkFake(site) {
+  const host = new URL(site.url).hostname;
+  const hosts = fakeHostsFor(host);
+  return check(`B-${site.id}-fake`, `fake replies on a ${host} article: no request to a table host reaches the network in 15 s, a fetch and an XMLHttpRequest probe get the fake reply, article text at least 90% of the baseline`, 120000, async (at, n) => {
+    if (!FAKE_WIRED) return FAKE_HELD;
+    if (!hosts.length) return { status: "FAIL", line: `no entry for ${host} in the reply table of the extension folder` };
+    const url = (await findArticle(site, at)) || site.url;
+    const [pe, pb] = await Promise.all([openPage(ext, url, at), openPage(base, url, at)]);
+    await sleep(FAKE_MS);
+    const [ie, ib] = await Promise.all([pageInfo(pe), pageInfo(pb)]);
+    if (ib.wall || ie.wall) return { status: "SKIP", line: `bot wall (${ib.wall ? "baseline" : "extension"})` };
+    // The statistics are read before the probe: the probe requests must not
+    // change them.
+    const fe = fakeStats(pe, hosts);
+    const fb = fakeStats(pb, hosts);
+    const fbx = fakeStats(pb, hosts, FAKE_TYPES);
+    const loop = adStats(pe);
+    const shotE = await shot(pe, `B-${site.id}-fake-ext-try${n}`);
+    const probe = await fakeProbe(pe, hosts[0]);
+    const ratio = ib.textLen ? ie.textLen / ib.textLen : 0;
+    const nums = `table hosts ${hosts.join(", ")}; with the extension: ${fakeLine(fe)}; baseline: ${fakeLine(fb)}, ${fbx.seen} of them XMLHttpRequest or fetch; ${probeLine(probe)}; most repeated blocked request ${loop.loopUrl || "none"} x ${loop.loop}; text ${ie.textLen} vs ${ib.textLen} chars (${ratio.toFixed(2)}); page errors after a fake reply ${pe.fakeErrors.length}${pe.fakeErrors.length ? ": " + pe.fakeErrors[0] : ""}; extension errors ${pe.extErrors.length}${pe.extErrors.length ? ": " + pe.extErrors[0] : ""}; ${shotE}`;
+    const data = { url, hosts, ext: fe, base: fb, baseXhrFetch: fbx, probe, loop: { url: loop.loopUrl, n: loop.loop }, textExt: ie.textLen, textBase: ib.textLen, fakeErrors: pe.fakeErrors, extErrors: pe.extErrors };
+    // The probe is judged before the SKIP guard: a script that answers
+    // nothing fails also when the baseline page made no call.
+    const probeWhy = [probe.error && "the probe did not run: " + probe.error, !probe.error && !fetchFaked(probe) && "the fetch probe did not get the fake reply", !probe.error && !xhrFaked(probe) && "the XMLHttpRequest probe did not get the fake reply", (probe.fetch.net !== "none" || probe.xhr.net !== "none") && "a probe request reached the network stack (it is in the request log)"].filter(Boolean);
+    if (probeWhy.length) return { status: "FAIL", line: probeWhy.join("; ") + "; " + nums, data };
+    if (fbx.seen === 0) return { status: "SKIP", line: `the baseline made no XMLHttpRequest or fetch request to a table host, nothing to judge; ${nums}`, data };
+    // The DNR block alone also gives 0 answered requests. The blocked count
+    // shows whether the script answered the calls (no loop of blocked calls).
+    const why = [fe.ok > 0 && "a request to a table host was answered by the server", fe.blocked > 100 && "more than 100 blocked requests to a table host (the loop runs: the script did not answer)", ratio < 0.9 && "article text under 90% of the baseline", pe.extErrors.length && "extension errors in the console"].filter(Boolean);
+    return { status: why.length ? "FAIL" : "PASS", line: (why.length ? why.join("; ") + "; " : "") + nums, data };
+  });
+}
+
+// B-cnn-fake-off: with the fakeReplies switch off, the requests to the table
+// hosts go to the network and the DNR block stops them (the backstop). The
+// settings are read, changed and written back; the cleanup restores them.
+// The probe shows that the switch works: a probe that gets an answer fails.
+// A probe that is not answered and has no blocked entry in the request log
+// also fails; a connect-src policy of the page could cause that (UNVERIFIED).
+async function checkFakeOff(site) {
+  const host = new URL(site.url).hostname;
+  const hosts = fakeHostsFor(host);
+  let saved;
+  const cleanup = async () => {
+    if (saved !== undefined) await settingsSet(saved);
+    saved = undefined;
+  };
+  return check(`B-${site.id}-fake-off`, `fake replies switched off on a ${host} article: requests to the table hosts and a fetch and an XMLHttpRequest probe fail with net::ERR_BLOCKED_BY_CLIENT`, 120000, async (at, n) => {
+    if (!FAKE_WIRED) return FAKE_HELD;
+    if (!hosts.length) return { status: "FAIL", line: `no entry for ${host} in the reply table of the extension folder` };
+    saved = await settingsNow();
+    const off = Object.assign({ v: 1, enabled: true }, saved || {});
+    off.features = Object.assign({}, (saved && saved.features) || {}, { fakeReplies: false });
+    await settingsSet(off);
+    const url = (await findArticle(site, at)) || site.url;
+    const pe = await openPage(ext, url, at);
+    await sleep(FAKE_MS);
+    const ie = await pageInfo(pe);
+    if (ie.wall) return { status: "SKIP", line: "bot wall (extension)" };
+    // Read before the probe: the two blocked probe requests must not count
+    // as requests of the page.
+    const fe = fakeStats(pe, hosts);
+    const shotE = await shot(pe, `B-${site.id}-fake-off-try${n}`);
+    const probe = await fakeProbe(pe, hosts[0]);
+    const nums = `table hosts ${hosts.join(", ")}; switch off: ${fakeLine(fe)}; ${probeLine(probe)}; extension errors ${pe.extErrors.length}; ${shotE}`;
+    const data = { url, hosts, ext: fe, probe, extErrors: pe.extErrors };
+    // Judged before the SKIP guard: with a switch that does nothing, the calls
+    // of the page are still answered and the request log stays empty.
+    const answered = probe.fetch.end === "reply" || probe.xhr.end === "load";
+    const probeWhy = [probe.error && "the probe did not run: " + probe.error, answered && "a probe was answered (the switch does not turn the fake replies off)", !probe.error && !answered && (probe.fetch.end !== "rejected" || probe.xhr.end !== "error") && "a probe did not end as a blocked call (fetch rejected, XMLHttpRequest error)", !probe.error && (probe.fetch.net !== "blocked" || probe.xhr.net !== "blocked") && "a probe request has no blocked entry in the request log"].filter(Boolean);
+    if (probeWhy.length) return { status: "FAIL", line: probeWhy.join("; ") + "; " + nums, data };
+    if (fe.seen === 0) return { status: "SKIP", line: `the page made no request to a table host, nothing to judge; ${nums}`, data };
+    const why = [fe.ok > 0 && "a request to a table host was answered by the server", fe.blocked === 0 && "no request to a table host was blocked", pe.extErrors.length && "extension errors in the console"].filter(Boolean);
+    return { status: why.length ? "FAIL" : "PASS", line: (why.length ? why.join("; ") + "; " : "") + nums, data };
+  }, cleanup);
+}
+
+// F-cnn-fake-allow: after Allow this site, no fake reply applies: at least
+// one XMLHttpRequest or fetch call to a table host is answered by its server,
+// and the probe calls reach the network (any status or a network error, but
+// a request log entry that the client did not block).
+async function checkFakeAllow(site) {
+  const host = new URL(site.url).hostname;
+  const hosts = fakeHostsFor(host);
+  return check(`F-${site.id}-fake-allow`, `Allow this site on ${host}: no fake reply, at least one XMLHttpRequest or fetch call to a table host is answered by its server, a fetch and an XMLHttpRequest probe reach the network ${VIA}`, 180000, async (at, n) => {
+    if (!FAKE_WIRED) return FAKE_HELD;
+    if (!hosts.length) return { status: "FAIL", line: `no entry for ${host} in the reply table of the extension folder` };
+    await resetSite(host);
+    const page = await openPage(ext, site.url, at);
+    await sleep(W);
+    const p = await openPopup(page, host);
+    if (p.readyMs === null) return { status: "FAIL", line: `popup not ready (${p.state && p.state.host}); ${await shot(page, `F-${site.id}-fake-allow-page-try${n}`)}` };
+    await popupClick(p.session, "allow-site");
+    const saved = await poll(async () => { const o = await overridesOf(host); return o && o.enabled === false; }, 8000);
+    const rule = await poll(() => allowRuleFor(host), 10000);
+    const errs = [...p.popupErrors];
+    await closePopups();
+    const url = (await findArticle(site, at)) || site.url;
+    const [pe, pb] = await Promise.all([openPage(ext, url, at), openPage(base, url, at)]);
+    await sleep(FAKE_MS);
+    // Read before the probe: a probe that the server answers must not count
+    // as a call of the page.
+    const fe = fakeStats(pe, hosts);
+    const fb = fakeStats(pb, hosts);
+    const fex = fakeStats(pe, hosts, FAKE_TYPES);
+    const fbx = fakeStats(pb, hosts, FAKE_TYPES);
+    const shotE = await shot(pe, `F-${site.id}-fake-allow-try${n}`);
+    const probe = await fakeProbe(pe, hosts[0]);
+    const nums = `table hosts ${hosts.join(", ")}; site allowed: ${fakeLine(fe)}, XMLHttpRequest or fetch answered by the server ${fex.ok}; baseline: ${fakeLine(fb)}, XMLHttpRequest or fetch answered by the server ${fbx.ok}; ${probeLine(probe)}; saved ${saved ? "yes" : "no"}, allow rule ${rule ? "yes" : "no"}; popup errors ${errs.length}; page errors after a fake reply ${pe.fakeErrors.length}; extension errors ${pe.extErrors.length}; ${shotE}`;
+    const data = { url, hosts, ext: fe, base: fb, extXhrFetch: fex, baseXhrFetch: fbx, probe, saved, rule, popupErrors: errs, fakeErrors: pe.fakeErrors, extErrors: pe.extErrors };
+    // Judged before the SKIP guard: a fake reply on an allowed site fails
+    // also when no table host answers in the baseline.
+    const nets = [probe.fetch.net, probe.xhr.net];
+    const probeWhy = [probe.error && "the probe did not run: " + probe.error, !probe.error && nets.includes("none") && "a probe made no request that reached the network (a fake reply still applies)", nets.includes("blocked") && "a probe request was blocked by the client (the block stays)"].filter(Boolean);
+    if (probeWhy.length) return { status: "FAIL", line: [!saved && "Allow did not save the site", !rule && "no allow rule after Allow"].filter(Boolean).concat(probeWhy).join("; ") + "; " + nums, data };
+    if (fbx.ok === 0) return { status: "SKIP", line: `no XMLHttpRequest or fetch call to a table host was answered in the baseline either, nothing to judge; ${nums}`, data };
+    const why = [!saved && "Allow did not save the site", !rule && "no allow rule after Allow", fex.ok === 0 && "no XMLHttpRequest or fetch call to a table host was answered by its server (a fake reply still applies, or the block stays)", pe.fakeErrors.length && "page errors in fake-reply events on an allowed site (the script still fires fake replies)", pe.extErrors.length && "extension errors in the console", errs.length && "popup.js errors"].filter(Boolean);
+    return { status: why.length ? "FAIL" : "PASS", line: (why.length ? why.join("; ") + "; " : "") + nums, data };
+  }, () => resetSite(host));
 }
 
 // ---------- C: ordinary sites ----------
@@ -1050,6 +1354,17 @@ const KICK_AD = ["[class*='ad-overlay']", "[data-testid^='ad-']", "[data-testid*
 const listsOff = (before, after) => (after.ok >= before.ok + 10 && after.ok >= 2 * before.ok) || (before.blockedAll >= 20 && after.blockedAll <= 0.2 * before.blockedAll);
 const listsOn = (before, after) => after.ok <= Math.max(before.ok + 5, 0.2 * Math.max(before.ok, 1) + 5) && (before.blockedAll < 20 || after.blockedAll >= 0.3 * before.blockedAll);
 const W = 10000;
+// true when the popup of the tested folder has the second Fix step ("Test
+// with the ad lists off"). A build without it gives SKIP for the two-step
+// check, not FAIL.
+function hasTwoStepFix() {
+  try {
+    return /id="fix-lists"/.test(fs.readFileSync(path.join(EXT_DIR, "src", "popup.html"), "utf8"));
+  } catch {
+    return false;
+  }
+}
+const TWO_STEP_FIX = hasTwoStepFix();
 async function checkActions(site, { allow = true, fixNo = true, fixYes = true } = {}) {
   const host = new URL(site.url).hostname;
   const load = async (page) => { await reloadPage(page); await sleep(W); return adStats(page); };
@@ -1094,6 +1409,7 @@ async function checkActions(site, { allow = true, fixNo = true, fixYes = true } 
   }, cleanup));
   // F2: Fix this site, the two-step test of PR 30, answered No twice.
   if (fixNo) results.push(await check(`F-${site.id}-fix`, `Fix this site on ${host}: step 1 (hiding and guards off), No, step 2 (ad lists off), No ${VIA}`, 240000, async (at, n) => {
+    if (!TWO_STEP_FIX) return { status: "SKIP", line: "the popup of this build has no second Fix step (no fix-lists button: the Something broke? test of PR 30 is not in this build), two-step Fix not tested" };
     const page = await fresh(at);
     const before = adStats(page);
     let p = await openPopup(page, host);
@@ -1349,11 +1665,14 @@ async function main() {
     if (want("B")) {
       for (const s of NEWS) await checkNewsAds(s);
       await checkLoop(NEWS[0]);
+      await checkFake(NEWS[0]);
+      await checkFakeOff(NEWS[0]);
     }
     if (want("F")) {
       await checkActions(ACTION_SITE);
       // cnn.com is the open PR 30 item: the two-step Fix there too.
       await checkActions(NEWS[0], { allow: false, fixYes: false });
+      await checkFakeAllow(NEWS[0]);
     }
     if (want("C")) for (const s of ORDINARY) await checkOrdinary(s);
     if (want("G")) await checkClipboard();

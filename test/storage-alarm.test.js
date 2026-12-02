@@ -293,7 +293,8 @@ Deno.test("content scripts and the popup never read the list state or payload ke
   const flagsSource = await Deno.readTextFile(new URL("../src/settings/flags.js", import.meta.url));
   const clipSource = await Deno.readTextFile(new URL("../src/guards/clipboard.js", import.meta.url));
   const popGuardSource = await Deno.readTextFile(new URL("../src/guards/popups.js", import.meta.url));
-  const pageSide = { popupSource, cosmeticSource, cosmeticParseSource, youtubeSource, kickSource, directorySource, featuresSource, flagsSource, clipSource, popGuardSource };
+  const fakeRepliesSource = await Deno.readTextFile(new URL("../src/guards/fake-replies.js", import.meta.url));
+  const pageSide = { popupSource, cosmeticSource, cosmeticParseSource, youtubeSource, kickSource, directorySource, featuresSource, flagsSource, clipSource, popGuardSource, fakeRepliesSource };
   for (const [name, src] of Object.entries(pageSide)) {
     for (const key of ["generalListRefresh", "listData:", "listState"]) assert(!src.includes(key), name + " mentions " + key);
   }

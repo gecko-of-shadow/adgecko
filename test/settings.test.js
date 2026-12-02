@@ -340,7 +340,7 @@ Deno.test({
 
     // Every page-world consumer takes the port and never listens to window
     // messages or posts the old probe.
-    for (const f of ["youtube.js", "kick.js", "guards/clipboard.js", "guards/popups.js"]) {
+    for (const f of ["youtube.js", "kick.js", "guards/clipboard.js", "guards/popups.js", "guards/fake-replies.js"]) {
       const s = read(f);
       assert(s.includes('const PORT_EVENT = "gk-p1"') && s.includes('new Event("gk-r1")'), f + " takes the flag port");
       assert(/window\.removeEventListener\(PORT_EVENT, take, true\)/.test(s), f + " stops listening after the first port");

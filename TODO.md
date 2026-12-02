@@ -1,6 +1,6 @@
 # To do
 
-Last update: 2026-11-27, owner decisions 3 and PR 30 built; youtube.js comment corrected.
+Last update: 2026-12-01, fake replies (Part A of `docs/proposals/stand-ins.md`) built and held; owner decisions 26 to 42 added.
 
 ## Where it stands
 
@@ -8,7 +8,8 @@ Last update: 2026-11-27, owner decisions 3 and PR 30 built; youtube.js comment c
 - **A/B test on 2026-11-20 (signed out, Chrome for Testing):** no YouTube regression of 0.3.7 against 0.3.6 was found. The numbers are in `docs/youtube-ab-test-2026-11-20.md`.
 - **UNVERIFIED:** the behaviour of 0.3.7 in the owner's signed-in Chrome.
 - **YouTube spinner of 4 to 12 s before play:** accepted by the owner on 2026-11-27. It is YouTube's server-side wait. See `docs/youtube-slow-start.md`.
-- **Not released:** `main` has five changes after v0.3.7 (PRs 22 to 26). See `CHANGELOG.md`, section "Unreleased".
+- **Not released:** `main` has the changes of PRs 22 to 26, 31, 32, 34 to 40 and 42 after v0.3.7. See `CHANGELOG.md`, section "Unreleased".
+- **cnn.com request loop:** with Adgecko, a cnn.com page repeats a blocked `brightline.tv` request thousands of times in 15 s. The fix (fake replies) is in the repository but held: no manifest entry loads it. It waits for owner decisions 26 to 29 (section 2).
 - **Waiting for the owner's merge:** PRs 30 and 33 (PRs 31 and 32 merged on 2026-11-27). PR 30 (the **Something broke?** test) needs the cnn.com popup check first: the owner saw the popup not open on cnn.com on 2026-11-23. PR 33 is stacked on PR 30.
 
 ## Next steps
@@ -21,6 +22,15 @@ The automatic test was not signed in. The black screen of 6 to 21 s (`CHANGELOG.
 - [ ] Watch YouTube as usual, then use Settings, YouTube start times, Copy as text and send it.
 - Note: only builds with this log (`main` after the "YouTube start times" change) record. v0.3.6, v0.3.7 and the `adgecko-ab` folders (`v036`, `noA`) do not have it, so the log shows the waits of the current build only. A comparison with 0.3.6 or noA needs the log in those builds too (not done).
 - [ ] Check that the "Experiencing interruptions?" popup does not show in 0.3.7, and that "Link copied to clipboard" still shows after Share, Copy link.
+
+### 0b. Fake replies: the owner's decision, then the switch-on
+
+The script `src/guards/fake-replies.js` is in the repository, but nothing loads it. To switch it on, the owner says yes to decisions 26 to 29 (section 2). Then an agent does these steps in one PR:
+
+- [ ] `git apply docs/proposals/gate-fake-replies.patch docs/proposals/fake-replies-wiring.patch`. Then `git apply --3way docs/proposals/fake-replies-docs.patch` (documents and the codebase map; correct a hunk by hand if it does not apply).
+- [ ] The wiring patch sets `HELD` to false in `test/fake-replies-wiring.test.js` and deletes `test/fake-replies-patches.test.js`. By hand: move the item from "Held" to "Added" in `CHANGELOG.md`, and write the date of the decision there, in this file and in the header of the script (`CONVENTIONS.md` section 9). Keep the three patch files as the record or delete them.
+- [ ] Run the three commands of `CLAUDE.md`, then `scripts/chrome-live.mjs --only B,F` and look at `B-cnn-fake`, `B-cnn-fake-off` and `F-cnn-fake-allow`.
+- [ ] Remove the UNVERIFIED marks that a run on the owner's PC proved (UA1 to UA7 in `docs/proposals/stand-ins.md`).
 
 ### 1. Test 0.3.6 by hand
 
@@ -36,7 +46,7 @@ The automatic test was not signed in. The black screen of 6 to 21 s (`CHANGELOG.
 
 ### 2. Owner decisions
 
-The numbers are the numbers in `docs/review-2026-11-16/RESULTS.md`, section "Owner decisions open". That file has the details.
+The numbers 1 to 25 are the numbers in `docs/review-2026-11-16/RESULTS.md`, section "Owner decisions open". That file has the details. The numbers from 26 on belong to `docs/proposals/stand-ins.md` (fake replies and stand-in files), section 4.
 
 | No. | Decision | State |
 |---|---|---|
@@ -59,6 +69,23 @@ The numbers are the numbers in `docs/review-2026-11-16/RESULTS.md`, section "Own
 | 23 | The list `REGIONAL_WILDCARD_BASES` (12 entries) in `scripts/build-psl-subset.mjs`. | Check. |
 | 24 | Upstream defect in TwitchAdSolutions 1.55: the ad tracking-URL rewrite has no effect. | Recorded by a test. No action is possible in the frozen file. |
 | 25 | `src/vendor/LICENSE-uBlock.md` shows `deno run -A` for the sync. | Not changed, because the file ships in the zip. |
+| 26 | Change the frozen `scripts/release-gate.sh` for Part A (fake replies): `docs/proposals/gate-fake-replies.patch`. | Open. Recommended: yes. The patch is not applied. |
+| 27 | Fake replies on by default, with the stage A1 table only (3 brightline hosts on cnn.com, discoveryplus.com, hbomax.com). | Open. Recommended: yes. `docs/proposals/fake-replies-wiring.patch` sets it on by default. |
+| 28 | Put `fakeReplies` in the popup `FIXABLE` list. | Open. Recommended: no. **Allow this site** turns it off for one site. |
+| 29 | Reply body for one-argument lines. | Open. Recommended: empty body, status 200 (the script does this). |
+| 30 | Widen the reply table: stage A2 (8 hosts, 428 page domains), stage A3 (3 hosts, 47 page domains, needs a gate exemption). | Open. Recommended: A2 after stage A1 ran in a release; A3 not now. |
+| 31 | Build Part B (stand-in files) after Part A? | Open. Recommended: the measurement PR (PR 5 of the plan) now; decide later. |
+| 32 | Change the frozen gate for Part B: `docs/proposals/gate-stand-ins.patch`. | Open. Only after PR 5 settles U1, U3 and U11. |
+| 33 | Add `optional_host_permissions` `http://*/*`, `https://*/*`. | Open. |
+| 34 | Stand-in files off by default. | Open. Recommended: off. |
+| 35 | Copy uBlock Origin resource files (media, shims). | Open. |
+| 36 | `use_dynamic_url` for the stand-in files. | Open. Decide after PR 5 measured U2 and U8. |
+| 37 | Call `permissions.remove` when the stand-in switch goes off. | Open. |
+| 38 | Gate tracker-name scan for the shims: an exemption by path and SHA-256. | Open. |
+| 39 | `redirect=` on hosts that Adgecko does not block today (122 filters). | Open. Recommended: no. |
+| 40 | Exclude the stream-site pages from every stand-in rule. | Open. Recommended: yes. |
+| 41 | `google-ima.js` on `imasdk.googleapis.com` (116 filters). | Open. Stage 3 only. |
+| 42 | Hold the stand-in rules as session rules that the worker adds from a packed file. | Open. |
 
 Older decisions that are open:
 
