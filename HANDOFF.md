@@ -1,16 +1,37 @@
 # Handoff
 
-Last update: 2026-12-01 (release 0.3.8).
+Last update: 2026-12-02 (overnight session).
 
 ## State
 
-- Release 0.3.8: the version on `main` is 0.3.8 (this change). The release is made by the `release` workflow from `main` after this change is merged; see "Next steps" if the tag `v0.3.8` does not exist.
-- The release before: [v0.3.7](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.7), from commit `cc3e764`.
-- 0.3.8 has PRs 22 to 27 and 30 to 43. No pull request for the extension is open. Open drafts for Android: #18, #19, #28, #29.
-- UNVERIFIED: every change of 0.3.8 in the owner's signed-in Chrome. `scripts/chrome-live.mjs` checked the code of 0.3.8 on live sites in Chrome for Testing 155, signed out (see below).
-- The weekly uBlock Origin YouTube drift check is red since 2026-11-30: upstream uAssets (`e9ddb2a`) changed the payload, and `ARG_PATCHES[0]` and `ARG_PATCHES[1]` of `scripts/sync-ubo-youtube.mjs` match nothing. 0.3.8 ships the filters of 0.3.7 (`900a2a3`). A sync needs new local patches and a YouTube test (`docs/UPDATING-DEPENDENCIES.md`).
+- Last release: [v0.3.8](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.8), from commit `3e9f2dc` (tag, zip and checksum made by the `release` workflow on 2026-12-02). It has PRs 22 to 27 and 30 to 44.
+- Open pull requests for the extension, none merged: #45 to #49 (see the next section). Open drafts for Android: #18, #19, #28, #29.
+- UNVERIFIED: every change of 0.3.8 and of #45 to #49 in the owner's signed-in Chrome.
+- The weekly uBlock Origin YouTube drift check is red since 2026-11-30: upstream uAssets `461b899` (2026-11-29) renamed variables in the payload, and two local patches matched nothing. 0.3.8 ships the filters of 0.3.7 (`900a2a3`). #45 has the new patches and a sync to uAssets `1a9e21a`.
 
-## Last session (2026-12-01, evening): three merges and release 0.3.8
+## Last session (2026-12-02, overnight): five pull requests
+
+The owner asked for the remaining TODO items, a battery of tests and a report. The full report, with numbers and the decision list: `docs/overnight-2026-12-02.md`.
+
+| PR | What |
+|---|---|
+| #45 | uBlock Origin YouTube filters synced to uAssets `1a9e21a` (fixes the red drift check). |
+| #46 | Five bugs from a review of 0.3.8, each confirmed by two checkers, fixed test-first: clipboard `cmd /t:0a`, popup list-test record, worker expiry race, fake-reply allow-list cap, XHR re-open event. |
+| #47 | Public-suffix data of 2026-12-01; numbers of a scratch list repack (storage peak 8,236,651 bytes; package about 128 KB under the cap after a repack). |
+| #48 | Stand-in measurement harness (plan PR 5), ships nothing. Headless: U13 and U14 go against the plan. |
+| #49 | Proposal only: gate cleanup patch (concern M6, owner decision 43). |
+
+Checked: each branch and `main` had the full Deno suite (0 failed), the gate (`VERDICT: CLEAN`) and the privacy check. A test build with #45, #46 and #47 also passed them, plus `scripts/chrome-live.mjs` (25 PASS, 0 FAIL, 4 SKIP) and `scripts/chrome-smoke.mjs` (7 of 7).
+
+Not checked: the owner's Chrome; the fake-reply fixes on a live cnn.com loop (cnn.com did not load brightline in this run, also without the extension); the patched gate in a full run.
+
+Found, not investigated: the list refresh in the live run reported `filters.adtidy.org: HTTP 403` for the AdGuard list; a plain download from this PC gave 200.
+
+Other AI's copy (read only): it had the same uBlock Origin sync uncommitted; #45 is the same work with the newer upstream commit and correct comments.
+
+Scratch items of this session outside the repository (remove only with the owner's approval): the worktrees `.claude/worktrees/wf_d8f8d7de-68f-1` to `-4` and `wf_67de40b9-e96-1`, and the worktrees `main-wt`, `integ-wt` (branch `tmp/integration-2026-12-02`, local only) and `gate-wt` in the session scratch folder.
+
+## Earlier session (2026-12-01, evening): three merges and release 0.3.8
 
 The owner said: merge #43, then #30, then #33, then release 0.3.8.
 
@@ -130,7 +151,8 @@ YouTube's server sends a "wait" reply (4,000, 8,800 or 12,000 ms) on a direct wa
 
 ## Next steps
 
-1. If the tag `v0.3.8` does not exist: run the `release` workflow on `main` (Actions, release, Run workflow) and read its log.
-2. The owner: load 0.3.8 in the signed-in Chrome. Tick **YouTube start times** in Settings, watch YouTube as usual, then send **Copy as text** (`TODO.md`, section 0). Try the popup on cnn.com.
-3. Sync the uBlock Origin YouTube filters (the drift check is red): write the two local patches for the new upstream payload, then test YouTube.
-4. Open owner decisions: 30 to 42 (a wider reply table; stand-in files) and the older ones in `TODO.md`, section 2.
+1. The owner: decide on #45 to #49 (the decision list in `docs/overnight-2026-12-02.md`). The pull requests each add an "Unreleased" section to `CHANGELOG.md`; keep both sides on a conflict.
+2. The owner: load 0.3.8 (or `main` after the merges) in the signed-in Chrome. Tick **YouTube start times** in Settings, watch YouTube as usual, then send **Copy as text** (`TODO.md`, section 0). Try the popup on cnn.com.
+3. The owner, optional: the stand-in owner steps of #48 (`node scripts/stand-in-probe.mjs --owner`).
+4. Before the next list repack: decide on the package headroom (about 128 KB left after a repack; concern H2 and M8).
+5. Open owner decisions: 30 to 43 and the older ones in `TODO.md`, section 2.

@@ -1,8 +1,10 @@
 # To do
 
-Last update: 2026-12-01, release 0.3.8 (PRs 43, 30 and 33 merged).
+Last update: 2026-12-02, overnight session (PRs 45 to 49 open, not merged).
 
 ## Where it stands
+
+- **Open for the owner (2026-12-02):** PRs 45 to 49. The report and the decision list: `docs/overnight-2026-12-02.md`. #45 fixes the red uBlock Origin YouTube drift check; #46 fixes five bugs found in a review of 0.3.8; #47 refreshes the public-suffix data; #48 is the stand-in measurement (plan PR 5); #49 is the gate cleanup proposal (decision 43).
 
 - **Release 0.3.8 (2026-12-01):** PRs 22 to 27 and 30 to 43. Assets: `adgecko-0.3.8.zip` and `adgecko-0.3.8.zip.sha256`. The release before: [v0.3.7](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.7) (`cc3e764`).
 - **Tested:** `scripts/chrome-live.mjs` in Chrome for Testing 155, signed out, on 2026-12-01, on the release commit: 27 PASS, 0 FAIL, 2 SKIP (cnn.com ads behind the consent banner; no live Twitch channel found).
@@ -104,7 +106,7 @@ Older decisions that are open:
 ### 4. Keep an eye on
 
 - [ ] The weekly uBlock Origin YouTube drift check (Mondays 06:00 UTC). A red run means that the upstream filters changed. Then follow `docs/UPDATING-DEPENDENCIES.md`.
-  - Red since 2026-11-30: upstream uAssets `e9ddb2a` changed the payload; `ARG_PATCHES[0]` and `ARG_PATCHES[1]` of `scripts/sync-ubo-youtube.mjs` match nothing. 0.3.8 ships the filters of 0.3.7. Open: write the two patches again, sync, test YouTube.
+  - Red since 2026-11-30: upstream uAssets `461b899` (2026-11-29) changed the payload; `ARG_PATCHES[0]` and `ARG_PATCHES[1]` of `scripts/sync-ubo-youtube.mjs` matched nothing. 0.3.8 ships the filters of 0.3.7. PR 45 has the new patches and a sync to uAssets `1a9e21a`; the live run passed YouTube with it (2026-12-02). Open: merge, then YouTube in the signed-in Chrome.
 - [ ] Twitch ad changes. No upstream correction will come for the vendored script.
 
 ### 5. Later
