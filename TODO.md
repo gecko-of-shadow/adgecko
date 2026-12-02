@@ -97,9 +97,11 @@ Older decisions that are open:
 ### 3. Before the next list repack
 
 - [x] Storage budget measured on 2026-11-16 (lists downloaded at 20:28 UTC, scratch repack, not committed): peak 8,155,204 bytes. The test limit is 9,000,000 bytes (headroom 844,796) and the quota is 10,485,760 bytes (headroom 2,330,556). The test passed.
+- [x] Storage budget measured again on 2026-12-02 (lists downloaded at 07:55 UTC, scratch repack of `main` at `3e9f2dc`, not committed): peak 8,236,651 bytes. Headroom to the test limit: 763,349 bytes. Headroom to the quota: 2,249,109 bytes. The test passed.
 - [ ] Before each later repack: run `python3 scripts/pack-filter-lists.py`, then run `test/final-storage-budget.test.js` with the full list cache, and record the peak here.
 - [ ] Refresh the public-suffix data with `scripts/build-psl-subset.mjs` at each repack. Last refresh on 2026-12-02 (UTC): Public Suffix List `VERSION 2026-12-01_11-48-35_UTC`, commit `5859c65`, downloaded at 07:48 UTC. 5,500 ICANN and 3,253 private suffixes (before: list of 2026-11-15, 5,497 and 3,185). No host of the packed rules is newly refused.
 - [ ] Look at the package size after each repack. Now (2026-11-20, `main` at `40948cc`, after the removal of `cosmetic-sample.json`): 7,646,955 bytes (headroom 353,045).
+  - On 2026-12-02 (same method as the gate, `scripts/lib/package_files.py`, 65 files): `main` at `3e9f2dc` 7,826,813 bytes (headroom 173,187). With the PSL refresh of 2026-12-02: 7,827,954 bytes (headroom 172,046). The scratch repack of 2026-12-02 (not committed, old PSL): 7,871,252 bytes (headroom 128,748).
 
 ### 4. Keep an eye on
 
