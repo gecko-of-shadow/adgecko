@@ -14,7 +14,7 @@ This document tells you where each file is, what its function is, and where to a
 | `src/` | All extension code and packed data. | Yes (all files but one, see section 5) |
 | `icons/` | 9 PNG icons and 2 SVG sources. | PNG files only |
 | `scripts/` | Maintainer tools. See `STACK.md` section 6. | No |
-| `test/` | 150 Deno test files and 26 fixture files. See `TESTING.md`. | No |
+| `test/` | 151 Deno test files and 26 fixture files. See `TESTING.md`. | No |
 | `docs/` | Documents, images and the review record. See section 4. | No |
 | `.github/workflows/` | GitHub Actions. See `INTEGRATIONS.md` section 8. | No |
 | `.planning/codebase/` | This codebase map. | No |
@@ -116,7 +116,7 @@ Do not read the large JSON files in full. `general-network.json` has 5,168,730 b
 | Current owner documents | `UPDATING-DEPENDENCIES.md`, `feed-setup.md`, `STORE-REVIEW-NOTES.md`, `youtube-expire-window.md` |
 | `design/` | `DESIGN-RULES.md`, `README.md`, images, `rejected/`, `screenshots/`. Tests refer to it. |
 | `review-2026-11-16/` | Record of the 0.3.6 code review: `PLAN.md`, `RESULTS.md`, `findings.json`, `repros/`. |
-| `proposals/` | `kick-0.3.5-fixes.patch`: Kick corrections. The owner approved them on 2026-11-20, and they are applied to `src/kick.js`. The file stays as a record. |
+| `proposals/` | `kick-0.3.5-fixes.patch`: Kick corrections. The owner approved them on 2026-11-20, and they are applied to `src/kick.js`. The file stays as a record. `stand-ins.md`: the plan for fake replies (Part A, built) and stand-in files (Part B), with its patches. `stand-ins-measure-2026-12-02.md`: the results of `scripts/stand-in-probe.mjs` (PR 5). |
 
 ## 5. What goes into the release zip
 

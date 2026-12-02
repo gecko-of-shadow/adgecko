@@ -527,6 +527,11 @@ PR 5 ships nothing and can run at any time. PRs 6 to 10 wait for decision 31.
 
 **PR 5: measurement only**
 
+- **Built, headless part run on 2026-12-02.** Results: `docs/proposals/stand-ins-measure-2026-12-02.md`. The owner steps did not run. Main results, headless only, UNVERIFIED on the owner's PC:
+  - U1: with `optional_host_permissions` and no grant, `permissions.contains` is `false`. `getAll()` still lists all sites.
+  - U13: session rules stayed after a reload, an update of the unpacked copy, and a disable and enable. Only a browser restart cleared them. This differs from section 3.2.
+  - U14: `permissions.remove` for the all-site patterns failed before a grant: "You cannot remove required permissions."
+  - U8: the page saw the extension id, not the per-session id.
 - **Files.** `scripts/stand-in-probe.mjs` (new, not in the zip). `docs/stand-ins-measure-<date>.md` (new). The probe copies the repository to the OS temp folder and changes the manifest of the copy. It never changes the repository manifest.
 - **Headless.**
   - U1: on a copy with only `optional_host_permissions`, read `permissions.contains` and `permissions.getAll()` before any grant. Do the brightline requests leak?

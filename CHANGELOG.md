@@ -6,6 +6,10 @@ Dates in this file are the owner's local date (UTC-6). The dates stored on packe
 
 ## Unreleased
 
+### Added
+
+- Tools: `scripts/stand-in-probe.mjs`, the measurement of PR 5 of `docs/proposals/stand-ins.md` (owner decision 31). It is not in the zip. It copies `manifest.json`, `src/` and `icons/` to the OS temp folder, changes only the manifest of each copy, and loads each copy in headless Chrome for Testing with a throwaway profile. A local server and `--host-resolver-rules` replace the internet, so no request reaches a real tracker, and the server log proves each leak. `--owner` opens one Chrome with a window for the owner steps (U3, U11, U14). The pure parts are in `scripts/lib/stand-in-probe-core.mjs`. Test: `test/stand-in-probe.test.js`. Results of the headless run of 2026-12-02 (Chrome for Testing 155): `docs/proposals/stand-ins-measure-2026-12-02.md`. Main results: with `optional_host_permissions` and no grant, `permissions.contains` is `false`; session rules stay after a reload, an update of the unpacked copy and a disable and enable, and only a browser restart clears them; `permissions.remove` for all sites fails with "You cannot remove required permissions." All results are UNVERIFIED on the owner's PC.
+
 ### Changed
 
 - Malware blocking: the public-suffix data in `src/threat/psl.js` is now from the Public Suffix List of 2026-12-01 (`VERSION 2026-12-01_11-48-35_UTC`; before: 2026-11-15). It has 5,500 ICANN and 3,253 private suffixes (before: 5,497 and 3,185). The hand-kept platform lists do not change. No host of the packed rules is newly refused. The file grows by 1,141 bytes. Tests: `test/psl.test.js` and the threat tests. UNVERIFIED in Chrome (`CONCERNS.md` M9).
