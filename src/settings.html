@@ -37,12 +37,12 @@
     button { border: 1px solid var(--accent); border-radius: 8px; padding: 7px 12px; background: var(--accent); color: var(--accent-text); font: inherit; font-weight: 600; cursor: pointer; }
     button:hover { background: var(--accent-hover); }
     input[type="text"], select { background: var(--field); color: var(--text); border: 1px solid var(--field-line); border-radius: 6px; padding: 6px 8px; font: inherit; }
-    input[type="text"] { min-width: 0; flex: 1; }
+    input[type="text"] { min-width: 0; flex: 1 1 18em; }
     input[type="text"]::placeholder { color: var(--placeholder); opacity: 1; }
     select { max-width: 100%; }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     ul { margin: 6px 0; padding-left: 18px; }
-    li { margin: 3px 0; word-break: break-all; }
+    li { margin: 3px 0; overflow-wrap: anywhere; }
     #status { min-height: 1.2em; color: var(--status); }
     :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
     @media (forced-colors: active) {
@@ -97,6 +97,19 @@
     <section aria-labelledby="h-sites">
       <h2 id="h-sites">Per-site switches</h2>
       <ul id="site-list"></ul>
+    </section>
+
+    <section aria-labelledby="h-ytstart">
+      <h2 id="h-ytstart">YouTube start times</h2>
+      <label><input id="yt-start-on" type="checkbox"> <span>Record how long each YouTube video takes to start (off by default)</span></label>
+      <p id="yt-start-summary"></p>
+      <div class="row">
+        <button id="yt-start-copy" type="button">Copy as text</button>
+        <button id="yt-start-download" type="button">Download</button>
+        <button id="yt-start-clear" type="button">Clear</button>
+      </div>
+      <p id="yt-start-status" role="status"></p>
+      <p class="note">For each video start on a youtube.com watch page, this stores only: the time (to the minute, UTC), the Adgecko version, first page load or in-page click, the wait in milliseconds until the video plays, whether an ad played first, whether the "Experiencing interruptions?" popup showed, and whether it gave up after 60 seconds (a waiting room, an error or a paused start is not counted). No video, address, title, channel or account. At most 300 starts, in this browser only. Nothing is sent anywhere; you copy or download it yourself.</p>
     </section>
 
     <section aria-labelledby="h-look">

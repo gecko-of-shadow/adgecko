@@ -21,6 +21,7 @@ The file is TwitchAdSolutions video-swap-new 1.55, vendored unchanged. It holds 
 - `src/cosmetic.js` hides leftover ad boxes with the packed and downloaded hide rules. It also tells the popup the origin of the page, because the manifest does not request `tabs` or `activeTab`.
 - `src/settings/flags.js` gets the per-site on/off switches.
 - `src/guards/clipboard.js` and `src/guards/popups.js` run in the page (`"world": "MAIN"`, all frames). They stop a page from writing a shell command into the clipboard, and (when the user turns it on) they block pop-ups that open without a click.
+- `src/guards/fake-replies.js` runs in the page with them. On three listed sites (cnn.com, discoveryplus.com, hbomax.com) it answers page `XMLHttpRequest` and `fetch` calls to three ad hosts that the network rules block anyway, with an empty reply inside the page. This stops page code that repeats a blocked request without end. UNVERIFIED in Chrome on the owner's PC (measured in Chrome for Testing 155 headless only). On every other site it stops at once. It sends nothing, stores nothing and calls no extension API. The page world is necessary because only page code sees the page's own `fetch` and `XMLHttpRequest`.
 
 A blocker cannot know before a page loads which pages have ads or a clipboard trick, so the scripts must match all http and https pages.
 

@@ -27,6 +27,7 @@ Get it: download `adgecko-0.3.7.zip` from the newest release, [Adgecko 0.3.7](ht
 - ❌ On Twitch, the picture can drop to lower quality for a moment during an ad break, and an ad can still show when no ad-free copy of the stream is available.
 - ❌ On Kick, some ads still play. Adgecko skips an ad only when it can do that safely.
 - ❌ YouTube Music and YouTube Kids are not covered.
+- ⏳ On YouTube, a video can show a loading spinner for 4 to 12 seconds before it plays. YouTube sets this wait when the ad is removed. [Details](docs/youtube-slow-start.md)
 - ❌ YouTube videos embedded in other websites are not covered: the YouTube ad scripts run only on the YouTube site itself. On those players, only the network block rules apply.
 
 ## Install
@@ -72,6 +73,7 @@ How the art was chosen: [docs/design](docs/design/README.md).
 - Every 3 hours it checks eight public filter lists over HTTPS without cookies (a real download at most every 12 hours). A fresh install downloads the lists at once, and **Update lists** on the settings page downloads them when you click it.
 - The sites it contacts are `easylist.to`, `pgl.yoyo.org`, `malware-filter.gitlab.io`, `ublockorigin.github.io`, `easylist-downloads.adblockplus.org` and `secure.fanboy.co.nz` (EasyList mirrors, only if the first try fails), `raw.githubusercontent.com` (HaGeZi and Dandelion Sprout lists only) and `filters.adtidy.org`. Those sites see the list address and your IP address, not the page you visit.
 - The clipboard guard checks text inside your browser only. Nothing is sent anywhere.
+- **YouTube start times** on the settings page is off by default. When you turn it on, it keeps a log of how long each YouTube video took to start (time to the minute, version, wait, ad, popup, timeout; no video, address or account) in this browser only. [Details](docs/permissions-and-privacy.md#local-only)
 - Only one list comes from Curben's malware-filter project: curbengh's urlhaus-filter (abuse.ch URLhaus malware hosts, CC0). His phishing list and every OpenPhish source are not used. [Details](docs/threat-tier.md#where-the-hosts-come-from)
 - On Twitch, it asks Twitch for ad-free copies of the stream. Those requests go to Twitch.
 - **Permissions:** the API permissions `storage`, `declarativeNetRequest` and `alarms`, and host permissions for the list sites above only (to download the lists). The content scripts also run on all http and https websites (hide rules and page guards), so Chrome shows "Read and change all your data on all websites". Page content stays in your browser. [Site access](docs/permissions-and-privacy.md#site-access)
@@ -84,7 +86,7 @@ Full details: [docs/permissions-and-privacy.md](docs/permissions-and-privacy.md)
   - *Off – turned off in settings.* The master switch on the settings page is off (see "Toolbar icon" above for what keeps running).
   - *Open a normal http(s) page to allow it. Already on one? Reload it.* Chrome's own pages cannot be allowed. A normal page that was open before you installed or reloaded the extension must be reloaded.
   - *Malware blocking only – ad scripts don't run on this site.* Shown on YouTube Music, YouTube Studio, YouTube TV, YouTube Kids and youtube-nocookie pages.
-- **A copy button does not copy a command?** The clipboard guard stops pages from writing commands such as `powershell ...` or `curl ... | sh`. Select the text and press Ctrl+C yourself. Documentation sites such as GitHub are trusted. Or use **Fix this site** (on an allowed site, click **Block again** first, because Allow leaves the clipboard guard on).
+- **A copy button does not copy a command?** The clipboard guard stops pages from writing commands such as `powershell ...` or `curl ... | sh`. Select the text and press Ctrl+C (Cmd+C on a Mac) yourself. Documentation sites such as GitHub are trusted. Or use **Fix this site** (on an allowed site, click **Block again** first, because Allow leaves the clipboard guard on).
 - **A copy lost its formatting?** Since 0.3.6, the clipboard guard copies plain text only on ordinary sites, because it writes the exact text that it checked. Trusted documentation sites keep the formatting. For formatted copies on a site, use **Fix this site**, or turn off the clipboard guard on the settings page.
 - **Blocked things still missing after you allow a site?** Reload the page.
 - **Loading a new copy?** Remove the old one first, then allow your sites again.

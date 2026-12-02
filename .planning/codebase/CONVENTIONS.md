@@ -23,7 +23,7 @@ UNVERIFIED: the effect of these rules in a real Chrome page.
 | Pattern | Form | Files |
 |---|---|---|
 | A: one global | `(function (root) { ... root.<Global> = ...; })(typeof self !== "undefined" ? self : globalThis);` | `settings/features.js`, `general-settings.js`, `general/filter-options.js`, `general/cosmetic-parse.js`, `general/never-block-captcha.js`, `threat/*.js`, `feed/*.js` |
-| B: install function | `function installX(target) { ... }` puts constants and pure functions on `target`. The end of the file starts the feature only when the environment has the necessary objects. | `general/update.js`, `cosmetic.js`, `twitch-directory-ads.js`, `kick.js`, `youtube.js`, `guards/clipboard.js`, `guards/popups.js` |
+| B: install function | `function installX(target) { ... }` puts constants and pure functions on `target`. The end of the file starts the feature only when the environment has the necessary objects. | `general/update.js`, `cosmetic.js`, `twitch-directory-ads.js`, `kick.js`, `youtube.js`, `guards/clipboard.js`, `guards/popups.js`, `guards/fake-replies.js` |
 | C: page script | `(function () { ... })();` with no global. It reads the globals of pattern A. | `popup.js`, `settings.js`, `settings/flags.js` |
 | Worker file | Not in an IIFE. Top-level aliases for the globals: `TC`, `FC`, `CP`, `GU`, `GS`, `KEYS`, `FEAT`. | `general-background.js` |
 
@@ -62,7 +62,7 @@ Messages, alarms, storage keys and rule id ranges: `ARCHITECTURE.md` sections 4,
 | Mechanism | Where | What the caller injects |
 |---|---|---|
 | `deps` object | `src/general/update.js`, `src/feed/client.js` | `fetch`, `now`, storage getters and setters, DNR functions, `exclusive`, loaders. The worker makes the real objects in `listDeps()` and `feedDeps()`. |
-| `env` object | `src/guards/clipboard.js`, `src/guards/popups.js` | `window`, `document`, `navigator`, `location`, `flagOn`, `now`, `notify` or `signal`. |
+| `env` object | `src/guards/clipboard.js`, `src/guards/popups.js`, `src/guards/fake-replies.js` | `window`, `document`, `navigator`, `location`, `flagOn`, `now`, `notify` or `signal`. |
 | `api` or `target` object | All `install...` functions | An empty object. The function fills it. |
 
 `src/general/update.js`, `src/general/filter-options.js`, `src/threat/*.js` and `src/feed/*.js` contain no `chrome.` or `browser.` call. Gate section 4 enforces this.
@@ -104,7 +104,7 @@ Tags that limit typical changes:
 
 ## 6. Rules for page-world code
 
-These rules apply to `src/youtube.js`, `src/kick.js`, `src/guards/clipboard.js` and `src/guards/popups.js`.
+These rules apply to `src/youtube.js`, `src/kick.js`, `src/guards/clipboard.js`, `src/guards/popups.js` and `src/guards/fake-replies.js`.
 
 | Rule | Enforced by |
 |---|---|
@@ -115,7 +115,7 @@ These rules apply to `src/youtube.js`, `src/kick.js`, `src/guards/clipboard.js` 
 | No output to the page console unless a debug switch is on. | `test/hardening.test.js` (for `src/youtube.js` and `src/kick.js`) |
 | No options from `localStorage` or other storage that the page can write. | `test/hardening.test.js` |
 | No `.innerHTML =`, `eval(`, `document.write(`, `new Function(`. Make DOM with `createElement` and `textContent`. | Gate section 3 |
-| Flags come only through the private port. A feature stays on until a flag says off. | `test/settings.test.js`, `test/guards.test.js`, `test/flags-port-window.test.js` |
+| Flags come only through the private port. A feature stays on until a flag says off. Exceptions: `ytTiming` (YouTube start times) sends a record only while its flag is on; the pop-up guard and the fake replies (`fakeReplies`) stay off until the port says on, so that no fake reply reaches an allowed site before the flag arrives. | `test/settings.test.js`, `test/guards.test.js`, `test/flags-port-window.test.js` |
 | Capture built-ins and getters at the top of the file, before page scripts run. Call them with `Reflect.apply`. | `test/guards.test.js` (in part: the captured MessageEvent getters, and the clipboard guard with changed built-ins) |
 | Fail-open: an internal error lets the page call continue. Exceptions are in `ARCHITECTURE.md` section 16. | - |
 
@@ -159,6 +159,7 @@ When you add a shipped file, add its path to `REQUIRED` and to `ALLOWED_RE` in t
 | File | Source | Generator |
 |---|---|---|
 | `src/general/never-block-captcha.js` | `src/rules/never-block-captcha.json` | `python3 scripts/pack-filter-lists.py --never-block-captcha-js` (writes only this file) |
+| The `FAKE-REPLY-TABLE` data block in `src/guards/fake-replies.js` and the `FAKE-REPLY-HOSTS` block in `src/settings/flags.js` | `scripts/fake-reply-sources.json` (curated list lines), `src/rules/general-network.json`, `threat-network.json`, `packed-cross.json`, `src/settings/features.js` | `deno run --allow-read --allow-write scripts/build-fake-replies.mjs` (local files only; `--check` writes nothing; `--check-lists DIR` needs the list cache) |
 | `src/threat/psl.js`, and the `POPUP-PSL` data block in `src/guards/popups.js` | A Public Suffix List file that you download, and the hand-kept lists in the script | `deno run --allow-read --allow-write scripts/build-psl-subset.mjs --psl <file>` |
 | `src/vendor/ubo-youtube.js`, `ubo-youtube-isolated.js`, `ubo-youtube.css`, `ubo-youtube-meta.json`, `src/rules/ubo-youtube-network.json` | uBlock Origin scriptlets at a release tag, uAssets filters, local patches | `scripts/sync-ubo-youtube.mjs` (command in `docs/UPDATING-DEPENDENCIES.md`) |
 | `src/rules/general-network.json`, `dnr-merge-meta.json`, `meta.json`, `packed-cross.json`, `LICENSES.md`, `README.md` | Downloaded filter lists | `python3 scripts/pack-filter-lists.py` (runs `scripts/merge-dnr-rules.py`) |
@@ -169,7 +170,7 @@ When you add a shipped file, add its path to `REQUIRED` and to `ALLOWED_RE` in t
 
 - A generated JS or CSS file names its generator in line 1. Generated metadata JSON has a UTC time field (`*_at_utc`). The vendored Twitch file is an upstream copy with no added header.
 - Tests compare generated files with the generator output (for example `test/hcaptcha-never-block.test.js`, `test/meta-counts.test.js`, `test/docs-claims.test.js` for `LICENSES.md`).
-- `scripts/pack-filter-lists.py` and `scripts/sync-ubo-youtube.mjs` download from the network. `scripts/build-threat-rules.mjs`, `scripts/pack-cosmetic.mjs` and `scripts/build-psl-subset.mjs` read local files only.
+- `scripts/pack-filter-lists.py` and `scripts/sync-ubo-youtube.mjs` download from the network. `scripts/build-threat-rules.mjs`, `scripts/pack-cosmetic.mjs`, `scripts/build-psl-subset.mjs` and `scripts/build-fake-replies.mjs` read local files only. A list repack does not change the fake-reply table; run its generator after a repack and review the result.
 - The packer refuses an empty, HTML or very short list body, and a list that shrinks by more than 25 % (`--accept-shrink` overrides). On a refusal it writes nothing.
 - The packer caches `scripts/.list-cache/` and `scripts/.dnr-cache/` are in `.gitignore`. `*.zip` is also in `.gitignore`.
 - UNVERIFIED: the origin of `src/cosmetic-hide.css`. Its header says "Generated", but no script in `scripts/` writes it.

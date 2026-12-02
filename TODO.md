@@ -1,13 +1,16 @@
 # To do
 
-Last update: 2026-11-20, after PRs 22 to 26 (five owner decisions).
+Last update: 2026-12-01, fake replies (Part A of `docs/proposals/stand-ins.md`) built and switched on (owner decisions 26 to 29); decisions 30 to 42 are open.
 
 ## Where it stands
 
 - **Last release:** [v0.3.7](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.7), from commit `cc3e764`. Assets: `adgecko-0.3.7.zip` and `adgecko-0.3.7.zip.sha256`. The release before: v0.3.6 (`5cd4ab6`).
 - **A/B test on 2026-11-20 (signed out, Chrome for Testing):** no YouTube regression of 0.3.7 against 0.3.6 was found. The numbers are in `docs/youtube-ab-test-2026-11-20.md`.
 - **UNVERIFIED:** the behaviour of 0.3.7 in the owner's signed-in Chrome.
-- **Not released:** `main` has five changes after v0.3.7 (PRs 22 to 26). See `CHANGELOG.md`, section "Unreleased".
+- **YouTube spinner of 4 to 12 s before play:** accepted by the owner on 2026-11-27. It is YouTube's server-side wait. See `docs/youtube-slow-start.md`.
+- **Not released:** `main` has the changes of PRs 22 to 26, 31, 32, 34 to 40 and 42 after v0.3.7. See `CHANGELOG.md`, section "Unreleased".
+- **cnn.com request loop:** with Adgecko, a cnn.com page repeated a blocked `brightline.tv` request thousands of times in 15 s. The fake replies stop it (owner decisions 26 to 29 of 2026-12-01). Not released. UNVERIFIED on the owner's PC.
+- **Waiting for the owner's merge:** PRs 30 and 33 (PRs 31 and 32 merged on 2026-11-27). PR 30 (the **Something broke?** test) needs the cnn.com popup check first: the owner saw the popup not open on cnn.com on 2026-11-23. PR 33 is stacked on PR 30.
 
 ## Next steps
 
@@ -15,10 +18,18 @@ Last update: 2026-11-20, after PRs 22 to 26 (five owner decisions).
 
 The automatic test was not signed in. The black screen of 6 to 21 s (`CHANGELOG.md`, section 0.3.7) was seen on a signed-in account; no click in the automatic chain test had it. The suspect that the automatic test could not reach (A) acts only after all recovery steps fail on one video.
 
-- [ ] In your own Chrome, signed in: open a video, then click 5 related videos one after the other in the same tab. For each click, write down the seconds of black screen.
-- [ ] Do this 4 times and change the version each time: 0.3.7, 0.3.6, 0.3.7, 0.3.6. For 0.3.6 load the `v036` folder in `adgecko-ab` (or `adgecko-0.3.6.zip`). Load only one Adgecko card at a time. Use the same Chrome profile. The stall rate of one profile changed a lot within one hour in the automatic test, so one block of 0.3.7 and then one block of 0.3.6 would measure the time, not the version.
-- [ ] If 0.3.7 is clearly longer: test the `noA` folder in `adgecko-ab` the same way. If noA is as fast as 0.3.6, suspect A is the cause. Record the result here.
+- [ ] In your own Chrome, signed in: open the Adgecko settings page and tick **YouTube start times**, **Record how long each YouTube video takes to start** (one time; it is off by default).
+- [ ] Watch YouTube as usual, then use Settings, YouTube start times, Copy as text and send it.
+- Note: only builds with this log (`main` after the "YouTube start times" change) record. v0.3.6, v0.3.7 and the `adgecko-ab` folders (`v036`, `noA`) do not have it, so the log shows the waits of the current build only. A comparison with 0.3.6 or noA needs the log in those builds too (not done).
 - [ ] Check that the "Experiencing interruptions?" popup does not show in 0.3.7, and that "Link copied to clipboard" still shows after Share, Copy link.
+
+### 0b. Fake replies: check in real Chrome
+
+The owner said yes to decisions 26 to 29 on 2026-12-01. The fake replies are on by default.
+
+- [ ] Run `scripts/chrome-live.mjs --only B,F` before a release and look at `B-cnn-loop`, `B-cnn-fake`, `B-cnn-fake-off` and `F-cnn-fake-allow` (last run on 2026-12-01: all PASS).
+- [ ] The owner, optional: open a cnn.com article in the signed-in Chrome with this build. In DevTools, Network, filter `brightline`: after the first second, no new request shows. Then try the popup on cnn.com again (the PR 30 popup report of 2026-11-23).
+- [ ] Remove the UNVERIFIED marks that a run on the owner's PC proved (UA1 to UA7 in `docs/proposals/stand-ins.md`).
 
 ### 1. Test 0.3.6 by hand
 
@@ -34,13 +45,13 @@ The automatic test was not signed in. The black screen of 6 to 21 s (`CHANGELOG.
 
 ### 2. Owner decisions
 
-The numbers are the numbers in `docs/review-2026-11-16/RESULTS.md`, section "Owner decisions open". That file has the details.
+The numbers 1 to 25 are the numbers in `docs/review-2026-11-16/RESULTS.md`, section "Owner decisions open". That file has the details. The numbers from 26 on belong to `docs/proposals/stand-ins.md` (fake replies and stand-in files), section 4.
 
 | No. | Decision | State |
 |---|---|---|
 | 1 | Apply the Kick corrections in `docs/proposals/kick-0.3.5-fixes.patch`? | Done on 2026-11-20 (PR 26). Test on kick.com in real Chrome. |
 | 2 | Accept the content pins in `scripts/frozen-pins.json`. | Done in 0.3.6. Confirm. |
-| 3 | Master switch: must it also stop the `ubo-youtube` ruleset? | The docs say what keeps running. A code change is open. |
+| 3 | Master switch: must it also stop the `ubo-youtube` ruleset? | Yes (Option A), on 2026-11-27. Built in PR 33, stacked on PR 30. Test in real Chrome. |
 | 4 | YouTube players that are embedded in other websites. | Documented as not covered. |
 | 5, 7 | EasyList licence option (CC BY-SA 3.0 or GPL-3.0-or-later). The project `LICENSE` in the zip. | Done on 2026-11-20 (PR 23): GPL-3.0-or-later; `LICENSE` ships as `src/LICENSE.txt`. |
 | 6 | Peter Lowe list terms ("non-commercial"). | Open since 0.3.4. |
@@ -57,6 +68,23 @@ The numbers are the numbers in `docs/review-2026-11-16/RESULTS.md`, section "Own
 | 23 | The list `REGIONAL_WILDCARD_BASES` (12 entries) in `scripts/build-psl-subset.mjs`. | Check. |
 | 24 | Upstream defect in TwitchAdSolutions 1.55: the ad tracking-URL rewrite has no effect. | Recorded by a test. No action is possible in the frozen file. |
 | 25 | `src/vendor/LICENSE-uBlock.md` shows `deno run -A` for the sync. | Not changed, because the file ships in the zip. |
+| 26 | Change the frozen `scripts/release-gate.sh` for Part A (fake replies): `docs/proposals/gate-fake-replies.patch`. | Yes, on 2026-12-01. The patch is applied. |
+| 27 | Fake replies on by default, with the stage A1 table only (3 brightline hosts on cnn.com, discoveryplus.com, hbomax.com). | Yes, on 2026-12-01. On by default. |
+| 28 | Put `fakeReplies` in the popup `FIXABLE` list. | No (the recommended answer), on 2026-12-01. **Allow this site** turns it off for one site. |
+| 29 | Reply body for one-argument lines. | Empty body, status 200 (the recommended answer), on 2026-12-01. |
+| 30 | Widen the reply table: stage A2 (8 hosts, 428 page domains), stage A3 (3 hosts, 47 page domains, needs a gate exemption). | Open. Recommended: A2 after stage A1 ran in a release; A3 not now. |
+| 31 | Build Part B (stand-in files) after Part A? | Open. Recommended: the measurement PR (PR 5 of the plan) now; decide later. |
+| 32 | Change the frozen gate for Part B: `docs/proposals/gate-stand-ins.patch`. | Open. Only after PR 5 settles U1, U3 and U11. |
+| 33 | Add `optional_host_permissions` `http://*/*`, `https://*/*`. | Open. |
+| 34 | Stand-in files off by default. | Open. Recommended: off. |
+| 35 | Copy uBlock Origin resource files (media, shims). | Open. |
+| 36 | `use_dynamic_url` for the stand-in files. | Open. Decide after PR 5 measured U2 and U8. |
+| 37 | Call `permissions.remove` when the stand-in switch goes off. | Open. |
+| 38 | Gate tracker-name scan for the shims: an exemption by path and SHA-256. | Open. |
+| 39 | `redirect=` on hosts that Adgecko does not block today (122 filters). | Open. Recommended: no. |
+| 40 | Exclude the stream-site pages from every stand-in rule. | Open. Recommended: yes. |
+| 41 | `google-ima.js` on `imasdk.googleapis.com` (116 filters). | Open. Stage 3 only. |
+| 42 | Hold the stand-in rules as session rules that the worker adds from a packed file. | Open. |
 
 Older decisions that are open:
 
@@ -82,4 +110,6 @@ Older decisions that are open:
 
 - [ ] **Chrome Web Store:** nothing was submitted. Read [docs/STORE-REVIEW-NOTES.md](docs/STORE-REVIEW-NOTES.md) first.
 - [ ] Not covered today: YouTube Music, YouTube Kids, YouTube players in other websites, and ads that are part of the video.
+- [x] Correct the header comment of `src/youtube.js` (lines 4 to 8). The owner let the agent decide on 2026-11-27. Done in PR 32 (comment only).
+- [x] Apply `docs/proposals/gate-deno-log.patch`. The owner approved it on 2026-11-27. Each gate run now has its own Deno log file.
 - [ ] Work through `.planning/codebase/CONCERNS.md`. It is sorted by impact.

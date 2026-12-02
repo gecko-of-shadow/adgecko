@@ -14,7 +14,7 @@ This document tells you where each file is, what its function is, and where to a
 | `src/` | All extension code and packed data. | Yes (all files but one, see section 5) |
 | `icons/` | 9 PNG icons and 2 SVG sources. | PNG files only |
 | `scripts/` | Maintainer tools. See `STACK.md` section 6. | No |
-| `test/` | 136 Deno test files and 26 fixture files. See `TESTING.md`. | No |
+| `test/` | 145 Deno test files and 26 fixture files. See `TESTING.md`. | No |
 | `docs/` | Documents, images and the review record. See section 4. | No |
 | `.github/workflows/` | GitHub Actions. See `INTEGRATIONS.md` section 8. | No |
 | `.planning/codebase/` | This codebase map. | No |
@@ -58,6 +58,7 @@ The column "Context" uses these words: SW (service worker), CS-n (content script
 | `settings/flags.js` | CS-8, CS-9, CS-10 | Gives feature switches to page-world scripts through a private `MessagePort`. |
 | `guards/clipboard.js` | CS-11 | Feature `guardClipboard`: stops pages that copy shell commands. |
 | `guards/popups.js` | CS-11 | Feature `guardPopups` (default off): blocks pop-ups without a user gesture. Contains one generated data block (`POPUP-PSL` markers). |
+| `guards/fake-replies.js` | CS-11 | Feature `fakeReplies` (default on, owner decision 27): it answers page `XMLHttpRequest` and `fetch` calls to listed blocked hosts with an empty reply, on the pages of its table only. Contains one generated data block (`FAKE-REPLY-TABLE` markers). |
 | `threat/compile.js` | SW, SETTINGS | Makes threat block rules at priority 2,000,010. Holds `THREAT_LISTS`. |
 | `threat/protected-hosts.js` | SW | The one list of hosts that a threat rule must not match. |
 | `threat/psl.js` | SW, SETTINGS | Generated. Public Suffix List subset and platform lists. |

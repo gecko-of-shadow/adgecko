@@ -10,7 +10,7 @@ In short: the extension does not send your browsing history anywhere. It downloa
 
 | Permission | Used for |
 | --- | --- |
-| `storage` | `chrome.storage.local` holds the ordinary-site on/off switch (`generalEnabled`, default on), allowed origins, a small list-refresh state key (`listState`: ETags, timestamps, counts, last errors), one payload key per list (`listData:<name>`: parsed domains and selectors, read only by the service worker), the status text, and cosmetic rules. |
+| `storage` | `chrome.storage.local` holds the ordinary-site on/off switch (`generalEnabled`, default on), allowed origins, a small list-refresh state key (`listState`: ETags, timestamps, counts, last errors), one payload key per list (`listData:<name>`: parsed domains and selectors, read only by the service worker), the status text, and cosmetic rules. It also holds `ytStartTimes`, the YouTube start-time log (off by default; see [Local only](#local-only)). |
 | `declarativeNetRequest` | Static rulesets `general` (`src/rules/general-network.json`), `ubo-youtube` (`src/rules/ubo-youtube-network.json`) and `threat` (`src/rules/threat-network.json`, see [threat-tier.md](threat-tier.md)). Dynamic rules hold a refreshed domain block list, refreshed threat rules, per-site allows, "Allow this domain" overrides, and an allow rule so list downloads are not blocked by those rules. |
 | `alarms` | Two alarms. `gecko-refresh` wakes the service worker every 3 hours to check the lists. `gecko-refresh-retry` is a one-shot alarm 31 minutes after a failed list refresh. |
 
@@ -34,17 +34,19 @@ The `content_scripts` in `manifest.json` match `http://*/*` and `https://*/*`. C
 
 - `src/cosmetic.js` applies the hide rules. It also tells the popup the origin of the page.
 - `src/settings/flags.js` gets the on/off switches for the page.
-- `src/guards/clipboard.js` and `src/guards/popups.js` (the clipboard and pop-up guards) run in the page itself (`"world": "MAIN"`), in all frames.
+- `src/guards/clipboard.js`, `src/guards/popups.js` and `src/guards/fake-replies.js` (the clipboard guard, the pop-up guard and the fake replies) run in the page itself (`"world": "MAIN"`), in all frames.
 
 These scripts do their work in the page. They do not send page content anywhere. The list hosts above are the only host permissions, and the extension uses them only to download the lists.
 
-If you limit **Site access** in `chrome://extensions` ("On click" or "On specific sites"), Chrome does not inject these scripts on the sites that you did not grant. On those sites, the hide rules, the clipboard guard and the pop-up guard are off, and the popup cannot find the page. It then shows "Open a normal http(s) page to allow it. Already on one? Reload it." The network block rules (`declarativeNetRequest`) do not need site access and continue to work.
+If you limit **Site access** in `chrome://extensions` ("On click" or "On specific sites"), Chrome does not inject these scripts on the sites that you did not grant. On those sites, the hide rules, the clipboard guard, the pop-up guard and the fake replies are off, and the popup cannot find the page. It then shows "Open a normal http(s) page to allow it. Already on one? Reload it." The network block rules (`declarativeNetRequest`) do not need site access and continue to work.
 
 ### Local only
 
 - The clipboard and pop-up guards run inside the page and decide there; the text a page tries to copy is never sent anywhere.
+- **Fake replies** (on by default). On the few sites of its table (cnn.com, discoveryplus.com and hbomax.com), `src/guards/fake-replies.js` answers some page requests to blocked ad hosts inside the page, with an empty reply. These requests do not leave the browser; the network block stopped them before. UNVERIFIED in Chrome on the owner's PC (measured in Chrome for Testing 155 headless only). The script counts nothing, stores nothing and sends nothing, also no toolbar dot. It uses no new permission, no new storage key (its switch is in `settings`; it compares your **Allow this domain** list with its three ad hosts so that an allowed host gets no fake reply; the list itself is not given to the page) and no web-accessible resource. On every other site it stops at once.
 - When a guard blocks something, the extension's own service worker sets a small dot on that tab's toolbar icon (`chrome.action`, no permission) and keeps "what was blocked on which tab" in `chrome.storage.session` (cleared when the browser closes). Nothing leaves the browser.
 - The popup's "Fix this site" question and the one-time welcome card use two small keys in `chrome.storage.local` (`popupFix`, `popupWelcomed`); the popup theme is `uiTheme`.
+- **YouTube start times** (off by default). When you turn on **Record how long each YouTube video takes to start** on the settings page, the extension keeps a log in `chrome.storage.local` under `ytStartTimes`. For each video start on a youtube.com watch page (top frame only), it stores only these fields: the time rounded to the minute (UTC), the extension version, the kind (`first-load` or `in-page`), the wait in milliseconds from the navigation start to the first moment the video plays, whether an ad played first, whether the "Experiencing interruptions?" popup showed, and whether it gave up after 60 seconds. A page that cannot or will not start (a premiere or live waiting room, an error such as members-only or an age check, or a video that waits paused for a click) is not stored at all. It stores no video id, address, title, channel, account or other user data. It keeps at most 300 starts and drops the oldest. A start in a background tab is not stored. Nothing is sent anywhere: **Copy as text** and **Download** on the settings page give the log to you, and **Clear** empties it. UNVERIFIED in Chrome: the measurement on the owner's PC.
 
 ### Not requested
 
@@ -64,4 +66,4 @@ If a download fails, the packed rules stay in use.
 
 ### What it stores on this browser
 
-Settings, list metadata, parsed domains, and cosmetic selectors stay in `chrome.storage`. The extension has no account and no analytics call of its own. The popup does not fetch. The `@updateURL` line in the vendored userscript header is a comment; the file shipped in this repo is the one that runs.
+Settings, list metadata, parsed domains, and cosmetic selectors stay in `chrome.storage`. If you turn it on, the YouTube start-time log (`ytStartTimes`, described under [Local only](#local-only)) also stays there. The extension has no account and no analytics call of its own. The popup does not fetch. The `@updateURL` line in the vendored userscript header is a comment; the file shipped in this repo is the one that runs.
