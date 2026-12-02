@@ -201,10 +201,26 @@ Deno.test({
     // Switch off: the list is not sent.
     f = await flagsFor({ settings: { v: 1, enabled: true, features: { fakeReplies: false } }, siteOverrides: {}, threatAllowDomains: ["brightline.tv"] }, loc);
     assert(f.fakeReplies === false && !("fakeSkip" in f), "off: " + JSON.stringify(f));
-    // A list that is too long to send turns the fake replies off.
+    // Review of 0.3.8: the worker makes a DNR allow rule for the first 1000
+    // distinct domains only (THREAT_ALLOW_MAX, buildUserAllowRules). A table
+    // host allowed after that is still blocked, so it keeps its fake reply;
+    // before, it lost the fake reply and the cnn.com loop came back. A long
+    // list does not turn the fake replies off.
+    const filler = Array.from({ length: 1000 }, (_, i) => "d" + i + ".example.com");
+    f = await flagsFor({ settings, siteOverrides: {}, threatAllowDomains: filler.concat("brightline.tv") }, loc);
+    assert(f.fakeReplies === true && !("fakeSkip" in f), "the 1001st domain has no allow rule, so no skip: " + JSON.stringify(f));
+    // Duplicates count once, as in buildUserAllowRules: the 1000th distinct domain is skipped.
+    const dup = filler.slice(0, 999).concat(filler.slice(0, 500), "brightline.tv");
+    f = await flagsFor({ settings, siteOverrides: {}, threatAllowDomains: dup }, loc);
+    assert(f.fakeSkip && f.fakeSkip.length === 3, "the 1000th distinct domain has an allow rule, so it is skipped: " + JSON.stringify(f));
     const many = Array.from({ length: 2001 }, (_, i) => "d" + i + ".example.com");
     f = await flagsFor({ settings, siteOverrides: {}, threatAllowDomains: many }, loc);
-    assert(f.fakeReplies === false, "too many: " + JSON.stringify(f.fakeReplies));
+    assert(f.fakeReplies === true, "a long list keeps the fake replies on: " + JSON.stringify(f.fakeReplies));
+    // flags.js and the worker use the same cap.
+    const cap = (re, text) => { const m = re.exec(text); return m ? Number(m[1]) : NaN; };
+    const own = cap(/const MAX_ALLOW = (\d+);/, flagsSource);
+    const worker = cap(/const THREAT_ALLOW_MAX = (\d+);/, read("src/general-background.js"));
+    assert(own === worker && own > 0, "MAX_ALLOW of flags.js (" + own + ") equals THREAT_ALLOW_MAX of the worker (" + worker + ")");
     assert(/\[ALLOW_KEY\]\) return;/.test(flagsSource) && /KEYS\.concat\(ALLOW_KEY\)/.test(flagsSource), "a change of the allow list loads the flags again");
     // The script takes the list from the port message.
     assert(/skipHosts: \(\) => skip/.test(src) && /const raw = f\.fakeSkip;/.test(src), "the script reads fakeSkip");

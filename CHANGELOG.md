@@ -6,11 +6,17 @@ Dates in this file are the owner's local date (UTC-6). The dates stored on packe
 
 ## Unreleased
 
-Nothing in the extension package changes.
-
 ### Added
 
 - Tools: `scripts/stand-in-probe.mjs`, the measurement of PR 5 of `docs/proposals/stand-ins.md` (owner decision 31). It is not in the zip. It copies `manifest.json`, `src/` and `icons/` to the OS temp folder, changes only the manifest of each copy, and loads each copy in headless Chrome for Testing with a throwaway profile. A local server and `--host-resolver-rules` replace the internet, so no request reaches a real tracker, and the server log proves each leak. `--owner` opens one Chrome with a window for the owner steps (U3, U11, U14). The pure parts are in `scripts/lib/stand-in-probe-core.mjs`. Test: `test/stand-in-probe.test.js`. Results of the headless run of 2026-12-02 (Chrome for Testing 155): `docs/proposals/stand-ins-measure-2026-12-02.md`. Main results: with `optional_host_permissions` and no grant, `permissions.contains` is `false`; session rules stay after a reload, an update of the unpacked copy and a disable and enable, and only a browser restart clears them; `permissions.remove` for all sites fails with "You cannot remove required permissions." All results are UNVERIFIED on the owner's PC.
+
+### Fixed
+
+- Clipboard guard: a `cmd` command with the colour switch before `/c` (`cmd /t:0a /c rundll32 ...`, `cmd.exe /d /t:1F /c start /min ...`) now matches. The value of `/T:fg` is two hex digits, and the switch value pattern took letters only. `cmd /t:0a /c echo hello` is still written. Test: `test/guards.test.js`. UNVERIFIED in Chrome.
+- Popup: a **Test with the ad lists off** that passed its 24 hours while the popup was open could lose its record. The popup dropped every record older than 24 hours, so its next write (Fix this site, Yes or No on another site) saved `popupFix` without the test, the worker never found it, and the site stayed allowed for good. The popup now keeps a list test until the worker ends it (and takes its Allow off), and asks no question for it after 24 hours. Test: `test/popup-allow-page.test.js`. UNVERIFIED in Chrome.
+- Worker: the end of an unanswered list test could undo a popup or settings page write. The worker read `popupFix` and `siteOverrides`, wrote `siteOverrides` back and then removed `popupFix` in a second call, so a Fix or an Allow saved in between was lost. The worker now reads both keys again just before the write and, when either changed, leaves the test to its next pass (popup open, browser start, the 3-hour check). The write is one call; a test record that ends with no other question left is stored as `popupFix: null`. Test: `test/list-test-expiry.test.js`. UNVERIFIED in Chrome.
+- Fake replies: with more than 1,000 domains on the **Allow this domain** list, a table host allowed after the 1,000th domain lost its fake reply but kept its block, because the worker makes allow rules for the first 1,000 distinct domains only; the cnn.com request loop came back. `src/settings/flags.js` now counts each domain once and stops at the same 1,000 (before: 2,000 entries, duplicates counted). A longer list no longer turns the fake replies off on every site. Test: `test/fake-replies-wiring.test.js` (1,001 domains, `brightline.tv` last; the two caps are equal). UNVERIFIED in Chrome.
+- Fake replies: `open()` again on an `XMLHttpRequest` that got a fake reply, or that was aborted, fired no `readystatechange`. The fake request never calls the native `send()`, so the native object stays in the OPENED state, and its `open()` fires nothing; a real request after its reply or after `abort()` fires `readystatechange` once, with `readyState` 1. The script now fires that event after the reply, after `abort()` and in a handler at `readyState` 2; not while the fake reply still waits (a real request there fires none either). Test: `test/fake-replies.test.js`. UNVERIFIED in Chrome.
 
 ## 0.3.8 (2026-12-01)
 
