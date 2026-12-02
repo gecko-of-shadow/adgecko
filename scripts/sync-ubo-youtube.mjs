@@ -182,22 +182,23 @@ const PATCHES = [[
 // first keeps it from reading .length on DOM prototypes ("Illegal invocation").
 const ARG_PATCHES = [
   [
-    // `n` is the payload's working marker list and `t` its full list (the
-    // payload's own last branch is "else n=t"). Upstream renames these
+    // `o` is the payload's working marker list and `t` its full list (the
+    // payload's own last branch is "else o=t"). Upstream renames these
     // minified variables from time to time (uAssets c7e01d3: list `r`, locals
-    // `e,l` / `i`; uAssets 1fbf62c: list `n`, locals `e,i` / `l`); re-check
-    // the names whenever this patch stops matching.
-    "const e=()=>{let e,i,{player:l,",
+    // `e,l` / `i`; uAssets 1fbf62c: list `n`, locals `e,i` / `l`; uAssets
+    // 461b899: list `o`, locals `e,l` / `i`, and `n` is now the player
+    // getter); re-check the names whenever this patch stops matching.
+    "const e=()=>{let e,l,{player:i,",
     // Also in this patch (adgecko, 2026-11-20): when the address names another
     // video and the marker list is empty, the list starts again. Upstream keeps
     // an empty list until the page is not a watch page; in a live test every
     // later video in that tab then waited 5 to 14 s with no recovery attempt.
     // `gkv` is declared by the next patch.
-    "const e=()=>{if(!window.location.href.includes(\"/watch?\")&&!window.location.href.includes(\"/embed/\"))return void(n=t);const gk=location.pathname+\"|\"+new URLSearchParams(location.search).get(\"v\");gk!==gkv&&(gkv=gk,0===n.length&&(n=t));let e,i,{player:l,",
+    "const e=()=>{if(!window.location.href.includes(\"/watch?\")&&!window.location.href.includes(\"/embed/\"))return void(o=t);const gk=location.pathname+\"|\"+new URLSearchParams(location.search).get(\"v\");gk!==gkv&&(gkv=gk,0===o.length&&(o=t));let e,l,{player:i,",
   ],
   [
-    "let r=!1,n=t;const o=",
-    "let r=!1,n=t,gkv=\"\";const o=",
+    "let r=!1,o=t;const a=",
+    "let r=!1,o=t,gkv=\"\";const a=",
   ],
   [
     "e(),new MutationObserver((()=>{e()})).observe(document,",
