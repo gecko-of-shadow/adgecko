@@ -1349,9 +1349,12 @@ const KICK_AD = ["[class*='ad-overlay']", "[data-testid^='ad-']", "[data-testid*
 // ---------- F: popup actions ----------
 // Lists on: a page blocks many requests (blockedAll). Lists off on the host
 // (Allow, or step 2 of Fix): known ad requests load, or the blocked count
-// falls to under a fifth. The second rule also works on a site that holds its
-// ads behind a consent banner (cnn.com).
-const listsOff = (before, after) => (after.ok >= before.ok + 10 && after.ok >= 2 * before.ok) || (before.blockedAll >= 20 && after.blockedAll <= 0.2 * before.blockedAll);
+// falls to under a fifth. The third rule is for a quiet page: a site that
+// holds its ads behind a consent banner (cnn.com) blocks only about 10
+// requests since the fake replies stopped its request loop. There, the
+// blocked count falls to under a third and more known ad requests load.
+const listsOff = (before, after) => (after.ok >= before.ok + 10 && after.ok >= 2 * before.ok) || (before.blockedAll >= 20 && after.blockedAll <= 0.2 * before.blockedAll) ||
+  (before.blockedAll >= 5 && after.blockedAll <= 0.3 * before.blockedAll && after.ok > before.ok);
 const listsOn = (before, after) => after.ok <= Math.max(before.ok + 5, 0.2 * Math.max(before.ok, 1) + 5) && (before.blockedAll < 20 || after.blockedAll >= 0.3 * before.blockedAll);
 const W = 10000;
 // true when the popup of the tested folder has the second Fix step ("Test
