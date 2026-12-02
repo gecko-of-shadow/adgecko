@@ -1673,7 +1673,7 @@ async function main() {
     }
     if (want("F")) {
       await checkActions(ACTION_SITE);
-      // cnn.com is the open PR 30 item: the two-step Fix there too.
+      // cnn.com (the popup report of 2026-11-23): the two-step Fix there too.
       await checkActions(NEWS[0], { allow: false, fixYes: false });
       await checkFakeAllow(NEWS[0]);
     }

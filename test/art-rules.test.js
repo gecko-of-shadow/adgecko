@@ -43,7 +43,7 @@ Deno.test("the popup holds exactly the approved elements; the welcome card and t
     const id = m[2].match(/\bid="([^"]+)"/);
     return m[1] + (id ? "#" + id[1] : "");
   }).join(" ");
-  // Site-breakage job (Unreleased): p#fix-scope (what the test turned off and
+  // Site-breakage job (0.3.8): p#fix-scope (what the test turned off and
   // what stays on) and button#fix-lists (the second test, with the ad lists
   // off) were added on purpose.
   const want = "main header img#brand-icon h1#product button#open-settings section#welcome p#welcome-title p button#welcome-close p#site-host p#site-status section p#fix-title button#fix-site div#fix-ask p#fix-question p#fix-scope button#fix-reload div button#fix-yes button#fix-no button#undo-fix p#fix-note button#fix-lists button#allow-site button#reload-page p#page-status button#open-allow-domain details#more summary p#signal-line p#lists-status p#feed-status p#version-line p script";

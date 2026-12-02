@@ -78,17 +78,17 @@ The worker model `loadWorker(opts)`:
 
 ## 4. Test inventory
 
-`test/` has 146 test files, all in one directory, and 26 fixture files.
+`test/` has 150 test files, all in one directory, and 26 fixture files.
 
 | Subject | Test files (each name has the suffix `.test.js`) |
 |---|---|
 | Twitch vendor script | `playlist`, `fixtures`, `twitch-playlist`, `vendor-pin` |
 | Twitch directory, Kick | `twitch-directory-ads`, `stream-hygiene`, `kick` |
-| YouTube script | `youtube`, `youtube-sim`, `youtube-decoy`, `youtube-decoy-nav`, `youtube-error-flash`, `youtube-fallback`, `youtube-layers`, `youtube-watchdog-playability`, `youtube-start-times`, `stall`, `stall-decoy`, `race`, `stealth` |
+| YouTube script | `youtube-snackbar`, `youtube`, `youtube-sim`, `youtube-decoy`, `youtube-decoy-nav`, `youtube-error-flash`, `youtube-fallback`, `youtube-layers`, `youtube-watchdog-playability`, `youtube-start-times`, `stall`, `stall-decoy`, `race`, `stealth` |
 | uBlock Origin YouTube port | `ubo-youtube`, `ubo-youtube-edge`, `ubo-rpnt-payload` |
 | Network rules and packer | `dnr`, `filter-options`, `packer-options`, `navigation-scope`, `meta-counts`, `hcaptcha-never-block`, `imasdk-never-block`, `final-dnr-fields`, `final-lists-*` (6 files), `wave2-lists-network-options` |
 | Cosmetic filtering | `cosmetic`, `cosmetic-filters`, `cosmetic-adopted-sheet`, `cosmetic-feature-gate`, `cosmetic-generichide`, `cosmetic-parse-nesting`, `cosmetic-resync-cost`, `cosmetic-unscoped-root`, `pr12-cosmetic-parent-child-exclusion`, `wave2-lists-cosmetic-pack`, `wave2-perf-cosmetic-index`, `cosmetic-frame-generics`, `cosmetic-grouped-sheet` |
-| Worker and list refresh | `background-message`, `dnr-queue`, `general-race`, `list-guard`, `list-refresh`, `list-toggle-threat`, `storage-alarm`, `worker-restart`, `no-background-fetch`, `final-storage-budget`, `list-exception-allow-rules`, `packed-exception-allows` |
+| Worker and list refresh | `threat-allow-before-packed-allows`, `background-message`, `dnr-queue`, `general-race`, `list-guard`, `list-refresh`, `list-toggle-threat`, `storage-alarm`, `worker-restart`, `no-background-fetch`, `final-storage-budget`, `list-exception-allow-rules`, `packed-exception-allows` |
 | Settings and registry | `settings`, `settings-page`, `settings-page-writes`, `flags-port-window`, `wave2-perf-features-idempotent`, `wave2-ux-settings`, `final-upgrade-*` (2 files), `storage-keys` (each storage key literal is in one known list), `settings-narrow-layout` |
 | Popup | `popup-allow-page`, `popup-design`, `popup-general`, `popup-ui-review`, `wave2-ux-popup`, `site-test-scope` (what the second test of "Something broke?" leaves on), `list-test-expiry` (an unanswered second test ends after 24 hours), `popup-disabled-button` |
 | Page guards | `guards`, `clipboard-0.3.6`, `popup-guard-keydown`, `final-clipboard-8-9-cross-realm-and-nested-copy` |
@@ -106,7 +106,7 @@ Always ignored (`ignore: true`), 1 test. It describes the correct behaviour. Rem
 
 | File | Tests | Reason |
 |---|---|---|
-| `nightly-manifest-scripts-2-every-exception-is-dropped-so-hosts-that` | 1 | Known issue: exceptions below a parent-domain block or with a type scope are not obeyed. |
+| `nightly-manifest-scripts-2-every-exception-is-dropped-so-hosts-that` | 1 | The test reads only the shipped static ruleset, which has no allow rules for exceptions below a parent-domain block or with a type scope. Since 0.3.8 the worker adds them as dynamic rules. Ignored until the packer writes them and the lists are packed again. |
 
 Ignored on a condition:
 

@@ -1,20 +1,36 @@
 # Handoff
 
-Last update: 2026-12-01.
+Last update: 2026-12-01 (release 0.3.8).
 
 ## State
 
-- Last release: [v0.3.7](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.7), from commit `cc3e764`. The manifest version on `main` is 0.3.7.
-- `main` has these changes after v0.3.7. They are not released. See `CHANGELOG.md`, section "Unreleased".
-  - PRs 22 to 26 (merged on 2026-11-20).
-  - #31, #32 and #34 (merged on 2026-11-27).
-  - #35 to #42 (merged on 2026-11-27 and 2026-11-28, owner approved).
-- Waiting for the owner's merge: #30, then #33.
-  - #30 (`api-job/site-breakage`) has `main` up to #40 merged in. The owner's Chrome loads this branch's folder unpacked.
-  - #33 has the base `api-job/site-breakage`. Before you merge it, change its base to `main`, or merge #30 first. Else it merges into the old branch, not into `main`. #33 does not have `main` merged in yet. In #33, `onStartup` in `src/general-background.js` conflicts with #37.
-- UNVERIFIED: the behaviour of 0.3.7 in the owner's signed-in Chrome, and every change after it in the owner's Chrome. `scripts/chrome-live.mjs` checked `main` up to #40 on live sites in Chrome for Testing 155, signed out (see below).
+- Release 0.3.8: the version on `main` is 0.3.8 (this change). The release is made by the `release` workflow from `main` after this change is merged; see "Next steps" if the tag `v0.3.8` does not exist.
+- The release before: [v0.3.7](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.7), from commit `cc3e764`.
+- 0.3.8 has PRs 22 to 27 and 30 to 43. No pull request for the extension is open. Open drafts for Android: #18, #19, #28, #29.
+- UNVERIFIED: every change of 0.3.8 in the owner's signed-in Chrome. `scripts/chrome-live.mjs` checked the code of 0.3.8 on live sites in Chrome for Testing 155, signed out (see below).
+- The weekly uBlock Origin YouTube drift check is red since 2026-11-30: upstream uAssets (`e9ddb2a`) changed the payload, and `ARG_PATCHES[0]` and `ARG_PATCHES[1]` of `scripts/sync-ubo-youtube.mjs` match nothing. 0.3.8 ships the filters of 0.3.7 (`900a2a3`). A sync needs new local patches and a YouTube test (`docs/UPDATING-DEPENDENCIES.md`).
 
-## Last session (2026-12-01): fake replies for the cnn.com request loop, built and switched on
+## Last session (2026-12-01, evening): three merges and release 0.3.8
+
+The owner said: merge #43, then #30, then #33, then release 0.3.8.
+
+| PR | What was done before the merge |
+|---|---|
+| #43 | Fake replies, switched on (owner decisions 26 to 29). See the next section. |
+| #30 | `main` merged in, no conflict. `scripts/chrome-live.mjs`: the lists-off rule of the **Fix this site** check needed 20 blocked requests at the start; cnn.com has about 10 since the fake replies stopped its loop, so the check failed although step 2 worked. A third rule covers a quiet page. |
+| #33 | Base changed to `main`; the head of #30 merged in. Four `ubo-youtube` worker tests failed after the merge: they waited a fixed 300 ms, and the worker sync is slower since #36 and #37. They now wait on a condition. One real defect found on the way and corrected in `src/general-background.js`: an install, update or browser-start event during a running ruleset write could lose its request for one more write. |
+
+Checked, on each of the three before its merge: the Deno suite (#43: 1028 passed; #30: 1054; #33: 1058; 0 failed on each), the release gate (`VERDICT: CLEAN`), the privacy check, CI, and `scripts/chrome-live.mjs` in Chrome for Testing 155 (headless, signed out, throwaway profiles).
+
+Live run of all groups on the release commit (the folder reports version 0.3.8): 27 PASS, 0 FAIL, 2 SKIP. SKIP: `B-cnn` (consent banner) and `E-twitch` (no playable live channel among 3 tried; Twitch passed in the run on the code of #33 one hour before, where `C-github` gave a bot wall). The release commit also passed the Deno suite (1058 passed, 0 failed), the release gate (`VERDICT: CLEAN`) and the privacy check.
+
+- The popup opened on cnn.com, foxnews.com and nbcnews.com in each run. The owner's cnn.com popup report of 2026-11-23 was not reproduced; the owner did not test it again before the merge of #30.
+- cnn.com, run on the release commit: 115 requests in 15 s with the fake replies (131 without the extension); before the fake replies, 11,642. With the switch off: 19,315 requests.
+- YouTube, same run: the first video played after 2.2 s; five related videos after 2.1 to 3.3 s each (1.7 to 2.6 s without the extension).
+
+Not checked: the owner's PC and signed-in Chrome; the release zip in real Chrome.
+
+## Earlier session (2026-12-01): fake replies for the cnn.com request loop, built and switched on
 
 Problem: with Adgecko, a cnn.com page repeated a blocked `brightline.tv` request without end (11,642 requests in 15 s on `main` in a run of this session; 129 without the extension). The plan is `docs/proposals/stand-ins.md`, Part A (#42).
 
@@ -25,7 +41,7 @@ Built (PR #43, branch `feat/fake-replies-held`, two commits: the held code, then
 - `src/guards/fake-replies.js`: a page-world script in the guards entry of the manifest. It answers page `fetch` and `XMLHttpRequest` calls to three blocked brightline hosts with an empty reply, on cnn.com, discoveryplus.com and hbomax.com only. Feature `fakeReplies`, switch **Answer some blocked ad requests in the page**, on by default.
 - `scripts/release-gate.sh` has the three approved lines (decision 26). The three patches in `docs/proposals/` are applied and stay as the record.
 - `scripts/build-fake-replies.mjs` and `scripts/fake-reply-sources.json` (the table generator; it also writes the host block of `src/settings/flags.js`), four test files, and the live checks `B-cnn-fake`, `B-cnn-fake-off` and `F-cnn-fake-allow` in `scripts/chrome-live.mjs`.
-- `scripts/chrome-live.mjs` now gives SKIP, not FAIL, for the two-step **Fix this site** checks on a build without the second step. That step is only in PR 30.
+- `scripts/chrome-live.mjs` now gives SKIP, not FAIL, for the two-step **Fix this site** checks on a build without the second step. That step came with PR 30 (merged later the same day).
 
 A review (5 lenses, each checked by a skeptic) confirmed 30 of 32 points (27 without the duplicates). Corrected: see `CHANGELOG.md`. One point changed the design: the user's **Allow this domain** list lifts the network block, so an allowed host must get no fake reply. `src/settings/flags.js` compares the list with the table hosts and sends only the overlap to the page, never the list.
 
@@ -34,10 +50,6 @@ Not corrected (accepted limits, in the header of the script and in `docs/how-it-
 Checked: the Deno suite, the release gate (`VERDICT: CLEAN`) and the privacy check on the final commit, and `scripts/chrome-live.mjs --only B,F` in Chrome for Testing 155 (headless, signed out, throwaway profiles). Numbers: see PR #43. cnn.com: 118 requests in 15 s with the fake replies (129 without the extension); with the switch off, 19,320 blocked requests.
 
 Not checked: the owner's PC and signed-in Chrome; discoveryplus.com and hbomax.com (both need an account); the frame rule under YouTube and Kick in real Chrome; the CNN live stream with DRM.
-
-After PR 30 and PR 33 merge: `src/settings/features.js`, `test/settings.test.js`, `docs/how-it-works.md` and the codebase map change in both lines of work. A trial merge of both gave no conflict in the code and tests; check the documents by hand.
-
-Local only, not pushed (remove them only with the owner's approval): the branch `feat/fake-replies` with the worktree `adgecko-wt-fakereplies` (the test build of 2026-11-28), the branch `wip/fake-replies-wired` with the worktree `adgecko-wt-fakewired`, the worktree `adgecko-wt-fakeheld`, and the folder `adgecko-test-fakereplies`.
 
 ## Earlier session (2026-11-28): live test run and YouTube start-time log
 
@@ -111,14 +123,14 @@ YouTube's server sends a "wait" reply (4,000, 8,800 or 12,000 ms) on a direct wa
 
 ## Open
 
-- Scratch items outside the repository: the folder `adgecko-ab` with the worktrees `v036` and `v037`; the Chrome for Testing profiles `yt-bench-*` in the user's temporary folder. Remove them only with the owner's approval. The six worktrees of 2026-11-27, `adgecko-wt-pr37review`, `adgecko-wt-handoff2` and the worktrees of #39 and #40 were removed with the owner's approval.
-- Merged branches that are still on GitHub: `fix/gate-deno-log`, `improve/adgecko-2026-11-27`, `fix/grok-review-2026-11-27`, `fix/packed-cross-and-threat-order`, `feat/youtube-start-timing`, `test/chrome-live-run` and the branches of #31, #32, #34 and #38.
-- Old branches and worktrees from earlier sessions: `docs/cleanup-2026-11-16`, the merged branches of PRs 21 to 26, `.claude/worktrees/wf_15df4964-f50-*`, `adgecko-docs-wt`. Remove them only with the owner's approval.
+- Worktrees: the worktrees of this session and of merged work were removed on 2026-12-01 with the owner's approval (`adgecko-wt-fakeheld`, `adgecko-wt-fakewired`, `adgecko-wt-fakereplies`, `adgecko-wt-pr30`, `adgecko-wt-pr33`, `vendor-deps-check-6e4068`, and `v036` and `v037` in `adgecko-ab`). `adgecko-wt-rel` (the release branch) is removed after the release; if it is still there, remove it. Their local branches stay. Kept: the three Android worktrees in `.claude/worktrees/` (open drafts) and `adgecko-api-job/repo`.
+- The owner's Chrome loads the folder `adgecko-api-job/repo` unpacked. It is on the old branch `api-job/site-breakage` (before the merge of `main`), so it does not have the fake replies. To run 0.3.8 there: switch that folder to `main`, or load the release zip.
+- Local only: the branches `feat/fake-replies` (test build of 2026-11-28, superseded by #43) and `wip/fake-replies-wired`, and the folders `adgecko-ab` (bench data) and `adgecko-test-fakereplies`. Remove them only with the owner's approval.
+- Merged branches that are still on GitHub: those of PRs 21 to 27 and 30 to 43. Remove them only with the owner's approval.
 
 ## Next steps
 
-1. The owner: merge PR #43.
-2. The owner: tick **YouTube start times** in Settings, watch YouTube as usual, then send **Copy as text** (`TODO.md`, section 0).
-3. The owner: the cnn.com popup check for PR 30, in the signed-in Chrome, with the fake replies on. The request loop is a possible cause of that popup report (not proven). Then merge #30, and then #33 (merge `main` into #33 first).
-4. Release 0.3.8 from `main` when the tests are done.
-5. Open: decisions 30 to 42 (a wider reply table; Part B, stand-in files).
+1. If the tag `v0.3.8` does not exist: run the `release` workflow on `main` (Actions, release, Run workflow) and read its log.
+2. The owner: load 0.3.8 in the signed-in Chrome. Tick **YouTube start times** in Settings, watch YouTube as usual, then send **Copy as text** (`TODO.md`, section 0). Try the popup on cnn.com.
+3. Sync the uBlock Origin YouTube filters (the drift check is red): write the two local patches for the new upstream payload, then test YouTube.
+4. Open owner decisions: 30 to 42 (a wider reply table; stand-in files) and the older ones in `TODO.md`, section 2.

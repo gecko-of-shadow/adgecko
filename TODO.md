@@ -1,27 +1,27 @@
 # To do
 
-Last update: 2026-12-01, fake replies (Part A of `docs/proposals/stand-ins.md`) built and switched on (owner decisions 26 to 29); decisions 30 to 42 are open.
+Last update: 2026-12-01, release 0.3.8 (PRs 43, 30 and 33 merged).
 
 ## Where it stands
 
-- **Last release:** [v0.3.7](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.7), from commit `cc3e764`. Assets: `adgecko-0.3.7.zip` and `adgecko-0.3.7.zip.sha256`. The release before: v0.3.6 (`5cd4ab6`).
-- **A/B test on 2026-11-20 (signed out, Chrome for Testing):** no YouTube regression of 0.3.7 against 0.3.6 was found. The numbers are in `docs/youtube-ab-test-2026-11-20.md`.
-- **UNVERIFIED:** the behaviour of 0.3.7 in the owner's signed-in Chrome.
+- **Release 0.3.8 (2026-12-01):** PRs 22 to 27 and 30 to 43. Assets: `adgecko-0.3.8.zip` and `adgecko-0.3.8.zip.sha256`. The release before: [v0.3.7](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.7) (`cc3e764`).
+- **Tested:** `scripts/chrome-live.mjs` in Chrome for Testing 155, signed out, on 2026-12-01, on the release commit: 27 PASS, 0 FAIL, 2 SKIP (cnn.com ads behind the consent banner; no live Twitch channel found).
+- **UNVERIFIED:** the behaviour of 0.3.8 in the owner's signed-in Chrome.
 - **YouTube spinner of 4 to 12 s before play:** accepted by the owner on 2026-11-27. It is YouTube's server-side wait. See `docs/youtube-slow-start.md`.
-- **Not released:** `main` has the changes of PRs 22 to 26, 31, 32, 34 to 40 and 42 after v0.3.7. See `CHANGELOG.md`, section "Unreleased".
-- **cnn.com request loop:** with Adgecko, a cnn.com page repeated a blocked `brightline.tv` request thousands of times in 15 s. The fake replies stop it (owner decisions 26 to 29 of 2026-12-01). Not released. UNVERIFIED on the owner's PC.
-- **Waiting for the owner's merge:** PRs 30 and 33 (PRs 31 and 32 merged on 2026-11-27). PR 30 (the **Something broke?** test) needs the cnn.com popup check first: the owner saw the popup not open on cnn.com on 2026-11-23. PR 33 is stacked on PR 30.
+- **cnn.com request loop:** stopped by the fake replies (owner decisions 26 to 29 of 2026-12-01).
+- **Merged on 2026-12-01 on the owner's word:** PR 43, PR 30 (the **Something broke?** test) and PR 33 (master switch). The cnn.com popup report of 2026-11-23 was not reproduced in any automatic run and was not tested again by the owner.
 
 ## Next steps
 
-### 0. Test 0.3.7 on YouTube, signed in (only the owner can do this)
+### 0. Test 0.3.8 on YouTube, signed in (only the owner can do this)
 
 The automatic test was not signed in. The black screen of 6 to 21 s (`CHANGELOG.md`, section 0.3.7) was seen on a signed-in account; no click in the automatic chain test had it. The suspect that the automatic test could not reach (A) acts only after all recovery steps fail on one video.
 
 - [ ] In your own Chrome, signed in: open the Adgecko settings page and tick **YouTube start times**, **Record how long each YouTube video takes to start** (one time; it is off by default).
 - [ ] Watch YouTube as usual, then use Settings, YouTube start times, Copy as text and send it.
 - Note: only builds with this log (`main` after the "YouTube start times" change) record. v0.3.6, v0.3.7 and the `adgecko-ab` folders (`v036`, `noA`) do not have it, so the log shows the waits of the current build only. A comparison with 0.3.6 or noA needs the log in those builds too (not done).
-- [ ] Check that the "Experiencing interruptions?" popup does not show in 0.3.7, and that "Link copied to clipboard" still shows after Share, Copy link.
+- [ ] Check that the "Experiencing interruptions?" popup does not show, and that "Link copied to clipboard" still shows after Share, Copy link.
+- [ ] On cnn.com: open the popup. If it does not open (the report of 2026-11-23), record the Chrome version and the other extensions that are on.
 
 ### 0b. Fake replies: check in real Chrome
 
@@ -51,7 +51,7 @@ The numbers 1 to 25 are the numbers in `docs/review-2026-11-16/RESULTS.md`, sect
 |---|---|---|
 | 1 | Apply the Kick corrections in `docs/proposals/kick-0.3.5-fixes.patch`? | Done on 2026-11-20 (PR 26). Test on kick.com in real Chrome. |
 | 2 | Accept the content pins in `scripts/frozen-pins.json`. | Done in 0.3.6. Confirm. |
-| 3 | Master switch: must it also stop the `ubo-youtube` ruleset? | Yes (Option A), on 2026-11-27. Built in PR 33, stacked on PR 30. Test in real Chrome. |
+| 3 | Master switch: must it also stop the `ubo-youtube` ruleset? | Yes (Option A), on 2026-11-27. Done in 0.3.8 (PR 33). Test in real Chrome. |
 | 4 | YouTube players that are embedded in other websites. | Documented as not covered. |
 | 5, 7 | EasyList licence option (CC BY-SA 3.0 or GPL-3.0-or-later). The project `LICENSE` in the zip. | Done on 2026-11-20 (PR 23): GPL-3.0-or-later; `LICENSE` ships as `src/LICENSE.txt`. |
 | 6 | Peter Lowe list terms ("non-commercial"). | Open since 0.3.4. |
@@ -104,6 +104,7 @@ Older decisions that are open:
 ### 4. Keep an eye on
 
 - [ ] The weekly uBlock Origin YouTube drift check (Mondays 06:00 UTC). A red run means that the upstream filters changed. Then follow `docs/UPDATING-DEPENDENCIES.md`.
+  - Red since 2026-11-30: upstream uAssets `e9ddb2a` changed the payload; `ARG_PATCHES[0]` and `ARG_PATCHES[1]` of `scripts/sync-ubo-youtube.mjs` match nothing. 0.3.8 ships the filters of 0.3.7. Open: write the two patches again, sync, test YouTube.
 - [ ] Twitch ad changes. No upstream correction will come for the vendored script.
 
 ### 5. Later
