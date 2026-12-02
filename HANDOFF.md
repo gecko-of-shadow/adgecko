@@ -8,7 +8,7 @@ Last update: 2026-12-01 (release 0.3.8).
 - The release before: [v0.3.7](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.7), from commit `cc3e764`.
 - 0.3.8 has PRs 22 to 27 and 30 to 43. No pull request for the extension is open. Open drafts for Android: #18, #19, #28, #29.
 - UNVERIFIED: every change of 0.3.8 in the owner's signed-in Chrome. `scripts/chrome-live.mjs` checked the code of 0.3.8 on live sites in Chrome for Testing 155, signed out (see below).
-- The weekly uBlock Origin YouTube drift check is red since 2026-11-30: upstream uAssets (`e9ddb2a`) changed the payload, and `ARG_PATCHES[0]` and `ARG_PATCHES[1]` of `scripts/sync-ubo-youtube.mjs` match nothing. 0.3.8 ships the filters of 0.3.7 (`900a2a3`). A sync needs new local patches and a YouTube test (`docs/UPDATING-DEPENDENCIES.md`).
+- The weekly uBlock Origin YouTube drift check is red since 2026-11-30: upstream uAssets `461b899` (2026-11-29) changed the payload, and `ARG_PATCHES[0]` and `ARG_PATCHES[1]` of `scripts/sync-ubo-youtube.mjs` matched nothing. 0.3.8 ships the filters of 0.3.7 (`900a2a3`). Branch `fix/ubo-youtube-sync-2026-12` (not merged) has the new patches and a sync to uAssets `1a9e21a`. Not yet tested on YouTube in Chrome.
 
 ## Last session (2026-12-01, evening): three merges and release 0.3.8
 
