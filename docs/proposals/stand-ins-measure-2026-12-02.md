@@ -78,7 +78,7 @@ Setup: headless Chrome for Testing 155.0.8059.79, Windows, unpacked copies of re
 
 - The DevTools log shows two internal redirects: the request address, then `chrome-extension://<per-session id>/…`, then `chrome-extension://<extension id>/…`.
 - The page saw the **extension id**, not the per-session id: in `fetch().url`, in `xhr.responseURL`, and in the answer of a service-worker `fetch`.
-- No resource-timing entry named the request or an extension address, for `fetch`, `XMLHttpRequest` and `<img>`. The probe read the entries when the answer came, not later.
+- No resource-timing entry named the request or an extension address, for `fetch`, `XMLHttpRequest` and `<img>`. This was the same without `use_dynamic_url`. The probe read the entries when the answer came. Control: for each request that reached the server (`leak-control`, `optional`), the entry with the request address was there.
 - The per-session id was the same on `news.example` and `other.example` in one session. It changed between the two launches.
 - With `use_dynamic_url`, a page `fetch` of `chrome-extension://<extension id>/src/stand-ins/noop.json` failed. Without it, the same `fetch` got the file.
 - Meaning: a page cannot read the per-session id in this run, so it cannot link a user across sites with it. But a page that triggers a stand-in learns the extension id. For a store build that id is the same for every user: the page learns "Adgecko with stand-ins is on", as section 3.7 says. Without `use_dynamic_url`, any page learns "Adgecko is installed" by one `fetch`, for every user.
