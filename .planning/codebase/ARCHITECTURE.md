@@ -39,7 +39,7 @@ The manifest has 11 entries. All run at `document_start`. No `world` key means t
 | CS-8 | YouTube family (all subdomains, Kids, nocookie) and Twitch | ISOLATED | top | `src/settings/features.js`, `src/settings/flags.js` |
 | CS-9 | Kick | ISOLATED | all | `src/settings/features.js`, `src/settings/flags.js` |
 | CS-10 | Ordinary sites | ISOLATED | all, also `about:blank` frames | `src/settings/features.js`, `src/settings/flags.js` |
-| CS-11 | Ordinary sites | MAIN | all, also `about:blank` frames | `src/guards/clipboard.js`, `src/guards/popups.js` |
+| CS-11 | Ordinary sites | MAIN | all, also `about:blank` frames | `src/guards/clipboard.js`, `src/guards/popups.js`, `src/guards/fake-replies.js` |
 
 - "Ordinary sites" means `http://*/*` and `https://*/*` with 34 `exclude_matches` patterns for the stream sites (section 11).
 - CS-10 and CS-11 set `match_about_blank` and `match_origin_as_fallback`.
@@ -219,7 +219,7 @@ All keys are in `chrome.storage.local`, but `tabSignals` is in `chrome.storage.s
 
 ## 10. Settings model
 
-`settings` and `siteOverrides` are the source of truth. `src/settings/features.js` holds the registry `FEATURES` (13 entries).
+`settings` and `siteOverrides` are the source of truth. `src/settings/features.js` holds the registry `FEATURES` (14 entries).
 
 | Feature id | Layer | Default | Apply | Per site | Sites |
 |---|---|---|---|---|---|
@@ -235,6 +235,7 @@ All keys are in `chrome.storage.local`, but `tabSignals` is in `chrome.storage.s
 | `kick` | main | on | live | yes | `kick.com` |
 | `guardClipboard` | main | on | live | yes, `keepOnAllow` | ordinary |
 | `guardPopups` | main | off | live | yes | ordinary |
+| `fakeReplies` | main | on (owner decision 27) | live | yes | ordinary |
 | `guardMiners` | dnr | on | live | no | ordinary; `available: false` |
 
 An `always` feature cannot be switched off. The vendored scripts get no flags.
@@ -289,10 +290,10 @@ Add a stream host to `STREAM_SITES` and to the three `exclude_matches` lists tog
 6. A page guard posts `{ g: "clipboard" }` or `{ g: "popup" }` when it blocks an action. `flags.js` then sends `guardEvent` to the worker, one time in 2 seconds maximum.
 7. In the top frame of `www.youtube.com`, `m.youtube.com` or `youtube.com` only, `src/youtube.js` posts `{ y: { kind, waitMs, ad, toast, timeout } }` after each measured video start, while the flag `ytTiming` is on. `flags.js` checks the record (`GeckoFeatures.startTimes.entry`), adds the minute and the extension version, and appends it to `ytStartTimes`, one record in 1 second maximum. No worker message. Best effort: the writes are in order inside one tab only, so two YouTube tabs at the same moment can lose one record, and a tab that read the log just before **Clear** can write old records back. `src/youtube.js` adds its poll and media listeners only while a start is pending, and drops a start at 60 s instead of a timeout when the player shows `.ytp-error` or `.ytp-offline-slate`, when the video never had metadata, or when it has data but sits paused with no spinner.
 
-- Flags sent: `youtubeWatchdog`, `youtubeCosmetic`, `kick`, `guardClipboard`, `guardPopups`. In the top YouTube frame also `ytTiming` (`ytStartTimes.on`, off by default).
-- Receivers: `src/youtube.js`, `src/kick.js`, `src/guards/clipboard.js`, `src/guards/popups.js`.
+- Flags sent: `youtubeWatchdog`, `youtubeCosmetic`, `kick`, `guardClipboard`, `guardPopups`, `fakeReplies`. In the top YouTube frame also `ytTiming` (`ytStartTimes.on`, off by default). `fakeReplies` is true only when `resolve()` gives true for `fakeReplies` and for `network`, and no ancestor frame is a stream site (or an origin that cannot be read; `location.ancestorOrigins`). Packed rule 1 (`allowAllRequests` on the YouTube and Kick frames) allows every request below such a frame. With `fakeReplies` true, the message can have `fakeSkip`: the overlap of `threatAllowDomains` (the user's **Allow this domain** list) with the request hosts of the reply table (a table host under an allowed domain, or an allowed domain under a table host). The list itself never goes to the page. A list of more than 2,000 entries turns `fakeReplies` off. The script gives no fake reply for a request host under a `fakeSkip` entry. `src/settings/flags.js` reads `threatAllowDomains` only for this, and a change of the key sends the flags again. The table hosts in `src/settings/flags.js` are a generated block (`FAKE-REPLY-HOSTS` markers, `scripts/build-fake-replies.mjs`).
+- Receivers: `src/youtube.js`, `src/kick.js`, `src/guards/clipboard.js`, `src/guards/popups.js`, `src/guards/fake-replies.js`. `src/guards/fake-replies.js` asks for a port only on a page of its reply table.
 - A frame with no host of its own uses the origin of the site that made it.
-- If no port arrives, each page-world feature keeps its built-in default. The pop-up guard default is off. `ytTiming` (YouTube start times) is off: no record is sent without it. The other defaults are on.
+- If no port arrives, each page-world feature keeps its built-in default. The pop-up guard default is off. The fake replies are off until the port says on. `ytTiming` (YouTube start times) is off: no record is sent without it. The other defaults are on.
 - An "off" flag stops the next action. It does not remove a patch.
 - UNVERIFIED: the run order of `document_start` scripts in Chrome. The code handles the two orders.
 
@@ -366,6 +367,7 @@ The Twitch script `src/vendor/video-swap-new.user.js` is a byte-for-byte upstrea
 | Flag port | No port or no flags | Each page-world feature keeps its default (fail-open). |
 | Cosmetic script | Registry not loaded, or the fallback sheet does not load | Nothing is hidden (fail-open). |
 | Page guards | Internal error | The original call continues (fail-open). An error in the "user copied it" check counts as "no". |
+| Fake replies | Internal error, no flag yet, a synchronous `XMLHttpRequest` | The native call goes to the network, and the DNR block stops it (fail-open to the block). |
 | Clipboard guard | `clipboard.write()` text cannot be read | The write is blocked while the guard is on (fail-closed). |
 | Allow rules | Registry not loaded | No allow rule is made (fail-closed). |
 | Threat hosts, **Allow this domain** | Public-suffix data not loaded | Rejected (fail-closed). |

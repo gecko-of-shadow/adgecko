@@ -1,0 +1,234 @@
+diff --git a/.planning/codebase/ARCHITECTURE.md b/.planning/codebase/ARCHITECTURE.md
+index 7142652..80945f2 100644
+--- a/.planning/codebase/ARCHITECTURE.md
++++ b/.planning/codebase/ARCHITECTURE.md
+@@ -39,7 +39,7 @@ The manifest has 11 entries. All run at `document_start`. No `world` key means t
+ | CS-8 | YouTube family (all subdomains, Kids, nocookie) and Twitch | ISOLATED | top | `src/settings/features.js`, `src/settings/flags.js` |
+ | CS-9 | Kick | ISOLATED | all | `src/settings/features.js`, `src/settings/flags.js` |
+ | CS-10 | Ordinary sites | ISOLATED | all, also `about:blank` frames | `src/settings/features.js`, `src/settings/flags.js` |
+-| CS-11 | Ordinary sites | MAIN | all, also `about:blank` frames | `src/guards/clipboard.js`, `src/guards/popups.js` |
++| CS-11 | Ordinary sites | MAIN | all, also `about:blank` frames | `src/guards/clipboard.js`, `src/guards/popups.js`, `src/guards/fake-replies.js` |
+ 
+ - "Ordinary sites" means `http://*/*` and `https://*/*` with 34 `exclude_matches` patterns for the stream sites (section 11).
+ - CS-10 and CS-11 set `match_about_blank` and `match_origin_as_fallback`.
+@@ -219,7 +219,7 @@ All keys are in `chrome.storage.local`, but `tabSignals` is in `chrome.storage.s
+ 
+ ## 10. Settings model
+ 
+-`settings` and `siteOverrides` are the source of truth. `src/settings/features.js` holds the registry `FEATURES` (13 entries).
++`settings` and `siteOverrides` are the source of truth. `src/settings/features.js` holds the registry `FEATURES` (14 entries).
+ 
+ | Feature id | Layer | Default | Apply | Per site | Sites |
+ |---|---|---|---|---|---|
+@@ -235,6 +235,7 @@ All keys are in `chrome.storage.local`, but `tabSignals` is in `chrome.storage.s
+ | `kick` | main | on | live | yes | `kick.com` |
+ | `guardClipboard` | main | on | live | yes, `keepOnAllow` | ordinary |
+ | `guardPopups` | main | off | live | yes | ordinary |
++| `fakeReplies` | main | on (owner decision 27) | live | yes | ordinary |
+ | `guardMiners` | dnr | on | live | no | ordinary; `available: false` |
+ 
+ An `always` feature cannot be switched off. The vendored scripts get no flags.
+@@ -287,10 +288,10 @@ Add a stream host to `STREAM_SITES` and to the three `exclude_matches` lists tog
+ 6. A page guard posts `{ g: "clipboard" }` or `{ g: "popup" }` when it blocks an action. `flags.js` then sends `guardEvent` to the worker, one time in 2 seconds maximum.
+ 7. In the top frame of `www.youtube.com`, `m.youtube.com` or `youtube.com` only, `src/youtube.js` posts `{ y: { kind, waitMs, ad, toast, timeout } }` after each measured video start, while the flag `ytTiming` is on. `flags.js` checks the record (`GeckoFeatures.startTimes.entry`), adds the minute and the extension version, and appends it to `ytStartTimes`, one record in 1 second maximum. No worker message. Best effort: the writes are in order inside one tab only, so two YouTube tabs at the same moment can lose one record, and a tab that read the log just before **Clear** can write old records back. `src/youtube.js` adds its poll and media listeners only while a start is pending, and drops a start at 60 s instead of a timeout when the player shows `.ytp-error` or `.ytp-offline-slate`, when the video never had metadata, or when it has data but sits paused with no spinner.
+ 
+-- Flags sent: `youtubeWatchdog`, `youtubeCosmetic`, `kick`, `guardClipboard`, `guardPopups`. In the top YouTube frame also `ytTiming` (`ytStartTimes.on`, off by default).
+-- Receivers: `src/youtube.js`, `src/kick.js`, `src/guards/clipboard.js`, `src/guards/popups.js`.
++- Flags sent: `youtubeWatchdog`, `youtubeCosmetic`, `kick`, `guardClipboard`, `guardPopups`, `fakeReplies`. In the top YouTube frame also `ytTiming` (`ytStartTimes.on`, off by default). `fakeReplies` is true only when `resolve()` gives true for `fakeReplies` and for `network`, and no ancestor frame is a stream site (or an origin that cannot be read; `location.ancestorOrigins`). Packed rule 1 (`allowAllRequests` on the YouTube and Kick frames) allows every request below such a frame. With `fakeReplies` true, the message can have `fakeSkip`: the overlap of `threatAllowDomains` (the user's **Allow this domain** list) with the request hosts of the reply table (a table host under an allowed domain, or an allowed domain under a table host). The list itself never goes to the page. A list of more than 2,000 entries turns `fakeReplies` off. The script gives no fake reply for a request host under a `fakeSkip` entry. `src/settings/flags.js` reads `threatAllowDomains` only for this, and a change of the key sends the flags again. The table hosts in `src/settings/flags.js` are a generated block (`FAKE-REPLY-HOSTS` markers, `scripts/build-fake-replies.mjs`).
++- Receivers: `src/youtube.js`, `src/kick.js`, `src/guards/clipboard.js`, `src/guards/popups.js`, `src/guards/fake-replies.js`. `src/guards/fake-replies.js` asks for a port only on a page of its reply table.
+ - A frame with no host of its own uses the origin of the site that made it.
+-- If no port arrives, each page-world feature keeps its built-in default. The pop-up guard default is off. `ytTiming` (YouTube start times) is off: no record is sent without it. The other defaults are on.
++- If no port arrives, each page-world feature keeps its built-in default. The pop-up guard default is off. The fake replies are off until the port says on. `ytTiming` (YouTube start times) is off: no record is sent without it. The other defaults are on.
+ - An "off" flag stops the next action. It does not remove a patch.
+ - UNVERIFIED: the run order of `document_start` scripts in Chrome. The code handles the two orders.
+ 
+@@ -357,6 +358,7 @@ The Twitch script `src/vendor/video-swap-new.user.js` is a byte-for-byte upstrea
+ | Flag port | No port or no flags | Each page-world feature keeps its default (fail-open). |
+ | Cosmetic script | Registry not loaded, or the fallback sheet does not load | Nothing is hidden (fail-open). |
+ | Page guards | Internal error | The original call continues (fail-open). An error in the "user copied it" check counts as "no". |
++| Fake replies | Internal error, no flag yet, a synchronous `XMLHttpRequest` | The native call goes to the network, and the DNR block stops it (fail-open to the block). |
+ | Clipboard guard | `clipboard.write()` text cannot be read | The write is blocked while the guard is on (fail-closed). |
+ | Allow rules | Registry not loaded | No allow rule is made (fail-closed). |
+ | Threat hosts, **Allow this domain** | Public-suffix data not loaded | Rejected (fail-closed). |
+diff --git a/.planning/codebase/CONVENTIONS.md b/.planning/codebase/CONVENTIONS.md
+index 3e018b7..1d3f9b7 100644
+--- a/.planning/codebase/CONVENTIONS.md
++++ b/.planning/codebase/CONVENTIONS.md
+@@ -104,7 +104,7 @@ Tags that limit typical changes:
+ 
+ ## 6. Rules for page-world code
+ 
+-These rules apply to `src/youtube.js`, `src/kick.js`, `src/guards/clipboard.js`, `src/guards/popups.js` and `src/guards/fake-replies.js` (held: no manifest entry loads it yet, owner decision 26).
++These rules apply to `src/youtube.js`, `src/kick.js`, `src/guards/clipboard.js`, `src/guards/popups.js` and `src/guards/fake-replies.js`.
+ 
+ | Rule | Enforced by |
+ |---|---|
+@@ -115,7 +115,7 @@ These rules apply to `src/youtube.js`, `src/kick.js`, `src/guards/clipboard.js`,
+ | No output to the page console unless a debug switch is on. | `test/hardening.test.js` (for `src/youtube.js` and `src/kick.js`) |
+ | No options from `localStorage` or other storage that the page can write. | `test/hardening.test.js` |
+ | No `.innerHTML =`, `eval(`, `document.write(`, `new Function(`. Make DOM with `createElement` and `textContent`. | Gate section 3 |
+-| Flags come only through the private port. A feature stays on until a flag says off. Exception: `ytTiming` (YouTube start times) sends a record only while its flag is on. | `test/settings.test.js`, `test/guards.test.js`, `test/flags-port-window.test.js` |
++| Flags come only through the private port. A feature stays on until a flag says off. Exceptions: `ytTiming` (YouTube start times) sends a record only while its flag is on; the pop-up guard and the fake replies (`fakeReplies`) stay off until the port says on, so that no fake reply reaches an allowed site before the flag arrives. | `test/settings.test.js`, `test/guards.test.js`, `test/flags-port-window.test.js` |
+ | Capture built-ins and getters at the top of the file, before page scripts run. Call them with `Reflect.apply`. | `test/guards.test.js` (in part: the captured MessageEvent getters, and the clipboard guard with changed built-ins) |
+ | Fail-open: an internal error lets the page call continue. Exceptions are in `ARCHITECTURE.md` section 16. | - |
+ 
+@@ -159,7 +159,7 @@ When you add a shipped file, add its path to `REQUIRED` and to `ALLOWED_RE` in t
+ | File | Source | Generator |
+ |---|---|---|
+ | `src/general/never-block-captcha.js` | `src/rules/never-block-captcha.json` | `python3 scripts/pack-filter-lists.py --never-block-captcha-js` (writes only this file) |
+-| The `FAKE-REPLY-TABLE` data block in `src/guards/fake-replies.js` | `scripts/fake-reply-sources.json` (curated list lines), `src/rules/general-network.json`, `threat-network.json`, `packed-cross.json`, `src/settings/features.js` | `deno run --allow-read --allow-write scripts/build-fake-replies.mjs` (local files only; `--check` writes nothing; `--check-lists DIR` needs the list cache) |
++| The `FAKE-REPLY-TABLE` data block in `src/guards/fake-replies.js` and the `FAKE-REPLY-HOSTS` block in `src/settings/flags.js` | `scripts/fake-reply-sources.json` (curated list lines), `src/rules/general-network.json`, `threat-network.json`, `packed-cross.json`, `src/settings/features.js` | `deno run --allow-read --allow-write scripts/build-fake-replies.mjs` (local files only; `--check` writes nothing; `--check-lists DIR` needs the list cache) |
+ | `src/threat/psl.js`, and the `POPUP-PSL` data block in `src/guards/popups.js` | A Public Suffix List file that you download, and the hand-kept lists in the script | `deno run --allow-read --allow-write scripts/build-psl-subset.mjs --psl <file>` |
+ | `src/vendor/ubo-youtube.js`, `ubo-youtube-isolated.js`, `ubo-youtube.css`, `ubo-youtube-meta.json`, `src/rules/ubo-youtube-network.json` | uBlock Origin scriptlets at a release tag, uAssets filters, local patches | `scripts/sync-ubo-youtube.mjs` (command in `docs/UPDATING-DEPENDENCIES.md`) |
+ | `src/rules/general-network.json`, `dnr-merge-meta.json`, `meta.json`, `packed-cross.json`, `LICENSES.md`, `README.md` | Downloaded filter lists | `python3 scripts/pack-filter-lists.py` (runs `scripts/merge-dnr-rules.py`) |
+diff --git a/.planning/codebase/STRUCTURE.md b/.planning/codebase/STRUCTURE.md
+index 9f99a7b..82b40f3 100644
+--- a/.planning/codebase/STRUCTURE.md
++++ b/.planning/codebase/STRUCTURE.md
+@@ -58,7 +58,7 @@ The column "Context" uses these words: SW (service worker), CS-n (content script
+ | `settings/flags.js` | CS-8, CS-9, CS-10 | Gives feature switches to page-world scripts through a private `MessagePort`. |
+ | `guards/clipboard.js` | CS-11 | Feature `guardClipboard`: stops pages that copy shell commands. |
+ | `guards/popups.js` | CS-11 | Feature `guardPopups` (default off): blocks pop-ups without a user gesture. Contains one generated data block (`POPUP-PSL` markers). |
+-| `guards/fake-replies.js` | None (held) | Held for owner decision 26: no manifest entry loads it and it is not in the package. When wired (`docs/proposals/fake-replies-wiring.patch`), it runs in CS-11 as feature `fakeReplies`: it answers page `XMLHttpRequest` and `fetch` calls to listed blocked hosts with an empty reply, on the pages of its table only. Contains one generated data block (`FAKE-REPLY-TABLE` markers). |
++| `guards/fake-replies.js` | CS-11 | Feature `fakeReplies` (default on, owner decision 27): it answers page `XMLHttpRequest` and `fetch` calls to listed blocked hosts with an empty reply, on the pages of its table only. Contains one generated data block (`FAKE-REPLY-TABLE` markers). |
+ | `threat/compile.js` | SW, SETTINGS | Makes threat block rules at priority 2,000,010. Holds `THREAT_LISTS`. |
+ | `threat/protected-hosts.js` | SW | The one list of hosts that a threat rule must not match. |
+ | `threat/psl.js` | SW, SETTINGS | Generated. Public Suffix List subset and platform lists. |
+diff --git a/.planning/codebase/TESTING.md b/.planning/codebase/TESTING.md
+index c34c3bb..91894f8 100644
+--- a/.planning/codebase/TESTING.md
++++ b/.planning/codebase/TESTING.md
+@@ -30,7 +30,7 @@ python3 -I scripts/privacy-check.py
+ - The privacy check compares `origin/main` with `HEAD`. Thus run it after the commit and before the push. `BASE_SHA` and `HEAD_SHA` change the range (section 9).
+ - After a change that can have an effect on a site, load the unpacked extension in Chrome and test the site by hand. No test in CI plays a real stream; `scripts/chrome-live.mjs` does, on live sites (optional, below).
+ - Optional, not in CI: `CHROME_PATH=<Chrome for Testing> node scripts/chrome-smoke.mjs [--shots DIR]` (Node 22 or later). It loads the repository root as an unpacked extension in headless Chrome for Testing, sends every host name to a local server, and checks seven things: the service worker starts, the packed hide rules are installed, 4 ad and tracker scripts are blocked and 2 ordinary scripts load, 2 ad boxes are hidden, leftover `#AdContent` in a same-origin iframe is hidden (a longer `#Ad-Container` and the article stay visible), the toolbar popup names the page and offers Fix this site and Allow this site, and the clipboard guard refuses a PowerShell command on a real click and lets plain text through. No request leaves the machine. Google Chrome 137 and later ignores `--load-extension`; then the first check fails with that reason. About 11 s.
+-- Optional, not in CI, live network: `CHROME_PATH=<Chrome for Testing> node scripts/chrome-live.mjs [--dir <extension folder>] [--out DIR] [--only A,B] [--headful]` (Node 22 or later). It replaces the manual Chrome test list and needs no input. Two headless browsers run side by side, each with a new throwaway profile in the OS temp folder (removed at the end, also on Ctrl+C): one loads the extension, the baseline does not. Both send a normal Chrome user agent (not `HeadlessChrome`) and `navigator.webdriver` is false, so sites do not treat the baseline as a bot. The checks compare the same page in both. A: the toolbar popup opens on cnn.com, foxnews.com and nbcnews.com, after load and while the page loads on a slow network (SKIP when the page finished first), and the worker answers in under 2 s while cnn.com runs its request loop (time to the popup, to the host name and to enabled buttons; popup.js errors fail). B: requests to well-known ad and tracker hosts that load, visible ad boxes (also in cross-origin frames) and the article on one article of each news site (SKIP when the baseline makes no ad request, for example behind a consent banner), and a blocked request that the page repeats in a loop; on one cnn.com article, the fake replies of `src/guards/fake-replies.js`: `B-cnn-fake` (no request to a table host is answered by the server in 15 s, at most 100 are blocked, and the article text is at least 90% of the baseline) and `B-cnn-fake-off` (with the `fakeReplies` switch off, the requests to the table hosts fail with `net::ERR_BLOCKED_BY_CLIENT`; the settings are restored after the check). The table hosts come from the table block of the script in the tested folder. Each of the three fake-reply checks also sends one `fetch` and one `XMLHttpRequest` probe from the page to a table host and reads how they end, so a build that answers nothing, or a switch that does nothing, fails. When the manifest of the tested folder does not load the script (the held state, owner decision 26), `B-cnn-fake`, `B-cnn-fake-off` and `F-cnn-fake-allow` give SKIP. C: GitHub, react.dev, Wikipedia and a shop show their main content, with no extension errors and a page height near the baseline. D: a YouTube watch page plays without an ad within 30 s and keeps playing for 15 s without the "Experiencing interruptions" toast; five related videos one after the other each play within 12 s; Share and Copy link, More and Save work (not signed in). E: a live Twitch and Kick channel plays (a channel behind an age gate is not used; the line says when the baseline showed no ad marker, so the ad part was not tested). F: Allow this site and Block again on foxnews.com, the two-step Fix this site (No, No) on foxnews.com and cnn.com, and Fix this site (Yes) and Undo fix on foxnews.com, with reloads and request counts (the two-step check gives SKIP when the popup of the tested folder has no `fix-lists` button, as on `main` before PR 30); and `F-cnn-fake-allow`: after Allow this site on cnn.com, at least one table host answers from its server. The site state is reset before and after each try. G: the clipboard guard on a live page: a PowerShell download command is refused; plain text, a `ping -w 1` command and the Poetry and get-pip install lines on python-poetry.org are written; Ctrl+C copies a selection. X: no service worker errors. Extension errors in the console fail B to F. An error with page code in the top frame, only `src/guards/fake-replies.js` among the extension frames below it, its `fire()` among them, and no other extension file in the error text is a "page error after a fake reply": the check prints the count and does not fail (it fails `F-cnn-fake-allow`). The same error without a `fire()` frame (a page handler under the pass-through wrappers) is not counted. Each check has a time limit and one retry; a try that reaches its limit is stopped, and a retried check says so in its line. A bot wall, a consent banner or a baseline that also fails gives SKIP, never a click. Output: `report.md` (one line per check: PASS, FAIL or SKIP with the numbers, and a list of what the run does not cover), `report.json` and `shots/`. Exit code: 1 when a check fails, no check ran or a profile was not removed; 2 for a bad option; 130 after Ctrl+C. About 10 minutes. The popup is opened with `chrome.action.openPopup()`, not a toolbar click. Live sites change, so a FAIL needs a look at the screenshot first.
++- Optional, not in CI, live network: `CHROME_PATH=<Chrome for Testing> node scripts/chrome-live.mjs [--dir <extension folder>] [--out DIR] [--only A,B] [--headful]` (Node 22 or later). It replaces the manual Chrome test list and needs no input. Two headless browsers run side by side, each with a new throwaway profile in the OS temp folder (removed at the end, also on Ctrl+C): one loads the extension, the baseline does not. Both send a normal Chrome user agent (not `HeadlessChrome`) and `navigator.webdriver` is false, so sites do not treat the baseline as a bot. The checks compare the same page in both. A: the toolbar popup opens on cnn.com, foxnews.com and nbcnews.com, after load and while the page loads on a slow network (SKIP when the page finished first), and the worker answers in under 2 s while cnn.com runs its request loop (time to the popup, to the host name and to enabled buttons; popup.js errors fail). B: requests to well-known ad and tracker hosts that load, visible ad boxes (also in cross-origin frames) and the article on one article of each news site (SKIP when the baseline makes no ad request, for example behind a consent banner), and a blocked request that the page repeats in a loop; on one cnn.com article, the fake replies of `src/guards/fake-replies.js`: `B-cnn-fake` (no request to a table host is answered by the server in 15 s, at most 100 are blocked, and the article text is at least 90% of the baseline) and `B-cnn-fake-off` (with the `fakeReplies` switch off, the requests to the table hosts fail with `net::ERR_BLOCKED_BY_CLIENT`; the settings are restored after the check). The table hosts come from the table block of the script in the tested folder. Each of the three fake-reply checks also sends one `fetch` and one `XMLHttpRequest` probe from the page to a table host and reads how they end, so a build that answers nothing, or a switch that does nothing, fails. C: GitHub, react.dev, Wikipedia and a shop show their main content, with no extension errors and a page height near the baseline. D: a YouTube watch page plays without an ad within 30 s and keeps playing for 15 s without the "Experiencing interruptions" toast; five related videos one after the other each play within 12 s; Share and Copy link, More and Save work (not signed in). E: a live Twitch and Kick channel plays (a channel behind an age gate is not used; the line says when the baseline showed no ad marker, so the ad part was not tested). F: Allow this site and Block again on foxnews.com, the two-step Fix this site (No, No) on foxnews.com and cnn.com, and Fix this site (Yes) and Undo fix on foxnews.com, with reloads and request counts (the two-step check gives SKIP when the popup of the tested folder has no `fix-lists` button, as on `main` before PR 30); and `F-cnn-fake-allow`: after Allow this site on cnn.com, at least one table host answers from its server. The site state is reset before and after each try. G: the clipboard guard on a live page: a PowerShell download command is refused; plain text, a `ping -w 1` command and the Poetry and get-pip install lines on python-poetry.org are written; Ctrl+C copies a selection. X: no service worker errors. Extension errors in the console fail B to F. An error with page code in the top frame, only `src/guards/fake-replies.js` among the extension frames below it, its `fire()` among them, and no other extension file in the error text is a "page error after a fake reply": the check prints the count and does not fail (it fails `F-cnn-fake-allow`). The same error without a `fire()` frame (a page handler under the pass-through wrappers) is not counted. Each check has a time limit and one retry; a try that reaches its limit is stopped, and a retried check says so in its line. A bot wall, a consent banner or a baseline that also fails gives SKIP, never a click. Output: `report.md` (one line per check: PASS, FAIL or SKIP with the numbers, and a list of what the run does not cover), `report.json` and `shots/`. Exit code: 1 when a check fails, no check ran or a profile was not removed; 2 for a bad option; 130 after Ctrl+C. About 10 minutes. The popup is opened with `chrome.action.openPopup()`, not a toolbar click. Live sites change, so a FAIL needs a look at the screenshot first.
+ 
+ ## 2. How tests load source code
+ 
+@@ -91,7 +91,7 @@ The worker model `loadWorker(opts)`:
+ | Settings and registry | `settings`, `settings-page`, `settings-page-writes`, `flags-port-window`, `wave2-perf-features-idempotent`, `wave2-ux-settings`, `final-upgrade-*` (2 files), `settings-narrow-layout` |
+ | Popup | `popup-allow-page`, `popup-design`, `popup-general`, `popup-ui-review`, `wave2-ux-popup`, `popup-disabled-button` |
+ | Page guards | `guards`, `clipboard-0.3.6`, `popup-guard-keydown`, `final-clipboard-8-9-cross-realm-and-nested-copy` |
+-| Fake replies (Part A of `docs/proposals/stand-ins.md`) | `fake-replies` (the script), `fake-replies-table` (the generated table against the packed rules, with `fixtures/dnr-matcher.js`), `fake-replies-wiring` (manifest, flags, the switch; held with `ignore: true` until owner decision 26), `fake-replies-live-pin` (names that `scripts/chrome-live.mjs` depends on), `fake-replies-patches` (the held gate patch and wiring patch in `docs/proposals/` still apply; needs `git`) |
++| Fake replies (Part A of `docs/proposals/stand-ins.md`) | `fake-replies` (the script), `fake-replies-table` (the generated table against the packed rules, with `fixtures/dnr-matcher.js`), `fake-replies-wiring` (manifest, flags, the switch), `fake-replies-live-pin` (names that `scripts/chrome-live.mjs` depends on) |
+ | Threat tier, public suffixes | `threat-tier`, `psl`, `no-openphish` |
+ | Signed feed | `feed-core`, `feed-client`, `feed-robustness`, `feed-serial-recovery` |
+ | Hardening, design | `hardening`, `art-rules`, `contrast`, `icons` |
+@@ -101,12 +101,11 @@ The worker model `loadWorker(opts)`:
+ 
+ ## 5. Ignored tests
+ 
+-Always ignored (`ignore: true`), 8 tests. They describe the correct behaviour. Remove `ignore: true` when the owner approves the related change.
++Always ignored (`ignore: true`), 1 test. It describes the correct behaviour. Remove `ignore: true` when the owner approves the related change.
+ 
+ | File | Tests | Reason |
+ |---|---|---|
+ | `nightly-manifest-scripts-2-every-exception-is-dropped-so-hosts-that` | 1 | Known issue: exceptions below a parent-domain block or with a type scope are not obeyed. |
+-| `fake-replies-wiring` | 7 | Held for owner decisions 26 to 29: the manifest entry, the registry entry and the flag of the fake replies are not applied (`docs/proposals/fake-replies-wiring.patch`, `docs/proposals/gate-fake-replies.patch`). The wiring patch sets `HELD` to false. |
+ 
+ Ignored on a condition:
+ 
+@@ -119,7 +118,7 @@ Ignored on a condition:
+ | `release-tooling` | 1 | No Info-ZIP `zip`. |
+ | `release-tooling` | 1 | The operating system is Windows. |
+ 
+-A usual local run shows 11 ignored tests: the 8 above, the storage budget test and the 2 privacy tests. On Windows without Info-ZIP `zip`, 2 more are ignored.
++A usual local run shows 4 ignored tests: the 1 above, the storage budget test and the 2 privacy tests. On Windows without Info-ZIP `zip`, 2 more are ignored.
+ 
+ ## 6. Tests that need tools, secrets or caches
+ 
+@@ -152,7 +151,7 @@ These tests do not check runtime behaviour. They can fail after an edit of a doc
+ | `meta-counts` | `meta.json`, `dnr-merge-meta.json` and `threat-meta.json` agree with the packed rule files. |
+ | `packaging` | The derived package list, `REQUIRED` and `ALLOWED_RE` of the gate, the real zip. |
+ | `fake-replies-table` | The table block of `src/guards/fake-replies.js` equals the output of `scripts/build-fake-replies.mjs` for `scripts/fake-reply-sources.json` and the packed rules. A repack of `src/rules/` can make it fail. |
+-| `fake-replies-wiring` | Held (`ignore: true`). When it runs: three strings of the gate change of owner decision 26 in `scripts/release-gate.sh`, and the `FIXABLE` lists of `src/popup.js` and `src/settings.js`. |
++| `fake-replies-wiring` | Three strings of the gate change of owner decision 26 in `scripts/release-gate.sh`, and the `FIXABLE` lists of `src/popup.js` and `src/settings.js`. |
+ | `final-chrome-utf8`, `final-dnr-fields`, `dnr`, `hcaptcha-never-block` | Shipped files: UTF-8, DNR field limits, rule count, stream-site exclusions, the captcha list in each layer. |
+ | `no-openphish`, `no-background-fetch`, `hardening` | Forbidden list sources, the fetch policy, page-world rules, by source scan. |
+ | `icons`, `art-rules`, `contrast`, `popup-design` | Icon files, approved art, WCAG contrast from the CSS tokens, approved popup elements and wording. |
+diff --git a/docs/STORE-REVIEW-NOTES.md b/docs/STORE-REVIEW-NOTES.md
+index 65c1760..fb531e3 100644
+--- a/docs/STORE-REVIEW-NOTES.md
++++ b/docs/STORE-REVIEW-NOTES.md
+@@ -21,6 +21,7 @@ The file is TwitchAdSolutions video-swap-new 1.55, vendored unchanged. It holds
+ - `src/cosmetic.js` hides leftover ad boxes with the packed and downloaded hide rules. It also tells the popup the origin of the page, because the manifest does not request `tabs` or `activeTab`.
+ - `src/settings/flags.js` gets the per-site on/off switches.
+ - `src/guards/clipboard.js` and `src/guards/popups.js` run in the page (`"world": "MAIN"`, all frames). They stop a page from writing a shell command into the clipboard, and (when the user turns it on) they block pop-ups that open without a click.
++- `src/guards/fake-replies.js` runs in the page with them. On three listed sites (cnn.com, discoveryplus.com, hbomax.com) it answers page `XMLHttpRequest` and `fetch` calls to three ad hosts that the network rules block anyway, with an empty reply inside the page. This stops page code that repeats a blocked request without end. UNVERIFIED in Chrome on the owner's PC (measured in Chrome for Testing 155 headless only). On every other site it stops at once. It sends nothing, stores nothing and calls no extension API. The page world is necessary because only page code sees the page's own `fetch` and `XMLHttpRequest`.
+ 
+ A blocker cannot know before a page loads which pages have ads or a clipboard trick, so the scripts must match all http and https pages.
+ 
+diff --git a/docs/credits.md b/docs/credits.md
+index d298dc7..6eb5bed 100644
+--- a/docs/credits.md
++++ b/docs/credits.md
+@@ -4,5 +4,6 @@
+ 
+ - Twitch live swap: TwitchAdSolutions video-swap-new v1.55, MIT, [upstream](https://github.com/pixeltris/TwitchAdSolutions) and [`src/vendor/LICENSE-TwitchAdSolutions`](../src/vendor/LICENSE-TwitchAdSolutions).
+ - YouTube layer: uBlock Origin 1.75.0 and uAssets, GPLv3. See [`src/vendor/LICENSE-uBlock.md`](../src/vendor/LICENSE-uBlock.md).
++- Fake replies (`src/guards/fake-replies.js`): the idea comes from the uBlock Origin scriptlets `no-xhr-if` and `no-fetch-if`. The script copies no uBlock Origin code. Its table comes from two AdGuard Base scriptlet lines (see [`src/rules/LICENSES.md`](../src/rules/LICENSES.md) for the list licence).
+ - Ordinary-site lists: The EasyList authors and the other lists named under [Host permissions](permissions-and-privacy.md#host-permissions). See [`src/rules/LICENSES.md`](../src/rules/LICENSES.md).
+ - Public-suffix subset in [`src/threat/psl.js`](../src/threat/psl.js): derived from the [Public Suffix List](https://publicsuffix.org/) (Mozilla Public License 2.0; version and commit in the file header), plus a hand-kept list of shared-hosting parents.
+diff --git a/docs/how-it-works.md b/docs/how-it-works.md
+index cc16dba..14fb567 100644
+--- a/docs/how-it-works.md
++++ b/docs/how-it-works.md
+@@ -57,6 +57,33 @@ On ordinary sites (never Twitch, YouTube or Kick) two small scripts run in the p
+ 
+ Both get their on/off switch from the extension over a private channel the page cannot read or forge, and both keep working if the page replaces built-in functions after it loads.
+ 
++## Fake replies
++
++On by default (owner decision 27). It is not a page guard: **Fix this site** does not turn it off (owner decision 28).
++
++Some pages repeat a request without end when the request fails. On a cnn.com article, the page asked for a blocked brightline address thousands of times in 15 s. The count changes from run to run: about 12,000 in the prototype run, 24,919 in the run of 2026-11-28 (see below). That costs CPU time.
++
++- `src/guards/fake-replies.js` runs in the page (`"world": "MAIN"`), in the same manifest entry as the page guards, and gets its switch the same way. On a page of the reply table, it answers a page `XMLHttpRequest` or `fetch` call to a listed ad host in the page: status 200, an empty body. The call does not go to the network. The page code thinks that the request worked and stops the retries. UNVERIFIED in Chrome on the owner's PC (measured in Chrome for Testing 155 headless only).
++- The reply table (stage A1) has 3 page domains, `cnn.com`, `discoveryplus.com` and `hbomax.com`, with their subdomains. It has 3 request hosts: `cdn-media.brightline.tv`, `events.brightline.tv` and `services.brightline.tv`, with their subdomains. They come from the AdGuard Base lines `cnn.com##+js(no-xhr-if, brightline.tv)` and `discoveryplus.com,hbomax.com##+js(no-xhr-if, brightline.tv)`. `scripts/build-fake-replies.mjs` writes the table into the script from `scripts/fake-reply-sources.json`.
++- Every request host is already blocked by the packed lists (a whole-host block). Thus a fake reply never adds a block. Bare `brightline.tv` is not blocked for `xmlhttprequest`, so it is not in the table.
++- On every other site the script stops at once. It changes nothing there.
++- The switch is **Answer some blocked ad requests in the page** on the settings page. **Allow this site** turns it off for that site. A request host that is on your **Allow this domain** list gets no fake reply. It is off when **Block ads and trackers (filter lists)** is off. It is not part of **Fix this site** (owner decision 28).
++- The script counts nothing, stores nothing and sends nothing.
++- The idea comes from the uBlock Origin scriptlets `no-xhr-if` and `no-fetch-if`. No code is copied.
++
++Limits:
++
++- **Only page `XMLHttpRequest` and `fetch`.** The script does not answer script tags, images, media, frames, beacons or requests from workers. The network block handles them as before. A synchronous `XMLHttpRequest` is not answered either. A faked `XMLHttpRequest` sends no events on `xhr.upload`. An address whose host ends with a dot is not answered.
++- **Not in a frame under YouTube or Kick.** The packed rules allow every request below a YouTube or Kick frame. Thus `src/settings/flags.js` keeps the switch off in a frame under a stream site, and also in a frame whose ancestor it cannot read. UNVERIFIED in Chrome (checked with the test matcher of the packed rules only).
++- **Only after the switch arrives.** The switch starts off in each frame. A request that starts before the switch arrives goes to the network, and the network block stops it. In Chrome for Testing 155 (headless, a local test server), a call in the first inline script of the page was blocked, and the same call 0.8 s later got the fake reply.
++- **A page can see the wrapper.** A page can compare `fetch` with a native function, or get an unwrapped `fetch` from a new frame before the script runs there. Then the request goes to the network, and the network block stops it.
++- **Errors in ad code.** The ad code gets an empty reply and can throw an error. A block also makes ad code fail.
++- **Not a security feature.** No threat host is in the table. A fake reply never replaces a block.
++- **Not refreshed.** The list refresh does not change the table. Only a release can change it. If a refreshed list adds an exception for a table host, the fake reply still applies until the next release; **Allow this site** turns it off.
++- **After you switch off or remove Adgecko.** Reload the open pages of the table sites. Until then the fake replies stay in those pages.
++
++Measured in Chrome for Testing 155 (headless, a local test server that answers every host): with the switch on, the listed `fetch` and `XMLHttpRequest` calls got status 200 and an empty body, and the server got no request for the listed hosts; the `load` handler ran once. With the switch off, the same calls were blocked. After **Allow this site**, the calls reached the server. On a page that is not in the table, nothing changed. Live cnn.com article, Chrome for Testing 155 headless, `scripts/chrome-live.mjs` on 2026-12-01 (UTC 2026-12-02): with the switch on (`B-cnn-fake`), 0 requests to the table hosts in 15 s (baseline without the extension: 3), a `fetch` and an `XMLHttpRequest` probe from the page got status 200 and an empty body, and the article text was the same as the baseline (13,609 characters); 1 error "Unexpected end of JSON input" came from the page code after a fake reply. The page made 118 requests in 15 s (129 without the extension); a build without the fake replies made 11,642 one hour before. With the switch off (`B-cnn-fake-off`), the page sent 19,320 blocked requests to `cdn-media.brightline.tv/config/v3/1018.json` in 15 s, and both probes were blocked. After **Allow this site** (`F-cnn-fake-allow`), 6 requests to the table hosts were answered by the server, and both probes reached the server. The count of the loop changes from run to run. UNVERIFIED on discoveryplus.com and hbomax.com (both need an account), and in Chrome on the owner's PC.
++
+ ## The popup
+ 
+ The popup shows the site, one status line (**✅ Protected** or **Allowed – not blocking here**), a **Fix this site** button (turns off hide rules and the page guards for that site only, then asks whether that helped; **No** puts back exactly what it changed), **Allow this site** / **Block again**, and a folded **Show more** with the list and feed status and the version. The gear opens the settings page, which has every other switch, the per-site list, list updates and the popup theme. A small magenta dot on the toolbar icon means a page guard blocked something on that tab; opening the popup says what and clears it.
+diff --git a/docs/permissions-and-privacy.md b/docs/permissions-and-privacy.md
+index 576f566..595b4cf 100644
+--- a/docs/permissions-and-privacy.md
++++ b/docs/permissions-and-privacy.md
+@@ -34,15 +34,16 @@ The `content_scripts` in `manifest.json` match `http://*/*` and `https://*/*`. C
+ 
+ - `src/cosmetic.js` applies the hide rules. It also tells the popup the origin of the page.
+ - `src/settings/flags.js` gets the on/off switches for the page.
+-- `src/guards/clipboard.js` and `src/guards/popups.js` (the clipboard and pop-up guards) run in the page itself (`"world": "MAIN"`), in all frames.
++- `src/guards/clipboard.js`, `src/guards/popups.js` and `src/guards/fake-replies.js` (the clipboard guard, the pop-up guard and the fake replies) run in the page itself (`"world": "MAIN"`), in all frames.
+ 
+ These scripts do their work in the page. They do not send page content anywhere. The list hosts above are the only host permissions, and the extension uses them only to download the lists.
+ 
+-If you limit **Site access** in `chrome://extensions` ("On click" or "On specific sites"), Chrome does not inject these scripts on the sites that you did not grant. On those sites, the hide rules, the clipboard guard and the pop-up guard are off, and the popup cannot find the page. It then shows "Open a normal http(s) page to allow it. Already on one? Reload it." The network block rules (`declarativeNetRequest`) do not need site access and continue to work.
++If you limit **Site access** in `chrome://extensions` ("On click" or "On specific sites"), Chrome does not inject these scripts on the sites that you did not grant. On those sites, the hide rules, the clipboard guard, the pop-up guard and the fake replies are off, and the popup cannot find the page. It then shows "Open a normal http(s) page to allow it. Already on one? Reload it." The network block rules (`declarativeNetRequest`) do not need site access and continue to work.
+ 
+ ### Local only
+ 
+ - The clipboard and pop-up guards run inside the page and decide there; the text a page tries to copy is never sent anywhere.
++- **Fake replies** (on by default). On the few sites of its table (cnn.com, discoveryplus.com and hbomax.com), `src/guards/fake-replies.js` answers some page requests to blocked ad hosts inside the page, with an empty reply. These requests do not leave the browser; the network block stopped them before. UNVERIFIED in Chrome on the owner's PC (measured in Chrome for Testing 155 headless only). The script counts nothing, stores nothing and sends nothing, also no toolbar dot. It uses no new permission, no new storage key (its switch is in `settings`; it compares your **Allow this domain** list with its three ad hosts so that an allowed host gets no fake reply; the list itself is not given to the page) and no web-accessible resource. On every other site it stops at once.
+ - When a guard blocks something, the extension's own service worker sets a small dot on that tab's toolbar icon (`chrome.action`, no permission) and keeps "what was blocked on which tab" in `chrome.storage.session` (cleared when the browser closes). Nothing leaves the browser.
+ - The popup's "Fix this site" question and the one-time welcome card use two small keys in `chrome.storage.local` (`popupFix`, `popupWelcomed`); the popup theme is `uiTheme`.
+ - **YouTube start times** (off by default). When you turn on **Record how long each YouTube video takes to start** on the settings page, the extension keeps a log in `chrome.storage.local` under `ytStartTimes`. For each video start on a youtube.com watch page (top frame only), it stores only these fields: the time rounded to the minute (UTC), the extension version, the kind (`first-load` or `in-page`), the wait in milliseconds from the navigation start to the first moment the video plays, whether an ad played first, whether the "Experiencing interruptions?" popup showed, and whether it gave up after 60 seconds. A page that cannot or will not start (a premiere or live waiting room, an error such as members-only or an age check, or a video that waits paused for a click) is not stored at all. It stores no video id, address, title, channel, account or other user data. It keeps at most 300 starts and drops the oldest. A start in a background tab is not stored. Nothing is sent anywhere: **Copy as text** and **Download** on the settings page give the log to you, and **Clear** empties it. UNVERIFIED in Chrome: the measurement on the owner's PC.

@@ -49,6 +49,10 @@
     { id: "kick", label: "Kick: skip in-stream ads", layer: "main", default: true, apply: "live", perSite: true, sites: ["kick.com"], scripts: ["src/kick.js"] },
     { id: "guardClipboard", label: "Stop pages from copying shell commands (ClickFix)", layer: "main", default: true, apply: "live", perSite: true, keepOnAllow: true, sites: ["ordinary"], scripts: ["src/guards/clipboard.js"] },
     { id: "guardPopups", label: "Block pop-ups opened without a click", layer: "main", default: false, apply: "live", perSite: true, sites: ["ordinary"], scripts: ["src/guards/popups.js"] },
+    // Part A of docs/proposals/stand-ins.md. On by default with the stage A1
+    // table only (owner decision 27). perSite without keepOnAllow:
+    // "Allow this site" turns it off. Not in the popup FIXABLE list (decision 28).
+    { id: "fakeReplies", label: "Answer some blocked ad requests in the page", layer: "main", default: true, apply: "live", perSite: true, sites: ["ordinary"], scripts: ["src/guards/fake-replies.js"] },
     { id: "guardMiners", label: "Block crypto-miner scripts", layer: "dnr", default: true, apply: "live", perSite: false, sites: ["ordinary"], available: false },
   ]);
   const IDS = Object.freeze(FEATURES.map((f) => f.id));

@@ -309,7 +309,8 @@
       ],
       "js": [
         "src/guards/clipboard.js",
-        "src/guards/popups.js"
+        "src/guards/popups.js",
+        "src/guards/fake-replies.js"
       ],
       "run_at": "document_start",
       "world": "MAIN",
