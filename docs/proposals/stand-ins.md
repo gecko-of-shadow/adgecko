@@ -2,7 +2,7 @@
 
 [← Back to the README](../../README.md)
 
-Status: Part A is built and held. The script, its generator, its tests and the live checks (PR 1 and PR 3 of section 5) are in the repository, but no manifest entry loads the script. The held part of PR 2 is in three patches: `docs/proposals/gate-fake-replies.patch` (the frozen gate, decision 26), `docs/proposals/fake-replies-wiring.patch` (manifest, registry, flag and tests, with decisions 27 to 29 as recommended) and `docs/proposals/fake-replies-docs.patch` (the documents). The owner approval is pending. Part B is a plan only. The other owner decisions in section 4 are open. Code lines refer to `origin/main` at `141df09`. The list counts come from the list cache of 2026-11-14.
+Status: Part A is built and switched on (owner decisions 26 to 29 of 2026-12-01, with the recommended answers; stage A1 table only). The three patches `docs/proposals/gate-fake-replies.patch`, `docs/proposals/fake-replies-wiring.patch` and `docs/proposals/fake-replies-docs.patch` are applied and stay as the record. Part B is a plan only. The other owner decisions in section 4 are open. Code lines refer to `origin/main` at `141df09`. The list counts come from the list cache of 2026-11-14.
 
 ## 1. Summary
 

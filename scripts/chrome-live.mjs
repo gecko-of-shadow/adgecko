@@ -798,7 +798,7 @@ function readFakeTable() {
 }
 const FAKE_TABLE = readFakeTable();
 // true when the manifest of the extension folder loads the script. A build
-// that only holds the file (owner decision 26 is open) gives SKIP, not FAIL.
+// without it (an older build) gives SKIP, not FAIL.
 function fakeWired() {
   try {
     const m = JSON.parse(fs.readFileSync(path.join(EXT_DIR, "manifest.json"), "utf8"));
@@ -808,7 +808,7 @@ function fakeWired() {
   }
 }
 const FAKE_WIRED = fakeWired();
-const FAKE_HELD = { status: "SKIP", line: "the manifest of this build does not load src/guards/fake-replies.js (held: owner decision 26), fake replies not tested" };
+const FAKE_HELD = { status: "SKIP", line: "the manifest of this build does not load src/guards/fake-replies.js (a build before the fake replies), fake replies not tested" };
 // The request hosts of the table for a page host (its entry and each parent's).
 function fakeHostsFor(host) {
   const out = new Set();

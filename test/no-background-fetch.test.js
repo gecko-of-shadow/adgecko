@@ -48,7 +48,7 @@ const packagedJs = livePaths.map((f) => Deno.readTextFileSync(new URL(f, ROOT)))
 ]);
 
 Deno.test("the fetch scan covers the live scripts (manifest, pages, worker imports)", () => {
-  for (const f of ["src/cosmetic.js", "src/settings/flags.js", "src/guards/clipboard.js", "src/guards/popups.js", "src/twitch-directory-ads.js", "src/settings.js", "src/popup.js", "src/feed/client.js", "src/threat/compile.js"]) {
+  for (const f of ["src/cosmetic.js", "src/settings/flags.js", "src/guards/clipboard.js", "src/guards/popups.js", "src/guards/fake-replies.js", "src/twitch-directory-ads.js", "src/settings.js", "src/popup.js", "src/feed/client.js", "src/threat/compile.js"]) {
     assert(livePaths.includes(f), "not scanned: " + f + " in " + JSON.stringify(livePaths));
   }
   assert(!livePaths.some((f) => LIST_FETCHERS.has(f)), "list fetchers are left out");

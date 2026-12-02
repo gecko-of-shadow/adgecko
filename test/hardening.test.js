@@ -66,7 +66,7 @@ Deno.test("the vendored Twitch file is untouched (its AuthorizationHeader switch
 // to the page (each is one `(() => { ... })();`).
 Deno.test("own MAIN-world scripts add no page globals (one IIFE each)", () => {
   const mainOwned = [...new Set(manifest.content_scripts.filter((c) => c.world === "MAIN").flatMap((c) => c.js).filter((f) => !f.startsWith("src/vendor/")))];
-  assert(mainOwned.sort().join() === ["src/guards/clipboard.js", "src/guards/popups.js", "src/kick.js", "src/youtube.js"].join(), mainOwned.join());
+  assert(mainOwned.sort().join() === ["src/guards/clipboard.js", "src/guards/fake-replies.js", "src/guards/popups.js", "src/kick.js", "src/youtube.js"].join(), mainOwned.join());
   for (const f of mainOwned) {
     const src = read(f);
     const lines = src.split(/\r?\n/).filter((l) => l.trim() && !/^\s*\/\//.test(l));

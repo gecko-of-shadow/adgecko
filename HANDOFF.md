@@ -14,30 +14,30 @@ Last update: 2026-12-01.
   - #33 has the base `api-job/site-breakage`. Before you merge it, change its base to `main`, or merge #30 first. Else it merges into the old branch, not into `main`. #33 does not have `main` merged in yet. In #33, `onStartup` in `src/general-background.js` conflicts with #37.
 - UNVERIFIED: the behaviour of 0.3.7 in the owner's signed-in Chrome, and every change after it in the owner's Chrome. `scripts/chrome-live.mjs` checked `main` up to #40 on live sites in Chrome for Testing 155, signed out (see below).
 
-## Last session (2026-12-01): fake replies for the cnn.com request loop, built and held
+## Last session (2026-12-01): fake replies for the cnn.com request loop, built and switched on
 
-Problem: with Adgecko, a cnn.com page repeats a blocked `brightline.tv` request without end (11,642 requests in 15 s on `main` in the run of this session; 128 without the extension). The plan is `docs/proposals/stand-ins.md`, Part A (#42).
+Problem: with Adgecko, a cnn.com page repeated a blocked `brightline.tv` request without end (11,642 requests in 15 s on `main` in a run of this session; 129 without the extension). The plan is `docs/proposals/stand-ins.md`, Part A (#42).
 
-Built (branch `feat/fake-replies-held`):
+The owner said yes to decisions 26 to 29 on 2026-12-01 (gate change; on by default for three sites; not in **Fix this site**; empty reply with status 200).
 
-- `src/guards/fake-replies.js`: a page-world script that answers page `fetch` and `XMLHttpRequest` calls to three blocked brightline hosts with an empty reply, on cnn.com, discoveryplus.com and hbomax.com only. HELD: no manifest entry loads it, it is not in the package, and no switch shows. `main` behaves as before.
-- The switch-on is three patches in `docs/proposals/`: `gate-fake-replies.patch` (the frozen gate, owner decision 26), `fake-replies-wiring.patch` (manifest, registry, flag, tests) and `fake-replies-docs.patch` (documents and the codebase map). `test/fake-replies-patches.test.js` fails when the gate patch or the wiring patch no longer applies. Both still apply after a trial merge of PR 30 and PR 33. The documents patch is not tested: after PR 30 it does not apply cleanly to `docs/how-it-works.md` and `TESTING.md`; use `git apply --3way` and correct the two files by hand. The steps are in `TODO.md`, section 0b. To make the patches again: the local branch `wip/fake-replies-wired` is this branch plus the three patches; rebase it and write `git diff <this branch> wip/fake-replies-wired` for the three path groups.
-- `scripts/build-fake-replies.mjs` and `scripts/fake-reply-sources.json` (the table generator), four test files, and the live checks `B-cnn-fake`, `B-cnn-fake-off` and `F-cnn-fake-allow` in `scripts/chrome-live.mjs`.
-- `scripts/chrome-live.mjs` now gives SKIP, not FAIL, for the two-step **Fix this site** checks on a build without the second step. That step is only in PR 30. `F-foxnews-fix` and `F-cnn-fix` fail on `main` for this reason; it is not a defect of the fake replies.
+Built (PR #43, branch `feat/fake-replies-held`, two commits: the held code, then the switch-on):
 
-A review (5 lenses, each checked by a skeptic) confirmed 30 of 32 points (27 without the duplicates). Corrected: see `CHANGELOG.md`, section "Held". One point changed the design: the user's **Allow this domain** list lifts the network block, so an allowed host must get no fake reply. `src/settings/flags.js` (in the wiring patch) compares the list with the table hosts and sends only the overlap to the page, never the list.
+- `src/guards/fake-replies.js`: a page-world script in the guards entry of the manifest. It answers page `fetch` and `XMLHttpRequest` calls to three blocked brightline hosts with an empty reply, on cnn.com, discoveryplus.com and hbomax.com only. Feature `fakeReplies`, switch **Answer some blocked ad requests in the page**, on by default.
+- `scripts/release-gate.sh` has the three approved lines (decision 26). The three patches in `docs/proposals/` are applied and stay as the record.
+- `scripts/build-fake-replies.mjs` and `scripts/fake-reply-sources.json` (the table generator; it also writes the host block of `src/settings/flags.js`), four test files, and the live checks `B-cnn-fake`, `B-cnn-fake-off` and `F-cnn-fake-allow` in `scripts/chrome-live.mjs`.
+- `scripts/chrome-live.mjs` now gives SKIP, not FAIL, for the two-step **Fix this site** checks on a build without the second step. That step is only in PR 30.
 
-Not corrected (accepted limits, in the header of the script): no events on `xhr.upload`; `setRequestHeader` after a faked `send()` does not throw; a list exception that comes with a list refresh is not followed until a release; the open page keeps its fake replies after the extension is switched off, until a reload; a page that gets a flag port before the script can switch the fake replies on for its own requests (the same limit as the page guards). Before the first settings write, `flags.js` uses the defaults (as the other flags do).
+A review (5 lenses, each checked by a skeptic) confirmed 30 of 32 points (27 without the duplicates). Corrected: see `CHANGELOG.md`. One point changed the design: the user's **Allow this domain** list lifts the network block, so an allowed host must get no fake reply. `src/settings/flags.js` compares the list with the table hosts and sends only the overlap to the page, never the list.
 
-Checked:
+Not corrected (accepted limits, in the header of the script and in `docs/how-it-works.md`): no events on `xhr.upload`; `setRequestHeader` after a faked `send()` does not throw; a list exception that comes with a list refresh is not followed until a release; the open page keeps its fake replies after the extension is switched off, until a reload; a page that gets a flag port before the script can switch the fake replies on for its own requests (the same limit as the page guards). Before the first settings write, `flags.js` uses the defaults (as the other flags do).
 
-- The held branch: the Deno suite, the release gate (`VERDICT: CLEAN`, no gate change) and the privacy check. Numbers: see the PR.
-- The wired tree (the branch plus the three patches, local only): the Deno suite, 1028 passed, 0 failed, and the release gate. Numbers: see the PR.
-- Chrome for Testing 155, headless, signed out, throwaway profiles, `scripts/chrome-live.mjs --only B,F` on the wired tree: 9 PASS, 0 FAIL, 3 SKIP. cnn.com: 118 requests in 15 s (129 without the extension); with the switch off, 19,320 blocked requests. On `main`: 11,642 requests.
+Checked: the Deno suite, the release gate (`VERDICT: CLEAN`) and the privacy check on the final commit, and `scripts/chrome-live.mjs --only B,F` in Chrome for Testing 155 (headless, signed out, throwaway profiles). Numbers: see PR #43. cnn.com: 118 requests in 15 s with the fake replies (129 without the extension); with the switch off, 19,320 blocked requests.
 
 Not checked: the owner's PC and signed-in Chrome; discoveryplus.com and hbomax.com (both need an account); the frame rule under YouTube and Kick in real Chrome; the CNN live stream with DRM.
 
-Local only, not pushed (remove them only with the owner's approval): the branch `feat/fake-replies` with the worktree `adgecko-wt-fakereplies` (the test build of 2026-11-28, it has the gate change), the branch `wip/fake-replies-wired` with the worktree `adgecko-wt-fakewired` (the held branch plus the three patches), the worktree `adgecko-wt-fakeheld`, and the folder `adgecko-test-fakereplies`.
+After PR 30 and PR 33 merge: `src/settings/features.js`, `test/settings.test.js`, `docs/how-it-works.md` and the codebase map change in both lines of work. A trial merge of both gave no conflict in the code and tests; check the documents by hand.
+
+Local only, not pushed (remove them only with the owner's approval): the branch `feat/fake-replies` with the worktree `adgecko-wt-fakereplies` (the test build of 2026-11-28), the branch `wip/fake-replies-wired` with the worktree `adgecko-wt-fakewired`, the worktree `adgecko-wt-fakeheld`, and the folder `adgecko-test-fakereplies`.
 
 ## Earlier session (2026-11-28): live test run and YouTube start-time log
 
@@ -117,7 +117,8 @@ YouTube's server sends a "wait" reply (4,000, 8,800 or 12,000 ms) on a direct wa
 
 ## Next steps
 
-1. The owner: decisions 26 to 29 for the fake replies (`TODO.md`, section 2). After a yes, an agent applies both patches (`TODO.md`, section 0b).
+1. The owner: merge PR #43.
 2. The owner: tick **YouTube start times** in Settings, watch YouTube as usual, then send **Copy as text** (`TODO.md`, section 0).
-3. The owner: the cnn.com popup check for PR 30, in the signed-in Chrome. Then merge #30, and then #33 (merge `main` into #33 first). The request loop on cnn.com is a possible cause of that popup report (not proven); test again with the fake replies on.
+3. The owner: the cnn.com popup check for PR 30, in the signed-in Chrome, with the fake replies on. The request loop is a possible cause of that popup report (not proven). Then merge #30, and then #33 (merge `main` into #33 first).
 4. Release 0.3.8 from `main` when the tests are done.
+5. Open: decisions 30 to 42 (a wider reply table; Part B, stand-in files).

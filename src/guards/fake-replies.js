@@ -1,9 +1,7 @@
 // Feature "fakeReplies" (Part A of docs/proposals/stand-ins.md).
-// HELD: no manifest entry loads this file yet. The wiring waits for owner
-// decisions 26 to 29 (docs/proposals/gate-fake-replies.patch and
-// docs/proposals/fake-replies-wiring.patch). The text below describes the
-// wired state. All behaviour in Chrome is UNVERIFIED on the owner's PC.
-// Recommended default (decision 27): on, with the stage A1 table only. Not a
+// All behaviour in Chrome is UNVERIFIED on the owner's PC.
+// Owner decisions 26 to 29 of 2026-12-01. Default (decision 27): on, with
+// the stage A1 table only. Not a
 // page guard: Fix this site leaves it on (decision 28). MAIN world,
 // document_start, all frames, plus about:blank / srcdoc / blob: frames of
 // ordinary sites (the guards entry of the manifest; never on Twitch, YouTube

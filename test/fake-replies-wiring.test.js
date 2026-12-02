@@ -5,15 +5,8 @@
 // ancestor frame is a stream site; "Allow
 // this site" and the general switch give false; the script starts with the
 // switch off and takes it only from the private port.
-//
-// HELD (ignore: true): these tests wait for owner decision 26, the change of
-// the frozen scripts/release-gate.sh in docs/proposals/gate-fake-replies.patch,
-// and for decisions 27 to 29 (TODO.md, section 2). The wiring they check
-// (manifest.json, src/settings/features.js, src/settings/flags.js) is in
-// docs/proposals/fake-replies-wiring.patch and is not applied. After the
-// decision: apply the patches (TODO.md, section 0b); the wiring patch sets
-// HELD to false. The behaviour in Chrome is
-// UNVERIFIED.
+// Owner decisions 26 to 29 of 2026-12-01: the gate change and the wiring are
+// applied. The behaviour in Chrome is UNVERIFIED on the owner's PC.
 import "../src/settings/features.js";
 import manifest from "../manifest.json" with { type: "json" };
 import flagsSource from "../src/settings/flags.js" with { type: "text" };
@@ -21,11 +14,10 @@ import src from "../src/guards/fake-replies.js" with { type: "text" };
 function assert(c, l) { if (!c) throw new Error(l); }
 const F = globalThis.GeckoFeatures;
 const FILE = "src/guards/fake-replies.js";
-const HELD = true; // owner decisions 26 to 29 are open; see the header
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
 const read = (p) => Deno.readTextFileSync(new URL("../" + p, import.meta.url));
 
-Deno.test({ ignore: HELD, name: "fake-replies wiring: the manifest lists the file only in the guards entry", fn: () => {
+Deno.test({ name: "fake-replies wiring: the manifest lists the file only in the guards entry", fn: () => {
   const entries = manifest.content_scripts.filter((c) => c.js.includes(FILE));
   assert(entries.length === 1, "entries: " + entries.length);
   const e = entries[0];
@@ -38,7 +30,7 @@ Deno.test({ ignore: HELD, name: "fake-replies wiring: the manifest lists the fil
   assert(gate.includes("  src/guards/fake-replies.js\n") && gate.includes("src/guards/(clipboard|popups|fake-replies)\\.js") && gate.includes('"src/guards/popups.js", "src/guards/fake-replies.js"]'), "gate change of decision 26");
 } });
 
-Deno.test({ ignore: HELD, name: "fake-replies wiring: the feature entry (on by default, per site, no keepOnAllow) and not in the FIXABLE lists", fn: () => {
+Deno.test({ name: "fake-replies wiring: the feature entry (on by default, per site, no keepOnAllow) and not in the FIXABLE lists", fn: () => {
   const f = F.byId("fakeReplies");
   assert(f && f.default === true && f.layer === "main" && f.apply === "live" && f.perSite === true && !f.keepOnAllow, JSON.stringify(f));
   assert(JSON.stringify(f.sites) === '["ordinary"]' && JSON.stringify(f.scripts) === JSON.stringify([FILE]), JSON.stringify(f));
@@ -65,7 +57,6 @@ async function flagsFor(store, loc, win = null) {
 }
 
 Deno.test({
-  ignore: HELD,
   name: "fake-replies wiring: flags.js sends true only when fakeReplies and network are both on; Allow this site and the general switch give false",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -106,7 +97,6 @@ Deno.test({
 // request in the frames below them. A cnn.com frame there must get no fake
 // reply: the network does not block its requests.
 Deno.test({
-  ignore: HELD,
   name: "fake-replies wiring: flags.js sends false in a frame under a stream site or under an ancestor it cannot read",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -141,7 +131,6 @@ Deno.test({
 });
 
 Deno.test({
-  ignore: HELD,
   name: "fake-replies wiring: the script starts with the switch off and takes it only from the flags.js port",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -177,7 +166,7 @@ Deno.test({
   },
 });
 
-Deno.test({ ignore: HELD, name: "fake-replies wiring: no new storage key, no extension API, no page global and no ping in the script", fn: () => {
+Deno.test({ name: "fake-replies wiring: no new storage key, no extension API, no page global and no ping in the script", fn: () => {
   const code = src.split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
   assert(!/\b(chrome|browser)\.[A-Za-z_]/.test(code), "extension API in the script");
   assert(!/postMessage\(/.test(code) && !/localStorage|sessionStorage|indexedDB|document\.cookie/.test(code), "the script sends or stores something");
@@ -189,7 +178,6 @@ Deno.test({ ignore: HELD, name: "fake-replies wiring: no new storage key, no ext
 } });
 
 Deno.test({
-  ignore: HELD,
   name: "fake-replies wiring: flags.js sends the user's allowed domains as fakeSkip, and a list change is loaded again",
   sanitizeOps: false,
   sanitizeResources: false,

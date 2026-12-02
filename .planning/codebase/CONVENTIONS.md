@@ -104,7 +104,7 @@ Tags that limit typical changes:
 
 ## 6. Rules for page-world code
 
-These rules apply to `src/youtube.js`, `src/kick.js`, `src/guards/clipboard.js`, `src/guards/popups.js` and `src/guards/fake-replies.js` (held: no manifest entry loads it yet, owner decision 26).
+These rules apply to `src/youtube.js`, `src/kick.js`, `src/guards/clipboard.js`, `src/guards/popups.js` and `src/guards/fake-replies.js`.
 
 | Rule | Enforced by |
 |---|---|
@@ -115,7 +115,7 @@ These rules apply to `src/youtube.js`, `src/kick.js`, `src/guards/clipboard.js`,
 | No output to the page console unless a debug switch is on. | `test/hardening.test.js` (for `src/youtube.js` and `src/kick.js`) |
 | No options from `localStorage` or other storage that the page can write. | `test/hardening.test.js` |
 | No `.innerHTML =`, `eval(`, `document.write(`, `new Function(`. Make DOM with `createElement` and `textContent`. | Gate section 3 |
-| Flags come only through the private port. A feature stays on until a flag says off. Exception: `ytTiming` (YouTube start times) sends a record only while its flag is on. | `test/settings.test.js`, `test/guards.test.js`, `test/flags-port-window.test.js` |
+| Flags come only through the private port. A feature stays on until a flag says off. Exceptions: `ytTiming` (YouTube start times) sends a record only while its flag is on; the pop-up guard and the fake replies (`fakeReplies`) stay off until the port says on, so that no fake reply reaches an allowed site before the flag arrives. | `test/settings.test.js`, `test/guards.test.js`, `test/flags-port-window.test.js` |
 | Capture built-ins and getters at the top of the file, before page scripts run. Call them with `Reflect.apply`. | `test/guards.test.js` (in part: the captured MessageEvent getters, and the clipboard guard with changed built-ins) |
 | Fail-open: an internal error lets the page call continue. Exceptions are in `ARCHITECTURE.md` section 16. | - |
 
@@ -159,7 +159,7 @@ When you add a shipped file, add its path to `REQUIRED` and to `ALLOWED_RE` in t
 | File | Source | Generator |
 |---|---|---|
 | `src/general/never-block-captcha.js` | `src/rules/never-block-captcha.json` | `python3 scripts/pack-filter-lists.py --never-block-captcha-js` (writes only this file) |
-| The `FAKE-REPLY-TABLE` data block in `src/guards/fake-replies.js` | `scripts/fake-reply-sources.json` (curated list lines), `src/rules/general-network.json`, `threat-network.json`, `packed-cross.json`, `src/settings/features.js` | `deno run --allow-read --allow-write scripts/build-fake-replies.mjs` (local files only; `--check` writes nothing; `--check-lists DIR` needs the list cache) |
+| The `FAKE-REPLY-TABLE` data block in `src/guards/fake-replies.js` and the `FAKE-REPLY-HOSTS` block in `src/settings/flags.js` | `scripts/fake-reply-sources.json` (curated list lines), `src/rules/general-network.json`, `threat-network.json`, `packed-cross.json`, `src/settings/features.js` | `deno run --allow-read --allow-write scripts/build-fake-replies.mjs` (local files only; `--check` writes nothing; `--check-lists DIR` needs the list cache) |
 | `src/threat/psl.js`, and the `POPUP-PSL` data block in `src/guards/popups.js` | A Public Suffix List file that you download, and the hand-kept lists in the script | `deno run --allow-read --allow-write scripts/build-psl-subset.mjs --psl <file>` |
 | `src/vendor/ubo-youtube.js`, `ubo-youtube-isolated.js`, `ubo-youtube.css`, `ubo-youtube-meta.json`, `src/rules/ubo-youtube-network.json` | uBlock Origin scriptlets at a release tag, uAssets filters, local patches | `scripts/sync-ubo-youtube.mjs` (command in `docs/UPDATING-DEPENDENCIES.md`) |
 | `src/rules/general-network.json`, `dnr-merge-meta.json`, `meta.json`, `packed-cross.json`, `LICENSES.md`, `README.md` | Downloaded filter lists | `python3 scripts/pack-filter-lists.py` (runs `scripts/merge-dnr-rules.py`) |
