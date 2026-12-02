@@ -26,7 +26,7 @@ The owner asked: do the remaining TODO items, run a battery of tests, look for n
 
 `main` (`3e9f2dc`) before the work: 1058 passed, 0 failed, gate CLEAN, privacy pass.
 
-The pull requests each add an "Unreleased" section to `CHANGELOG.md`, so the second and later merges have a small conflict there. Keep both sides.
+Merge conflicts (checked with `git merge-tree`): every pair of #45 to #49 conflicts in `CHANGELOG.md` (each adds an "Unreleased" section; keep both sides). #45 and #47 also conflict in `.planning/codebase/STACK.md` (keep the uAssets line of #45 and the public-suffix line of #47). #45 and #50 conflict in `HANDOFF.md` and `TODO.md` (keep #50). A suggested order: #46, #45, #47, #48, #49, then #50. The agent can resolve the conflicts on the owner's word.
 
 ## The five bugs (#46)
 
@@ -52,10 +52,25 @@ Chrome for Testing 155, headless, signed out, throwaway profiles, `scripts/chrom
 
 Smoke run (`scripts/chrome-smoke.mjs`): 7 of 7 checks passed.
 
+Same-night comparison with `main` (to tell the changes from the sites): the YouTube group ran four times, `main` and the test build in turn.
+
+| Run | First video (with / without the extension) | Five related videos, with the extension |
+|---|---|---|
+| `main`, 1 | 6.1 s / 2.0 s | 2.2 to 4.3 s |
+| test build, 1 | 6.2 s / 2.2 s | FAIL: "no related video found" (both tries) |
+| `main`, 2 | 6.0 s / 2.2 s | 1.8 to 4.2 s |
+| test build, 2 | 5.9 s / 2.3 s | 2.3 to 3.2 s |
+
+- The first-video time is the same on `main` and the test build: it is the accepted YouTube wait, not the filter sync. The release run on 2026-12-01 had 2.2 s; the wait varies from run to run.
+- The one FAIL: the screenshot of that try shows the related videos on the page. The run script did not find them (a YouTube page variant, it seems), so this is a gap in the script, not in the extension. The same build passed this check in two other runs.
+- `main` with groups B and F: the same results as the test build, also the three fake-reply SKIPs (cnn.com did not load brightline) and the AdGuard download problem. These come from the sites, not from the pull requests.
+
+Fix 5 of #46 (the `readystatechange` on a second `open()`) was compared with real Chrome for Testing 155 and a local server: a second `open()` fires one event with `readyState` 1 at readyState 2, after DONE, after an abort and inside the abort handlers, and no event while the request waits. That is exactly what the fix does.
+
 ## Measurements
 
 - Storage budget (scratch repack of all lists on 2026-12-02 07:55 UTC, not committed): peak 8,236,651 bytes. The test limit is 9,000,000 and the quota 10,485,760. On 2026-11-16 the peak was 8,155,204.
-- Package size: `main` 7,826,822 bytes; after such a repack about 7,872,400 bytes, about 128 KB under the gate cap of 8,000,000. The next repack needs a decision (see below).
+- Package size, as the gate counts it: 7,739,556 bytes on `main` (260,444 under the cap of 8,000,000). A repack plus the public-suffix refresh adds about 45 KB, so about 215 KB would stay. The sum of all 65 shipped files (a different count than the gate's) is 7,826,822 bytes on `main` and about 7,872,400 after a repack (about 128 KB under the cap). Either way the room is small (see decision f).
 - The test that is always ignored (concern M2) still fails on the repacked rules (three hosts stay blocked).
 
 ## Stand-in measurement (#48)
@@ -70,7 +85,7 @@ The owner steps need a visible window: `node scripts/stand-in-probe.mjs --owner`
 ## Not checked
 
 - Anything in the owner's signed-in Chrome.
-- The fake-reply fixes on a live cnn.com loop (the site did not start the loop tonight).
+- The fake-reply fixes on a live cnn.com loop (the site did not start the loop tonight, also on `main`).
 - The gate patch of #49 in a full gate run.
 - A real list repack (only a scratch one).
 
@@ -83,6 +98,6 @@ The owner steps need a visible window: `node scripts/stand-in-probe.mjs --owner`
 | c | Merge #47 (public-suffix refresh)? | Yes. |
 | d | Merge #48 (measurement tool, ships nothing)? | Yes. Then run the owner steps when convenient. |
 | e | Owner decision 43: apply the gate cleanup patch of #49? | Yes, in its own pull request with one full gate run. |
-| f | Package headroom before the next list repack (about 128 KB left): drop `threat-snapshot.json` (333,354 bytes, used only by the dormant feed), or raise the cap? | Decide on the feed first (concern M8); dropping the snapshot gives the most room. |
+| f | Package headroom before the next list repack (about 215 KB left as the gate counts, 128 KB as a full sum): drop `threat-snapshot.json` (333,354 bytes, used only by the dormant feed), or raise the cap? | Decide on the feed first (concern M8); dropping the snapshot gives the most room. |
 | g | Release 0.3.9 after a, b and c? | After your signed-in YouTube check. |
 | h | Delete the merged branches on GitHub and the local scratch worktrees of this night? | Yes, after the merges. |

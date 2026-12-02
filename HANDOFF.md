@@ -17,15 +17,17 @@ The owner asked for the remaining TODO items, a battery of tests and a report. T
 |---|---|
 | #45 | uBlock Origin YouTube filters synced to uAssets `1a9e21a` (fixes the red drift check). |
 | #46 | Five bugs from a review of 0.3.8, each confirmed by two checkers, fixed test-first: clipboard `cmd /t:0a`, popup list-test record, worker expiry race, fake-reply allow-list cap, XHR re-open event. |
-| #47 | Public-suffix data of 2026-12-01; numbers of a scratch list repack (storage peak 8,236,651 bytes; package about 128 KB under the cap after a repack). |
+| #47 | Public-suffix data of 2026-12-01; numbers of a scratch list repack (storage peak 8,236,651 bytes; package about 215 KB under the cap after a repack, as the gate counts). |
 | #48 | Stand-in measurement harness (plan PR 5), ships nothing. Headless: U13 and U14 go against the plan. |
 | #49 | Proposal only: gate cleanup patch (concern M6, owner decision 43). |
 
 Checked: each branch and `main` had the full Deno suite (0 failed), the gate (`VERDICT: CLEAN`) and the privacy check. A test build with #45, #46 and #47 also passed them, plus `scripts/chrome-live.mjs` (25 PASS, 0 FAIL, 4 SKIP) and `scripts/chrome-smoke.mjs` (7 of 7).
 
-Not checked: the owner's Chrome; the fake-reply fixes on a live cnn.com loop (cnn.com did not load brightline in this run, also without the extension); the patched gate in a full run.
+Same-night comparison with `main`: four YouTube runs in turn gave the same first-video time (about 6 s, the accepted wait) on `main` and on the test build; one test-build run failed the related-video chain because the run script found no related video, although its screenshot shows them (a script gap). `main` also gave the three fake-reply SKIPs and the AdGuard download problem. Fix 5 of #46 matches real Chrome for Testing (local XHR probe).
 
-Found, not investigated: the list refresh in the live run reported `filters.adtidy.org: HTTP 403` for the AdGuard list; a plain download from this PC gave 200.
+Not checked: the owner's Chrome; the fake-reply fixes on a live cnn.com loop (cnn.com did not load brightline in any run of this night, also without the extension); the patched gate in a full run.
+
+Found, not investigated: the list refresh in the live runs reported `filters.adtidy.org: HTTP 403` (or a network error) for the AdGuard list, also on `main`; a plain download from this PC gave 200.
 
 Other AI's copy (read only): it had the same uBlock Origin sync uncommitted; #45 is the same work with the newer upstream commit and correct comments.
 
@@ -151,8 +153,8 @@ YouTube's server sends a "wait" reply (4,000, 8,800 or 12,000 ms) on a direct wa
 
 ## Next steps
 
-1. The owner: decide on #45 to #49 (the decision list in `docs/overnight-2026-12-02.md`). The pull requests each add an "Unreleased" section to `CHANGELOG.md`; keep both sides on a conflict.
+1. The owner: decide on #45 to #49 (the decision list in `docs/overnight-2026-12-02.md`). The merge conflicts and a merge order are in the report.
 2. The owner: load 0.3.8 (or `main` after the merges) in the signed-in Chrome. Tick **YouTube start times** in Settings, watch YouTube as usual, then send **Copy as text** (`TODO.md`, section 0). Try the popup on cnn.com.
 3. The owner, optional: the stand-in owner steps of #48 (`node scripts/stand-in-probe.mjs --owner`).
-4. Before the next list repack: decide on the package headroom (about 128 KB left after a repack; concern H2 and M8).
+4. Before the next list repack: decide on the package headroom (about 215 KB left after a repack, as the gate counts; concern H2 and M8).
 5. Open owner decisions: 30 to 43 and the older ones in `TODO.md`, section 2.
