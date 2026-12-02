@@ -470,6 +470,18 @@ function installFakeReplies(target) {
           call = args;
           text = null;
         }
+        // The fake phase before this open (review of 0.3.8). A faked request
+        // never calls the native send, so the native object stays OPENED and
+        // its open() fires no event. A real request at HEADERS_RECEIVED, DONE
+        // or UNSENT (after abort()) fires readystatechange in open(); one
+        // that waits (OPENED, send flag set) does not. Fired below for the
+        // native one (UNVERIFIED in Chrome). Test: test/fake-replies.test.js.
+        let before = "";
+        try {
+          before = phaseOf(self);
+        } catch {
+          before = "";
+        }
         // The native open first: when it throws, the request keeps its state
         // (as the standard says), and so does a fake reply that waits.
         const r = apply(fn, self, call);
@@ -484,6 +496,9 @@ function installFakeReplies(target) {
         } catch {
           // send goes to the native function
         }
+        // After forget(): the handler reads the native readyState (1), and a
+        // send() in the handler starts the new request.
+        if (before === "headers" || before === "done" || before === "aborting" || before === "aborted") fire(self, "readystatechange");
         return r;
       }));
       proto.send = new ProxyCtor(proto.send, trap((fn, self, args) => {
