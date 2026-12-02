@@ -9,6 +9,7 @@ Dates in this file are the owner's local date (UTC-6). The dates stored on packe
 ### Fixed
 
 - Clipboard guard: a `cmd` command with the colour switch before `/c` (`cmd /t:0a /c rundll32 ...`, `cmd.exe /d /t:1F /c start /min ...`) now matches. The value of `/T:fg` is two hex digits, and the switch value pattern took letters only. `cmd /t:0a /c echo hello` is still written. Test: `test/guards.test.js`. UNVERIFIED in Chrome.
+- Popup: a **Test with the ad lists off** that passed its 24 hours while the popup was open could lose its record. The popup dropped every record older than 24 hours, so its next write (Fix this site, Yes or No on another site) saved `popupFix` without the test, the worker never found it, and the site stayed allowed for good. The popup now keeps a list test until the worker ends it (and takes its Allow off), and asks no question for it after 24 hours. Test: `test/popup-allow-page.test.js`. UNVERIFIED in Chrome.
 
 ## 0.3.8 (2026-12-01)
 
