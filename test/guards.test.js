@@ -126,6 +126,25 @@ Deno.test("clipboard guard patterns: /, Unicode dashes, switch prefixes, WindowS
   assert(fp.length === 0, "false positive: " + JSON.stringify(fp));
 });
 
+// cmd's colour switch /T:fg takes two hex digits (0-9, A-F), so a switch
+// value can hold digits. These forms passed before (review of 0.3.8).
+const MISSED_CMD_COLOUR = [
+  "cmd /t:0a /c rundll32 x",
+  "cmd.exe /d /t:1F /c start /min x",
+];
+const BENIGN_CMD_COLOUR = [
+  "cmd /t:0a /c echo hello",
+  "cmd.exe /d /t:1F /c dir C:\Users",
+];
+
+Deno.test("clipboard guard patterns: cmd switch values with digits (/t:0a) before /c match; near misses do not", () => {
+  const g = loadClip();
+  const missed = MISSED_CMD_COLOUR.filter((s) => !g.matchDangerous(s));
+  assert(missed.length === 0, "missed: " + JSON.stringify(missed));
+  const fp = BENIGN_CMD_COLOUR.filter((s) => g.matchDangerous(s));
+  assert(fp.length === 0, "false positive: " + JSON.stringify(fp));
+});
+
 // The DNS form of ClickFix (nslookup reply run as commands), a download piped
 // into python / perl / ruby, and a download into %TEMP% that is started on the
 // same line. These passed before (2026-11-27).
