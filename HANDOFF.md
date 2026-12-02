@@ -5,9 +5,10 @@ Last update: 2026-12-02 (overnight session).
 ## State
 
 - Last release: [v0.3.8](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.8), from commit `3e9f2dc` (tag, zip and checksum made by the `release` workflow on 2026-12-02). It has PRs 22 to 27 and 30 to 44.
-- Open pull requests for the extension, none merged: #45 to #49 (see the next section). Open drafts for Android: #18, #19, #28, #29.
+- Merged on 2026-12-02 (owner's word), squashed, in this order: #46, #45, #47. Not released yet. Each was brought up to date with `main` first and passed the Deno suite, the gate and the privacy check, locally and in CI.
+- Still open: #48 and #49 (brought up to date with `main`, not merged). Open drafts for Android: #18, #19, #28, #29.
 - UNVERIFIED: every change of 0.3.8 and of #45 to #49 in the owner's signed-in Chrome.
-- The weekly uBlock Origin YouTube drift check is red since 2026-11-30: upstream uAssets `461b899` (2026-11-29) renamed variables in the payload, and two local patches matched nothing. 0.3.8 ships the filters of 0.3.7 (`900a2a3`). #45 has the new patches and a sync to uAssets `1a9e21a`.
+- The uBlock Origin YouTube filters on `main` are now from uAssets `1a9e21a` (#45). The weekly drift check should be green again at its next run (not yet seen).
 
 ## Last session (2026-12-02, overnight): five pull requests
 
@@ -153,7 +154,7 @@ YouTube's server sends a "wait" reply (4,000, 8,800 or 12,000 ms) on a direct wa
 
 ## Next steps
 
-1. The owner: decide on #45 to #49 (the decision list in `docs/overnight-2026-12-02.md`). The merge conflicts and a merge order are in the report.
+1. The owner: decide on #48 and #49 (decisions d and e in `docs/overnight-2026-12-02.md`); #45, #46 and #47 are merged. Then release 0.3.9 after the signed-in YouTube check (decision g).
 2. The owner: load 0.3.8 (or `main` after the merges) in the signed-in Chrome. Tick **YouTube start times** in Settings, watch YouTube as usual, then send **Copy as text** (`TODO.md`, section 0). Try the popup on cnn.com.
 3. The owner, optional: the stand-in owner steps of #48 (`node scripts/stand-in-probe.mjs --owner`).
 4. Before the next list repack: decide on the package headroom (about 215 KB left after a repack, as the gate counts; concern H2 and M8).
