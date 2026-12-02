@@ -8,6 +8,7 @@ Dates in this file are the owner's local date (UTC-6). The dates stored on packe
 
 ### Changed
 
+- Release gate proposal for concern M6 (owner decision 43, open): `docs/proposals/gate-cleanup.patch` and `docs/proposals/gate-cleanup.md`. The gate is not changed. When it is applied, section 6 reads the Twitch conflict version from `scripts/vendor-pins.json`, each run puts its scratch files in its own `mktemp` folder, four lines that printed PASS with no check are removed or print SKIP, and old comments are corrected. `test/vendor-pin.test.js` now accepts the literal of today or the read of the pin, so it passes before and after the patch.
 - Malware blocking: the public-suffix data in `src/threat/psl.js` is now from the Public Suffix List of 2026-12-01 (`VERSION 2026-12-01_11-48-35_UTC`; before: 2026-11-15). It has 5,500 ICANN and 3,253 private suffixes (before: 5,497 and 3,185). The hand-kept platform lists do not change. No host of the packed rules is newly refused. The file grows by 1,141 bytes. Tests: `test/psl.test.js` and the threat tests. UNVERIFIED in Chrome (`CONCERNS.md` M9).
 
 ### Fixed
