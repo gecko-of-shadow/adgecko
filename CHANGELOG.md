@@ -4,6 +4,14 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## Unreleased
+
+Nothing in the extension package changes.
+
+### Added
+
+- Tools: `scripts/stand-in-probe.mjs`, the measurement of PR 5 of `docs/proposals/stand-ins.md` (owner decision 31). It is not in the zip. It copies `manifest.json`, `src/` and `icons/` to the OS temp folder, changes only the manifest of each copy, and loads each copy in headless Chrome for Testing with a throwaway profile. A local server and `--host-resolver-rules` replace the internet, so no request reaches a real tracker, and the server log proves each leak. `--owner` opens one Chrome with a window for the owner steps (U3, U11, U14). The pure parts are in `scripts/lib/stand-in-probe-core.mjs`. Test: `test/stand-in-probe.test.js`. Results of the headless run of 2026-12-02 (Chrome for Testing 155): `docs/proposals/stand-ins-measure-2026-12-02.md`. Main results: with `optional_host_permissions` and no grant, `permissions.contains` is `false`; session rules stay after a reload, an update of the unpacked copy and a disable and enable, and only a browser restart clears them; `permissions.remove` for all sites fails with "You cannot remove required permissions." All results are UNVERIFIED on the owner's PC.
+
 ## 0.3.8 (2026-12-01)
 
 The changes of PRs 22 to 27 and 30 to 43 after 0.3.7. The larger ones: fake replies stop the request loop on cnn.com; the popup has a two-step **Something broke?** test; the master switch also stops the YouTube network rules; list exceptions for subdomains and request types work; an opt-in YouTube start-time log. Tested on 2026-12-01 with `scripts/chrome-live.mjs` in Chrome for Testing 155 (headless, not signed in, throwaway profiles), on live sites: the popup on three news sites, ad blocking, the cnn.com loop and the fake replies, **Allow this site** and **Fix this site**, ordinary sites, the clipboard guard, YouTube and Kick: 27 PASS, 0 FAIL, 2 SKIP, on the code of this release (SKIP: cnn.com holds its ads behind a consent banner; no playable live Twitch channel was found in that run. A Twitch channel played in the run one hour before, on the same Twitch code). Not tested on the owner's PC or in a signed-in Chrome: every item below is UNVERIFIED there. Known, not changed: the YouTube start wait of 4 to 12 s (`docs/youtube-slow-start.md`); the uBlock Origin YouTube filters are those of 0.3.7 (uAssets `900a2a3`), and the weekly drift check is red since 2026-11-30 because upstream changed the payload that two local patches edit.

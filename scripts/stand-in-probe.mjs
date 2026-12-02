@@ -1,7 +1,7 @@
 // Measurement for Part B of docs/proposals/stand-ins.md (PR 5). Ships nothing.
 //
 //   CHROME_PATH=<Chrome for Testing> node scripts/stand-in-probe.mjs [--out DIR] [--chrome PATH]
-//   CHROME_PATH=<Chrome for Testing> node scripts/stand-in-probe.mjs --owner
+//   CHROME_PATH=<Chrome for Testing> node scripts/stand-in-probe.mjs --owner [--seconds N]
 //
 // The probe copies manifest.json, src/ and icons/ to new folders in the OS
 // temp folder and changes only the manifest of each copy (section 5, PR 5).
@@ -55,6 +55,13 @@ function arg(name) {
 }
 const CHROME = arg("--chrome") || process.env.CHROME_PATH || "";
 const OWNER = process.argv.includes("--owner");
+// --only granted,dynamic: run only these scenarios (the two controls always run).
+const ONLY = (arg("--only") || "").split(",").map((x) => x.trim()).filter(Boolean);
+const want = (name) => !ONLY.length || ONLY.includes(name);
+// Owner mode: --seconds N ends the run after N seconds; --headless runs it
+// without a window (only to check the probe itself, no prompt can show).
+const OWNER_SECONDS = Number(arg("--seconds") || 0);
+const OWNER_HEADLESS = process.argv.includes("--headless");
 const STAMP = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 const OUT = path.resolve(arg("--out") || path.join(os.tmpdir(), "adgecko-stand-in-probe-" + STAMP));
 const WORK = fs.mkdtempSync(path.join(os.tmpdir(), "adgecko-stand-in-work-"));
@@ -142,14 +149,17 @@ async function launch({ extDirs, profile, headless = true }) {
     `--user-data-dir=${prof}`,
     "--no-first-run", "--no-default-browser-check", "--disable-gpu",
     "--disable-component-update", "--disable-background-networking",
+    "--enable-unsafe-extension-debugging",
     `--host-resolver-rules=${hostResolverRules(PORT)}`,
     `--unsafely-treat-insecure-origin-as-secure=${PAGE_HOSTS.map((h) => "http://" + h).join(",")}`,
     `--disable-extensions-except=${extDirs.join(",")}`,
     `--load-extension=${extDirs.join(",")}`,
     "about:blank",
   ];
-  const proc = spawn(CHROME, args, { stdio: "ignore" });
   const portFile = path.join(prof, "DevToolsActivePort");
+  // A reused profile (the restart of U13) still holds the old port file.
+  try { fs.rmSync(portFile, { force: true }); } catch { /* none */ }
+  const proc = spawn(CHROME, args, { stdio: "ignore" });
   let wsUrl = "";
   for (let i = 0; i < 300 && !wsUrl; i++) {
     await sleep(50);
@@ -203,9 +213,17 @@ async function evalIn(c, sessionId, expression, ms = 15000, extra = {}) {
 
 // The worker of the copy (or of the helper). Waits for a new worker when
 // `notTarget` names the old one (after a reload).
-async function findWorker(c, { file = "/src/general-background.js", notTarget = "", ms = 15000 } = {}) {
+// `wakeId`: when no worker runs after 3 s, open the settings page of that
+// extension once; its messages start the worker.
+async function findWorker(c, { file = "/src/general-background.js", notTarget = "", ms = 15000, wakeId = "" } = {}) {
   const end = Date.now() + ms;
+  const start = Date.now();
+  let woke = false;
   while (Date.now() < end) {
+    if (wakeId && !woke && Date.now() - start > 3000) {
+      woke = true;
+      await c.send("Target.createTarget", { url: `chrome-extension://${wakeId}/src/settings.html` }).catch(() => {});
+    }
     const { targetInfos } = await c.send("Target.getTargets");
     const t = targetInfos.find((x) => x.type === "service_worker" && x.url.endsWith(file) && x.targetId !== notTarget);
     if (t) {
@@ -214,7 +232,9 @@ async function findWorker(c, { file = "/src/general-background.js", notTarget = 
     }
     await sleep(200);
   }
-  throw new Error("the service worker " + file + " did not start");
+  const { targetInfos } = await c.send("Target.getTargets").catch(() => ({ targetInfos: [] }));
+  const seen = targetInfos.filter((x) => x.type === "service_worker").map((x) => x.url.replace(/^chrome-extension:\/\/[a-z]+/, "") + (x.targetId === notTarget ? " (old)" : ""));
+  throw new Error("the service worker " + file + " did not start (workers: " + (seen.join(", ") || "none") + ")");
 }
 
 // A web tab with the DevTools network log of the request host.
@@ -326,6 +346,41 @@ async function probe(c, tab, kind, tag, opts = {}) {
   return rec;
 }
 
+// Reload the copy as chrome://extensions does: DevTools Extensions.loadUnpacked
+// of the same folder (needs --enable-unsafe-extension-debugging). If that call
+// fails: chrome.runtime.reload(), and the helper extension enables the copy
+// again when Chrome left it disabled (seen in a headless run).
+async function reloadCopy(c, w, dir) {
+  const old = w.targetId;
+  let method = "Extensions.loadUnpacked";
+  try {
+    await c.send("Extensions.loadUnpacked", { path: dir });
+  } catch (e) {
+    method = "runtime.reload (" + e.message + ")";
+    await evalIn(c, w.sessionId, "setTimeout(() => chrome.runtime.reload(), 50); true").catch(() => {});
+    await sleep(1500);
+    const hw = await findWorker(c, { file: "/w.js", ms: 3000 }).catch(() => null);
+    if (hw) {
+      const st = await evalIn(c, hw.sessionId, `chrome.management.get(${JSON.stringify(w.extId)}).then((x) => [x.enabled, x.disabledReason || ""])`).catch((err) => [null, err.message]);
+      if (st[0] === false) {
+        method += "; left disabled (" + st[1] + "), enabled again by the helper";
+        await evalIn(c, hw.sessionId, `chrome.management.setEnabled(${JSON.stringify(w.extId)}, true).then(() => true)`).catch(() => {});
+      }
+    }
+  }
+  await sleep(1000);
+  const nw = await findWorker(c, { notTarget: old, wakeId: w.extId });
+  await sleep(1000);
+  return { w: nw, method };
+}
+
+// One fetch from a new web tab: does the rule still act ("served"), or does
+// the block act ("blocked")?
+async function effect(c, tag) {
+  const tab = await openTab(c, `http://${PAGE_HOSTS[0]}/page`);
+  try { return (await probe(c, tab, "fetch", tag)).result; } finally { await tab.close(); }
+}
+
 async function addRules(c, w, rules) {
   for (const r of rules) if (!ruleShapeOk(r)) throw new Error("rule shape check failed: " + JSON.stringify(r));
   return evalIn(c, w.sessionId, `(async () => {
@@ -406,11 +461,11 @@ async function main() {
     failed = true;
     return;
   }
-  report.scenarios["request-only"] = await basicScenario("request-only", { hosts: [`http://*.${REQUEST_HOST.split(".").slice(-2).join(".")}/*`] }, xhrRule, ["fetch"]);
-  console.log("request-only: " + summarize(report.scenarios["request-only"]));
+  if (want("request-only")) report.scenarios["request-only"] = await basicScenario("request-only", { hosts: [`http://*.${REQUEST_HOST.split(".").slice(-2).join(".")}/*`] }, xhrRule, ["fetch"]);
+  if (want("request-only")) console.log("request-only: " + summarize(report.scenarios["request-only"]));
 
   // 2. Optional hosts only, no grant (U1, U14 part).
-  await step("optional", async () => {
+  if (want("optional")) await step("optional", async () => {
     const name = "optional";
     const dir = makeCopy(name, { optionalAll: true });
     report.scenarios[name] = await withChrome(name, [dir], async (c) => {
@@ -441,7 +496,7 @@ async function main() {
   });
 
   // 3. Fixed access to all sites: each type (U12), headers (U2, U5, U6), U8, U13.
-  await step("granted", async () => {
+  if (want("granted")) await step("granted", async () => {
     const name = "granted";
     const variant = { hosts: [...STAND_IN_ORIGINS] };
     const dir = makeCopy(name, variant);
@@ -449,71 +504,78 @@ async function main() {
     const prof = fs.mkdtempSync(path.join(os.tmpdir(), "adgecko-stand-in-profile-"));
     const out = { variant };
     report.scenarios[name] = out;
-    await withChrome(name, [dir, helper], async (c) => {
-      let w = await findWorker(c);
-      await sleep(1500);
-      out.extId = w.extId;
-      out.perms = await permState(c, w);
-      out.ruleIds = await addRules(c, w, allRules);
-      const tab = await openTab(c, `http://${PAGE_HOSTS[0]}/page`);
-      out.probes = [];
-      for (const k of ["fetch", "xhr", "script", "stylesheet", "image", "media"]) out.probes.push(await probe(c, tab, k, `${name}-${k}`));
-      out.probes.push(await probe(c, tab, "fetch", `${name}-fetch-cred`, { credentials: true }));
-      out.probes.push(await probe(c, tab, "xhr", `${name}-xhr-cred`, { credentials: true }));
-      out.probes.push(await probe(c, tab, "sw", `${name}-sw`));
-      out.direct = await evalIn(c, tab.sessionId, `fetch("chrome-extension://${w.extId}/src/stand-ins/noop.json").then(async (r) => ({ ok: r.ok, status: r.status, text: await r.text() }), (e) => ({ error: String(e.message) }))`);
-      await tab.close();
-      // U13: reload.
-      out.u13 = { before: await standInIds(c, w) };
-      const t0 = w.targetId;
-      await evalIn(c, w.sessionId, "setTimeout(() => chrome.runtime.reload(), 50); true").catch(() => {});
-      await sleep(1500);
-      w = await findWorker(c, { notTarget: t0 });
-      await sleep(1000);
-      out.u13.afterReload = await standInIds(c, w);
-      // U13: update (the copy gets a higher version, then a reload).
-      await addRules(c, w, allRules);
-      writeManifest(dir, { ...variant, version: BASE_MANIFEST.version + ".1" });
-      const t1 = w.targetId;
-      await evalIn(c, w.sessionId, "setTimeout(() => chrome.runtime.reload(), 50); true").catch(() => {});
-      await sleep(1500);
-      w = await findWorker(c, { notTarget: t1 });
-      await sleep(1000);
-      out.u13.updatedVersion = await evalIn(c, w.sessionId, "chrome.runtime.getManifest().version");
-      out.u13.afterUpdate = await standInIds(c, w);
-      // U13: disable and enable through the helper extension.
-      await addRules(c, w, allRules);
-      out.u13.beforeDisable = await standInIds(c, w);
-      try {
-        const hw = await findWorker(c, { file: "/w.js" });
-        const t2 = w.targetId;
-        out.u13.disable = await evalIn(c, hw.sessionId, `(async () => {
-          await chrome.management.setEnabled(${JSON.stringify(w.extId)}, false);
-          await new Promise((r) => setTimeout(r, 800));
-          await chrome.management.setEnabled(${JSON.stringify(w.extId)}, true);
-          return (await chrome.management.get(${JSON.stringify(w.extId)})).enabled;
-        })()`);
-        w = await findWorker(c, { notTarget: t2 });
+    try {
+      await withChrome(name, [dir, helper], async (c) => {
+        let w = await findWorker(c);
+        await sleep(1500);
+        out.extId = w.extId;
+        out.perms = await permState(c, w);
+        out.ruleIds = await addRules(c, w, allRules);
+        const tab = await openTab(c, `http://${PAGE_HOSTS[0]}/page`);
+        out.probes = [];
+        for (const k of ["fetch", "xhr", "script", "stylesheet", "image", "media"]) out.probes.push(await probe(c, tab, k, `${name}-${k}`));
+        out.probes.push(await probe(c, tab, "fetch", `${name}-fetch-cred`, { credentials: true }));
+        out.probes.push(await probe(c, tab, "xhr", `${name}-xhr-cred`, { credentials: true }));
+        out.probes.push(await probe(c, tab, "sw", `${name}-sw`));
+        out.direct = await evalIn(c, tab.sessionId, `fetch("chrome-extension://${w.extId}/src/stand-ins/noop.json").then(async (r) => ({ ok: r.ok, status: r.status, text: await r.text() }), (e) => ({ error: String(e.message) }))`);
+        await tab.close();
+        // U13: reload, as the Reload button of chrome://extensions does.
+        out.u13 = { before: await standInIds(c, w) };
+        let r = await reloadCopy(c, w, dir);
+        w = r.w;
+        out.u13.reloadMethod = r.method;
+        out.u13.afterReload = await standInIds(c, w);
+        out.u13.effectAfterReload = await effect(c, "granted-after-reload");
+        // U13: update (the copy gets a higher version, then a reload).
+        if (!out.u13.afterReload.length) await addRules(c, w, allRules);
+        writeManifest(dir, { ...variant, version: BASE_MANIFEST.version + ".1" });
+        r = await reloadCopy(c, w, dir);
+        w = r.w;
+        out.u13.updateMethod = r.method;
+        out.u13.updatedVersion = await evalIn(c, w.sessionId, "chrome.runtime.getManifest().version");
+        out.u13.afterUpdate = await standInIds(c, w);
+        out.u13.effectAfterUpdate = await effect(c, "granted-after-update");
+        // U13: disable and enable through the helper extension.
+        if (!out.u13.afterUpdate.length) await addRules(c, w, allRules);
+        out.u13.beforeDisable = await standInIds(c, w);
+        try {
+          const hw = await findWorker(c, { file: "/w.js" });
+          const t2 = w.targetId;
+          out.u13.disable = await evalIn(c, hw.sessionId, `(async () => {
+            await chrome.management.setEnabled(${JSON.stringify(w.extId)}, false);
+            await new Promise((r) => setTimeout(r, 800));
+            await chrome.management.setEnabled(${JSON.stringify(w.extId)}, true);
+            return (await chrome.management.get(${JSON.stringify(w.extId)})).enabled;
+          })()`);
+          w = await findWorker(c, { notTarget: t2, wakeId: out.extId });
+          await sleep(1000);
+          out.u13.afterDisableEnable = await standInIds(c, w);
+          out.u13.effectAfterDisableEnable = await effect(c, "granted-after-disable-enable");
+        } catch (e) {
+          out.u13.disableError = e.message;
+        }
+        if (!(out.u13.afterDisableEnable || []).length) await addRules(c, w, allRules);
+        out.u13.beforeRestart = await standInIds(c, w);
+      }, { profile: prof, keepProfile: true });
+      // U13: browser restart with the same profile.
+      await withChrome(name + "-restart", [dir, helper], async (c) => {
+        const w = await findWorker(c, { wakeId: out.extId });
         await sleep(1000);
-        out.u13.afterDisableEnable = await standInIds(c, w);
-      } catch (e) {
-        out.u13.disableError = e.message;
-      }
-      await addRules(c, w, allRules);
-      out.u13.beforeRestart = await standInIds(c, w);
-    }, { profile: prof, keepProfile: true });
-    // U13: browser restart with the same profile.
-    await withChrome(name + "-restart", [dir, helper], async (c) => {
-      const w = await findWorker(c);
-      await sleep(1000);
-      out.u13.afterRestart = await standInIds(c, w);
-    }, { profile: prof });
+        out.u13.afterRestart = await standInIds(c, w);
+        out.u13.effectAfterRestart = await effect(c, "granted-after-restart");
+      }, { profile: prof });
+    } finally {
+      // The first launch keeps its profile for the restart: remove it here
+      // also when that launch failed.
+      try { fs.rmSync(prof, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch { /* checked below */ }
+      if (fs.existsSync(prof)) report.errors.push(name + ": a throwaway profile was not removed");
+    }
     console.log("granted: " + summarize(out));
     console.log("granted U13: " + JSON.stringify(out.u13));
   });
 
   // 4. use_dynamic_url (U2, U8): two launches, two page origins.
-  for (const run of [1, 2]) await step("dynamic-" + run, async () => {
+  if (want("dynamic")) for (const run of [1, 2]) await step("dynamic-" + run, async () => {
     const name = "dynamic-" + run;
     const variant = { hosts: [...STAND_IN_ORIGINS], dynamicUrl: true };
     const dir = makeCopy("dynamic", variant); // same folder: same extension id in both launches
@@ -559,7 +621,7 @@ log("probe page ready");
 async function owner() {
   fs.mkdirSync(OUT, { recursive: true });
   const dir = makeCopy("owner", { optionalAll: true }, { "src/stand-ins-probe.html": OWNER_PAGE, "src/stand-ins-probe.js": OWNER_JS });
-  const c = await launch({ extDirs: [dir], headless: false });
+  const c = await launch({ extDirs: [dir], headless: OWNER_HEADLESS });
   const w = await findWorker(c);
   const probePage = await openTab(c, `chrome-extension://${w.extId}/src/stand-ins-probe.html`);
   const web = await openTab(c, `http://${PAGE_HOSTS[0]}/page`);
@@ -569,6 +631,7 @@ async function owner() {
   console.log("Steps: Give access; Add stand-in rule; then Site access On click, On specific sites, the restricted sites, the toolbar menu; then Remove access. Ctrl+C ends the run.");
   let stop = false;
   process.on("SIGINT", () => { stop = true; });
+  if (OWNER_SECONDS > 0) setTimeout(() => { stop = true; }, OWNER_SECONDS * 1000);
   let n = 0;
   let seen = 0;
   while (!stop) {
