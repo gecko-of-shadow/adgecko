@@ -1079,13 +1079,23 @@ if (chrome.alarms && chrome.alarms.onAlarm) {
 // asks it when it opens), so it ends at most about 3 hours late, and at once
 // when the popup opens. The siteOverrides write starts syncFromSettings, which
 // updates the rules. Returns true when a test ended.
+// Review of 0.3.8: a popup or settings page write between the read and the
+// write must not be undone. Both keys are read again just before the write;
+// when either changed, this pass gives up (false) and the next pass ends the
+// test. The write is one set call: popupFix null means "no record" (every
+// reader takes a non-object as none: popup.js fixMap, FEAT.expireListTests).
+// chrome.storage has no transaction, so the window between the second read
+// and the set stays, but it is one storage round trip instead of the whole
+// pass. Test: test/list-test-expiry.test.js.
 async function expireListTestsNow() {
   try {
-    const s = await localGet(["popupFix", "siteOverrides"]);
+    const keys = ["popupFix", "siteOverrides"];
+    const s = await localGet(keys);
     const r = FEAT.expireListTests(s.popupFix, s.siteOverrides, Date.now());
     if (!r) return false;
-    await localSet(r.fix ? { siteOverrides: r.overrides, popupFix: r.fix } : { siteOverrides: r.overrides });
-    if (!r.fix) await new Promise((resolve) => chrome.storage.local.remove("popupFix", () => { void chrome.runtime.lastError; resolve(); }));
+    const again = await localGet(keys);
+    if (keys.some((k) => JSON.stringify(again[k]) !== JSON.stringify(s[k]))) return false;
+    await localSet({ siteOverrides: r.overrides, popupFix: r.fix || null });
     return true;
   } catch {
     return false;

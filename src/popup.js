@@ -253,14 +253,20 @@
     return info && info.host === host && info.overrideHost ? info.overrideHost : host;
   }
 
-  // Every unanswered Fix still inside its TTL, by host.
+  // Every unanswered Fix still inside its TTL, by host. A list test
+  // (lists:true) never ages out here: only the worker ends it
+  // (expireListTests), because it must also take the test's Allow off. If the
+  // popup dropped the record, its next write would save popupFix without it
+  // and the Allow would stay for good (review of 0.3.8). pendingFix() asks no
+  // question for a list test past its time. Test: test/popup-allow-page.test.js.
   function fixMap() {
     const f = all[KEYS.fix];
     const out = {};
     if (!f || typeof f !== "object") return out;
     const add = (host, e) => {
       if (typeof host !== "string" || !host || !e || typeof e !== "object") return;
-      if (typeof e.at !== "number" || Date.now() - e.at > FIX_TTL_MS) return;
+      if (typeof e.at !== "number") return;
+      if (e.lists !== true && Date.now() - e.at > FIX_TTL_MS) return;
       if (!out[host] || out[host].at < e.at) {
         out[host] = { at: e.at, prev: e.prev && typeof e.prev === "object" ? e.prev : {} };
         if (e.lists === true) out[host].lists = true;
@@ -332,6 +338,8 @@
   function pendingFix(host) {
     const fixes = fixMap();
     const key = fixKey(host, fixes);
+    // A list test past its time waits for the worker to end it: no question.
+    if (key && Date.now() - fixes[key].at > FIX_TTL_MS) return null;
     return fixIsLive(key, fixes) ? Object.assign({ host: key }, fixes[key]) : null;
   }
 

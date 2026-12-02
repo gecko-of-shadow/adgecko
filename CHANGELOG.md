@@ -6,11 +6,17 @@ Dates in this file are the owner's local date (UTC-6). The dates stored on packe
 
 ## Unreleased
 
-Not released. No change to the extension.
-
 ### Changed
 
 - Release gate proposal for concern M6 (owner decision 43, open): `docs/proposals/gate-cleanup.patch` and `docs/proposals/gate-cleanup.md`. The gate is not changed. When it is applied, section 6 reads the Twitch conflict version from `scripts/vendor-pins.json`, each run puts its scratch files in its own `mktemp` folder, four lines that printed PASS with no check are removed or print SKIP, and old comments are corrected. `test/vendor-pin.test.js` now accepts the literal of today or the read of the pin, so it passes before and after the patch.
+
+### Fixed
+
+- Clipboard guard: a `cmd` command with the colour switch before `/c` (`cmd /t:0a /c rundll32 ...`, `cmd.exe /d /t:1F /c start /min ...`) now matches. The value of `/T:fg` is two hex digits, and the switch value pattern took letters only. `cmd /t:0a /c echo hello` is still written. Test: `test/guards.test.js`. UNVERIFIED in Chrome.
+- Popup: a **Test with the ad lists off** that passed its 24 hours while the popup was open could lose its record. The popup dropped every record older than 24 hours, so its next write (Fix this site, Yes or No on another site) saved `popupFix` without the test, the worker never found it, and the site stayed allowed for good. The popup now keeps a list test until the worker ends it (and takes its Allow off), and asks no question for it after 24 hours. Test: `test/popup-allow-page.test.js`. UNVERIFIED in Chrome.
+- Worker: the end of an unanswered list test could undo a popup or settings page write. The worker read `popupFix` and `siteOverrides`, wrote `siteOverrides` back and then removed `popupFix` in a second call, so a Fix or an Allow saved in between was lost. The worker now reads both keys again just before the write and, when either changed, leaves the test to its next pass (popup open, browser start, the 3-hour check). The write is one call; a test record that ends with no other question left is stored as `popupFix: null`. Test: `test/list-test-expiry.test.js`. UNVERIFIED in Chrome.
+- Fake replies: with more than 1,000 domains on the **Allow this domain** list, a table host allowed after the 1,000th domain lost its fake reply but kept its block, because the worker makes allow rules for the first 1,000 distinct domains only; the cnn.com request loop came back. `src/settings/flags.js` now counts each domain once and stops at the same 1,000 (before: 2,000 entries, duplicates counted). A longer list no longer turns the fake replies off on every site. Test: `test/fake-replies-wiring.test.js` (1,001 domains, `brightline.tv` last; the two caps are equal). UNVERIFIED in Chrome.
+- Fake replies: `open()` again on an `XMLHttpRequest` that got a fake reply, or that was aborted, fired no `readystatechange`. The fake request never calls the native `send()`, so the native object stays in the OPENED state, and its `open()` fires nothing; a real request after its reply or after `abort()` fires `readystatechange` once, with `readyState` 1. The script now fires that event after the reply, after `abort()` and in a handler at `readyState` 2; not while the fake reply still waits (a real request there fires none either). Test: `test/fake-replies.test.js`. UNVERIFIED in Chrome.
 
 ## 0.3.8 (2026-12-01)
 

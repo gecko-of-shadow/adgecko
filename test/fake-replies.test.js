@@ -398,6 +398,8 @@ Deno.test("fake replies: a faked request sends the native events of an empty rep
   x.abort();
   assert(x.readyState === 0 && x.status === 0 && seenD.length === 0, `abort after the reply: ${x.readyState} ${x.status} ${seenD}`);
   // open() in a readystatechange handler stops the rest of the fake events.
+  // The open() itself fires readystatechange (readyState 1), as the native
+  // open() of a request at HEADERS_RECEIVED does (review of 0.3.8).
   const o = new t.win.XMLHttpRequest();
   const seenO = [];
   o.addEventListener("readystatechange", () => {
@@ -408,7 +410,7 @@ Deno.test("fake replies: a faked request sends the native events of an empty rep
   o.open("GET", "https://events.brightline.tv/track");
   o.send();
   await tick();
-  assert(JSON.stringify(seenO) === JSON.stringify(["rs2"]) && o.readyState === 1, JSON.stringify(seenO));
+  assert(JSON.stringify(seenO) === JSON.stringify(["rs2", "rs1"]) && o.readyState === 1, JSON.stringify(seenO));
 });
 
 Deno.test("fake replies: a second send() on a faked request throws InvalidStateError and never calls the native send", async () => {
@@ -445,6 +447,63 @@ Deno.test("fake replies: a second send() on a faked request throws InvalidStateE
   a.send();
   await tick();
   assert(a.status === 200 && sends() === 0, "open() after abort() is faked again");
+});
+
+// Review of 0.3.8: a faked request never calls the native send, so the
+// native object stays OPENED, and the native open() of a reused object fires
+// no event. The open() of a real request at DONE or UNSENT (after abort())
+// fires readystatechange once, with readyState 1; a request that is still
+// waiting (OPENED, send flag set) fires none. The script fires it for the
+// native one (UNVERIFIED in Chrome).
+Deno.test("fake replies: open() again on a faked request fires readystatechange once (readyState 1) after the reply or abort(), none while it waits", async () => {
+  const t = setup();
+  const track = (x) => {
+    const seen = [];
+    for (const type of ["readystatechange", "load", "loadend", "abort"]) x.addEventListener(type, () => seen.push(type + ":" + x.readyState));
+    return seen;
+  };
+  // After the fake reply (DONE).
+  const d = new t.win.XMLHttpRequest();
+  d.open("GET", "https://events.brightline.tv/track");
+  d.send();
+  await tick();
+  assert(d.readyState === 4, "the reply came");
+  const seenD = track(d);
+  d.open("GET", "https://events.brightline.tv/track");
+  assert(JSON.stringify(seenD) === JSON.stringify(["readystatechange:1"]), "after the reply: " + JSON.stringify(seenD));
+  d.send();
+  await tick();
+  assert(d.status === 200 && d.readyState === 4, "the new request is faked again");
+
+  // After abort() while the reply waits (UNSENT).
+  const a = new t.win.XMLHttpRequest();
+  a.open("GET", "https://events.brightline.tv/track");
+  a.send();
+  a.abort();
+  assert(a.readyState === 0, "aborted");
+  const seenA = track(a);
+  a.open("GET", "https://www.cnn.com/a.json");
+  assert(JSON.stringify(seenA) === JSON.stringify(["readystatechange:1"]), "after abort(): " + JSON.stringify(seenA));
+
+  // After abort() after the reply (UNSENT).
+  const b = new t.win.XMLHttpRequest();
+  b.open("GET", "https://events.brightline.tv/track");
+  b.send();
+  await tick();
+  b.abort();
+  const seenB = track(b);
+  b.open("GET", "https://events.brightline.tv/track");
+  assert(JSON.stringify(seenB) === JSON.stringify(["readystatechange:1"]), "after the reply and abort(): " + JSON.stringify(seenB));
+
+  // While the reply waits (OPENED, send flag set): no event, and the old reply never comes.
+  const w = new t.win.XMLHttpRequest();
+  w.open("GET", "https://events.brightline.tv/track");
+  w.send();
+  const seenW = track(w);
+  w.open("GET", "https://www.cnn.com/a.json");
+  await tick();
+  assert(seenW.length === 0 && w.readyState === 1, "while it waits: " + JSON.stringify(seenW));
+  assert(t.callsOf("send").length === 0, "no native send");
 });
 
 Deno.test("fake replies: open(method, url, undefined) is synchronous and goes to the native send", () => {
