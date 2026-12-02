@@ -111,7 +111,7 @@ Each script starts with a header that gives its purpose and its command line. Re
 | `src/kick.js` (frozen project file) | `src/kick.js` | 29,743 bytes, SHA-256 `b4230d325f4f4a3fda1aa73fe621d5b615c44fa6fa16e4e063896a198399d5fe` | `scripts/frozen-pins.json` |
 | uBlock Origin scriptlets (GPLv3) | `src/vendor/ubo-youtube.js`, `ubo-youtube-isolated.js` | Tag 1.75.0, commit `21f0e686506bb21b514b451c8c6cb9bf8c82d232` | `src/vendor/ubo-youtube-meta.json`; the default tag in `scripts/sync-ubo-youtube.mjs` |
 | uAssets YouTube filters (GPLv3) | The two files above, `src/vendor/ubo-youtube.css`, `src/rules/ubo-youtube-network.json` | uAssets commit `1a9e21a6373694c338ffa34e66ec9d41ca0c5939`, generated 2026-12-02 | `src/vendor/ubo-youtube-meta.json` |
-| Public Suffix List subset (MPL 2.0) | `src/threat/psl.js` | List version `2026-11-15_20-28-43_UTC`, commit `fd22c6c8b3fd7e854c1eff2194cfd4ebc9854b88`; 5,497 ICANN and 3,185 private suffixes; 120 hand-kept platform parents; 12 exact shared service hosts | Header of `src/threat/psl.js` |
+| Public Suffix List subset (MPL 2.0) | `src/threat/psl.js` | List version `2026-12-01_11-48-35_UTC`, commit `5859c65f0bb9644f1e1c885281644491d08fd776`; 5,500 ICANN and 3,253 private suffixes; 120 hand-kept platform parents; 12 exact shared service hosts | Header of `src/threat/psl.js` |
 | Packed filter lists (data) | `src/rules/*.json` | Packed 2026-11-14T22:00:32Z; one SHA-256 for each of eight sources | `src/rules/meta.json`, `threat-meta.json`, `dnr-merge-meta.json` |
 
 - The uBlock Origin port covers `www.youtube.com`, `m.youtube.com` and `youtube.com`. The meta file lists the ported filters, the skipped filters with a reason, and the local additions.

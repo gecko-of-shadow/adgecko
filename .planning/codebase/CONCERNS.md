@@ -39,12 +39,14 @@ Section 5 lists items that were checked and are not a concern now.
 
 - **What.** The extension stores parsed lists in `chrome.storage.local`. The quota is 10,485,760 bytes. The manifest does not request `unlimitedStorage`, and the gate forbids it.
 - **Evidence.** `CHANGELOG.md` (0.3.5) gives a fresh-install peak of approximately 8.1 MB. `test/final-storage-budget.test.js` permits a peak of 9,000,000 bytes, but it is ignored without a full list cache, thus CI never runs it. Measured on 2026-11-16 for 0.3.6, with the lists downloaded at 2026-11-16 20:28 UTC (scratch repack, not committed): peak 8,155,204 bytes. That is 844,796 bytes below the test limit and 2,330,556 bytes below the quota.
+- **Measured again** on 2026-12-02, with the lists downloaded at 07:55 UTC (scratch repack of `main` at `3e9f2dc`, not committed): peak 8,236,651 bytes. That is 763,349 bytes below the test limit and 2,249,109 bytes below the quota.
 - **Impact.** The upstream lists grow. If the peak goes above the quota, each refresh fails with a quota error and the lists become old. No automatic check finds the problem before a release.
 - **Action.** Run `scripts/pack-filter-lists.py`, then run the budget test with the full cache before each release, and record the peak in `TODO.md`. Do not add new stored list data before a decision about an IndexedDB store.
 
 ### H2. Package size is 3.8 % below the release gate cap
 
 - **What.** The gate fails when the package is larger than 8,000,000 bytes. On 2026-11-20 the derived package list has 64 files and 7,732,410 bytes (with `src/LICENSE.txt`). The headroom is 267,590 bytes. Before the removal of `cosmetic-sample.json`, the list had 65 files and 7,905,076 bytes.
+- **Measured again** on 2026-12-02: the derived list has 65 files. `main` at `3e9f2dc` is 7,826,822 bytes (headroom 173,178). A scratch repack of that day (not committed) gave about 7,871,261 bytes (headroom about 128,739).
 - **Evidence.** `src/rules/general-network.json` is 5,168,730 bytes. `src/rules/threat-snapshot.json` (333,354 bytes) is used only when the feed is configured (M8). The gate comments record that the cap was increased two times.
 - **Impact.** The next list repack can make the gate fail. A cap that moves with each release does not catch a runaway pack.
 - **Action.** RESOLVED on 2026-11-20 (owner decision): `src/rules/cosmetic-sample.json` (172,666 bytes, no reader) is deleted. The packer does not write it, and it is not in the package list or in the gate. OPEN: make a decision about the snapshot. Then set the cap from the measured size plus a fixed margin.
@@ -165,7 +167,7 @@ Five manifest entries run in the MAIN world. The page can see and change the sam
 
 ### M9. Public-suffix data and hand-kept platform lists have no refresh schedule
 
-- `src/threat/psl.js` is generated from the Public Suffix List of 2026-11-15. `scripts/build-psl-subset.mjs` never fetches, and no workflow runs it.
+- `src/threat/psl.js` is generated from the Public Suffix List of 2026-12-01 (`VERSION 2026-12-01_11-48-35_UTC`, refreshed on 2026-12-02; before: 2026-11-15). `scripts/build-psl-subset.mjs` never fetches, and no workflow runs it.
 - The script holds hand-kept lists: 120 platform parents (33 of them single-service), 12 exact shared service hosts and 12 regional wildcard bases.
 - **Impact.** A new public suffix or a new shared platform is not protected. One list line can then block all sites below it.
 - **Action.** Add the PSL refresh to the list-repack procedure, and record the PSL version in `TODO.md`.
