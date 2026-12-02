@@ -652,7 +652,7 @@ Deno.test({
     await nav.clipboard.writeText(DANGEROUS[0]).catch(() => { rejected = true; });
     assert(rejected && written.length === 0, "forged flag switched the guard off");
     assert(pageSaw === null, "the page read the flags through its getter");
-    for (const f of ["src/guards/clipboard.js", "src/guards/popups.js", "src/kick.js", "src/youtube.js"]) {
+    for (const f of ["src/guards/clipboard.js", "src/guards/popups.js", "src/guards/fake-replies.js", "src/kick.js", "src/youtube.js"]) {
       const s = Deno.readTextFileSync(new URL("../" + f, import.meta.url));
       assert(/const dataGet = meGetter\("data"\);/.test(s) && /const ps = portsOf\(event\);/.test(s) && !/m\.data\.f/.test(s), f + " reads the port through captured getters");
     }

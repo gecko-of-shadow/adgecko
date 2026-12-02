@@ -87,6 +87,7 @@ Remote module: four test files import `jsr:@std/assert@1`. Deno must download it
 | `scripts/merge-dnr-rules.py` | Python 3 | Merges the stream-site allow rules and the list block rules into `src/rules/general-network.json`. | No |
 | `scripts/pack-cosmetic.mjs` | Deno | Builds `src/rules/cosmetic-rules.json` from the list cache. | No |
 | `scripts/build-threat-rules.mjs` | Deno | Builds the three `threat-*` files from the list cache with the runtime parser. It stops if a list hash does not agree with `meta.json`. | No |
+| `scripts/build-fake-replies.mjs` | Deno | Builds the reply table block in `src/guards/fake-replies.js` from `scripts/fake-reply-sources.json` and the committed packed rules. | No |
 | `scripts/build-psl-subset.mjs` | Deno | Builds `src/threat/psl.js` and one data block in `src/guards/popups.js` from a local Public Suffix List file. | No |
 | `scripts/sync-ubo-youtube.mjs` | Deno; starts `git` | Writes the five uBlock Origin YouTube files. It runs upstream code from a pinned commit. | Yes |
 | `scripts/update-twitch-vendor.mjs` | Deno, limited permissions | Replaces the vendored Twitch file and writes `scripts/vendor-pins.json`. | Yes |

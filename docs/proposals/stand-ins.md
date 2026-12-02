@@ -2,7 +2,7 @@
 
 [← Back to the README](../../README.md)
 
-Status: plan only. No code exists yet. The owner decisions in section 4 are open. Code lines refer to `origin/main` at `141df09`. The list counts come from the list cache of 2026-11-14.
+Status: Part A is built and switched on (owner decisions 26 to 29 of 2026-12-01, with the recommended answers; stage A1 table only). The three patches `docs/proposals/gate-fake-replies.patch`, `docs/proposals/fake-replies-wiring.patch` and `docs/proposals/fake-replies-docs.patch` are applied and stay as the record. Part B is a plan only. The other owner decisions in section 4 are open. Code lines refer to `origin/main` at `141df09`. The list counts come from the list cache of 2026-11-14.
 
 ## 1. Summary
 
@@ -126,7 +126,7 @@ State these limits in `docs/how-it-works.md`.
    - Switch off, a host that is not listed, or a scheme other than `http` and `https`: the script calls the native function. The arguments do not change.
    - Switch on and a listed host: the script gives the fake reply.
 8. **Fake `fetch`.** A resolved promise with a `Response`: status 200, empty body.
-9. **Fake `XMLHttpRequest`.** A `WeakSet` holds the faked requests. After a timer, the request shows `readyState` 4, status 200 and an empty text. The script sends `readystatechange`, `load` and `loadend`.
+9. **Fake `XMLHttpRequest`.** A `WeakMap` holds the fake state of each faked request. `send()` sends `loadstart`. After a timer, the request shows `readyState` 2 and then 4, status 200 and an empty text. The script sends `readystatechange` (2), `progress`, `readystatechange` (4), `load` and `loadend`. A second `send()` throws `InvalidStateError`. `abort()` sends `readystatechange`, `abort` and `loadend`, then shows `readyState` 0. The order follows the XMLHttpRequest standard; UNVERIFIED in Chrome.
 10. **Fail-open.** An internal error calls the native function. The request then goes to the network, and the DNR block stops it.
 11. The script counts nothing, stores nothing and sends nothing. It sends no ping for the toolbar dot.
 
@@ -179,7 +179,7 @@ Recommendation: **on by default, with the stage A1 table only**, after the owner
   - a covered `@@` pair and an entity domain give no entry.
 - `test/fake-replies-wiring.test.js`, the wiring (held until the gate patch, section 5):
   - the manifest lists the file only in the guards entry;
-  - `flags.js` sends true only with `fakeReplies` and `network` both on;
+  - `flags.js` sends true only with `fakeReplies` and `network` both on, and never in a frame under a stream site;
   - **Allow this site** and the general switch give false;
   - the script starts with the switch off.
 - Tests that change: `test/settings.test.js` (`F.IDS`, the list of page-world files), `test/hardening.test.js` (`OWNED_PAGE`), `test/packaging.test.js`.

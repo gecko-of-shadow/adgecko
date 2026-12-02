@@ -58,6 +58,7 @@ The column "Context" uses these words: SW (service worker), CS-n (content script
 | `settings/flags.js` | CS-8, CS-9, CS-10 | Gives feature switches to page-world scripts through a private `MessagePort`. |
 | `guards/clipboard.js` | CS-11 | Feature `guardClipboard`: stops pages that copy shell commands. |
 | `guards/popups.js` | CS-11 | Feature `guardPopups` (default off): blocks pop-ups without a user gesture. Contains one generated data block (`POPUP-PSL` markers). |
+| `guards/fake-replies.js` | CS-11 | Feature `fakeReplies` (default on, owner decision 27): it answers page `XMLHttpRequest` and `fetch` calls to listed blocked hosts with an empty reply, on the pages of its table only. Contains one generated data block (`FAKE-REPLY-TABLE` markers). |
 | `threat/compile.js` | SW, SETTINGS | Makes threat block rules at priority 2,000,010. Holds `THREAT_LISTS`. |
 | `threat/protected-hosts.js` | SW | The one list of hosts that a threat rule must not match. |
 | `threat/psl.js` | SW, SETTINGS | Generated. Public Suffix List subset and platform lists. |

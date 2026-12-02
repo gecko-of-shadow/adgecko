@@ -1,0 +1,7 @@
+{
+  "_note": "Curated input of the fake-reply table (docs/proposals/stand-ins.md, Part A, section 2.4). Each entry is one scriptlet line of a general list, copied as text, with the list name. A person adds a line only after a look at the site. Only no-xhr-if and no-fetch-if lines with one plain host argument convert. scripts/build-fake-replies.mjs applies rules 1 to 7 and writes the table block of src/guards/fake-replies.js. Stage A1 (owner decision 27): the two brightline lines only. A wider table is owner decision 30.",
+  "lines": [
+    { "list": "adguard_base", "line": "cnn.com##+js(no-xhr-if, brightline.tv)" },
+    { "list": "adguard_base", "line": "discoveryplus.com,hbomax.com##+js(no-xhr-if, brightline.tv)" }
+  ]
+}
