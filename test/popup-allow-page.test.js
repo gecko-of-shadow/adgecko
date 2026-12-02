@@ -705,3 +705,38 @@ Deno.test("the scope line follows the switches: no claim that a filter is on whe
   assertEquals(second, "Off here now: the ad lists, malware blocking, ad box hiding, the clipboard guard and the pop-up guard. Frames from addresses outside news.example.com keep their own filters.");
   assert(!second.includes("Still on"), "nothing is claimed to stay on: " + second);
 });
+
+// Review of 0.3.8: a list test that passes its 24 hours while a popup is
+// open on another site. The popup's next write (Fix this site there) must
+// keep the record, so the worker still finds it and takes its Allow off.
+// Before, fixMap() aged the record out and the write dropped it: the Allow
+// stayed for good.
+Deno.test("an expired list test keeps its record through a popup write on another site, so its Allow still ends", async () => {
+  const realNow = Date.now;
+  const DAY = 24 * 60 * 60 * 1000;
+  const t0 = realNow();
+  const writes = [];
+  const storage = new Proxy(ON(), {
+    set(t, k, v) {
+      if (k === "popupFix") writes.push(structuredClone(v));
+      t[k] = v;
+      return true;
+    },
+  });
+  storage.siteOverrides = { "news.example.com": { enabled: false } };
+  storage.popupFix = { host: "news.example.com", at: t0 - DAY + 2000, prev: {}, lists: true };
+  writes.length = 0;
+  try {
+    // The popup opens 2 s before the end of the test; the click comes 5 s after it.
+    const p = await openPopup({ pageHref: "https://shop.example.org/", storage });
+    globalThis.Date.now = () => t0 + 7000;
+    await p.el["fix-site"].fire("click");
+    assert(writes.length >= 1, "the Fix wrote popupFix");
+    const w = writes[0];
+    const kept = w && (w.host === "news.example.com" ? w : w.others && w.others["news.example.com"]);
+    assert(kept && kept.lists === true, "the popup write keeps the list test: " + JSON.stringify(w));
+    assertEquals(storage.siteOverrides["news.example.com"], undefined, "the worker found the record and took the Allow off");
+  } finally {
+    globalThis.Date.now = realNow;
+  }
+});

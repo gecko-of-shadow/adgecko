@@ -108,8 +108,9 @@ function installClipboardGuard(target) {
     { id: "download-pipe-iex", re: /\b(?:iwr|irm|invoke-webrequest|invoke-restmethod|curl|wget)\b[^\n|]{0,300}\|\s*(?:iex|invoke-expression)\b/i },
     { id: "iex-download", re: /\b(?:iex|invoke-expression)\b[^\n]{0,40}\(?\s*(?:iwr|irm|invoke-webrequest|invoke-restmethod|new-object\s+net\.webclient)/i },
     // Other switches can come before /c (cmd /q /c, cmd.exe /v:on /c), and
-    // cmd/c needs no space.
-    { id: "cmd-chain", re: /\bcmd(?:\.exe)?(?:\s*\/[a-bd-jl-z](?::[a-z]{1,3})?){0,4}\s*\/[ck]\b[^\n]{0,300}(?:mshta|curl|wget|bitsadmin|certutil|powershell|pwsh|rundll32|regsvr32|msiexec|start\s+\/min)/i },
+    // cmd/c needs no space. A switch value can hold digits: the colour switch
+    // /T:fg takes two hex digits (cmd /t:0a /c). Test: test/guards.test.js.
+    { id: "cmd-chain", re: /\bcmd(?:\.exe)?(?:\s*\/[a-bd-jl-z](?::[0-9a-z]{1,3})?){0,4}\s*\/[ck]\b[^\n]{0,300}(?:mshta|curl|wget|bitsadmin|certutil|powershell|pwsh|rundll32|regsvr32|msiexec|start\s+\/min)/i },
     { id: "mshta", re: /\bmshta(?:\.exe)?\s+["']?(?:https?:|vbscript:|javascript:|\\\\)/i },
     { id: "bitsadmin", re: /\bbitsadmin(?:\.exe)?\s+\/transfer\b/i },
     { id: "certutil", re: /\bcertutil(?:\.exe)?\s+[^\n]{0,80}-urlcache\b/i },
