@@ -10,6 +10,7 @@ Dates in this file are the owner's local date (UTC-6). The dates stored on packe
 
 - Clipboard guard: a `cmd` command with the colour switch before `/c` (`cmd /t:0a /c rundll32 ...`, `cmd.exe /d /t:1F /c start /min ...`) now matches. The value of `/T:fg` is two hex digits, and the switch value pattern took letters only. `cmd /t:0a /c echo hello` is still written. Test: `test/guards.test.js`. UNVERIFIED in Chrome.
 - Popup: a **Test with the ad lists off** that passed its 24 hours while the popup was open could lose its record. The popup dropped every record older than 24 hours, so its next write (Fix this site, Yes or No on another site) saved `popupFix` without the test, the worker never found it, and the site stayed allowed for good. The popup now keeps a list test until the worker ends it (and takes its Allow off), and asks no question for it after 24 hours. Test: `test/popup-allow-page.test.js`. UNVERIFIED in Chrome.
+- Worker: the end of an unanswered list test could undo a popup or settings page write. The worker read `popupFix` and `siteOverrides`, wrote `siteOverrides` back and then removed `popupFix` in a second call, so a Fix or an Allow saved in between was lost. The worker now reads both keys again just before the write and, when either changed, leaves the test to its next pass (popup open, browser start, the 3-hour check). The write is one call; a test record that ends with no other question left is stored as `popupFix: null`. Test: `test/list-test-expiry.test.js`. UNVERIFIED in Chrome.
 
 ## 0.3.8 (2026-12-01)
 
