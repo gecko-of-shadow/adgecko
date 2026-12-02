@@ -165,7 +165,7 @@ Five manifest entries run in the MAIN world. The page can see and change the sam
 
 ### M9. Public-suffix data and hand-kept platform lists have no refresh schedule
 
-- `src/threat/psl.js` is generated from the Public Suffix List of 2026-11-15. `scripts/build-psl-subset.mjs` never fetches, and no workflow runs it.
+- `src/threat/psl.js` is generated from the Public Suffix List of 2026-12-01 (`VERSION 2026-12-01_11-48-35_UTC`, refreshed on 2026-12-02; before: 2026-11-15). `scripts/build-psl-subset.mjs` never fetches, and no workflow runs it.
 - The script holds hand-kept lists: 120 platform parents (33 of them single-service), 12 exact shared service hosts and 12 regional wildcard bases.
 - **Impact.** A new public suffix or a new shared platform is not protected. One list line can then block all sites below it.
 - **Action.** Add the PSL refresh to the list-repack procedure, and record the PSL version in `TODO.md`.

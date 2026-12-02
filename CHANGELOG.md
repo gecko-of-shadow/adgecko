@@ -4,6 +4,12 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## Unreleased
+
+### Changed
+
+- Malware blocking: the public-suffix data in `src/threat/psl.js` is now from the Public Suffix List of 2026-12-01 (`VERSION 2026-12-01_11-48-35_UTC`; before: 2026-11-15). It has 5,500 ICANN and 3,253 private suffixes (before: 5,497 and 3,185). The hand-kept platform lists do not change. No host of the packed rules is newly refused. The file grows by 1,141 bytes. Tests: `test/psl.test.js` and the threat tests. UNVERIFIED in Chrome (`CONCERNS.md` M9).
+
 ## 0.3.8 (2026-12-01)
 
 The changes of PRs 22 to 27 and 30 to 43 after 0.3.7. The larger ones: fake replies stop the request loop on cnn.com; the popup has a two-step **Something broke?** test; the master switch also stops the YouTube network rules; list exceptions for subdomains and request types work; an opt-in YouTube start-time log. Tested on 2026-12-01 with `scripts/chrome-live.mjs` in Chrome for Testing 155 (headless, not signed in, throwaway profiles), on live sites: the popup on three news sites, ad blocking, the cnn.com loop and the fake replies, **Allow this site** and **Fix this site**, ordinary sites, the clipboard guard, YouTube and Kick: 27 PASS, 0 FAIL, 2 SKIP, on the code of this release (SKIP: cnn.com holds its ads behind a consent banner; no playable live Twitch channel was found in that run. A Twitch channel played in the run one hour before, on the same Twitch code). Not tested on the owner's PC or in a signed-in Chrome: every item below is UNVERIFIED there. Known, not changed: the YouTube start wait of 4 to 12 s (`docs/youtube-slow-start.md`); the uBlock Origin YouTube filters are those of 0.3.7 (uAssets `900a2a3`), and the weekly drift check is red since 2026-11-30 because upstream changed the payload that two local patches edit.
