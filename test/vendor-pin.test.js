@@ -35,8 +35,15 @@ Deno.test("every pin site agrees with the pin (the update script would change no
     assert(applyRules(site.file, text, site.rules) === text, site.file + " does not match the pin");
   }
   assert(pinJson(pin) === await read("scripts/vendor-pins.json"), "pin file is in the script's own format");
-  // The release gate is not edited by the script; its literal must still agree.
-  assert((await read("scripts/release-gate.sh")).includes('"ourTwitchAdSolutionsVersion = ' + pin.conflict_version + '"'), "release gate section 6 literal");
+  // The release gate is not edited by the script. Section 6 either holds the
+  // number as a literal that agrees with the pin, or reads it from the pin
+  // (docs/proposals/gate-cleanup.patch, owner decision 43). Both forms pass.
+  const gate = await read("scripts/release-gate.sh");
+  const literal = gate.includes('"ourTwitchAdSolutionsVersion = ' + pin.conflict_version + '"');
+  const fromPin = gate.includes('"ourTwitchAdSolutionsVersion = ${CONFLICT_VERSION}"') &&
+    /\["twitch"\]\["conflict_version"\].*"\$ROOT\/scripts\/vendor-pins\.json"/.test(gate) &&
+    !/ourTwitchAdSolutionsVersion = \d/.test(gate);
+  assert(literal || fromPin, "release gate section 6: a literal equal to the pin, or the read of scripts/vendor-pins.json");
 });
 
 Deno.test("pin sites: a new version rewrites every site; a lost anchor stops the update", async () => {

@@ -1,0 +1,206 @@
+diff --git a/scripts/release-gate.sh b/scripts/release-gate.sh
+--- a/scripts/release-gate.sh
++++ b/scripts/release-gate.sh
+@@ -2,10 +2,11 @@
+ # Release smoke for Adgecko: package, security, hosts, deno, light fuzz.
+ # Local only — does not phone home. Requires deno, python3, and ripgrep (rg).
+ #
+-# General-adblock beta (Phase 0): allows declarativeNetRequest + storage + alarms
+-# (one 3 h alarm) and, once configured, one signed-feed host; packs
+-# src/rules/*, and refuses stronger host/read permissions, background workers,
+-# and any chrome.* use in stream playback files.
++# Allows declarativeNetRequest + storage + alarms (the 3 h gecko-refresh alarm
++# and its one-shot retry), the filter-list hosts and, once configured, one
++# signed-feed host; one service worker (src/general-background.js); packs
++# src/rules/*. Refuses other permissions, optional permissions, other hosts,
++# and any chrome.* use in the stream playback files.
+ set -euo pipefail
+ 
+ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+@@ -78,6 +79,11 @@
+ fail() { echo "FAIL  $*"; FAILS=$((FAILS + 1)); }
+ section() { echo; echo "=== $* ==="; }
+ 
++# Scratch files of this run. Each run has its own folder: two gate runs at the
++# same time must not mix their results.
++GATE_TMP="$(mktemp -d /tmp/gate-scratch.XXXXXX)"
++trap 'rm -rf "$GATE_TMP"' EXIT
++
+ REQUIRED=(
+   manifest.json
+   src/popup.html
+@@ -144,7 +150,8 @@
+ # checks that); settings page, guards, threat tier and signed-feed client added 2026-11-02.
+ ALLOWED_RE='^(manifest\.json|src/popup\.html|src/popup\.js|src/popup\.css|src/settings\.html|src/settings\.js|src/settings/(features|flags)\.js|src/guards/(clipboard|popups|fake-replies)\.js|src/threat/(psl|protected-hosts|compile)\.js|src/feed/(config|keys|canonical|schema|verify|compile|client)\.js|src/rules/threat-(network|snapshot|meta)\.json|src/general-settings\.js|src/general-background\.js|src/general/(cosmetic-parse|filter-options|never-block-captcha|update)\.js|src/vendor/video-swap-new\.user\.js|src/vendor/LICENSE-TwitchAdSolutions|src/vendor/README\.md|src/vendor/ubo-youtube(-isolated)?\.js|src/vendor/ubo-youtube\.css|src/vendor/ubo-youtube-meta\.json|src/vendor/LICENSE-uBlock\.md|src/vendor/LICENSE-uBlock-GPLv3\.txt|src/rules/ubo-youtube-network\.json|src/youtube\.js|src/kick\.js|src/rules/general-network\.json|src/rules/CREDIT-EasyList\.txt|src/rules/LICENSES\.md|src/rules/README\.md|src/rules/meta\.json|src/rules/dnr-merge-meta\.json|src/rules/packed-cross\.json|src/rules/cosmetic-rules\.json|src/cosmetic\.js|src/cosmetic\.css|src/cosmetic-hide\.css|src/youtube-ads\.css|src/twitch-directory-ads\.js|src/LICENSE-EasyList\.txt|src/LICENSE\.txt|icons/icon(16|48|128)(-working|-off)?\.png)$'
+ 
+-# YouTube is the beta script (spinner + search cards). The Twitch vendor stays at main.
++# Frozen stream playback files: each must match origin/main (section 1b) and its
++# SHA-256 pin in scripts/frozen-pins.json. A change needs the owner's approval.
+ PLAYBACK_FILES=(
+   src/vendor/video-swap-new.user.js
+   src/kick.js
+@@ -196,7 +203,7 @@
+   for r in "${REQUIRED[@]}"; do
+     SIZE=$((SIZE + $(stat -c%s "$PKG/$r" 2>/dev/null || stat -f%z "$PKG/$r")))
+   done
+-  pass "repo mode: allowlist checked on shippable paths only"
++  echo "SKIP  strict file allowlist (repo mode: only the shippable paths are checked)"
+ fi
+ if [[ "$ALLOW_OK" -eq 1 ]]; then pass "shippable file allowlist"; else fail "shippable file allowlist"; fi
+ # Every file the manifest (worker, content scripts, rulesets, pages, icons), the
+@@ -242,8 +249,8 @@
+   fail "popup files missing"
+ fi
+ if [[ -f "$PKG/popup.html" || -f "$PKG/popup.js" ]]; then fail "popup must live in src/ (zip holds manifest.json, src/, icons/ only)"; else pass "popup lives in src/"; fi
+-if rg -n --pcre2 '<script(?![^>]*\bsrc="popup\.js")|onclick=|javascript:' "$PKG/src/popup.html" >/tmp/gate-popup.txt 2>/dev/null; then
+-  cat /tmp/gate-popup.txt
++if rg -n --pcre2 '<script(?![^>]*\bsrc="popup\.js")|onclick=|javascript:' "$PKG/src/popup.html" >"$GATE_TMP/popup.txt" 2>/dev/null; then
++  cat "$GATE_TMP/popup.txt"
+   fail "popup.html must load only popup.js"
+ else
+   pass "popup.html loads only popup.js"
+@@ -349,7 +356,8 @@
+ m = json.load(open(sys.argv[1]))
+ rules_path = sys.argv[2]
+ bad = []
+-# DNR + storage, plus the popup UI worker. No host access and no auto-update.
++# DNR + storage + alarms and the UI worker. Host access to the filter-list hosts
++# only (plus the feed host once configured). No auto-update key.
+ forbidden_keys = ("externally_connectable", "oauth2", "key")
+ # Allow-list of top-level keys (review 2026-11-16), taken from manifest.json at
+ # 0.3.5. Any other key (update_url, content_security_policy, sandbox,
+@@ -432,7 +440,7 @@
+         if not path.startswith("src/rules/") or not path.endswith(".json"):
+             bad.append(f"ruleset path out of src/rules/: {path!r}")
+         if r.get("id") == "general" and r.get("enabled") is not True:
+-            bad.append("general ruleset must be enabled by default (Phase 0 default On)")
++            bad.append("general ruleset must be enabled by default")
+         if r.get("id") == "general" and path != "src/rules/general-network.json":
+             bad.append(f"general ruleset path must be src/rules/general-network.json, got {path!r}")
+ 
+@@ -565,10 +573,6 @@
+         print("FAIL  high-priority allow rules missing host", h); sys.exit(1)
+ print("PASS  DNR hard-excludes Twitch + YouTube family + Kick (incl. video hosts)")
+ 
+-# Kick read-only note: v0.2.4 beta content script is kick.com only; IVS worker is
+-# same-origin; live-video.net is the Amazon IVS media host used beside Kick.
+-print("PASS  Kick video host live-video.net included from beta/IVS read-only pass")
+-
+ # Security review M-9: every packed ruleset (not only general-network.json) is
+ # a JSON array of well-formed rules with unique ids, and the enabled ones stay
+ # under Chrome's guaranteed 30,000 static rules together.
+@@ -626,15 +630,15 @@
+ # call and rejects anything but literals.
+ DANGER_PAT='\beval\s*\(|\.innerHTML\s*=|document\.write\s*\(|importScripts\s*\(|chrome\.identity|browser\.identity|navigator\.sendBeacon|geolocation|webkitRTCPeerConnection|\bRTCPeerConnection\b'
+ # Scan JS under src/ but skip rules JSON (not JS). Cosmetic may use style injection.
+-if rg -n --pcre2 "$DANGER_PAT" "$SCAN_ROOT" --glob '*.js' >/tmp/gate-danger-raw.txt 2>/dev/null; then
++if rg -n --pcre2 "$DANGER_PAT" "$SCAN_ROOT" --glob '*.js' >"$GATE_TMP/danger-raw.txt" 2>/dev/null; then
+   set +e
+-  rg -v 'video-swap-new\.user\.js:[0-9]+:.*eval\(workerString\)' /tmp/gate-danger-raw.txt \
++  rg -v 'video-swap-new\.user\.js:[0-9]+:.*eval\(workerString\)' "$GATE_TMP/danger-raw.txt" \
+     | rg -v 'video-swap-new\.user\.js:[0-9]+:.*adBlockDiv\.innerHTML = ' \
+     | rg -v --pcre2 'general-background\.js:[0-9]+:importScripts\((\s*"[^"\\]*"\s*,?)+\s*(\);)?\s*\r?$' \
+-    >/tmp/gate-danger.txt
++    >"$GATE_TMP/danger.txt"
+   set -e
+-  if [[ -s /tmp/gate-danger.txt ]]; then
+-    cat /tmp/gate-danger.txt
++  if [[ -s "$GATE_TMP/danger.txt" ]]; then
++    cat "$GATE_TMP/danger.txt"
+     fail "dangerous API hits in packaged src"
+   else
+     pass "no unexpected eval/innerHTML/identity/beacon/RTC (video-swap-new worker eval + banner allowed)"
+@@ -643,8 +647,8 @@
+   pass "no eval/innerHTML/identity/beacon/RTC in packaged src"
+ fi
+ 
+-if rg -n 'new Function\s*\(' "$SCAN_ROOT" --glob '*.js' >/tmp/gate-fn.txt 2>/dev/null; then
+-  cat /tmp/gate-fn.txt
++if rg -n 'new Function\s*\(' "$SCAN_ROOT" --glob '*.js' >"$GATE_TMP/fn.txt" 2>/dev/null; then
++  cat "$GATE_TMP/fn.txt"
+   fail "new Function in packaged src"
+ else
+   pass "no new Function in packaged src"
+@@ -652,22 +656,21 @@
+ 
+ # Relative paths from "$PKG": rg matches a --glob against the path as given,
+ # so with absolute paths '!src/rules/*' excluded nothing (review 2026-11-16).
+-if (cd "$PKG" && rg -ni --pcre2 '@gmail\.|@cursor\.|api[_-]?key\s*[:=]|password\s*[:=]|BEGIN (RSA |OPENSSH )?PRIVATE' manifest.json src --glob '!src/rules/*') >/tmp/gate-id.txt 2>/dev/null; then
+-  cat /tmp/gate-id.txt
++if (cd "$PKG" && rg -ni --pcre2 '@gmail\.|@cursor\.|api[_-]?key\s*[:=]|password\s*[:=]|BEGIN (RSA |OPENSSH )?PRIVATE' manifest.json src --glob '!src/rules/*') >"$GATE_TMP/id.txt" 2>/dev/null; then
++  cat "$GATE_TMP/id.txt"
+   fail "possible identity/secret strings in package"
+ else
+   pass "no obvious identity/secret strings"
+ fi
+ 
+-# Ad-network / tracker names are allowed only inside packed DNR rules (+ credit text).
+-if rg -ni 'doubleclick|googlesyndication|sentry\.io|mixpanel|amplitude\.com|segment\.io|google-analytics|hotjar|clarity\.ms' "$SCAN_ROOT" --glob '*.js' >/tmp/gate-track.txt 2>/dev/null; then
+-  cat /tmp/gate-track.txt
++# Ad-network / tracker names may appear in the filter data (src/rules/,
++# src/vendor/ubo-youtube-meta.json), never in packaged JS.
++if rg -ni 'doubleclick|googlesyndication|sentry\.io|mixpanel|amplitude\.com|segment\.io|google-analytics|hotjar|clarity\.ms' "$SCAN_ROOT" --glob '*.js' >"$GATE_TMP/track.txt" 2>/dev/null; then
++  cat "$GATE_TMP/track.txt"
+   fail "tracker/ad-network strings outside rules (JS)"
+ else
+   pass "no tracker/ad-network phone-home strings in JS"
+ fi
+-# Rules JSON is expected to name ad servers; credit file may mention list names.
+-pass "ad-server names permitted inside src/rules/ only"
+ 
+ python3 - "$SCAN_ROOT" <<'PY' || FAILS=$((FAILS + 1))
+ import pathlib, re, sys
+@@ -680,11 +683,10 @@
+     "kick.com", "live-video.net", "amazon-ivs",
+     # uBO's YouTube rpnt filter compares error-screen text against this help link (no request).
+     "support.google.com",
+-    # Manual list Update (popup fetch) may reference these; still no background worker.
+-    "easylist.to", "pgl.yoyo.org", "raw.githubusercontent.com",
++    # Filter-list refresh in src/general/update.js: the hagezi and DandelionSprout lists.
++    "raw.githubusercontent.com",
+ )
+-# Skip rules JSON / credit — those are data, not outbound fetches from playback code.
+-skip_parts = {"rules"}
++# Skip src/rules/: filter data, not outbound fetches.
+ urls = []
+ for path in root.rglob("*.js"):
+     if "rules" in path.parts:
+@@ -720,7 +722,7 @@
+     print("FAIL  unexpected outbound URL hosts:")
+     print("\n".join(bad))
+     sys.exit(1)
+-print("PASS  outbound URL hosts within Twitch/YouTube family (or known list Update hosts)")
++print("PASS  outbound URL hosts within Twitch/YouTube family (or the filter-list hosts)")
+ for path, url in urls:
+     print(f"  {url}")
+ PY
+@@ -826,10 +828,17 @@
+   fi
+   # Deno file URLs want forward slashes; avoid file:///C:/c/... double drives.
+   VENDOR_URI="file:///$(printf '%s' "$VENDOR_ABS" | sed 's|\\|/|g')"
++  # The conflict version comes from the pin that scripts/update-twitch-vendor.mjs
++  # writes, so a Twitch update needs no gate edit. An unreadable pin fails.
++  CONFLICT_VERSION="$(python3 -c 'import json,sys; print(int(json.load(open(sys.argv[1], encoding="utf-8"))["twitch"]["conflict_version"]))' "$ROOT/scripts/vendor-pins.json" 2>/dev/null | tr -d '\r' || true)"
++  if ! [[ "$CONFLICT_VERSION" =~ ^[0-9]+$ ]]; then
++    fail "cannot read twitch.conflict_version from scripts/vendor-pins.json"
++    CONFLICT_VERSION="unreadable"
++  fi
+   FUZZ_JS="$(mktemp /tmp/adblock-vendor-fuzz.XXXXXX.js)"
+   cat > "$FUZZ_JS" <<EOF
+ import source from "$VENDOR_URI" with { type: "text" };
+-if (!source.includes("ourTwitchAdSolutionsVersion = 23")) throw new Error("missing version gate");
++if (!source.includes("ourTwitchAdSolutionsVersion = ${CONFLICT_VERSION}")) throw new Error("missing version gate");
+ if (!source.includes("AD_SIGNIFIER = 'stitched-ad'")) throw new Error("missing AD_SIGNIFIER");
+ if (!source.includes("function reloadTwitchPlayer")) throw new Error("missing reloadTwitchPlayer");
+ const body = source.replace(/^\\/\\/ ==UserScript==[\\s\\S]*?\\/\\/ ==\\/UserScript==\\s*/, "");
+@@ -845,10 +854,6 @@
+   echo "SKIP  vendor userscript parse"
+ fi
+ 
+-if [[ -f "$PKG/src/youtube.js" && -n "${TEST_ROOT}" && -d "${TEST_ROOT}/test" ]]; then
+-  pass "youtube malformed JSON covered by deno suite"
+-fi
+-
+ section "SUMMARY"
+ if [[ "$FAILS" -eq 0 ]]; then
+   echo "VERDICT: CLEAN — all automated gates passed for $EXPECT_VERSION"
