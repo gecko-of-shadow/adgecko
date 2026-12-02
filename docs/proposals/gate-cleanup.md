@@ -6,14 +6,14 @@ Status: a proposal. The gate `scripts/release-gate.sh` is frozen, so the owner m
 
 ## 1. Summary
 
-Concern M6 in `.planning/codebase/CONCERNS.md` names four problems in the gate. The patch fixes three of them and a fourth line of the same kind:
+Concern M6 in `.planning/codebase/CONCERNS.md` has five rows. The patch fixes four of them, and one more PASS line of the same kind:
 
 - The Twitch conflict version is no longer a literal. Section 6 reads it from `scripts/vendor-pins.json`.
 - The fixed scratch files in `/tmp` are gone. Each run has its own folder from `mktemp -d`.
 - Four lines that printed PASS with no check are removed or changed.
 - Old comments now describe the current design.
 
-Not in the patch: the Deno tests still run two times in CI (job `tests` and gate section 5). That is a workflow change, not a gate change.
+Not in the patch: the fifth row. The Deno tests still run two times in CI (job `tests` and gate section 5). That is a workflow change, not a gate change.
 
 ## 2. The changes
 
@@ -38,7 +38,7 @@ All checks ran on a scratch copy with the patch applied. The full gate was not r
 - `bash -n` on the patched gate: no syntax error.
 - The pin read alone: the value 23 for the current pin; an empty value for a missing file and for a value that is not a number.
 - Section 6 of the patched gate alone, three times: PASS with the current pin; FAIL with a pin of 24; two FAIL lines with no pin file.
-- Single test files on the patched copy: `release-tooling` (12 passed, 2 ignored; its two gate tests ran the patched gate on a package copy, and the clean copy gave `VERDICT: CLEAN`), `vendor-pin` (5 passed), `packaging` (4 passed), `license` (3 passed), `fake-replies-wiring` (7 passed), `no-openphish` (12 passed).
+- Single test files on the patched copy: `release-tooling` (12 passed, 2 ignored; its two gate tests ran the patched gate on a package copy, and the test runs the gate of its own checkout, and the clean copy gave `VERDICT: CLEAN`), `vendor-pin` (5 passed), `packaging` (4 passed), `license` (3 passed), `fake-replies-wiring` (7 passed), `no-openphish` (12 passed).
 - After these runs, no `gate-scratch.*` folder was left in `/tmp`.
 
 UNVERIFIED: a full gate run with the patch (section 5 runs the whole Deno suite), CI on Linux, and the release workflow.
