@@ -106,7 +106,7 @@ Older decisions that are open:
 ### 4. Keep an eye on
 
 - [ ] The weekly uBlock Origin YouTube drift check (Mondays 06:00 UTC). A red run means that the upstream filters changed. Then follow `docs/UPDATING-DEPENDENCIES.md`.
-  - Red since 2026-11-30: upstream uAssets `e9ddb2a` changed the payload; `ARG_PATCHES[0]` and `ARG_PATCHES[1]` of `scripts/sync-ubo-youtube.mjs` match nothing. 0.3.8 ships the filters of 0.3.7. Open: write the two patches again, sync, test YouTube.
+  - Red since 2026-11-30: upstream uAssets `461b899` (2026-11-29) changed the payload; `ARG_PATCHES[0]` and `ARG_PATCHES[1]` of `scripts/sync-ubo-youtube.mjs` matched nothing. 0.3.8 ships the filters of 0.3.7. Branch `fix/ubo-youtube-sync-2026-12` has the new patches and a sync to uAssets `1a9e21a`. Open: test YouTube in Chrome, then merge.
 - [ ] Twitch ad changes. No upstream correction will come for the vendored script.
 
 ### 5. Later
