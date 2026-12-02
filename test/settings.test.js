@@ -263,42 +263,62 @@ Deno.test("worker: threatTier off disables the threat ruleset and removes refres
 const names = (o) => (o.enableRulesetIds || []).concat(o.disableRulesetIds || []);
 const uboCalls = (w) => w.dnr.rulesetCalls.filter((o) => names(o).includes("ubo-youtube"));
 const setSettings = (w, items) => new Promise((r) => w.chrome.storage.local.set(items, r));
+// Waits until the condition holds (at most 8 s), not for a fixed time: the
+// worker sync runs behind the packed ruleset load, and a fixed 300 ms failed
+// on a loaded PC. Returns the last value of the condition.
+async function until(cond, ms = 8000) {
+  const end = Date.now() + ms;
+  while (!cond() && Date.now() < end) await settle(25);
+  return cond();
+}
+// Waits until the worker made no ruleset call for 500 ms (at most 8 s): the
+// start sync and the install event each write the ubo-youtube ruleset.
+async function quiet(w) {
+  const end = Date.now() + 8000;
+  let n = -1;
+  while (n !== w.dnr.rulesetCalls.length && Date.now() < end) {
+    n = w.dnr.rulesetCalls.length;
+    await settle(500);
+  }
+}
 
 Deno.test("worker: the master switch turns the ubo-youtube ruleset off and on again", async () => {
   const w = await worker({ settings: { v: 1, enabled: true, features: {} } });
   assert(w.dnr.uboYoutubeOn === true, "on at start");
   await setSettings(w, { settings: { v: 1, enabled: false, features: {} } });
-  await settle(300);
-  assert(w.dnr.uboYoutubeOn === false, "master off disables ubo-youtube");
+  assert(await until(() => w.dnr.uboYoutubeOn === false), "master off disables ubo-youtube");
   assert(uboCalls(w).every((o) => names(o).length === 1), "a ubo-youtube call names no other ruleset");
   await setSettings(w, { settings: { v: 1, enabled: true, features: {} } });
-  await settle(300);
-  assert(w.dnr.uboYoutubeOn === true, "master on enables ubo-youtube again");
+  assert(await until(() => w.dnr.uboYoutubeOn === true), "master on enables ubo-youtube again");
 });
 
 Deno.test("worker: the lists switch and a per-site Allow leave the ubo-youtube ruleset unchanged", async () => {
   const w = await worker({ settings: { v: 1, enabled: true, features: {} } });
+  await quiet(w);
   const before = uboCalls(w).length;
   await setSettings(w, { settings: { v: 1, enabled: true, features: { network: false } } });
+  // The sync that would change ubo-youtube runs before the general ruleset
+  // goes off, so the wait for that also covers it; then a short fixed wait.
+  assert(await until(() => w.dnr.staticOn === false), "code fact: lists off disables the general ruleset");
   await settle(300);
-  assert(w.dnr.staticOn === false, "code fact: lists off disables the general ruleset");
   assert(w.dnr.uboYoutubeOn === true && uboCalls(w).length === before, "lists off: ubo-youtube unchanged");
   await setSettings(w, { settings: { v: 1, enabled: true, features: {} }, siteOverrides: { "news.example": { enabled: false }, "www.youtube.com": { enabled: false } } });
+  assert(await until(() => (w.store.generalAllowedOrigins || []).includes("https://news.example") && w.dnr.staticOn === true), "code fact: the Allow is in place");
   await settle(300);
-  assert(w.store.generalAllowedOrigins.includes("https://news.example"), "code fact: the Allow is in place");
   assert(w.dnr.uboYoutubeOn === true && uboCalls(w).length === before, "per-site Allow: ubo-youtube unchanged");
 });
 
 Deno.test("worker: start-up, install, update and browser start with the master switch off disable ubo-youtube again", async () => {
   const OFF = { settings: { v: 1, enabled: false, features: {} } };
   const w = await worker(OFF);
-  assert(w.dnr.uboYoutubeOn === false, "worker start with master off");
+  assert(await until(() => w.dnr.uboYoutubeOn === false), "worker start with master off");
+  await quiet(w);
   // Chrome can put a static ruleset back to its manifest default on an update.
   for (const [what, fire] of [["update", () => w.install({ reason: "update" })], ["install", () => w.install({ reason: "install" })], ["browser start", () => w.startup()]]) {
     w.dnr.uboYoutubeOn = true;
     fire();
-    await settle(300);
-    assert(w.dnr.uboYoutubeOn === false, what + ": ubo-youtube disabled again");
+    assert(await until(() => w.dnr.uboYoutubeOn === false), what + ": ubo-youtube disabled again");
+    await quiet(w);
   }
 });
 
@@ -311,13 +331,11 @@ Deno.test("worker: a failed ubo-youtube switch logs a warning and is tried again
   });
   await settle(250);
   await setSettings(w, { settings: { v: 1, enabled: false, features: {} } });
-  await settle(300);
+  assert(await until(() => w.warnings.some((m) => /ubo-youtube/.test(m) && /Internal error/.test(m))), "warning: " + w.warnings.join(" | "));
   assert(w.dnr.uboYoutubeOn === true, "the failed call changed nothing");
-  assert(w.warnings.some((m) => /ubo-youtube/.test(m) && /Internal error/.test(m)), "warning: " + w.warnings.join(" | "));
   fail = false;
   await setSettings(w, { settings: { v: 1, enabled: false, features: { cosmetic: false } } });
-  await settle(300);
-  assert(w.dnr.uboYoutubeOn === false, "the next sync tries again");
+  assert(await until(() => w.dnr.uboYoutubeOn === false), "the next sync tries again");
 });
 
 Deno.test("worker: siteInfo answers the popup; the settings page may message the worker, content scripts may not", async () => {

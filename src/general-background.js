@@ -314,6 +314,10 @@ function setThreatRuleset(on) {
 // static ruleset back to its manifest default (enabled) on an update; the
 // first sync of the new worker and onInstalled / onStartup write it again.
 let uboYoutubeOn = null;
+// Counts the "write it again" requests (install, update, browser start). A
+// sync that was between its DNR call and its result when such a request came
+// must not record its result: the request asks for one more write.
+let uboYoutubeAgain = 0;
 // Called inside a DNR queue section only (syncFromSettings). Fail-open: on an
 // error the ruleset stays as it was, the value stays unknown and the next sync
 // tries again.
@@ -383,9 +387,11 @@ function syncFromSettings() {
     }
     const nextUbo = s.enabled;
     if (nextUbo !== uboYoutubeOn) {
+      const again = uboYoutubeAgain;
       const done = await dnrExclusive(() => setUboYoutubeRuleset(nextUbo));
-      // false, or DNR_TIMED_OUT: unknown, so the next sync writes again.
-      uboYoutubeOn = done === true ? nextUbo : null;
+      // false, or DNR_TIMED_OUT: unknown, so the next sync writes again. The
+      // same when a "write it again" request came during this call.
+      uboYoutubeOn = done === true && again === uboYoutubeAgain ? nextUbo : null;
     }
   });
   settingsQueue = run.catch(() => {});
@@ -1110,6 +1116,7 @@ readListsState().then((s) => setIcon(s.enabled));
 // (Chrome may have put it back to the manifest default).
 function reapplyUboYoutube() {
   uboYoutubeOn = null;
+  uboYoutubeAgain++;
   syncFromSettings();
 }
 
