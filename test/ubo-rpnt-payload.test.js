@@ -138,8 +138,9 @@ Deno.test("rpnt payload: 105-byte wait reply reloads the same way", () => {
 Deno.test("rpnt payload: repeated wait replies after a reload use up one marker, not all of them", () => {
   // Before uAssets 1fbf62c each wait reply dropped one more marker while the
   // response carried #reloadxhr. Four replies before the next check emptied the
-  // list (channel, yahi, inline, oaeb), and the recovery then gave up with no
+  // list (then channel, yahi, inline, oaeb), and the recovery then gave up with no
   // second reload. The 250ms check interval (ARG_PATCHES) can widen the window for such a burst.
+  // Since uAssets 461b899 the watch-page list is channel, oaeb, eafg.
   const stuck = { reloadxhr: true, stats: { debug_info: "", buffer_health_seconds: "0.00 s", resolution: "0x0" }, buffering: true };
   for (const payload of [upstream, shipped]) {
     const r = run(payload, "https://www.youtube.com/watch?v=abc", stuck);
@@ -147,7 +148,7 @@ Deno.test("rpnt payload: repeated wait replies after a reload use up one marker,
     r.mutate(5); r.flush();
     assert(r.calls.loadVideoById === 1, "one reload after the burst: " + r.calls.loadVideoById);
     const ua = r.win.ytcfg.data_.INNERTUBE_CONTEXT.client.userAgent;
-    assert(ua.includes("; yahi"), "only the first marker was used up: " + ua);
+    assert(ua.includes("; oaeb"), "only the first marker was used up: " + ua);
   }
 });
 
@@ -157,38 +158,38 @@ Deno.test("rpnt payload: an empty marker list starts again on the next video (up
   const stuck = { reloadxhr: true, stats: { debug_info: "", buffer_health_seconds: "0.00 s", resolution: "0x0" }, buffering: true };
   const useUp = (r) => {
     for (let i = 0; i < 6; i++) { r.push(new Uint8Array(105)); r.mutate(1); r.flush(); }
-    assert(r.calls.loadVideoById === 3, "yahi, inline and oaeb each got one reload: " + r.calls.loadVideoById);
-    assert(!/; (channel|yahi|inline|oaeb)/.test(r.win.ytcfg.data_.INNERTUBE_CONTEXT.client.userAgent), "list empty: UA marker cleared");
+    assert(r.calls.loadVideoById === 2, "oaeb and eafg each got one reload: " + r.calls.loadVideoById);
+    assert(!/; (channel|yahi|inline|oaeb|eafg)/.test(r.win.ytcfg.data_.INNERTUBE_CONTEXT.client.userAgent), "list empty: UA marker cleared");
   };
   const up = run(upstream, "https://www.youtube.com/watch?v=abc", stuck);
   useUp(up);
   up.goTo("https://www.youtube.com/watch?v=def");
   for (let i = 0; i < 3; i++) { up.push(new Uint8Array(105)); up.mutate(1); up.flush(); }
-  assert(up.calls.loadVideoById === 3, "upstream: no recovery on the next video: " + up.calls.loadVideoById);
+  assert(up.calls.loadVideoById === 2, "upstream: no recovery on the next video: " + up.calls.loadVideoById);
 
   const ours = run(shipped, "https://www.youtube.com/watch?v=abc", stuck);
   useUp(ours);
   // Same video, more page changes: the list stays empty (no reload loop on one video).
   for (let i = 0; i < 3; i++) { ours.push(new Uint8Array(105)); ours.mutate(1); ours.flush(); }
-  assert(ours.calls.loadVideoById === 3, "same video: still given up: " + ours.calls.loadVideoById);
+  assert(ours.calls.loadVideoById === 2, "same video: still given up: " + ours.calls.loadVideoById);
   ours.goTo("https://www.youtube.com/watch?v=def");
   ours.mutate(1); ours.flush();
   ours.push(new Uint8Array(105)); ours.mutate(1); ours.flush();
-  assert(ours.calls.loadVideoById === 4, "next video: recovery runs again: " + ours.calls.loadVideoById);
-  assert(ours.calls.loaded.slice(0, 3).every((id) => id === "abc") && ours.calls.loaded[3] === "def", "reloads: abc x3, then def: " + ours.calls.loaded.join());
-  assert(/; (channel|yahi)/.test(ours.win.ytcfg.data_.INNERTUBE_CONTEXT.client.userAgent), "a marker is in use again");
+  assert(ours.calls.loadVideoById === 3, "next video: recovery runs again: " + ours.calls.loadVideoById);
+  assert(ours.calls.loaded.join() === "abc,abc,def", "reloads: abc x2, then def: " + ours.calls.loaded.join());
+  assert(/; (channel|oaeb)/.test(ours.win.ytcfg.data_.INNERTUBE_CONTEXT.client.userAgent), "a marker is in use again");
 });
 
 Deno.test("rpnt payload: a list that is not empty keeps its place on the next video", () => {
   const stuck = { reloadxhr: true, stats: { debug_info: "", buffer_health_seconds: "0.00 s", resolution: "0x0" }, buffering: true };
   const r = run(shipped, "https://www.youtube.com/watch?v=abc", stuck);
   r.push(new Uint8Array(105)); r.mutate(1); r.flush();
-  assert(r.win.ytcfg.data_.INNERTUBE_CONTEXT.client.userAgent.includes("; yahi"), "first video ends on yahi");
+  assert(r.win.ytcfg.data_.INNERTUBE_CONTEXT.client.userAgent.includes("; oaeb"), "first video ends on oaeb");
   r.goTo("https://www.youtube.com/watch?v=def");
   r.mutate(1); r.flush();
-  assert(r.win.ytcfg.data_.INNERTUBE_CONTEXT.client.userAgent.includes("; yahi"), "next video keeps the working marker");
+  assert(r.win.ytcfg.data_.INNERTUBE_CONTEXT.client.userAgent.includes("; oaeb"), "next video keeps the working marker");
   r.push(new Uint8Array(105)); r.mutate(1); r.flush();
-  assert(r.win.ytcfg.data_.INNERTUBE_CONTEXT.client.userAgent.includes("; inline"), "and goes on from there, not from the start");
+  assert(r.win.ytcfg.data_.INNERTUBE_CONTEXT.client.userAgent.includes("; eafg"), "and goes on from there, not from the start");
 });
 
 Deno.test("rpnt payload: no #masthead, or no logo-type attribute, does not throw", () => {
@@ -254,18 +255,18 @@ Deno.test("rpnt payload: the address changes before the player does; the refille
   const state = { reloadxhr: true, stats: { debug_info: "", buffer_health_seconds: "0.00 s", resolution: "0x0" }, buffering: true };
   const r = run(shipped, "https://www.youtube.com/watch?v=abc", state);
   for (let i = 0; i < 6; i++) step(r);
-  assert(r.calls.loaded.join() === "abc,abc,abc", "first video: three reloads of abc, then the list is empty: " + r.calls.loaded.join());
+  assert(r.calls.loaded.join() === "abc,abc", "first video: two reloads of abc, then the list is empty: " + r.calls.loaded.join());
   // The address names def, the player still shows abc, and it has stopped stalling.
   state.playerVideo = "abc";
   state.stats = { debug_info: "", buffer_health_seconds: "1.00 s", resolution: "1920x1080" };
   state.buffering = false;
   r.goTo("https://www.youtube.com/watch?v=def");
   for (let i = 0; i < 5; i++) { r.mutate(1); r.flush(); }
-  assert(r.calls.loadVideoById === 3, "no reload from the address change alone: " + r.calls.loaded.join());
+  assert(r.calls.loadVideoById === 2, "no reload from the address change alone: " + r.calls.loaded.join());
   // The player response follows, and def stalls with a wait reply: def is reloaded, never abc.
   state.playerVideo = "";
   state.stats = { debug_info: "", buffer_health_seconds: "0.00 s", resolution: "0x0" };
   state.buffering = true;
   step(r);
-  assert(r.calls.loaded.join() === "abc,abc,abc,def", "the stall on the new video reloads def: " + r.calls.loaded.join());
+  assert(r.calls.loaded.join() === "abc,abc,def", "the stall on the new video reloads def: " + r.calls.loaded.join());
 });
