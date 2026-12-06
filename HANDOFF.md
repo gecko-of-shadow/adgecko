@@ -24,7 +24,7 @@ Built, on the owner's word ("build it", with the gate line as a proposal). Nothi
 - How it works: `ARCHITECTURE.md` section 15b (in the wiring patch) and `docs/how-it-works.md`, section Spotify (same).
 - The switch is new for a uBlock Origin bundle (D-3 said no flags). It is two local additions in the generator: a flag-port prelude and one guard in `proxyApplyFn`. The sync stops if the guard finds no place.
 - One filter has the bare text `https://`. The generator writes its first slash as a JS escape, because the gate reads each `http(s)://` text on a code line as an outbound address.
-- Size: the bundle is 57,721 bytes and its meta file 11,409 bytes. Both ship after the wiring, about 69 KB of the package headroom.
+- Size: the bundle is 57,721 bytes. The gate measured the package at 7,743,772 bytes held and 7,802,239 bytes wired: 58,467 bytes more, which leaves 197,761 bytes to the 8,000,000 limit. An earlier estimate of 10 KB in the session was wrong.
 
 Checked on `feat/spotify-ads-held` (2026-12-05): the Deno suite (1071 passed, 0 failed, 9 ignored; 5 of the 9 are the Spotify wiring tests), the release gate (`VERDICT: CLEAN`, package bytes 7,743,772), the privacy check. Checked on `wip/spotify-wired`: see the last lines of this section.
 
@@ -32,9 +32,9 @@ Not checked: anything in Chrome. Spotify needs a sign-in, and a free account, to
 
 Known risk: uBlock Origin users report that playback can stop or skip a song at an ad slot, mostly on the MV3 version. The owner asked for a checker that recovers by itself. Not built: it needs one recorded stop first (`TODO.md`, section 0c). The build has no debug log; the DevTools steps in section 0c replace it.
 
-Next: the owner decides on decision 44 (`TODO.md`, section 2) and a tester with a signed-in free Spotify account follows section 0c on `wip/spotify-wired`. After a yes: apply the two patches on the held branch, move the changelog entry from "Held" to "Added", correct the two held notes in `STRUCTURE.md`, and remove the `WIRED` comment in `test/ubo-spotify.test.js`.
+Next: the owner decides on decision 44 (`TODO.md`, section 2) and a tester with a signed-in free Spotify account follows section 0c on `wip/spotify-wired`. After a yes: apply the two patches on the held branch (they also move the changelog entry to "Added" and correct `STRUCTURE.md`).
 
-WIRED-CHECKS
+Checked on `wip/spotify-wired` (2026-12-05, with the patches of this commit applied): the Deno suite (1076 passed, 0 failed, 5 ignored), the release gate (`VERDICT: CLEAN`), the privacy check. The owner said to push `wip/spotify-wired` as a test branch for a tester; no pull request, no merge.
 
 ## Earlier session (2026-12-01, evening): three merges and release 0.3.8
 

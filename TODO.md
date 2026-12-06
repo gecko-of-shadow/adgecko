@@ -95,7 +95,7 @@ The numbers 1 to 25 are the numbers in `docs/review-2026-11-16/RESULTS.md`, sect
 | 40 | Exclude the stream-site pages from every stand-in rule. | Open. Recommended: yes. |
 | 41 | `google-ima.js` on `imasdk.googleapis.com` (116 filters). | Open. Stage 3 only. |
 | 42 | Hold the stand-in rules as session rules that the worker adds from a packed file. | Open. |
-| 44 | Spotify audio ads: the gate change and the wiring of the uBlock Origin Spotify port (section 0c). The owner said "build it" on 2026-12-05, with the gate line as a proposal. | Open. Recommended: yes, after one signed-in test. |
+| 44 | Spotify audio ads: the gate change and the wiring of the uBlock Origin Spotify port (section 0c). The owner said "build it" on 2026-12-05, with the gate line as a proposal. Package: 58,467 bytes more (7,802,239 wired; 197,761 left to the limit). | Open. Recommended: yes, after one signed-in test. |
 
 Older decisions that are open:
 
