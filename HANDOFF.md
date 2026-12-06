@@ -1,6 +1,6 @@
 # Handoff
 
-Last update: 2026-12-01 (release 0.3.8).
+Last update: 2026-12-05 (Spotify audio ads, held). The sections below this session are of 2026-12-01; the branch `docs/handoff-2026-12-02` has a newer record of the merges of #45, #46 and #47.
 
 ## State
 
@@ -10,7 +10,33 @@ Last update: 2026-12-01 (release 0.3.8).
 - UNVERIFIED: every change of 0.3.8 in the owner's signed-in Chrome. `scripts/chrome-live.mjs` checked the code of 0.3.8 on live sites in Chrome for Testing 155, signed out (see below).
 - The weekly uBlock Origin YouTube drift check is red since 2026-11-30: upstream uAssets `461b899` (2026-11-29) changed the payload, and `ARG_PATCHES[0]` and `ARG_PATCHES[1]` of `scripts/sync-ubo-youtube.mjs` matched nothing. 0.3.8 ships the filters of 0.3.7 (`900a2a3`). Branch `fix/ubo-youtube-sync-2026-12` (not merged) has the new patches and a sync to uAssets `1a9e21a`. Not yet tested on YouTube in Chrome.
 
-## Last session (2026-12-01, evening): three merges and release 0.3.8
+## Last session (2026-12-05): Spotify audio ads, built and held
+
+Report: on `open.spotify.com` the audio ads played. The owner's console log showed only blocked trackers (the ad's view and impression pings), no blocked audio and no player error. Cause: Spotify sends audio ads from its own hosts in the same replies as the music, and Adgecko skipped scriptlet filters on every site but YouTube.
+
+Built, on the owner's word ("build it", with the gate line as a proposal). Nothing is pushed.
+
+| Branch (local) | What |
+|---|---|
+| `feat/spotify-ads-held` | `scripts/sync-ubo-spotify.mjs` generates `src/vendor/ubo-spotify.js` (uBlock Origin 1.75.0 at the pinned commit; the 4 `open.spotify.com` scriptlet filters of uAssets `d588163`, from `ubol-filters.txt`). No manifest entry loads it. Tests, the weekly drift steps, docs, and the two patches `docs/proposals/gate-spotify.patch` and `docs/proposals/spotify-wiring.patch`. |
+| `wip/spotify-wired` | The held branch with both patches applied: manifest entry (MAIN world, top frame), feature `spotifyAds` (on by default, per site), the flag in `src/settings/flags.js`, three places of the gate. It has a gate edit that the owner did not approve yet: keep it local. |
+
+- How it works: `ARCHITECTURE.md` section 15b (in the wiring patch) and `docs/how-it-works.md`, section Spotify (same).
+- The switch is new for a uBlock Origin bundle (D-3 said no flags). It is two local additions in the generator: a flag-port prelude and one guard in `proxyApplyFn`. The sync stops if the guard finds no place.
+- One filter has the bare text `https://`. The generator writes its first slash as a JS escape, because the gate reads each `http(s)://` text on a code line as an outbound address.
+- Size: the bundle is 57,721 bytes and its meta file 11,409 bytes. Both ship after the wiring, about 69 KB of the package headroom.
+
+Checked on `feat/spotify-ads-held` (2026-12-05): the Deno suite (1071 passed, 0 failed, 9 ignored; 5 of the 9 are the Spotify wiring tests), the release gate (`VERDICT: CLEAN`, package bytes 7,743,772), the privacy check. Checked on `wip/spotify-wired`: see the last lines of this section.
+
+Not checked: anything in Chrome. Spotify needs a sign-in, and a free account, to get ads. `scripts/chrome-live.mjs` runs signed out and has no Spotify check. The tests use made-up replies in the shape that the filters name; the real replies were not seen.
+
+Known risk: uBlock Origin users report that playback can stop or skip a song at an ad slot, mostly on the MV3 version. The owner asked for a checker that recovers by itself. Not built: it needs one recorded stop first (`TODO.md`, section 0c). The build has no debug log; the DevTools steps in section 0c replace it.
+
+Next: the owner decides on decision 44 (`TODO.md`, section 2) and a tester with a signed-in free Spotify account follows section 0c on `wip/spotify-wired`. After a yes: apply the two patches on the held branch, move the changelog entry from "Held" to "Added", correct the two held notes in `STRUCTURE.md`, and remove the `WIRED` comment in `test/ubo-spotify.test.js`.
+
+WIRED-CHECKS
+
+## Earlier session (2026-12-01, evening): three merges and release 0.3.8
 
 The owner said: merge #43, then #30, then #33, then release 0.3.8.
 

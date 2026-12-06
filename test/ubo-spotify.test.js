@@ -7,6 +7,7 @@ import manifest from "../manifest.json" with { type: "json" };
 import meta from "../src/vendor/ubo-spotify-meta.json" with { type: "json" };
 import ytMeta from "../src/vendor/ubo-youtube-meta.json" with { type: "json" };
 import "../src/settings/features.js";
+import { loadWorker, settle } from "./fixtures/fake-chrome-worker.js";
 function assert(c, l) { if (!c) throw new Error(l); }
 const ROOT = new URL("../", import.meta.url);
 const read = (rel) => Deno.readTextFile(new URL(rel, ROOT));
@@ -149,6 +150,19 @@ Deno.test({ name: "Spotify wiring: flags.js sends the flag, and its content scri
   assert(list && /"spotifyAds"/.test(list[1]), "PAGE_FLAGS has spotifyAds");
   const flagEntries = manifest.content_scripts.filter((c) => (c.js || []).includes("src/settings/flags.js") && (c.matches || []).includes("https://*/*"));
   assert(flagEntries.length === 1 && !F.isStreamHost("open.spotify.com"), "open.spotify.com is an ordinary site, so the ordinary-site flags entry covers it");
+} });
+
+Deno.test({ name: "Spotify wiring: the popup's siteInfo lists the switch on open.spotify.com only", ignore: !WIRED, async fn() {
+  const w = loadWorker({ store: { settings: { v: 1, enabled: true, features: {} }, siteOverrides: {} } });
+  await settle(150);
+  const ids = async (origin) => (await w.send({ source: "adgecko-general", type: "siteInfo", origin })).features.map((f) => f.id);
+  const player = await w.send({ source: "adgecko-general", type: "siteInfo", origin: "https://open.spotify.com" });
+  const f = player.features.find((x) => x.id === "spotifyAds");
+  assert(f && f.on === true && f.perSite === true && f.apply === "live", "listed and on: " + JSON.stringify(f));
+  assert(player.stream === false && player.features.some((x) => x.id === "network"), "an ordinary site: the lists apply too");
+  for (const origin of ["https://www.spotify.com", "https://accounts.spotify.com", "https://open.spotify.com.example", "https://news.example"]) {
+    assert(!(await ids(origin)).includes("spotifyAds"), "not listed on " + origin);
+  }
 } });
 
 Deno.test({ name: "Spotify wiring: the gate lists the bundle (shipped, no extension API)", ignore: !WIRED, async fn() {
