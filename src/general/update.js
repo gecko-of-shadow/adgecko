@@ -485,7 +485,9 @@ function installGeneralAdblockUpdate(target) {
   // "! Expires: 4 days" / "! Expires: 12 hours" in the header; default 1 day.
   function parseExpires(text) {
     const head = String(text || "").slice(0, 4000);
-    const m = /^!\s*Expires:\s*(\d+)\s*(day|hour)/im.exec(head);
+    // "! Expires:" (Adblock Plus header) or "# Expires:" (hosts-file header,
+    // e.g. urlhaus-filter-hosts-online.txt "# Expires: 12 hours (update frequency)").
+    const m = /^[!#]\s*Expires:\s*(\d+)\s*(day|hour)/im.exec(head);
     if (!m) return DEFAULT_EXPIRES_MS;
     const n = parseInt(m[1], 10);
     const ms = n * (m[2].toLowerCase() === "day" ? 86400000 : 3600000);
