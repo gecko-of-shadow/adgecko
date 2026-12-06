@@ -54,6 +54,7 @@ Names that a web page can see. `test/hardening.test.js` enforces the rule for `S
 | `gk-p1`, `gk-r1` | Event names of the private flag channel (`ARCHITECTURE.md` section 12). |
 | `Symbol.for("gk.y")` | Guard against a second start of `src/youtube.js`. |
 | `Symbol.for("gk.u")`, `Symbol.for("gk.ui")` | Markers of the uBlock Origin MAIN bundle and ISOLATED bundle. |
+| `Symbol.for("gk.us")` | Marker of the uBlock Origin Spotify bundle. |
 
 Messages, alarms, storage keys and rule id ranges: `ARCHITECTURE.md` sections 4, 6, 7 and 9.
 
@@ -97,7 +98,7 @@ Tags that limit typical changes:
 | L-13 | GitHub Actions are pinned to full commit SHAs. |
 | L-18 | MAIN-world files are one IIFE with no page globals. |
 | D-1, D-7 | The feed host and the signer of the feed are open decisions. The feed is dormant. Do not invent a domain. |
-| D-3 | Vendored Twitch and uBlock Origin scripts are always on. They get no flags. |
+| D-3 | The vendored Twitch script and the uBlock Origin YouTube scripts are always on. They get no flags. Exception (owner decision 2026-12-05): the generated Spotify script has the switch `spotifyAds`. |
 | D-4 | Guard defaults: clipboard on, pop-ups off. |
 | #13, #18b | No phishing-feed data. One exception: the `urlhaus_hosts` list from one URL. |
 | #17 | The code is GPLv3. The brand has separate terms. |

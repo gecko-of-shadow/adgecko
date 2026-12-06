@@ -26,6 +26,15 @@ Covers `youtube.com`, `www.youtube.com`, and `m.youtube.com`, top frame only.
 - **Other YouTube sites.** The YouTube ad scripts and hide sheets do not run on YouTube Music, YouTube Studio, YouTube TV, `youtube-nocookie.com` or YouTube Kids. These hosts get only `src/settings/flags.js`, which tells the popup the page origin (see [How the popup finds the page](#how-the-popup-finds-the-page)).
 - **Embedded players.** A YouTube player that another website embeds (an `/embed/` frame of `www.youtube.com` or `youtube-nocookie.com`) is a child frame. The YouTube ad scripts run in the top frame only, so they do not run in that player. Only the network block rules apply there.
 
+## Spotify
+
+Covers the web player `open.spotify.com`, top frame only. Not the desktop app, the phone app or another device that the web player controls.
+
+- **Audio ads.** `src/vendor/ubo-spotify.js` holds uBlock Origin's scriptlets for this site, from uBlock Origin 1.75.0 and the uAssets filters. Spotify sends audio ads from its own hosts in the same replies as the music, so a network rule cannot block them. The script edits the player's replies in the page: each ad gets a silent clip of a fraction of a second, and the player moves on. UNVERIFIED on a signed-in Spotify page.
+- **Switch.** **Spotify: skip audio ads in the web player (uBlock Origin scriptlets)** in Settings, on by default. **Allow this site** on `open.spotify.com` also turns it off. Off takes effect at the next ad; the page needs no reload.
+- **Known limit.** uBlock Origin users report that playback sometimes stops or skips a song at an ad slot. If that happens, reload the page, or turn the switch off.
+- **Banners and trackers.** The ad lists hide the banner boxes and block the ad trackers, as on other sites.
+
 ## Kick
 
 Covers `kick.com` and subdomains.
