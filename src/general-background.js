@@ -648,6 +648,36 @@ function setListState(patch) {
   return run;
 }
 
+// Research proof (M2): list payloads are stored gzip-compressed as base64 text
+// ({ z: "gzip-b64", d }). chrome.storage keeps strings, not bytes. Payloads
+// written before this change (plain objects) are still read as they are.
+const LIST_PACK = "gzip-b64";
+async function streamBytes(bytes, stream) {
+  const out = await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer();
+  return new Uint8Array(out);
+}
+function toB64(u8) {
+  let s = "";
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function fromB64(b64) {
+  const s = atob(b64);
+  const u8 = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
+  return u8;
+}
+async function packListData(payload) {
+  if (typeof CompressionStream !== "function" || !payload || typeof payload !== "object") return payload;
+  const json = new TextEncoder().encode(JSON.stringify(payload));
+  return { z: LIST_PACK, d: toB64(await streamBytes(json, new CompressionStream("gzip"))) };
+}
+async function unpackListData(stored) {
+  if (!stored || stored.z !== LIST_PACK || typeof stored.d !== "string") return stored;
+  const raw = await streamBytes(fromB64(stored.d), new DecompressionStream("gzip"));
+  return JSON.parse(new TextDecoder().decode(raw));
+}
+
 function listDeps() {
   const dnr = chrome.declarativeNetRequest;
   return {
@@ -662,12 +692,12 @@ function listDeps() {
       await storageReady();
       const got = await localGet(names.map((n) => LIST_DATA_PREFIX + n));
       const out = {};
-      for (const n of names) if (got[LIST_DATA_PREFIX + n]) out[n] = got[LIST_DATA_PREFIX + n];
+      for (const n of names) if (got[LIST_DATA_PREFIX + n]) out[n] = await unpackListData(got[LIST_DATA_PREFIX + n]);
       return out;
     },
     setListData: async (name, payload) => {
       await storageReady();
-      await localSet({ [LIST_DATA_PREFIX + name]: payload });
+      await localSet({ [LIST_DATA_PREFIX + name]: await packListData(payload) });
     },
     removeListData: async (names) => {
       await storageReady();
