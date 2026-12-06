@@ -9,11 +9,17 @@
 if (globalThis[Symbol.for("gk.us")]) { return; }
 const scriptletGlobals = {};
 // adgecko (not uBO code): feature switch "spotifyAds" of
-// src/settings/flags.js. On until a flag says off (fail-open: no port, no
-// change). Flags come only over the private port, never as window messages.
+// src/settings/flags.js. Until the flag arrives (or 250 ms pass, then on:
+// fail-open), fetch edits wait for it and sync hooks pass through, so a page
+// with the switch off is never edited, not even at document start. Flags
+// come only over the private port, never as window messages.
 // The event getters are captured now, before any page script runs.
 const gkApply = Reflect.apply;
-const gkLive = { on: true };
+const gkLive = { on: undefined };
+let gkResolve;
+const gkReady = new Promise((r) => { gkResolve = r; });
+const gkSet = (v) => { if (gkLive.on === undefined || typeof v === "boolean") { gkLive.on = v; gkResolve(v); } };
+setTimeout(() => { if (gkLive.on === undefined) gkSet(true); }, 250);
 try {
   const meGetter = (k) => {
     const d = Object.getOwnPropertyDescriptor(MessageEvent.prototype, k);
@@ -34,7 +40,7 @@ try {
       const d = dataOf(m);
       const f = d && typeof d === "object" ? d.f : null;
       if (!f || typeof f !== "object" || typeof f.spotifyAds !== "boolean") return;
-      gkLive.on = f.spotifyAds;
+      gkSet(f.spotifyAds);
     });
     p.start();
   };
@@ -921,15 +927,24 @@ function proxyApplyFn(
     if ( proxyApplyFn.isCtor.has(target) === false ) {
         proxyApplyFn.isCtor.set(target, fn.prototype?.constructor === fn);
     }
+    // adgecko: fetch is async, so it can wait for the flag; sync hooks pass through until then.
+    const gkAsync = context === globalThis && prop === "fetch";
     const proxyDetails = {
         apply(target, thisArg, args) {
             // adgecko: feature switch "spotifyAds" (see the prelude).
             if ( gkLive.on === false ) { return gkApply(target, thisArg, args); }
+            if ( gkLive.on === undefined ) {
+                if ( gkAsync ) {
+                    return gkReady.then((on) => on ? handler(proxyApplyFn.ApplyContext.factory(target, thisArg, args)) : gkApply(target, thisArg, args));
+                }
+                return gkApply(target, thisArg, args);
+            }
             return handler(proxyApplyFn.ApplyContext.factory(target, thisArg, args));
         }
     };
     if ( proxyApplyFn.isCtor.get(target) ) {
         proxyDetails.construct = function(target, args) {
+            if ( gkLive.on !== true ) { return Reflect.construct(target, args); }
             return handler(proxyApplyFn.CtorContext.factory(target, args));
         };
     }

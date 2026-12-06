@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-06T03:11:27Z",
+  "generated_at_utc": "2026-12-06T17:48:24Z",
   "uassets_commit": "d588163d61f923392f3a452eb06e4df612e0f23f",
   "lists": [
     "filters",
@@ -21,7 +21,7 @@
     "open.spotify.com"
   ],
   "switch": "spotifyAds",
-  "local_patches": 1,
+  "local_patches": 2,
   "scriptlet_calls": {
     "open.spotify.com": 4
   },
