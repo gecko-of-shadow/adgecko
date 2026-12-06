@@ -53,3 +53,19 @@ jobs:
           git --no-pager diff --stat -- src/vendor/ubo-youtube-meta.json
           git --no-pager diff --stat -- $SHIPPED
           git diff --exit-code -I '^(//|/\*) Filters: uBlockOrigin/uAssets@[0-9a-f]{40} ' -- $SHIPPED
+
+      # The Spotify port (scripts/sync-ubo-spotify.mjs, src/vendor/ubo-spotify.js):
+      # the same check with the same grants, write to src/vendor only. The sync
+      # stops when upstream has no Spotify scriptlet filter any more or when
+      # its one local patch (the switch) finds no place. Its meta file changes
+      # on every run and is not judged.
+      - name: Run the uBO Spotify sync (upstream fetch, switch patch)
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: deno run --allow-read --allow-write=src/vendor,"$TMPDIR" --allow-net=raw.githubusercontent.com --allow-run=git scripts/sync-ubo-spotify.mjs
+
+      - name: Fail on drift in the shipped Spotify file
+        run: |
+          git --no-pager diff --stat -- src/vendor/ubo-spotify-meta.json
+          git --no-pager diff --stat -- src/vendor/ubo-spotify.js
+          git diff --exit-code -I '^// Filters: uBlockOrigin/uAssets@[0-9a-f]{40} ' -- src/vendor/ubo-spotify.js
