@@ -25,7 +25,7 @@ Permissions and hosts: `STACK.md` and `INTEGRATIONS.md`.
 
 ## 2. Content scripts
 
-The manifest has 11 entries. All run at `document_start`. No `world` key means the ISOLATED world.
+The manifest has 12 entries. All run at `document_start`. No `world` key means the ISOLATED world.
 
 | Entry | Sites | World | Frames | Files |
 |---|---|---|---|---|
@@ -40,9 +40,11 @@ The manifest has 11 entries. All run at `document_start`. No `world` key means t
 | CS-9 | Kick | ISOLATED | all | `src/settings/features.js`, `src/settings/flags.js` |
 | CS-10 | Ordinary sites | ISOLATED | all, also `about:blank` frames | `src/settings/features.js`, `src/settings/flags.js` |
 | CS-11 | Ordinary sites | MAIN | all, also `about:blank` frames | `src/guards/clipboard.js`, `src/guards/popups.js`, `src/guards/fake-replies.js` |
+| CS-12 | `open.spotify.com` | MAIN | top | `src/vendor/ubo-spotify.js` |
 
 - "Ordinary sites" means `http://*/*` and `https://*/*` with 34 `exclude_matches` patterns for the stream sites (section 11).
 - CS-10 and CS-11 set `match_about_blank` and `match_origin_as_fallback`.
+- `open.spotify.com` is an ordinary site: CS-7, CS-10 and CS-11 also run there. CS-12 gets its flag from CS-10.
 - CS-7 and CS-10 can inject `src/settings/features.js` two times into one frame. The second run keeps the first registry.
 
 ## 3. Service worker modules
@@ -219,7 +221,7 @@ All keys are in `chrome.storage.local`, but `tabSignals` is in `chrome.storage.s
 
 ## 10. Settings model
 
-`settings` and `siteOverrides` are the source of truth. `src/settings/features.js` holds the registry `FEATURES` (14 entries).
+`settings` and `siteOverrides` are the source of truth. `src/settings/features.js` holds the registry `FEATURES` (15 entries).
 
 | Feature id | Layer | Default | Apply | Per site | Sites |
 |---|---|---|---|---|---|
@@ -236,9 +238,10 @@ All keys are in `chrome.storage.local`, but `tabSignals` is in `chrome.storage.s
 | `guardClipboard` | main | on | live | yes, `keepOnAllow` | ordinary |
 | `guardPopups` | main | off | live | yes | ordinary |
 | `fakeReplies` | main | on (owner decision 27) | live | yes | ordinary |
+| `spotifyAds` | main | on (owner decision 2026-12-05) | live | yes | `open.spotify.com` |
 | `guardMiners` | dnr | on | live | no | ordinary; `available: false` |
 
-An `always` feature cannot be switched off. The vendored scripts get no flags.
+An `always` feature cannot be switched off. The vendored Twitch and YouTube scripts get no flags. The generated Spotify script has one (section 15b).
 
 `resolve(settings, overrides, host)` gives on or off for each feature:
 
@@ -291,8 +294,8 @@ Add a stream host to `STREAM_SITES` and to the three `exclude_matches` lists tog
 6. A page guard posts `{ g: "clipboard" }` or `{ g: "popup" }` when it blocks an action. `flags.js` then sends `guardEvent` to the worker, one time in 2 seconds maximum.
 7. In the top frame of `www.youtube.com`, `m.youtube.com` or `youtube.com` only, `src/youtube.js` posts `{ y: { kind, waitMs, ad, toast, timeout } }` after each measured video start, while the flag `ytTiming` is on. `flags.js` checks the record (`GeckoFeatures.startTimes.entry`), adds the minute and the extension version, and appends it to `ytStartTimes`, one record in 1 second maximum. No worker message. Best effort: the writes are in order inside one tab only, so two YouTube tabs at the same moment can lose one record, and a tab that read the log just before **Clear** can write old records back. `src/youtube.js` adds its poll and media listeners only while a start is pending, and drops a start at 60 s instead of a timeout when the player shows `.ytp-error` or `.ytp-offline-slate`, when the video never had metadata, or when it has data but sits paused with no spinner.
 
-- Flags sent: `youtubeWatchdog`, `youtubeCosmetic`, `kick`, `guardClipboard`, `guardPopups`, `fakeReplies`. In the top YouTube frame also `ytTiming` (`ytStartTimes.on`, off by default). `fakeReplies` is true only when `resolve()` gives true for `fakeReplies` and for `network`, and no ancestor frame is a stream site (or an origin that cannot be read; `location.ancestorOrigins`). Packed rule 1 (`allowAllRequests` on the YouTube and Kick frames) allows every request below such a frame. With `fakeReplies` true, the message can have `fakeSkip`: the overlap of `threatAllowDomains` (the user's **Allow this domain** list) with the request hosts of the reply table (a table host under an allowed domain, or an allowed domain under a table host). The list itself never goes to the page. Only the first 1,000 distinct domains of the list count, the same cap as the DNR allow rules (`THREAT_ALLOW_MAX`): a table host allowed after that has no allow rule, so it keeps its fake reply. The script gives no fake reply for a request host under a `fakeSkip` entry. `src/settings/flags.js` reads `threatAllowDomains` only for this, and a change of the key sends the flags again. The table hosts in `src/settings/flags.js` are a generated block (`FAKE-REPLY-HOSTS` markers, `scripts/build-fake-replies.mjs`).
-- Receivers: `src/youtube.js`, `src/kick.js`, `src/guards/clipboard.js`, `src/guards/popups.js`, `src/guards/fake-replies.js`. `src/guards/fake-replies.js` asks for a port only on a page of its reply table.
+- Flags sent: `youtubeWatchdog`, `youtubeCosmetic`, `kick`, `guardClipboard`, `guardPopups`, `fakeReplies`, `spotifyAds`. In the top YouTube frame also `ytTiming` (`ytStartTimes.on`, off by default). `fakeReplies` is true only when `resolve()` gives true for `fakeReplies` and for `network`, and no ancestor frame is a stream site (or an origin that cannot be read; `location.ancestorOrigins`). Packed rule 1 (`allowAllRequests` on the YouTube and Kick frames) allows every request below such a frame. With `fakeReplies` true, the message can have `fakeSkip`: the overlap of `threatAllowDomains` (the user's **Allow this domain** list) with the request hosts of the reply table (a table host under an allowed domain, or an allowed domain under a table host). The list itself never goes to the page. Only the first 1,000 distinct domains of the list count, the same cap as the DNR allow rules (`THREAT_ALLOW_MAX`): a table host allowed after that has no allow rule, so it keeps its fake reply. The script gives no fake reply for a request host under a `fakeSkip` entry. `src/settings/flags.js` reads `threatAllowDomains` only for this, and a change of the key sends the flags again. The table hosts in `src/settings/flags.js` are a generated block (`FAKE-REPLY-HOSTS` markers, `scripts/build-fake-replies.mjs`).
+- Receivers: `src/youtube.js`, `src/kick.js`, `src/guards/clipboard.js`, `src/guards/popups.js`, `src/guards/fake-replies.js`, `src/vendor/ubo-spotify.js`. `src/guards/fake-replies.js` asks for a port only on a page of its reply table.
 - A frame with no host of its own uses the origin of the site that made it.
 - If no port arrives, each page-world feature keeps its built-in default. The pop-up guard default is off. The fake replies are off until the port says on. `ytTiming` (YouTube start times) is off: no record is sent without it. The other defaults are on.
 - An "off" flag stops the next action. It does not remove a patch.
@@ -359,6 +362,16 @@ The signed feed design, limits and switches are in `INTEGRATIONS.md`, section 4.
 
 The Twitch script `src/vendor/video-swap-new.user.js` is a byte-for-byte upstream copy. It has no flag port and no connection to other extension code.
 
+## 15b. Spotify: generated uBlock Origin scriptlets with a switch
+
+`src/vendor/ubo-spotify.js` runs in the MAIN world in the top frame of `open.spotify.com`. `scripts/sync-ubo-spotify.mjs` generates it from the uBlock Origin scriptlets (the same pinned commit as the YouTube port) and the `open.spotify.com` scriptlet filters of uAssets.
+
+- The audio ads come from Spotify's own hosts, in the same replies as the music. No network rule can separate them. The filters edit the replies in the page: in the playback state (`/track-playback`), each entry with a `spotify:ad:` address gets a silent clip (a `data:` address) as its file; the file reply of an ad (`/storage-resolve/files/audio/interactive`) gets the same clip. A music file uses a different path (`/storage-resolve/v2/...`) and is not changed. One more filter lets the clip address pass a page check for an `https://` address.
+- The script wraps `fetch` and `RegExp.prototype.test` of the page. It makes no request of its own.
+- Local additions, not uBlock Origin code: the script asks for one flag port (section 12) and reads `spotifyAds`. One guard in uBlock Origin's `proxyApplyFn` passes each call to the function below while the flag is off. The wraps stay installed. With no port, the script stays on.
+- Marker: `Symbol.for("gk.us")`. A second injection stops there.
+- UNVERIFIED in Chrome: all of it. Spotify needs a sign-in, so no automatic run covers it. `test/ubo-spotify.test.js` runs the script against made-up replies. Known risk from uBlock Origin reports: playback can stop or skip a song at an ad slot. No checker for that exists yet (`TODO.md`).
+
 ## 16. Error policy
 
 "Fail-open": on an error, the extension blocks or hides less, and the page works. "Fail-closed": the extension refuses the action.
@@ -368,6 +381,7 @@ The Twitch script `src/vendor/video-swap-new.user.js` is a byte-for-byte upstrea
 | Flag port | No port or no flags | Each page-world feature keeps its default (fail-open). |
 | Cosmetic script | Registry not loaded, or the fallback sheet does not load | Nothing is hidden (fail-open). |
 | Page guards | Internal error | The original call continues (fail-open). An error in the "user copied it" check counts as "no". |
+| Spotify scriptlets | Internal error in a reply edit; no flag port | The page gets the reply of the server unchanged (fail-open: the ad plays); the script stays on. |
 | Fake replies | Internal error, no flag yet, a synchronous `XMLHttpRequest` | The native call goes to the network, and the DNR block stops it (fail-open to the block). |
 | Clipboard guard | `clipboard.write()` text cannot be read | The write is blocked while the guard is on (fail-closed). |
 | Allow rules | Registry not loaded | No allow rule is made (fail-closed). |
