@@ -165,7 +165,7 @@ The engine is `src/general/update.js` (`GeneralAdblockUpdate`, alias `GU`). It c
 4. `shouldRun` applies the throttle. A manual run always runs.
 5. The engine removes the data of retired lists.
 6. For each source in `SOURCES` that is due: download, then `parseEntriesFull()`, then `checkListChange()`. A rejected list keeps its last good copy.
-7. Storage: `listData:<name>` gets the parsed payload. `listState` gets the small metadata.
+7. Storage: `listData:z:<name>` gets the parsed payload, gzip-compressed (`listData:<name>` holds it plain when the worker has no `CompressionStream`, or when an older build wrote it). `listState` gets the small metadata.
 8. If all `cosmetic: true` sources have a parsed copy: `mergeCosmetic()`, then `writeCosmetic()` writes the hide-rule keys.
 9. `swap()` runs in one `dnrExclusive` section. `crossListRules()` applies `$badfilter` cancels and unconditional exceptions across all lists. One `updateDynamicRules` call removes the `isOurRule` ids and adds the new rules and the kept rules.
 10. `applyThreatRules()` rebuilds the threat range in a second call.
@@ -196,7 +196,8 @@ All keys are in `chrome.storage.local`, but `tabSignals` is in `chrome.storage.s
 | `generalEnabled`, `generalAllowedOrigins` | Legacy mirrors (section 10). Their change starts `applyGeneralState()`. When `settings` exists, no code reads their values. | worker |
 | `threatAllowDomains` | The **Allow this domain** list. | settings page |
 | `listState` | Small run metadata: lists, times, counts, errors, threat state. | worker |
-| `listData:<list>` | Parsed payload of one list. | worker |
+| `listData:<list>` | Parsed payload of one list, plain (older builds; no `CompressionStream`). | worker |
+| `listData:z:<list>` | The same payload gzip-compressed as base64 text, `{ z: "gzip-b64", d }`. An older build does not read this key, so after a rollback it downloads the list again. | worker |
 | `generalListRefresh` | Old single key. The worker migrates it one time, then removes it. | worker |
 | `generalListStatus`, `generalListUpdatedAt` | Status text and time for the user interface. | worker |
 | `generalListUpdateRequestAt` | In the key table of `src/general-settings.js` only. No code uses it. | none |

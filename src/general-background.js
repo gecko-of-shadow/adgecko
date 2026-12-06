@@ -521,11 +521,14 @@ async function applyGeneralStateNow() {
 
 // Storage layout (worker only; the popup and content scripts never read these):
 //   listState            small run metadata (see general/update.js), < a few KB
-//   listData:<list name> one list's parsed payload {domains, cosmetic?}
+//   listData:<list name> one list's parsed payload {domains, cosmetic?}, plain
+//                        (older builds, or no CompressionStream)
+//   listData:z:<list name> the same payload gzip-compressed: { z: "gzip-b64", d }
 // Before this split everything sat in one ~6 MB "generalListRefresh" key that
 // was re-read and rewritten 4 times per refresh, and write errors were dropped.
 const LIST_STATE_KEY = "listState";
 const LIST_DATA_PREFIX = "listData:";
+const LIST_DATA_Z_PREFIX = "listData:z:";
 const OLD_LIST_STATE_KEY = "generalListRefresh";
 
 function cb(fn) {
@@ -648,9 +651,14 @@ function setListState(patch) {
   return run;
 }
 
-// Research proof (M2): list payloads are stored gzip-compressed as base64 text
-// ({ z: "gzip-b64", d }). chrome.storage keeps strings, not bytes. Payloads
-// written before this change (plain objects) are still read as they are.
+// M2: list payloads are stored gzip-compressed as base64 text under
+// listData:z:<name> ({ z: "gzip-b64", d }); chrome.storage keeps strings, not
+// bytes. A separate key keeps a rollback safe: an older build does not look at
+// listData:z:<name>, finds its listData:<name> missing and downloads the list
+// again, instead of reading a payload shape it does not know. Plain
+// listData:<name> from an older build is still read, and replaced on the next
+// write of that list.
+// A payload that does not unpack is removed, so the next refresh refetches it.
 const LIST_PACK = "gzip-b64";
 async function streamBytes(bytes, stream) {
   const out = await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer();
@@ -667,16 +675,28 @@ function fromB64(b64) {
   for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
   return u8;
 }
+// null when this worker cannot compress (no CompressionStream) or it fails.
 async function packListData(payload) {
-  if (typeof CompressionStream !== "function" || !payload || typeof payload !== "object") return payload;
-  const json = new TextEncoder().encode(JSON.stringify(payload));
-  return { z: LIST_PACK, d: toB64(await streamBytes(json, new CompressionStream("gzip"))) };
+  if (typeof CompressionStream !== "function" || !payload || typeof payload !== "object") return null;
+  try {
+    const json = new TextEncoder().encode(JSON.stringify(payload));
+    return { z: LIST_PACK, d: toB64(await streamBytes(json, new CompressionStream("gzip"))) };
+  } catch {
+    return null;
+  }
 }
+// The payload, or null when it is not a packed payload or does not unpack.
 async function unpackListData(stored) {
-  if (!stored || stored.z !== LIST_PACK || typeof stored.d !== "string") return stored;
-  const raw = await streamBytes(fromB64(stored.d), new DecompressionStream("gzip"));
-  return JSON.parse(new TextDecoder().decode(raw));
+  if (!stored || stored.z !== LIST_PACK || typeof stored.d !== "string" || typeof DecompressionStream !== "function") return null;
+  try {
+    const raw = await streamBytes(fromB64(stored.d), new DecompressionStream("gzip"));
+    const p = JSON.parse(new TextDecoder().decode(raw));
+    return p && typeof p === "object" ? p : null;
+  } catch {
+    return null;
+  }
 }
+const listDataKeys = (n) => [LIST_DATA_Z_PREFIX + n, LIST_DATA_PREFIX + n];
 
 function listDeps() {
   const dnr = chrome.declarativeNetRequest;
@@ -690,30 +710,54 @@ function listDeps() {
     setState: setListState,
     getListData: async (names) => {
       await storageReady();
-      const got = await localGet(names.map((n) => LIST_DATA_PREFIX + n));
+      const got = await localGet([].concat(...names.map(listDataKeys)));
       const out = {};
-      for (const n of names) if (got[LIST_DATA_PREFIX + n]) out[n] = await unpackListData(got[LIST_DATA_PREFIX + n]);
+      const bad = [];
+      for (const n of names) {
+        const packed = got[LIST_DATA_Z_PREFIX + n];
+        if (packed) {
+          const p = await unpackListData(packed);
+          if (p) out[n] = p;
+          else bad.push(n);
+        } else if (got[LIST_DATA_PREFIX + n]) {
+          out[n] = got[LIST_DATA_PREFIX + n];
+        }
+      }
+      if (bad.length) {
+        console.warn("Adgecko: stored list data did not unpack, removed so the next refresh downloads it: " + bad.join(", "));
+        await localRemove([].concat(...bad.map(listDataKeys))).catch(() => {});
+      }
       return out;
     },
+    // One copy per list: the packed key when this worker can compress, else
+    // the plain key. The other copy goes first, so a list never sits in
+    // storage twice (quota).
     setListData: async (name, payload) => {
       await storageReady();
-      await localSet({ [LIST_DATA_PREFIX + name]: await packListData(payload) });
+      const packed = await packListData(payload);
+      if (packed) {
+        await localRemove([LIST_DATA_PREFIX + name]);
+        await localSet({ [LIST_DATA_Z_PREFIX + name]: packed });
+      } else {
+        await localRemove([LIST_DATA_Z_PREFIX + name]);
+        await localSet({ [LIST_DATA_PREFIX + name]: payload });
+      }
     },
     removeListData: async (names) => {
       await storageReady();
-      await localRemove(names.map((n) => LIST_DATA_PREFIX + n));
+      await localRemove([].concat(...names.map(listDataKeys)));
     },
     // Size only, so checking for a payload does not read megabytes.
     listDataPresent: async (names) => {
       await storageReady();
       const local = chrome.storage.local;
       if (typeof local.getBytesInUse !== "function") {
-        const got = await localGet(names.map((n) => LIST_DATA_PREFIX + n));
-        return names.filter((n) => got[LIST_DATA_PREFIX + n]);
+        const got = await localGet([].concat(...names.map(listDataKeys)));
+        return names.filter((n) => got[LIST_DATA_Z_PREFIX + n] || got[LIST_DATA_PREFIX + n]);
       }
       const out = [];
       for (const n of names) {
-        const bytes = await new Promise((resolve) => local.getBytesInUse([LIST_DATA_PREFIX + n], (b) => {
+        const bytes = await new Promise((resolve) => local.getBytesInUse(listDataKeys(n), (b) => {
           void chrome.runtime.lastError;
           resolve(b || 0);
         }));
