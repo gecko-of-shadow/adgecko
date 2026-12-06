@@ -1,0 +1,425 @@
+{
+ "_about": "Must-allow / must-block URLs for scripts/dnr-probe.mjs (Chrome's own matcher, testMatchOutcome). expect: allow = no block rule may decide; block = a block rule must decide; any = recorded only (known gap or pending owner decision, see note). Research 2026-12-06 corpus (T3).",
+ "cases": [
+  {
+   "url": "https://audio-ak-spotify-com.akamaized.net/audio/abc",
+   "type": "media",
+   "initiator": "https://open.spotify.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://audio4-fa.scdn.co/audio/abc",
+   "type": "media",
+   "initiator": "https://open.spotify.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://adstudio-assets.scdn.co/mp3/abc.mp3",
+   "type": "media",
+   "initiator": "https://open.spotify.com",
+   "expect": "allow",
+   "note": "allow (blocking stalls player)"
+  },
+  {
+   "url": "https://spclient.wg.spotify.com/track-playback/v1/devices",
+   "type": "xmlhttprequest",
+   "initiator": "https://open.spotify.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://spclient.wg.spotify.com/storage-resolve/files/audio/interactive/abc",
+   "type": "xmlhttprequest",
+   "initiator": "https://open.spotify.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://pixel.byspotify.com/x",
+   "type": "image",
+   "initiator": "https://open.spotify.com",
+   "expect": "block"
+  },
+  {
+   "url": "https://rr3---sn-abc.googlevideo.com/videoplayback?expire=1796600000&ei=x",
+   "type": "xmlhttprequest",
+   "initiator": "https://www.youtube.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://rr3---sn-abc.googlevideo.com/videoplayback?expire=4102444800&ei=x",
+   "type": "xmlhttprequest",
+   "initiator": "https://www.youtube.com",
+   "expect": "block",
+   "note": "block (decoy)"
+  },
+  {
+   "url": "https://www.youtube.com/youtubei/v1/player",
+   "type": "xmlhttprequest",
+   "initiator": "https://www.youtube.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://video-weaver.sea02.hls.ttvnw.net/v1/playlist/abc.m3u8",
+   "type": "xmlhttprequest",
+   "initiator": "https://www.twitch.tv",
+   "expect": "allow"
+  },
+  {
+   "url": "https://googleads.g.doubleclick.net/pagead/id",
+   "type": "xmlhttprequest",
+   "initiator": "https://www.youtube.com",
+   "expect": "block"
+  },
+  {
+   "url": "https://securepubads.g.doubleclick.net/tag/js/gpt.js",
+   "type": "script",
+   "initiator": "https://www.cnn.com",
+   "expect": "block"
+  },
+  {
+   "url": "https://www.google-analytics.com/g/collect",
+   "type": "ping",
+   "initiator": "https://example.org",
+   "expect": "block"
+  },
+  {
+   "url": "https://www.cnn.com/ads/foo.js",
+   "type": "script",
+   "initiator": "https://www.cnn.com",
+   "expect": "any",
+   "note": "path filter (not covered)"
+  },
+  {
+   "url": "https://example.org/wp-content/plugins/adsanity/x.js",
+   "type": "script",
+   "initiator": "https://example.org",
+   "expect": "any",
+   "note": "generic path (not covered)"
+  },
+  {
+   "url": "https://hcaptcha.com/1/api.js",
+   "type": "script",
+   "initiator": "https://example.org",
+   "expect": "allow"
+  },
+  {
+   "url": "https://js.stripe.com/v3/",
+   "type": "script",
+   "initiator": "https://shop.example",
+   "expect": "allow"
+  },
+  {
+   "url": "https://challenges.cloudflare.com/turnstile/v0/api.js",
+   "type": "script",
+   "initiator": "https://example.org",
+   "expect": "allow"
+  },
+  {
+   "url": "https://accounts.google.com/gsi/client",
+   "type": "script",
+   "initiator": "https://example.org",
+   "expect": "allow"
+  },
+  {
+   "url": "https://cdn.jsdelivr.net/npm/foo",
+   "type": "script",
+   "initiator": "https://example.org",
+   "expect": "allow"
+  },
+  {
+   "url": "https://rr3---sn-abc.googlevideo.com/videoplayback?expire=1798761600&ei=x",
+   "type": "xmlhttprequest",
+   "initiator": "https://www.youtube.com",
+   "expect": "allow",
+   "note": "allow (2027-01-01, real window)"
+  },
+  {
+   "url": "https://rr3---sn-abc.googlevideo.com/videoplayback?expire=1800000000&ei=x",
+   "type": "xmlhttprequest",
+   "initiator": "https://www.youtube.com",
+   "expect": "allow",
+   "note": "allow (2027-01-15)"
+  },
+  {
+   "url": "https://www.paypal.com/sdk/js?client-id=x",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.paypalobjects.com/api/checkout.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://js.braintreegateway.com/web/3.97.2/js/client.min.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://checkoutshopper-live.adyen.com/checkoutshopper/sdk/5.0.0/adyen.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://x.klarnacdn.net/kp/lib/v1/api.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://js.klarna.com/web-sdk/v1/klarna.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://applepay.cdn-apple.com/jsapi/v1/apple-pay-sdk.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://static-na.payments-amazon.com/checkout.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://cdn.shopify.com/shopifycloud/shop-js/client.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://pay.google.com/gp/p/js/pay.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://js.stripe.com/v3/",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://m.stripe.network/inner.html",
+   "type": "sub_frame",
+   "initiator": "https://js.stripe.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://r.stripe.com/b",
+   "type": "xmlhttprequest",
+   "initiator": "https://m.stripe.network",
+   "expect": "any",
+   "note": "review"
+  },
+  {
+   "url": "https://www.google.com/recaptcha/api.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.gstatic.com/recaptcha/releases/x/recaptcha__en.js",
+   "type": "script",
+   "initiator": "https://www.google.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.recaptcha.net/recaptcha/api.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://connect.facebook.net/en_US/sdk.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "any",
+   "note": "review"
+  },
+  {
+   "url": "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+   "type": "sub_frame",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://accounts.google.com/gsi/client",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://cdn.auth0.com/js/auth0/9.23.0/auth0.min.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://js.hcaptcha.com/1/api.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://challenges.cloudflare.com/turnstile/v0/api.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://cdn.plaid.com/link/v2/stable/link-initialize.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://js.squareup.com/v2/paymentform",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.affirm.com/js/v2/affirm.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://cdn1.affirm.com/js/v2/affirm.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://js.afterpay.com/afterpay-1.x.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://sdk.forter.com/x/script.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "any",
+   "note": "review"
+  },
+  {
+   "url": "https://cdn.signifyd.com/js/sigdx.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "any",
+   "note": "review"
+  },
+  {
+   "url": "https://h.online-metrix.net/fp/tags.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "any",
+   "note": "review"
+  },
+  {
+   "url": "https://static.zdassets.com/ekr/snippet.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://widget.intercom.io/widget/abc",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://connect.facebook.net/en_US/sdk/xfbml.customerchat.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "any",
+   "note": "allow (after U4 decision)"
+  },
+  {
+   "url": "https://connect.facebook.net/en_US/fbevents.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "block"
+  },
+  {
+   "url": "https://connect.facebook.net/signals/config/1234567890?v=2.9",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "block"
+  },
+  {
+   "url": "https://connect.facebook.net/signals/plugins/identity.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "block"
+  },
+  {
+   "url": "https://www.facebook.com/tr/?id=123&ev=PageView",
+   "type": "image",
+   "initiator": "https://shop.example.com",
+   "expect": "any",
+   "note": "known gap today: blocked after N1 (path rule), see U4"
+  },
+  {
+   "url": "https://www.facebook.com/v18.0/plugins/like.php?href=x",
+   "type": "sub_frame",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.facebook.com/v18.0/dialog/oauth?client_id=1",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.walmart.com/px/PXu6b0qd2S/init.js",
+   "type": "script",
+   "initiator": "https://www.walmart.com",
+   "expect": "any",
+   "note": "known block with N1 (uBOL blocks too)"
+  },
+  {
+   "url": "https://www.bestbuy.com/akam/13/4b74d128",
+   "type": "script",
+   "initiator": "https://www.bestbuy.com",
+   "expect": "any",
+   "note": "known block with N1 (uBOL blocks too)"
+  },
+  {
+   "url": "https://cdn.privacy-mgmt.com/wrapper/v2/pv-data",
+   "type": "xmlhttprequest",
+   "initiator": "https://www.bbc.com",
+   "expect": "any",
+   "note": "known block with N1 (uBOL blocks too)"
+  },
+  {
+   "url": "https://succeedscene.com/_adslot/adsadview.js",
+   "type": "script",
+   "initiator": "https://www.foxnews.com",
+   "expect": "any",
+   "note": "block (after N2 workaround layer)"
+  },
+  {
+   "url": "https://html-load.com/_default-app.bundle/1lq_uiX.js",
+   "type": "script",
+   "initiator": "https://www.allrecipes.com",
+   "expect": "any",
+   "note": "block (after N2)"
+  }
+ ]
+}
