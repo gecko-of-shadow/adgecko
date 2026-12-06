@@ -1,0 +1,231 @@
+diff --git a/.planning/codebase/ARCHITECTURE.md b/.planning/codebase/ARCHITECTURE.md
+index d8de122..7fd2e0b 100644
+--- a/.planning/codebase/ARCHITECTURE.md
++++ b/.planning/codebase/ARCHITECTURE.md
+@@ -25,7 +25,7 @@ Permissions and hosts: `STACK.md` and `INTEGRATIONS.md`.
+ 
+ ## 2. Content scripts
+ 
+-The manifest has 11 entries. All run at `document_start`. No `world` key means the ISOLATED world.
++The manifest has 12 entries. All run at `document_start`. No `world` key means the ISOLATED world.
+ 
+ | Entry | Sites | World | Frames | Files |
+ |---|---|---|---|---|
+@@ -40,9 +40,11 @@ The manifest has 11 entries. All run at `document_start`. No `world` key means t
+ | CS-9 | Kick | ISOLATED | all | `src/settings/features.js`, `src/settings/flags.js` |
+ | CS-10 | Ordinary sites | ISOLATED | all, also `about:blank` frames | `src/settings/features.js`, `src/settings/flags.js` |
+ | CS-11 | Ordinary sites | MAIN | all, also `about:blank` frames | `src/guards/clipboard.js`, `src/guards/popups.js`, `src/guards/fake-replies.js` |
++| CS-12 | `open.spotify.com` | MAIN | top | `src/vendor/ubo-spotify.js` |
+ 
+ - "Ordinary sites" means `http://*/*` and `https://*/*` with 34 `exclude_matches` patterns for the stream sites (section 11).
+ - CS-10 and CS-11 set `match_about_blank` and `match_origin_as_fallback`.
++- `open.spotify.com` is an ordinary site: CS-7, CS-10 and CS-11 also run there. CS-12 gets its flag from CS-10.
+ - CS-7 and CS-10 can inject `src/settings/features.js` two times into one frame. The second run keeps the first registry.
+ 
+ ## 3. Service worker modules
+@@ -219,7 +221,7 @@ All keys are in `chrome.storage.local`, but `tabSignals` is in `chrome.storage.s
+ 
+ ## 10. Settings model
+ 
+-`settings` and `siteOverrides` are the source of truth. `src/settings/features.js` holds the registry `FEATURES` (14 entries).
++`settings` and `siteOverrides` are the source of truth. `src/settings/features.js` holds the registry `FEATURES` (15 entries).
+ 
+ | Feature id | Layer | Default | Apply | Per site | Sites |
+ |---|---|---|---|---|---|
+@@ -236,9 +238,10 @@ All keys are in `chrome.storage.local`, but `tabSignals` is in `chrome.storage.s
+ | `guardClipboard` | main | on | live | yes, `keepOnAllow` | ordinary |
+ | `guardPopups` | main | off | live | yes | ordinary |
+ | `fakeReplies` | main | on (owner decision 27) | live | yes | ordinary |
++| `spotifyAds` | main | on (owner decision 2026-12-05) | live | yes | `open.spotify.com` |
+ | `guardMiners` | dnr | on | live | no | ordinary; `available: false` |
+ 
+-An `always` feature cannot be switched off. The vendored scripts get no flags.
++An `always` feature cannot be switched off. The vendored Twitch and YouTube scripts get no flags. The generated Spotify script has one (section 15b).
+ 
+ `resolve(settings, overrides, host)` gives on or off for each feature:
+ 
+@@ -291,8 +294,8 @@ Add a stream host to `STREAM_SITES` and to the three `exclude_matches` lists tog
+ 6. A page guard posts `{ g: "clipboard" }` or `{ g: "popup" }` when it blocks an action. `flags.js` then sends `guardEvent` to the worker, one time in 2 seconds maximum.
+ 7. In the top frame of `www.youtube.com`, `m.youtube.com` or `youtube.com` only, `src/youtube.js` posts `{ y: { kind, waitMs, ad, toast, timeout } }` after each measured video start, while the flag `ytTiming` is on. `flags.js` checks the record (`GeckoFeatures.startTimes.entry`), adds the minute and the extension version, and appends it to `ytStartTimes`, one record in 1 second maximum. No worker message. Best effort: the writes are in order inside one tab only, so two YouTube tabs at the same moment can lose one record, and a tab that read the log just before **Clear** can write old records back. `src/youtube.js` adds its poll and media listeners only while a start is pending, and drops a start at 60 s instead of a timeout when the player shows `.ytp-error` or `.ytp-offline-slate`, when the video never had metadata, or when it has data but sits paused with no spinner.
+ 
+-- Flags sent: `youtubeWatchdog`, `youtubeCosmetic`, `kick`, `guardClipboard`, `guardPopups`, `fakeReplies`. In the top YouTube frame also `ytTiming` (`ytStartTimes.on`, off by default). `fakeReplies` is true only when `resolve()` gives true for `fakeReplies` and for `network`, and no ancestor frame is a stream site (or an origin that cannot be read; `location.ancestorOrigins`). Packed rule 1 (`allowAllRequests` on the YouTube and Kick frames) allows every request below such a frame. With `fakeReplies` true, the message can have `fakeSkip`: the overlap of `threatAllowDomains` (the user's **Allow this domain** list) with the request hosts of the reply table (a table host under an allowed domain, or an allowed domain under a table host). The list itself never goes to the page. Only the first 1,000 distinct domains of the list count, the same cap as the DNR allow rules (`THREAT_ALLOW_MAX`): a table host allowed after that has no allow rule, so it keeps its fake reply. The script gives no fake reply for a request host under a `fakeSkip` entry. `src/settings/flags.js` reads `threatAllowDomains` only for this, and a change of the key sends the flags again. The table hosts in `src/settings/flags.js` are a generated block (`FAKE-REPLY-HOSTS` markers, `scripts/build-fake-replies.mjs`).
+-- Receivers: `src/youtube.js`, `src/kick.js`, `src/guards/clipboard.js`, `src/guards/popups.js`, `src/guards/fake-replies.js`. `src/guards/fake-replies.js` asks for a port only on a page of its reply table.
++- Flags sent: `youtubeWatchdog`, `youtubeCosmetic`, `kick`, `guardClipboard`, `guardPopups`, `fakeReplies`, `spotifyAds`. In the top YouTube frame also `ytTiming` (`ytStartTimes.on`, off by default). `fakeReplies` is true only when `resolve()` gives true for `fakeReplies` and for `network`, and no ancestor frame is a stream site (or an origin that cannot be read; `location.ancestorOrigins`). Packed rule 1 (`allowAllRequests` on the YouTube and Kick frames) allows every request below such a frame. With `fakeReplies` true, the message can have `fakeSkip`: the overlap of `threatAllowDomains` (the user's **Allow this domain** list) with the request hosts of the reply table (a table host under an allowed domain, or an allowed domain under a table host). The list itself never goes to the page. Only the first 1,000 distinct domains of the list count, the same cap as the DNR allow rules (`THREAT_ALLOW_MAX`): a table host allowed after that has no allow rule, so it keeps its fake reply. The script gives no fake reply for a request host under a `fakeSkip` entry. `src/settings/flags.js` reads `threatAllowDomains` only for this, and a change of the key sends the flags again. The table hosts in `src/settings/flags.js` are a generated block (`FAKE-REPLY-HOSTS` markers, `scripts/build-fake-replies.mjs`).
++- Receivers: `src/youtube.js`, `src/kick.js`, `src/guards/clipboard.js`, `src/guards/popups.js`, `src/guards/fake-replies.js`, `src/vendor/ubo-spotify.js`. `src/guards/fake-replies.js` asks for a port only on a page of its reply table.
+ - A frame with no host of its own uses the origin of the site that made it.
+ - If no port arrives, each page-world feature keeps its built-in default. The pop-up guard default is off. The fake replies are off until the port says on. `ytTiming` (YouTube start times) is off: no record is sent without it. The other defaults are on.
+ - An "off" flag stops the next action. It does not remove a patch.
+@@ -359,6 +362,16 @@ The signed feed design, limits and switches are in `INTEGRATIONS.md`, section 4.
+ 
+ The Twitch script `src/vendor/video-swap-new.user.js` is a byte-for-byte upstream copy. It has no flag port and no connection to other extension code.
+ 
++## 15b. Spotify: generated uBlock Origin scriptlets with a switch
++
++`src/vendor/ubo-spotify.js` runs in the MAIN world in the top frame of `open.spotify.com`. `scripts/sync-ubo-spotify.mjs` generates it from the uBlock Origin scriptlets (the same pinned commit as the YouTube port) and the `open.spotify.com` scriptlet filters of uAssets.
++
++- The audio ads come from Spotify's own hosts, in the same replies as the music. No network rule can separate them. The filters edit the replies in the page: in the playback state (`/track-playback`), each entry with a `spotify:ad:` address gets a silent clip (a `data:` address) as its file; the file reply of an ad (`/storage-resolve/files/audio/interactive`) gets the same clip. A music file uses a different path (`/storage-resolve/v2/...`) and is not changed. One more filter lets the clip address pass a page check for an `https://` address.
++- The script wraps `fetch` and `RegExp.prototype.test` of the page. It makes no request of its own.
++- Local additions, not uBlock Origin code: the script asks for one flag port (section 12) and reads `spotifyAds`. One guard in uBlock Origin's `proxyApplyFn` passes each call to the function below while the flag is off. The wraps stay installed. With no port, the script stays on.
++- Marker: `Symbol.for("gk.us")`. A second injection stops there.
++- UNVERIFIED in Chrome: all of it. Spotify needs a sign-in, so no automatic run covers it. `test/ubo-spotify.test.js` runs the script against made-up replies. Known risk from uBlock Origin reports: playback can stop or skip a song at an ad slot. No checker for that exists yet (`TODO.md`).
++
+ ## 16. Error policy
+ 
+ "Fail-open": on an error, the extension blocks or hides less, and the page works. "Fail-closed": the extension refuses the action.
+@@ -368,6 +381,7 @@ The Twitch script `src/vendor/video-swap-new.user.js` is a byte-for-byte upstrea
+ | Flag port | No port or no flags | Each page-world feature keeps its default (fail-open). |
+ | Cosmetic script | Registry not loaded, or the fallback sheet does not load | Nothing is hidden (fail-open). |
+ | Page guards | Internal error | The original call continues (fail-open). An error in the "user copied it" check counts as "no". |
++| Spotify scriptlets | Internal error in a reply edit; no flag port | The page gets the reply of the server unchanged (fail-open: the ad plays); the script stays on. |
+ | Fake replies | Internal error, no flag yet, a synchronous `XMLHttpRequest` | The native call goes to the network, and the DNR block stops it (fail-open to the block). |
+ | Clipboard guard | `clipboard.write()` text cannot be read | The write is blocked while the guard is on (fail-closed). |
+ | Allow rules | Registry not loaded | No allow rule is made (fail-closed). |
+diff --git a/.planning/codebase/CONVENTIONS.md b/.planning/codebase/CONVENTIONS.md
+index 3aa4798..045c223 100644
+--- a/.planning/codebase/CONVENTIONS.md
++++ b/.planning/codebase/CONVENTIONS.md
+@@ -54,6 +54,7 @@ Names that a web page can see. `test/hardening.test.js` enforces the rule for `S
+ | `gk-p1`, `gk-r1` | Event names of the private flag channel (`ARCHITECTURE.md` section 12). |
+ | `Symbol.for("gk.y")` | Guard against a second start of `src/youtube.js`. |
+ | `Symbol.for("gk.u")`, `Symbol.for("gk.ui")` | Markers of the uBlock Origin MAIN bundle and ISOLATED bundle. |
++| `Symbol.for("gk.us")` | Marker of the uBlock Origin Spotify bundle. |
+ 
+ Messages, alarms, storage keys and rule id ranges: `ARCHITECTURE.md` sections 4, 6, 7 and 9.
+ 
+@@ -97,7 +98,7 @@ Tags that limit typical changes:
+ | L-13 | GitHub Actions are pinned to full commit SHAs. |
+ | L-18 | MAIN-world files are one IIFE with no page globals. |
+ | D-1, D-7 | The feed host and the signer of the feed are open decisions. The feed is dormant. Do not invent a domain. |
+-| D-3 | Vendored Twitch and uBlock Origin scripts are always on. They get no flags. |
++| D-3 | The vendored Twitch script and the uBlock Origin YouTube scripts are always on. They get no flags. Exception (owner decision 2026-12-05): the generated Spotify script has the switch `spotifyAds`. |
+ | D-4 | Guard defaults: clipboard on, pop-ups off. |
+ | #13, #18b | No phishing-feed data. One exception: the `urlhaus_hosts` list from one URL. |
+ | #17 | The code is GPLv3. The brand has separate terms. |
+diff --git a/docs/how-it-works.md b/docs/how-it-works.md
+index 8da9594..aa8075b 100644
+--- a/docs/how-it-works.md
++++ b/docs/how-it-works.md
+@@ -26,6 +26,15 @@ Covers `youtube.com`, `www.youtube.com`, and `m.youtube.com`, top frame only.
+ - **Other YouTube sites.** The YouTube ad scripts and hide sheets do not run on YouTube Music, YouTube Studio, YouTube TV, `youtube-nocookie.com` or YouTube Kids. These hosts get only `src/settings/flags.js`, which tells the popup the page origin (see [How the popup finds the page](#how-the-popup-finds-the-page)).
+ - **Embedded players.** A YouTube player that another website embeds (an `/embed/` frame of `www.youtube.com` or `youtube-nocookie.com`) is a child frame. The YouTube ad scripts run in the top frame only, so they do not run in that player. Only the network block rules apply there.
+ 
++## Spotify
++
++Covers the web player `open.spotify.com`, top frame only. Not the desktop app, the phone app or another device that the web player controls.
++
++- **Audio ads.** `src/vendor/ubo-spotify.js` holds uBlock Origin's scriptlets for this site, from uBlock Origin 1.75.0 and the uAssets filters. Spotify sends audio ads from its own hosts in the same replies as the music, so a network rule cannot block them. The script edits the player's replies in the page: each ad gets a silent clip of a fraction of a second, and the player moves on. UNVERIFIED on a signed-in Spotify page.
++- **Switch.** **Spotify: skip audio ads in the web player (uBlock Origin scriptlets)** in Settings, on by default. **Allow this site** on `open.spotify.com` also turns it off. Off takes effect at the next ad; the page needs no reload.
++- **Known limit.** uBlock Origin users report that playback sometimes stops or skips a song at an ad slot. If that happens, reload the page, or turn the switch off.
++- **Banners and trackers.** The ad lists hide the banner boxes and block the ad trackers, as on other sites.
++
+ ## Kick
+ 
+ Covers `kick.com` and subdomains.
+diff --git a/docs/permissions-and-privacy.md b/docs/permissions-and-privacy.md
+index 595b4cf..0d86688 100644
+--- a/docs/permissions-and-privacy.md
++++ b/docs/permissions-and-privacy.md
+@@ -61,6 +61,7 @@ Once the signed threat feed is set up ([feed-setup.md](feed-setup.md)), its one
+ - **Filter lists.** The service worker downloads the eight public lists named under [Host permissions](#host-permissions). A fresh install downloads the lists at once. After that, the `gecko-refresh` alarm wakes the worker every 3 hours. When the worker starts and the alarm does not exist, the worker creates it. The first alarm then comes 5 to 30 minutes later. A refresh is skipped if one finished in the last 12 hours (or one failed in the last 30 minutes), and each list waits out its own `! Expires:` header (default 24 hours). After a failed refresh, one retry comes 31 minutes later. **Update lists** checks every list immediately. Requests are HTTPS `GET`s with `credentials: "omit"` (no cookies). When a saved validator exists, the request also sends `If-None-Match` and `If-Modified-Since`. Those hosts see the list URL and this browser’s IP address. The page you are visiting is not part of the URL.
+ - **Twitch.** On Twitch pages, video-swap-new sends extra requests to Twitch (`gql.twitch.tv`, `usher.ttvnw.net`, and ad media URLs). Its GraphQL calls copy the page’s `Authorization` and `Client-Integrity` headers. Those requests go to Twitch.
+ - **YouTube.** On YouTube, the uBlock scripts wrap the page’s own XHR and fetch and edit the responses. `src/youtube.js` and `src/kick.js` do not call `fetch`. A declarativeNetRequest ruleset blocks some YouTube ad URLs (`src/rules/ubo-youtube-network.json`).
++- **Spotify.** On `open.spotify.com`, the uBlock scripts (`src/vendor/ubo-spotify.js`) wrap the page's own fetch and edit two kinds of player replies. They send nothing.
+ 
+ If a download fails, the packed rules stay in use.
+ 
+diff --git a/manifest.json b/manifest.json
+index 86fb909..e1865df 100644
+--- a/manifest.json
++++ b/manifest.json
+@@ -317,6 +317,17 @@
+       "all_frames": true,
+       "match_about_blank": true,
+       "match_origin_as_fallback": true
++    },
++    {
++      "matches": [
++        "*://open.spotify.com/*"
++      ],
++      "js": [
++        "src/vendor/ubo-spotify.js"
++      ],
++      "run_at": "document_start",
++      "world": "MAIN",
++      "all_frames": false
+     }
+   ],
+   "options_ui": {
+diff --git a/scripts/lib/package_files.py b/scripts/lib/package_files.py
+index 025dc3a..dfbbc94 100644
+--- a/scripts/lib/package_files.py
++++ b/scripts/lib/package_files.py
+@@ -49,6 +49,7 @@ EXTRA_OPTIONAL = [
+     "src/rules/meta.json",
+     "src/rules/threat-meta.json",
+     "src/vendor/ubo-youtube-meta.json",
++    "src/vendor/ubo-spotify-meta.json",
+ ]
+ 
+ LOCAL_REF = re.compile(r"""["'`]((?:\.\./|\./)*(?:src|icons)/[A-Za-z0-9_./-]+\.(?:js|json|css|html|png|txt|md))["'`]""")
+diff --git a/src/settings/features.js b/src/settings/features.js
+index ea7e509..e3acb01 100644
+--- a/src/settings/features.js
++++ b/src/settings/features.js
+@@ -53,6 +53,11 @@
+     // table only (owner decision 27). perSite without keepOnAllow:
+     // "Allow this site" turns it off. Not in the popup FIXABLE list (decision 28).
+     { id: "fakeReplies", label: "Answer some blocked ad requests in the page", layer: "main", default: true, apply: "live", perSite: true, sites: ["ordinary"], scripts: ["src/guards/fake-replies.js"] },
++    // The uBO Spotify port (scripts/sync-ubo-spotify.mjs; owner decision
++    // 2026-12-05). Unlike the other vendored scripts (D-3) it has a switch:
++    // the generated file asks for this flag and passes every call through
++    // while it is off. "Allow this site" turns it off.
++    { id: "spotifyAds", label: "Spotify: skip audio ads in the web player (uBlock Origin scriptlets)", layer: "main", default: true, apply: "live", perSite: true, sites: ["open.spotify.com"], scripts: ["src/vendor/ubo-spotify.js"] },
+     { id: "guardMiners", label: "Block crypto-miner scripts", layer: "dnr", default: true, apply: "live", perSite: false, sites: ["ordinary"], available: false },
+   ]);
+   const IDS = Object.freeze(FEATURES.map((f) => f.id));
+diff --git a/src/settings/flags.js b/src/settings/flags.js
+index e9d2635..8e2a80e 100644
+--- a/src/settings/flags.js
++++ b/src/settings/flags.js
+@@ -53,7 +53,7 @@
+   // Generated by scripts/build-fake-replies.mjs: the request hosts of the
+   // table in src/guards/fake-replies.js. Do not edit by hand.
+   const FAKE_HOSTS = /*FAKE-REPLY-HOSTS-START*/["cdn-media.brightline.tv","events.brightline.tv","services.brightline.tv"]/*FAKE-REPLY-HOSTS-END*/;
+-  const PAGE_FLAGS = ["youtubeWatchdog", "youtubeCosmetic", "kick", "guardClipboard", "guardPopups", "fakeReplies"];
++  const PAGE_FLAGS = ["youtubeWatchdog", "youtubeCosmetic", "kick", "guardClipboard", "guardPopups", "fakeReplies", "spotifyAds"];
+   const F = typeof globalThis !== "undefined" ? globalThis.GeckoFeatures : null;
+   if (!F || typeof chrome === "undefined" || !chrome.storage) return;
+   const ST = F.startTimes;
+diff --git a/test/settings.test.js b/test/settings.test.js
+index 53a66eb..f0500e5 100644
+--- a/test/settings.test.js
++++ b/test/settings.test.js
+@@ -18,8 +18,8 @@ const F = globalThis.GeckoFeatures;
+ const SRC = new URL("../src/", import.meta.url);
+ const read = (p) => Deno.readTextFileSync(new URL(p, SRC));
+ 
+-Deno.test("registry: the 14 features, each with layer, default, apply mode and per-site flag", () => {
+-  assert(eq(F.IDS, ["network", "threatTier", "threatFeed", "cosmetic", "twitchPlayer", "twitchDisplay", "youtubeScriptlets", "youtubeWatchdog", "youtubeCosmetic", "kick", "guardClipboard", "guardPopups", "fakeReplies", "guardMiners"]), F.IDS.join());
++Deno.test("registry: the 15 features, each with layer, default, apply mode and per-site flag", () => {
++  assert(eq(F.IDS, ["network", "threatTier", "threatFeed", "cosmetic", "twitchPlayer", "twitchDisplay", "youtubeScriptlets", "youtubeWatchdog", "youtubeCosmetic", "kick", "guardClipboard", "guardPopups", "fakeReplies", "spotifyAds", "guardMiners"]), F.IDS.join());
+   for (const f of F.FEATURES) {
+     assert(["dnr", "isolated", "main"].includes(f.layer) && typeof f.default === "boolean" && ["live", "next-load", "always"].includes(f.apply) && typeof f.perSite === "boolean", f.id);
+     assert(Array.isArray(f.sites) && f.sites.length && typeof f.label === "string" && f.label, f.id + " sites/label");
+@@ -455,7 +455,7 @@ Deno.test({
+     await tick();
+     // Site switch for www.youtube.com is off: every per-site helper is off there.
+     // ytTiming: the YouTube start-time switch (top YouTube frame only), off by default.
+-    const off = { f: { youtubeWatchdog: false, youtubeCosmetic: false, kick: false, guardClipboard: false, guardPopups: false, fakeReplies: false, ytTiming: false } };
++    const off = { f: { youtubeWatchdog: false, youtubeCosmetic: false, kick: false, guardClipboard: false, guardPopups: false, fakeReplies: false, spotifyAds: false, ytTiming: false } };
+     assert(eq(early[0], off) && eq(late[0], off), JSON.stringify([early, late]));
+ 
+     // After document_start (first task) a page script asking gets no port.
+@@ -473,7 +473,7 @@ Deno.test({
+     changed[0]({ siteOverrides: { newValue: {} } }, "local");
+     await tick();
+     // fakeReplies: on by default (owner decision 27), with the network feature on.
+-    const on = { f: { youtubeWatchdog: false, youtubeCosmetic: true, kick: true, guardClipboard: true, guardPopups: false, fakeReplies: true, ytTiming: false } };
++    const on = { f: { youtubeWatchdog: false, youtubeCosmetic: true, kick: true, guardClipboard: true, guardPopups: false, fakeReplies: true, spotifyAds: true, ytTiming: false } };
+     assert(eq(early.at(-1), on) && eq(late.at(-1), on), JSON.stringify([early, late]));
+ 
+     let origin = null;
