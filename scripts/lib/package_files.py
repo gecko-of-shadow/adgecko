@@ -49,6 +49,7 @@ EXTRA_OPTIONAL = [
     "src/rules/meta.json",
     "src/rules/threat-meta.json",
     "src/vendor/ubo-youtube-meta.json",
+    "src/vendor/ubo-spotify-meta.json",
 ]
 
 LOCAL_REF = re.compile(r"""["'`]((?:\.\./|\./)*(?:src|icons)/[A-Za-z0-9_./-]+\.(?:js|json|css|html|png|txt|md))["'`]""")
