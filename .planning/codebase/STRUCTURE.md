@@ -100,6 +100,8 @@ Do not read the large JSON files in full. `general-network.json` has 5,168,730 b
 | `ubo-youtube.js` | CS-2 | Generated. uBlock Origin scriptlets for YouTube, MAIN world. |
 | `ubo-youtube-isolated.js`, `ubo-youtube.css` | CS-3 | Generated. The ISOLATED part and plain hide rules of the same sync. |
 | `ubo-youtube-meta.json` | NONE | Generated. Commits used, ported filters and skipped filters. |
+| `ubo-spotify.js` | NONE (held; CS-12 after `docs/proposals/spotify-wiring.patch`) | Generated. uBlock Origin scriptlets for the audio ads of `open.spotify.com`, MAIN world, with the switch `spotifyAds`. |
+| `ubo-spotify-meta.json` | NONE | Generated. Commits used, ported filters and skipped filters of the Spotify sync. |
 | `README.md` | NONE | Source and rule for the Twitch userscript. The update script and two tests read it. |
 | `LICENSE-TwitchAdSolutions`, `LICENSE-uBlock.md`, `LICENSE-uBlock-GPLv3.txt` | NONE | Licence texts. |
 

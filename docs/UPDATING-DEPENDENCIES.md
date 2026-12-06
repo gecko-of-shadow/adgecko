@@ -118,6 +118,20 @@ If only the `Filters: uBlockOrigin/uAssets@...` line changed in the two JavaScri
 git checkout -- src/vendor/ubo-youtube.js src/vendor/ubo-youtube-isolated.js src/vendor/ubo-youtube.css src/vendor/ubo-youtube-meta.json src/rules/ubo-youtube-network.json
 ```
 
+### The Spotify port
+
+`scripts/sync-ubo-spotify.mjs` builds `src/vendor/ubo-spotify.js` and `src/vendor/ubo-spotify-meta.json` in the same way, with the same uBlock Origin commit pin. The weekly job checks it too. It stops with an error if uAssets has no scriptlet filter for `open.spotify.com` any more, or if its one local patch (the switch) finds no place in uBlock Origin's code.
+
+```powershell
+deno run --allow-read --allow-write --allow-net=raw.githubusercontent.com --allow-run=git scripts/sync-ubo-spotify.mjs
+```
+
+```powershell
+git diff --stat -- src/vendor/ubo-spotify.js
+```
+
+If only the `Filters: uBlockOrigin/uAssets@...` line changed, there is no drift. A real change of the filters changes how the Spotify player is handled: keep it only after a test on a signed-in Spotify page (`TODO.md`, section 0c).
+
 ### Replace the filters
 
 The same command replaces the filters with the newest uAssets filters. Keep the result and commit the five files.

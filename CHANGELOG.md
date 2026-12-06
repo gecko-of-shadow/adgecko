@@ -6,6 +6,11 @@ Dates in this file are the owner's local date (UTC-6). The dates stored on packe
 
 ## Unreleased
 
+### Held (not loaded; waits for the owner)
+
+- Spotify web player: a port of uBlock Origin's audio-ad scriptlets for `open.spotify.com`. `scripts/sync-ubo-spotify.mjs` generates `src/vendor/ubo-spotify.js` from uBlock Origin 1.75.0 (the pinned commit of the YouTube port) and the four `open.spotify.com` scriptlet filters of uAssets `d588163`. The filters edit the player's own replies in the page so that each audio ad gets a silent clip. Added to the uBlock Origin code: a switch (flag `spotifyAds` over the private port; off passes every call through). No manifest entry loads the file yet. The gate change is `docs/proposals/gate-spotify.patch` and the wiring is `docs/proposals/spotify-wiring.patch` (manifest entry for the top frame of `open.spotify.com`, the feature **Spotify: skip audio ads in the web player (uBlock Origin scriptlets)**, on by default, per site). UNVERIFIED on a signed-in Spotify page: only made-up replies were tested (`test/ubo-spotify.test.js`). Known risk from uBlock Origin reports: playback can stop or skip a song at an ad slot.
+- CI: the weekly drift job also runs the Spotify sync and fails on a change of `src/vendor/ubo-spotify.js`.
+
 ### Changed
 
 - Malware blocking: the public-suffix data in `src/threat/psl.js` is now from the Public Suffix List of 2026-12-01 (`VERSION 2026-12-01_11-48-35_UTC`; before: 2026-11-15). It has 5,500 ICANN and 3,253 private suffixes (before: 5,497 and 3,185). The hand-kept platform lists do not change. No host of the packed rules is newly refused. The file grows by 1,141 bytes. Tests: `test/psl.test.js` and the threat tests. UNVERIFIED in Chrome (`CONCERNS.md` M9).

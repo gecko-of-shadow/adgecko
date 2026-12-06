@@ -31,6 +31,16 @@ The owner said yes to decisions 26 to 29 on 2026-12-01. The fake replies are on 
 - [ ] The owner, optional: open a cnn.com article in the signed-in Chrome with this build. In DevTools, Network, filter `brightline`: after the first second, no new request shows. Then try the popup on cnn.com again (the PR 30 popup report of 2026-11-23).
 - [ ] Remove the UNVERIFIED marks that a run on the owner's PC proved (UA1 to UA7 in `docs/proposals/stand-ins.md`).
 
+### 0c. Spotify audio ads: decide, then test signed in
+
+Built on 2026-12-05, held: branch `feat/spotify-ads-held`. The local branch `wip/spotify-wired` is the same code with the two proposal patches applied; load that folder unpacked to test. The tester needs Chrome with a free Spotify account signed in (a Premium account gets no ads). The owner or another tester can do this.
+
+- [ ] Owner decision 44: apply `docs/proposals/gate-spotify.patch` (three places in `scripts/release-gate.sh`: the file in `REQUIRED`, the file and its meta file in `ALLOWED_RE`, the file in the no-extension-API list) and `docs/proposals/spotify-wiring.patch`.
+- [ ] Test: open `open.spotify.com`, play a playlist until an ad slot comes (often after 15 to 30 minutes, or after some skips). Good: no ad is heard and the next song starts within some seconds. Bad: an ad plays, or the player stops and does not go on.
+- [ ] If the player stops: record what the player shows, then turn off **Spotify: skip audio ads in the web player (uBlock Origin scriptlets)** in Settings and say if the next ad slot plays normally. In DevTools, Network, filter `track-playback` and `storage-resolve` and save the list of requests around the stop (no reply bodies are necessary).
+- [ ] After a recorded stop: build a checker that sees a stopped player after a replaced ad and recovers (owner request of 2026-12-05). Not built: without a real stop, the detection would be a guess.
+- [ ] Remove the UNVERIFIED marks that the test proved.
+
 ### 1. Test 0.3.6 by hand
 
 - [ ] Test in your own Chrome, with `adgecko-0.3.6.zip` or the unpacked `main`:
@@ -85,6 +95,7 @@ The numbers 1 to 25 are the numbers in `docs/review-2026-11-16/RESULTS.md`, sect
 | 40 | Exclude the stream-site pages from every stand-in rule. | Open. Recommended: yes. |
 | 41 | `google-ima.js` on `imasdk.googleapis.com` (116 filters). | Open. Stage 3 only. |
 | 42 | Hold the stand-in rules as session rules that the worker adds from a packed file. | Open. |
+| 44 | Spotify audio ads: the gate change and the wiring of the uBlock Origin Spotify port (section 0c). The owner said "build it" on 2026-12-05, with the gate line as a proposal. | Open. Recommended: yes, after one signed-in test. |
 
 Older decisions that are open:
 
@@ -107,6 +118,7 @@ Older decisions that are open:
 
 - [ ] The weekly uBlock Origin YouTube drift check (Mondays 06:00 UTC). A red run means that the upstream filters changed. Then follow `docs/UPDATING-DEPENDENCIES.md`.
   - Red since 2026-11-30: upstream uAssets `461b899` (2026-11-29) changed the payload; `ARG_PATCHES[0]` and `ARG_PATCHES[1]` of `scripts/sync-ubo-youtube.mjs` matched nothing. 0.3.8 ships the filters of 0.3.7. Branch `fix/ubo-youtube-sync-2026-12` has the new patches and a sync to uAssets `1a9e21a`. Open: test YouTube in Chrome, then merge.
+- [ ] The same weekly job also checks the Spotify port (`src/vendor/ubo-spotify.js`). A red run there: follow `docs/UPDATING-DEPENDENCIES.md`, section "The Spotify port".
 - [ ] Twitch ad changes. No upstream correction will come for the vendored script.
 
 ### 5. Later

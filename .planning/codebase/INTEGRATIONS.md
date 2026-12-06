@@ -171,7 +171,7 @@ Pins and versions: `STACK.md` section 7. Procedures: `docs/UPDATING-DEPENDENCIES
 |---|---|---|---|
 | `checks.yml` | Pull request, push to `main` | `contents: read` | Jobs `tests` (Deno tests with `--parallel`), `privacy` (`scripts/privacy-check.py`), `release-gate` (pack the zip, then the gate on the checkout and on the zip). |
 | `release.yml` | Manual, `main` only | `contents: write` on the one job | Reads the version from `manifest.json`. Stops if the tag or the release exists. Extracts the changelog section, packs, runs the gate two times, then creates the tag `v<version>` and the release with the zip and its `.sha256` file. |
-| `ubo-youtube-drift.yml` | Monday 06:00 UTC, manual | `contents: read` | Runs the uBlock Origin sync with explicit Deno permissions. Fails if a shipped YouTube file is different. Commits nothing. |
+| `ubo-youtube-drift.yml` | Monday 06:00 UTC, manual | `contents: read` | Runs the uBlock Origin sync with explicit Deno permissions. Fails if a shipped YouTube file is different. Then the same for `scripts/sync-ubo-spotify.mjs` and `src/vendor/ubo-spotify.js`. Commits nothing. |
 | `refresh-release-notes.yml` | Manual | none | Retired. Prints one line. A test reads its text. |
 
 - All jobs use `ubuntu-24.04`. The jobs `tests`, `release-gate`, `release` and `drift` use Deno `v2.9.8`, `actions/checkout` v7.0.1 (`3d3c42e5aac5ba805825da76410c181273ba90b1`) and `denoland/setup-deno` v2.0.5 (`22d081ff2d3a40755e97629de92e3bcbfa7cf2ed`). The job `privacy` uses only the checkout action.

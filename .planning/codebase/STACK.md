@@ -90,6 +90,7 @@ Remote module: four test files import `jsr:@std/assert@1`. Deno must download it
 | `scripts/build-fake-replies.mjs` | Deno | Builds the reply table block in `src/guards/fake-replies.js` from `scripts/fake-reply-sources.json` and the committed packed rules. | No |
 | `scripts/build-psl-subset.mjs` | Deno | Builds `src/threat/psl.js` and one data block in `src/guards/popups.js` from a local Public Suffix List file. | No |
 | `scripts/sync-ubo-youtube.mjs` | Deno; starts `git` | Writes the five uBlock Origin YouTube files. It runs upstream code from a pinned commit. | Yes |
+| `scripts/sync-ubo-spotify.mjs` | Deno; starts `git` | Writes `src/vendor/ubo-spotify.js` and its meta file. It runs upstream code from the same pinned commit. | Yes |
 | `scripts/update-twitch-vendor.mjs` | Deno, limited permissions | Replaces the vendored Twitch file and writes `scripts/vendor-pins.json`. | Yes |
 | `scripts/feed-keygen.mjs`, `scripts/feed-sign.mjs` | Deno | Key pair and signature for the signed feed. | No |
 | `scripts/pack-zip.sh` | Bash, Python 3, `zip` | Packs `adgecko-<version>.zip` from the derived file list. The Info-ZIP path gives a reproducible zip. | No |
