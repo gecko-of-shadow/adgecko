@@ -100,7 +100,7 @@ Do not read the large JSON files in full. `general-network.json` has 5,168,730 b
 | `ubo-youtube.js` | CS-2 | Generated. uBlock Origin scriptlets for YouTube, MAIN world. |
 | `ubo-youtube-isolated.js`, `ubo-youtube.css` | CS-3 | Generated. The ISOLATED part and plain hide rules of the same sync. |
 | `ubo-youtube-meta.json` | NONE | Generated. Commits used, ported filters and skipped filters. |
-| `ubo-spotify.js` | NONE (held; CS-12 after `docs/proposals/spotify-wiring.patch`) | Generated. uBlock Origin scriptlets for the audio ads of `open.spotify.com`, MAIN world, with the switch `spotifyAds`. |
+| `ubo-spotify.js` | CS-12 | Generated. uBlock Origin scriptlets for the audio ads of `open.spotify.com`, MAIN world, with the switch `spotifyAds`. |
 | `ubo-spotify-meta.json` | NONE | Generated. Commits used, ported filters and skipped filters of the Spotify sync. |
 | `README.md` | NONE | Source and rule for the Twitch userscript. The update script and two tests read it. |
 | `LICENSE-TwitchAdSolutions`, `LICENSE-uBlock.md`, `LICENSE-uBlock-GPLv3.txt` | NONE | Licence texts. |
@@ -130,7 +130,7 @@ The file list is derived, not kept by hand. `scripts/lib/package_files.py` adds 
 3. Each `<script src>`, `<link href>` and `<img src>` target in the extension pages.
 4. Each `src/...` or `icons/...` path that is a string literal in a packed JavaScript file, to closure.
 5. `EXTRA_REQUIRED`: the licence and credit files and `src/vendor/README.md`.
-6. `EXTRA_OPTIONAL`, if the file exists: `src/rules/README.md`, `meta.json`, `threat-meta.json`, `src/vendor/ubo-youtube-meta.json`.
+6. `EXTRA_OPTIONAL`, if the file exists: `src/rules/README.md`, `meta.json`, `threat-meta.json`, `src/vendor/ubo-youtube-meta.json`, `src/vendor/ubo-spotify-meta.json`.
 
 At this commit the list has 64 paths (7,732,410 bytes): `manifest.json`, 9 PNG icons and 54 `src/` files. The gate cap is 8,000,000 bytes.
 The only tracked `src/` file that is not in the list is `src/rules/never-block-captcha.json`.
