@@ -53,6 +53,11 @@
     // table only (owner decision 27). perSite without keepOnAllow:
     // "Allow this site" turns it off. Not in the popup FIXABLE list (decision 28).
     { id: "fakeReplies", label: "Answer some blocked ad requests in the page", layer: "main", default: true, apply: "live", perSite: true, sites: ["ordinary"], scripts: ["src/guards/fake-replies.js"] },
+    // The uBO Spotify port (scripts/sync-ubo-spotify.mjs; owner decision
+    // 2026-12-05). Unlike the other vendored scripts (D-3) it has a switch:
+    // the generated file asks for this flag and passes every call through
+    // while it is off. "Allow this site" turns it off.
+    { id: "spotifyAds", label: "Spotify: skip audio ads in the web player (uBlock Origin scriptlets)", layer: "main", default: true, apply: "live", perSite: true, sites: ["open.spotify.com"], scripts: ["src/vendor/ubo-spotify.js"] },
     { id: "guardMiners", label: "Block crypto-miner scripts", layer: "dnr", default: true, apply: "live", perSite: false, sites: ["ordinary"], available: false },
   ]);
   const IDS = Object.freeze(FEATURES.map((f) => f.id));

@@ -18,8 +18,8 @@ const F = globalThis.GeckoFeatures;
 const SRC = new URL("../src/", import.meta.url);
 const read = (p) => Deno.readTextFileSync(new URL(p, SRC));
 
-Deno.test("registry: the 14 features, each with layer, default, apply mode and per-site flag", () => {
-  assert(eq(F.IDS, ["network", "threatTier", "threatFeed", "cosmetic", "twitchPlayer", "twitchDisplay", "youtubeScriptlets", "youtubeWatchdog", "youtubeCosmetic", "kick", "guardClipboard", "guardPopups", "fakeReplies", "guardMiners"]), F.IDS.join());
+Deno.test("registry: the 15 features, each with layer, default, apply mode and per-site flag", () => {
+  assert(eq(F.IDS, ["network", "threatTier", "threatFeed", "cosmetic", "twitchPlayer", "twitchDisplay", "youtubeScriptlets", "youtubeWatchdog", "youtubeCosmetic", "kick", "guardClipboard", "guardPopups", "fakeReplies", "spotifyAds", "guardMiners"]), F.IDS.join());
   for (const f of F.FEATURES) {
     assert(["dnr", "isolated", "main"].includes(f.layer) && typeof f.default === "boolean" && ["live", "next-load", "always"].includes(f.apply) && typeof f.perSite === "boolean", f.id);
     assert(Array.isArray(f.sites) && f.sites.length && typeof f.label === "string" && f.label, f.id + " sites/label");
@@ -455,7 +455,7 @@ Deno.test({
     await tick();
     // Site switch for www.youtube.com is off: every per-site helper is off there.
     // ytTiming: the YouTube start-time switch (top YouTube frame only), off by default.
-    const off = { f: { youtubeWatchdog: false, youtubeCosmetic: false, kick: false, guardClipboard: false, guardPopups: false, fakeReplies: false, ytTiming: false } };
+    const off = { f: { youtubeWatchdog: false, youtubeCosmetic: false, kick: false, guardClipboard: false, guardPopups: false, fakeReplies: false, spotifyAds: false, ytTiming: false } };
     assert(eq(early[0], off) && eq(late[0], off), JSON.stringify([early, late]));
 
     // After document_start (first task) a page script asking gets no port.
@@ -473,7 +473,7 @@ Deno.test({
     changed[0]({ siteOverrides: { newValue: {} } }, "local");
     await tick();
     // fakeReplies: on by default (owner decision 27), with the network feature on.
-    const on = { f: { youtubeWatchdog: false, youtubeCosmetic: true, kick: true, guardClipboard: true, guardPopups: false, fakeReplies: true, ytTiming: false } };
+    const on = { f: { youtubeWatchdog: false, youtubeCosmetic: true, kick: true, guardClipboard: true, guardPopups: false, fakeReplies: true, spotifyAds: true, ytTiming: false } };
     assert(eq(early.at(-1), on) && eq(late.at(-1), on), JSON.stringify([early, late]));
 
     let origin = null;
