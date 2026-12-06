@@ -101,8 +101,46 @@ index 3aa4798..045c223 100644
  | D-4 | Guard defaults: clipboard on, pop-ups off. |
  | #13, #18b | No phishing-feed data. One exception: the `urlhaus_hosts` list from one URL. |
  | #17 | The code is GPLv3. The brand has separate terms. |
+diff --git a/.planning/codebase/STRUCTURE.md b/.planning/codebase/STRUCTURE.md
+index 684c097..058d6f7 100644
+--- a/.planning/codebase/STRUCTURE.md
++++ b/.planning/codebase/STRUCTURE.md
+@@ -100,7 +100,7 @@ Do not read the large JSON files in full. `general-network.json` has 5,168,730 b
+ | `ubo-youtube.js` | CS-2 | Generated. uBlock Origin scriptlets for YouTube, MAIN world. |
+ | `ubo-youtube-isolated.js`, `ubo-youtube.css` | CS-3 | Generated. The ISOLATED part and plain hide rules of the same sync. |
+ | `ubo-youtube-meta.json` | NONE | Generated. Commits used, ported filters and skipped filters. |
+-| `ubo-spotify.js` | NONE (held; CS-12 after `docs/proposals/spotify-wiring.patch`) | Generated. uBlock Origin scriptlets for the audio ads of `open.spotify.com`, MAIN world, with the switch `spotifyAds`. |
++| `ubo-spotify.js` | CS-12 | Generated. uBlock Origin scriptlets for the audio ads of `open.spotify.com`, MAIN world, with the switch `spotifyAds`. |
+ | `ubo-spotify-meta.json` | NONE | Generated. Commits used, ported filters and skipped filters of the Spotify sync. |
+ | `README.md` | NONE | Source and rule for the Twitch userscript. The update script and two tests read it. |
+ | `LICENSE-TwitchAdSolutions`, `LICENSE-uBlock.md`, `LICENSE-uBlock-GPLv3.txt` | NONE | Licence texts. |
+@@ -130,7 +130,7 @@ The file list is derived, not kept by hand. `scripts/lib/package_files.py` adds
+ 3. Each `<script src>`, `<link href>` and `<img src>` target in the extension pages.
+ 4. Each `src/...` or `icons/...` path that is a string literal in a packed JavaScript file, to closure.
+ 5. `EXTRA_REQUIRED`: the licence and credit files and `src/vendor/README.md`.
+-6. `EXTRA_OPTIONAL`, if the file exists: `src/rules/README.md`, `meta.json`, `threat-meta.json`, `src/vendor/ubo-youtube-meta.json`.
++6. `EXTRA_OPTIONAL`, if the file exists: `src/rules/README.md`, `meta.json`, `threat-meta.json`, `src/vendor/ubo-youtube-meta.json`, `src/vendor/ubo-spotify-meta.json`.
+ 
+ At this commit the list has 64 paths (7,732,410 bytes): `manifest.json`, 9 PNG icons and 54 `src/` files. The gate cap is 8,000,000 bytes.
+ The only tracked `src/` file that is not in the list is `src/rules/never-block-captcha.json`.
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index f50d4d1..97a67fc 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -6,9 +6,9 @@ Dates in this file are the owner's local date (UTC-6). The dates stored on packe
+ 
+ ## Unreleased
+ 
+-### Held (not loaded; waits for the owner)
++### Added
+ 
+-- Spotify web player: a port of uBlock Origin's audio-ad scriptlets for `open.spotify.com`. `scripts/sync-ubo-spotify.mjs` generates `src/vendor/ubo-spotify.js` from uBlock Origin 1.75.0 (the pinned commit of the YouTube port) and the four `open.spotify.com` scriptlet filters of uAssets `d588163`. The filters edit the player's own replies in the page so that each audio ad gets a silent clip. Added to the uBlock Origin code: a switch (flag `spotifyAds` over the private port; off passes every call through). No manifest entry loads the file yet. The gate change is `docs/proposals/gate-spotify.patch` and the wiring is `docs/proposals/spotify-wiring.patch` (manifest entry for the top frame of `open.spotify.com`, the feature **Spotify: skip audio ads in the web player (uBlock Origin scriptlets)**, on by default, per site). UNVERIFIED on a signed-in Spotify page: only made-up replies were tested (`test/ubo-spotify.test.js`). Known risk from uBlock Origin reports: playback can stop or skip a song at an ad slot.
++- Spotify web player: a port of uBlock Origin's audio-ad scriptlets for `open.spotify.com`. `scripts/sync-ubo-spotify.mjs` generates `src/vendor/ubo-spotify.js` from uBlock Origin 1.75.0 (the pinned commit of the YouTube port) and the four `open.spotify.com` scriptlet filters of uAssets `d588163`. The filters edit the player's own replies in the page so that each audio ad gets a silent clip. Added to the uBlock Origin code: a switch (flag `spotifyAds` over the private port; off passes every call through). A manifest entry loads the file in the top frame of `open.spotify.com`. The switch is **Spotify: skip audio ads in the web player (uBlock Origin scriptlets)** in Settings, on by default, per site. The release gate lists the file (owner decision 44). UNVERIFIED on a signed-in Spotify page: only made-up replies were tested (`test/ubo-spotify.test.js`). Known risk from uBlock Origin reports: playback can stop or skip a song at an ad slot.
+ - CI: the weekly drift job also runs the Spotify sync and fails on a change of `src/vendor/ubo-spotify.js`.
+ 
+ ### Changed
 diff --git a/docs/how-it-works.md b/docs/how-it-works.md
-index 8da9594..aa8075b 100644
+index 8da9594..8531510 100644
 --- a/docs/how-it-works.md
 +++ b/docs/how-it-works.md
 @@ -26,6 +26,15 @@ Covers `youtube.com`, `www.youtube.com`, and `m.youtube.com`, top frame only.
@@ -114,7 +152,7 @@ index 8da9594..aa8075b 100644
 +Covers the web player `open.spotify.com`, top frame only. Not the desktop app, the phone app or another device that the web player controls.
 +
 +- **Audio ads.** `src/vendor/ubo-spotify.js` holds uBlock Origin's scriptlets for this site, from uBlock Origin 1.75.0 and the uAssets filters. Spotify sends audio ads from its own hosts in the same replies as the music, so a network rule cannot block them. The script edits the player's replies in the page: each ad gets a silent clip of a fraction of a second, and the player moves on. UNVERIFIED on a signed-in Spotify page.
-+- **Switch.** **Spotify: skip audio ads in the web player (uBlock Origin scriptlets)** in Settings, on by default. **Allow this site** on `open.spotify.com` also turns it off. Off takes effect at the next ad; the page needs no reload.
++- **Switch.** **Spotify: skip audio ads in the web player (uBlock Origin scriptlets)** in Settings, on by default. **Allow this site** on `open.spotify.com` also turns it off. Off takes effect at the next ad; the page needs no reload (UNVERIFIED in Chrome; proven only in the test with made-up replies).
 +- **Known limit.** uBlock Origin users report that playback sometimes stops or skips a song at an ad slot. If that happens, reload the page, or turn the switch off.
 +- **Banners and trackers.** The ad lists hide the banner boxes and block the ad trackers, as on other sites.
 +
