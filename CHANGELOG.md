@@ -22,6 +22,7 @@ Dates in this file are the owner's local date (UTC-6). The dates stored on packe
   - New test file `test/list-data-pack.test.js` (26 tests, both modes).
   - UNVERIFIED in Chrome: all of the above ran only in the test model. Any storage size (an outside run gave a total `chrome.storage.local` of about 8.6 MB plain and about 4.2 MB compressed) is UNVERIFIED in Chrome.
 - List storage: reads, writes and the clean-up of stored list payloads now run one at a time in the worker. Before, a read at the moment of a write could remove the packed key while the write removed the plain one. With packed writes turned on (a later release) that left the list with no stored copy until the next full download. This build writes plain copies and was not affected. New test for a read during a write, in both modes.
+- Release gate proposal for concern M6 (owner decision 43, open): `docs/proposals/gate-cleanup.patch` and `docs/proposals/gate-cleanup.md`. The gate is not changed. When it is applied, section 6 reads the Twitch conflict version from `scripts/vendor-pins.json`, each run puts its scratch files in its own `mktemp` folder, four lines that printed PASS with no check are removed or print SKIP, and old comments are corrected. `test/vendor-pin.test.js` now accepts the literal of today or the read of the pin, so it passes before and after the patch.
 
 ## 0.3.9 (2026-12-07)
 
