@@ -4,10 +4,10 @@ Last update: 2026-12-07 (Twitch test in the owner's Chrome; ad video beside the 
 
 ## State
 
-- Last release: [v0.3.8](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.8), from commit `3e9f2dc` (tag, zip and checksum made by the `release` workflow on 2026-12-02). It has PRs 22 to 27 and 30 to 44.
-- Merged on 2026-12-02 (owner's word), squashed, in this order: #46, #45, #47. Not released yet. Each was brought up to date with `main` first and passed the Deno suite, the gate and the privacy check, locally and in CI.
+- Release 0.3.9 (2026-12-07): the version on `main` is 0.3.9. It has PRs 45 to 47 and 52. The tag `v0.3.9`, the zip and the checksum come from the `release` workflow; look at the [releases page](https://github.com/gecko-of-shadow/adgecko/releases) for its result. The release before: [v0.3.8](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.8), from commit `3e9f2dc`.
+- Merged on 2026-12-02 (owner's word), squashed, in this order: #46, #45, #47. Released in 0.3.9. Each was brought up to date with `main` first and passed the Deno suite, the gate and the privacy check, locally and in CI.
 - Still open: #48 and #49 (brought up to date with `main`, not merged). Open drafts for Android: #18, #19, #28, #29.
-- UNVERIFIED: every change of 0.3.8 and of #45 to #49 in the owner's signed-in Chrome.
+- UNVERIFIED: every change of 0.3.8, of 0.3.9 and of #48 and #49 as an installed build in the owner's signed-in Chrome. Seen on 2026-12-07 with 0.3.8 installed: Twitch stream ads were blocked and the player did not freeze.
 - The uBlock Origin YouTube filters on `main` are now from uAssets `1a9e21a` (#45). The weekly drift check should be green again at its next run (not yet seen).
 
 ## Last session (2026-12-07): Twitch test in the owner's Chrome; the ad video beside the stream
@@ -19,7 +19,7 @@ What the test found, on live channels (2026-12-07; one account, one region; Twit
 - **Stream ads with 0.3.8 (video-swap-new 1.55): no ad played and nothing froze.** One preroll (58 s) and three midrolls (2 to 3.5 min): "Blocking ads", a clean 360p stream after about 1 s, full quality 2 to 3 s after the ad. The owner's freeze report was not reproduced.
 - **Why it works today:** a probe asked Twitch for playback tokens of each player type, signed in, on three channels with ads. Only `picture-by-picture` came back without ad segments (360p). `site`, `popout`, `embed`, `autoplay`, `thunderdome` and `frontpage` had ads. video-swap-new has `picture-by-picture` in its backup list.
 - **vaft 37.0.0 is worse today (#51, now a draft, do not merge):** its backup list has no `picture-by-picture`. On two real prerolls it showed "Blocking ads (stripping)" and no picture for 40 and 43 s. Upstream TwitchAdSolutions is archived since 2026-03-05. An active fork exists (`ryanbr/TwitchAdSolutions`); not vendored, many commits each day.
-- **An ad did play with 0.3.8: the ad video beside the stream** (a "stream display ad"). About every 4 to 10 minutes Twitch shrank the stream and played a second video with a file from `m.media-amazon.com` for 15 to 30 s. Fixed in `src/twitch-directory-ads.js` (see `CHANGELOG.md`, Unreleased). The same code, pasted into the live page, stopped the ad: marked at `loadstart`, the stream kept its full size, Twitch took the slot away within 1 s.
+- **An ad did play with 0.3.8: the ad video beside the stream** (a "stream display ad"). About every 4 to 10 minutes Twitch shrank the stream and played a second video with a file from `m.media-amazon.com` for 15 to 30 s. Fixed in `src/twitch-directory-ads.js` (see `CHANGELOG.md`, 0.3.9). The same code, pasted into the live page, stopped the ad: marked at `loadstart`, the stream kept its full size, Twitch took the slot away within 1 s.
 - If `picture-by-picture` stops giving a clean stream, video-swap-new shows a still picture for the length of the ad (it replaces the ad segments with blank video). No client-side way without a proxy is known that then gives a picture.
 
 Also built: the URLhaus hosts list follows its `# Expires: 12 hours` header (one of seven research commits on the branch `research/2026-12-06`; the others are in `TODO.md`, section 0d).
