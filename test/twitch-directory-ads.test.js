@@ -1,5 +1,6 @@
 import source from "../src/twitch-directory-ads.js" with { type: "text" };
 import manifest from "../manifest.json" with { type: "json" };
+import "../src/settings/features.js";
 
 function assert(condition, label) {
   if (!condition) throw new Error(label || "assertion failed");
@@ -100,7 +101,10 @@ Deno.test("directory page: a feedback button with no card boundary never hides t
 });
 
 // Stream display ads (2026-12-07): on a channel page Twitch shrinks the stream
-// and plays a second <video> beside it, with a file from the Amazon ad host.
+// and plays a second <video> beside it, with a file from an ad host.
+// `opts.container` is the player container of the video ({ layout: true }
+// while the box of the stream has a display-ad layout class), and
+// `opts.inStreamBox` puts the video in the box of the stream.
 function fakeVideo(src, opts) {
   const o = opts || {};
   const attrs = {};
@@ -112,10 +116,15 @@ function fakeVideo(src, opts) {
     removeAttribute: (k) => { delete attrs[k]; },
     hasAttribute: (k) => k in attrs,
     querySelectorAll: (s) => (s === "source" && o.viaSource ? [{ getAttribute: () => src }] : []),
+    closest: (s) => (s === ".video-ref" ? (o.inStreamBox ? {} : null) : s === ".video-player__container" ? (o.container || null) : null),
     pause() { el.pauses++; el.paused = true; },
   };
   return el;
 }
+const fakeContainer = (layout) => ({
+  layout,
+  querySelector(s) { return s === api.SDA_LAYOUT_SELECTOR && this.layout ? {} : null; },
+});
 const fakeRoot = (videos) => ({
   querySelectorAll: (s) => (s === "video" ? videos : s === "[" + api.AD_VIDEO_ATTR + "]" ? videos.filter((v) => v.hasAttribute(api.AD_VIDEO_ATTR)) : []),
 });
@@ -143,15 +152,99 @@ Deno.test("stream display ad: the stream box gets its full size back only while 
   assert((api.CSS.match(/\.video-ref/g) || []).length === 2, "the stream box is named two times: not hidden as a box, and resized");
 });
 
-Deno.test("stream display ad: only a file from the Amazon ad host is an ad video", () => {
+Deno.test("stream display ad: a file from an ad media host is an ad video", () => {
+  assertEquals(api.AD_MEDIA_HOSTS, ["media-amazon.com", "2mdn.net"], "the ad media hosts");
   assert(api.adVideoHost(fakeVideo(AD_SRC)) === "m.media-amazon.com", "ad host");
   assert(api.adVideoHost(fakeVideo("https://media-amazon.com/x.mp4")) === "media-amazon.com", "bare host");
   assert(api.adVideoHost(fakeVideo(AD_SRC, { viaSource: true })) === "m.media-amazon.com", "source child");
+  // Seen on a channel page on 2026-12-07 (a portrait ad video, 16 s).
+  assert(api.adVideoHost(fakeVideo("https://gcdn.2mdn.net/videoplayback/id/0f0f/file.mp4")) === "gcdn.2mdn.net", "Google ad host");
+  assert(api.adVideoHost(fakeVideo("https://rr3---sn-example.c.2mdn.net/videoplayback/id/0f0f/file.mp4")) === "rr3---sn-example.c.2mdn.net", "Google ad host, media node");
   for (const src of [STREAM_SRC, "", "https://video.example/clip.mp4", "https://d.twitchcdn.example/a.mp4",
-    "https://m.media-amazon.com.evil.example/a.mp4", "https://notmedia-amazon.com/a.mp4", "https://evil.example/?u=m.media-amazon.com", "not a url ://"]) {
+    "https://m.media-amazon.com.evil.example/a.mp4", "https://notmedia-amazon.com/a.mp4", "https://evil.example/?u=m.media-amazon.com",
+    "https://2mdn.net.evil.example/a.mp4", "https://not2mdn.net/a.mp4", "https://evil.example/gcdn.2mdn.net/a.mp4", "not a url ://"]) {
     assert(api.adVideoHost(fakeVideo(src)) === "", "not an ad video: " + src);
   }
   assert(api.adVideoHost(null) === "" && api.adVideoHost({}) === "", "no element");
+});
+
+Deno.test("stream display ad: a file behind the media proxy is known by the address in its path", () => {
+  const b64 = (text) => btoa(text);
+  const b64url = (text) => btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const PROXY = "https://d0f0f0f0f0f0f0.cloudfront.net/m/";
+  const inner = "https://gcdn.2mdn.net/videoplayback/id/0f0f/file.mp4";
+  // The form seen on 2026-12-07 was read only at its start. Each of these
+  // forms gives the same host.
+  for (const [label, src] of [
+    ["one path part", PROXY + b64(inner)],
+    ["no padding, URL alphabet", PROXY + b64url(inner)],
+    ["a file name after it", PROXY + b64(inner) + "/x.mp4"],
+    ["an extension after it", PROXY + b64url(inner) + ".mp4"],
+    ["a query after it", PROXY + b64url(inner) + "?t=1"],
+    ["with a query in the inner address", PROXY + b64(inner + "?a=1&b=??>") + "/x.mp4"],
+    ["Amazon ad host", PROXY + b64("https://m.media-amazon.com/images/S/redacted/ad.mp4")],
+    ["http inner address", PROXY + b64("http://gcdn.2mdn.net/videoplayback/a.mp4")],
+  ]) {
+    const host = api.adVideoHost(fakeVideo(src));
+    assert(host === "gcdn.2mdn.net" || (label === "Amazon ad host" && host === "m.media-amazon.com"), label + ": " + host);
+  }
+  for (const [label, src] of [
+    ["inner host is not an ad host", PROXY + b64("https://video.example/clips/a.mp4")],
+    ["inner host only looks like one", PROXY + b64("https://gcdn.2mdn.net.evil.example/a.mp4")],
+    ["ad host only in the inner path", PROXY + b64("https://video.example/gcdn.2mdn.net/a.mp4")],
+    ["ad host only as inner user name", PROXY + b64("https://gcdn.2mdn.net@video.example/a.mp4")],
+    ["inner address ends in the host", PROXY + b64("https://gcdn.2mdn.ne")],
+    ["not base64", PROXY + "aHR0c!!!!!!!!!!!!"],
+    ["not an address in base64", PROXY + b64("hello, this is no address")],
+    ["other path", "https://d0f0f0f0f0f0f0.cloudfront.net/x/" + b64(inner)],
+    ["address in the query, not in the path", "https://video.example/a.mp4?m=" + b64(inner)],
+  ]) {
+    assert(api.adVideoHost(fakeVideo(src)) === "", label);
+  }
+});
+
+Deno.test("stream display ad: a file video outside the stream box is an ad video while the stream has a display-ad layout", () => {
+  assert(api.SDA_LAYOUT_SELECTOR === ':scope>.video-ref[class*="video-player--stream-display-ad"]', "layout rule: " + api.SDA_LAYOUT_SELECTOR);
+  const OTHER = "https://cdn.adhost.example/creative/0f0f.mp4";
+  const shown = fakeContainer(true);
+  assert(api.adVideoHost(fakeVideo(OTHER, { container: shown })) === "", "the host is not in the list");
+  assert(api.adSlotVideoHost(fakeVideo(OTHER, { container: shown })) === "cdn.adhost.example", "known by its place");
+  assert(api.isAdVideo(fakeVideo(OTHER, { container: shown })) === true, "an ad video");
+  assert(api.adSlotVideoHost(fakeVideo(OTHER, { container: shown, viaSource: true })) === "cdn.adhost.example", "source child");
+  // Each condition is necessary.
+  assert(api.adSlotVideoHost(fakeVideo(OTHER, { container: fakeContainer(false) })) === "", "no display-ad layout: not an ad");
+  assert(api.adSlotVideoHost(fakeVideo(OTHER)) === "", "not in a player container");
+  assert(api.adSlotVideoHost(fakeVideo(OTHER, { container: shown, inStreamBox: true })) === "", "a video in the box of the stream is never an ad");
+  assert(api.adSlotVideoHost(fakeVideo(STREAM_SRC, { container: shown })) === "", "a blob: video (MediaSource) is never an ad");
+  assert(api.adSlotVideoHost(fakeVideo("", { container: shown })) === "", "no file address");
+  for (const src of ["https://clips.twitch.tv/a.mp4", "https://production.assets.clips.twitchcdn.net/a.mp4", "https://video-weaver.fra02.hls.ttvnw.net/a.ts", "https://static-cdn.jtvnw.net/a.mp4"]) {
+    assert(api.adSlotVideoHost(fakeVideo(src, { container: shown })) === "", "a file from a stream-site host is never an ad: " + src);
+    assert(api.isAdVideo(fakeVideo(src, { container: shown })) === false, "not an ad video: " + src);
+  }
+  assert(api.adSlotVideoHost(null) === "" && api.adSlotVideoHost({}) === "", "no element");
+  // The mark follows the layout: a video that is found by its place loses the
+  // mark at the next media event after the layout ends.
+  const ad = fakeVideo(OTHER, { container: shown, muted: false });
+  assert(api.quietAdVideo(ad, "", "playing") === true && ad.hasAttribute(api.AD_VIDEO_ATTR) && ad.muted === true && ad.pauses === 1, "stopped");
+  shown.layout = false;
+  assert(api.quietAdVideo(ad, "", "playing") === false && !ad.hasAttribute(api.AD_VIDEO_ATTR) && ad.muted === false, "released when the layout ends");
+});
+
+Deno.test("stream display ad: the place check uses the one stream-host list and is off without it", () => {
+  assert(source.includes("globalThis.GeckoFeatures") && source.includes("F.isStreamHost(host)"), "the list of src/settings/features.js (L-6)");
+  assert(!/ttvnw|jtvnw|twitchcdn/.test(source), "no second list of stream hosts in this file");
+  const entry = manifest.content_scripts.find((e) => (e.js || []).includes("src/twitch-directory-ads.js"));
+  assert(entry.js.indexOf("src/settings/features.js") === 0, "features.js is loaded first");
+  const kept = globalThis.GeckoFeatures;
+  const video = fakeVideo("https://cdn.adhost.example/creative/0f0f.mp4", { container: fakeContainer(true) });
+  try {
+    globalThis.GeckoFeatures = undefined;
+    assert(api.adSlotVideoHost(video) === "" && api.isAdVideo(video) === false, "off without the list");
+    assert(api.isAdVideo(fakeVideo(AD_SRC)) === true, "the host list still works");
+  } finally {
+    globalThis.GeckoFeatures = kept;
+  }
+  assert(api.adSlotVideoHost(video) === "cdn.adhost.example", "on with the list");
 });
 
 Deno.test("stream display ad: the ad video is muted, marked and paused one time for each load; the stream video is not touched", () => {

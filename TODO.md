@@ -1,11 +1,12 @@
 # To do
 
-Last update: 2026-12-07 (Twitch test; the ad video beside the stream).
+Last update: 2026-12-07, second session (Twitch: the ad video beside the stream from other hosts; release 0.3.10).
 
 ## Where it stands
 
+- **Release 0.3.10 (2026-12-07):** the Twitch fix for the ad video beside the stream from other hosts, and PRs 48, 49, 54 and 55. Tested live with the code loaded into the page, not signed in (`HANDOFF.md`); UNVERIFIED as an installed build (section 0c). The Twitch stream script is not changed and has known problems (`CHANGELOG.md`, 0.3.10).
 - **Release 0.3.9 (2026-12-07):** PRs 45 to 47 and 52. Assets: `adgecko-0.3.9.zip` and `adgecko-0.3.9.zip.sha256`. Twitch stream ads were tested in the owner's signed-in Chrome with 0.3.8 (blocked, no freeze); the new code for the ad video beside the stream is UNVERIFIED as an installed build (section 0c).
-- **Merged on 2026-12-02, in 0.3.9:** #46, #45, #47. **Merged on 2026-12-07 after the release, not released:** #54, #55, #48, #49 (the gate patch of #49 is not applied; applying it is owner decision 43). **Open:** #51 (vaft draft, do not merge). The report and the decision list: `docs/overnight-2026-12-02.md`. #45 fixes the red uBlock Origin YouTube drift check; #46 fixes five bugs found in a review of 0.3.8; #47 refreshes the public-suffix data; #48 is the stand-in measurement (plan PR 5); #49 is the gate cleanup proposal (decision 43).
+- **Merged on 2026-12-02, in 0.3.9:** #46, #45, #47. **Merged on 2026-12-07 after that release, in 0.3.10:** #54, #55, #48, #49 (the gate patch of #49 is not applied; applying it is owner decision 43). **Open:** #51 (vaft draft, do not merge). The report and the decision list: `docs/overnight-2026-12-02.md`. #45 fixes the red uBlock Origin YouTube drift check; #46 fixes five bugs found in a review of 0.3.8; #47 refreshes the public-suffix data; #48 is the stand-in measurement (plan PR 5); #49 is the gate cleanup proposal (decision 43).
 
 - **Release 0.3.8 (2026-12-01):** PRs 22 to 27 and 30 to 43. Assets: `adgecko-0.3.8.zip` and `adgecko-0.3.8.zip.sha256`. The release before: [v0.3.7](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.7) (`cc3e764`).
 - **Tested:** `scripts/chrome-live.mjs` in Chrome for Testing 155, signed out, on 2026-12-01, on the release commit: 27 PASS, 0 FAIL, 2 SKIP (cnn.com ads behind the consent banner; no live Twitch channel found).
@@ -28,8 +29,9 @@ The automatic test was not signed in. The black screen of 6 to 21 s (`CHANGELOG.
 
 ### 0c. Twitch: check the ad video beside the stream as an installed build
 
-- [ ] In your own Chrome, with a build that has the change (`CHANGELOG.md`): watch a live channel that shows ads for 15 minutes. No second video plays beside the stream, and the stream does not shrink. If an ad video shows, open DevTools, select the ad video, and record the host of its `src`.
-- [ ] If Twitch ads show a still picture for the length of an ad: the `picture-by-picture` backup stream stopped being clean (see `HANDOFF.md`, session of 2026-12-07). Record the date here. Do not switch to vaft 37.0.0 (#51): it has no `picture-by-picture` and was worse on 2026-12-07.
+- [ ] In your own Chrome, with 0.3.10 installed: watch a live channel that shows ads for 15 minutes, in Theatre Mode with chat collapsed. No second video plays beside the stream, the stream does not shrink, and no ad sound plays. If an ad video shows, open DevTools, select the ad video, and record the host of its `src`. (0.3.9 failed this check on 2026-12-07: the ad file came from `gcdn.2mdn.net`.)
+- [x] If Twitch ads show a still picture for the length of an ad: the `picture-by-picture` backup stream stopped being clean (see `HANDOFF.md`, session of 2026-12-07). Record the date here. Do not switch to vaft 37.0.0 (#51): it has no `picture-by-picture` and was worse on 2026-12-07. **Recorded: 2026-12-07.** The owner saw "Blocking midroll ads (stripping)" with a black picture, signed in, with 0.3.9. Not signed in, a new playlist of every player type had ad segments (`HANDOFF.md`, second session of 2026-12-07).
+- [ ] Replace the Twitch stream script (the owner's request of 2026-12-07). Candidate: the vaft script of the fork that the owner's report names, version 68.19.1 or newer. Before the switch: compare it with video-swap-new 1.55 on live ad breaks; change the gate (file name, version line, package limit: the file is about 265 KB larger and about 173 KB are left); turn its update check off or block it (it asks `raw.githubusercontent.com`); update the pins, the licence notes and the pin sites that `test/vendor-pin.test.js` reads. #51 shows the files that a switch touches.
 
 ### 0d. Research commits of 2026-12-06 (branch `research/2026-12-06`, seven commits on top of the held Spotify port)
 

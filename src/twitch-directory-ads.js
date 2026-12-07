@@ -1,8 +1,13 @@
 // Display ads on Twitch. Hides the browse banner slot and in-grid Ad cards,
 // and, on a channel page, the separate ad video that Twitch shows beside the
 // stream (a "stream display ad": the stream shrinks and a second <video> with
-// a file from the Amazon ad host plays next to it). That ad is not part of
-// the stream, so the vendored stream script does not see it.
+// an ad file plays next to it). That ad is not part of the stream, so the
+// vendored stream script does not see it.
+// The ad file comes from more than one host (seen on 2026-12-07: the Amazon
+// ad host, a Google ad host, and a Twitch media proxy in front of one), so an
+// ad video is known by its host or by its place: a file video in the player
+// container, outside the box of the stream, while Twitch shows the stream in
+// a display-ad layout.
 // Does not rewrite playback requests and never pauses, mutes or hides the
 // stream video. While an ad video is stopped, one sheet rule gives the box of
 // the stream video its full size back.
@@ -23,6 +28,9 @@ function installTwitchDirectoryAds(target) {
   // player container. An ad that this script does not recognise keeps
   // Twitch's layout, so its box never covers the stream.
   const SDA_SHRINK_SELECTOR = ".video-player__container:has(" + AD_VIDEO_SELECTOR + ")>.video-ref[class*=\"video-player--stream-display-ad\"]";
+  // The box of the stream video in a display-ad layout, as a child of the
+  // player container (for querySelector on that container).
+  const SDA_LAYOUT_SELECTOR = ":scope>.video-ref[class*=\"video-player--stream-display-ad\"]";
   const CSS = [
     BANNER_SELECTOR,
     '[aria-label="Advertisement"]',
@@ -33,26 +41,88 @@ function installTwitchDirectoryAds(target) {
   ].join(",") + "{display:none!important;}" +
     SDA_SHRINK_SELECTOR + "{width:100%!important;height:100%!important;inset:0!important;transform:none!important;}";
 
-  // The host of a separate ad video, or "". The stream itself plays from a
-  // blob: address (MediaSource), which never matches. Clips and replays play
-  // from Twitch hosts, which never match either.
-  function adVideoHost(video, base) {
-    if (!video || typeof video.getAttribute !== "function") return "";
+  // Hosts that serve ad media only. A video file from one of them is an ad
+  // video anywhere on the page.
+  const AD_MEDIA_HOSTS = ["media-amazon.com", "2mdn.net"];
+  function isAdMediaHost(host) {
+    return AD_MEDIA_HOSTS.some((d) => host === d || host.endsWith("." + d));
+  }
+
+  // The file addresses of a video. The stream itself plays from a blob:
+  // address (MediaSource), which is never a file address.
+  function fileSources(video) {
     const sources = [video.currentSrc, video.getAttribute("src")];
     if (!sources[0] && !sources[1] && typeof video.querySelectorAll === "function") {
       video.querySelectorAll("source").forEach((s) => sources.push(s.getAttribute("src")));
     }
-    for (const src of sources) {
-      if (typeof src !== "string" || !src || src.startsWith("blob:")) continue;
-      let host = "";
-      try {
-        host = new URL(src, base || "https://www.twitch.tv/").hostname.toLowerCase();
-      } catch {
-        continue;
-      }
-      if (host === "media-amazon.com" || host.endsWith(".media-amazon.com")) return host;
+    return sources.filter((src) => typeof src === "string" && src && !src.startsWith("blob:"));
+  }
+
+  function parseUrl(src, base) {
+    try {
+      const url = new URL(src, base || "https://www.twitch.tv/");
+      return url.protocol === "https:" || url.protocol === "http:" ? url : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // Twitch also plays an ad file through a media proxy. The path of such an
+  // address is "/m/" and the address of the file in base64. Returns the host
+  // of the file, or "". The host stands at the start of the address, so only
+  // the first path part is read, in whole groups of four characters, and the
+  // host counts only when the "/" after it was read too.
+  function proxiedHost(url) {
+    const m = /^\/m\/(aHR0c[A-Za-z0-9+_-]{7,})/.exec(url.pathname);
+    if (!m || typeof atob !== "function") return "";
+    const text = m[1].slice(0, m[1].length - (m[1].length % 4)).replace(/-/g, "+").replace(/_/g, "/");
+    try {
+      const inner = /^https?:\/\/([^/?#@:\s]+)[/:]/.exec(atob(text));
+      return inner ? inner[1].toLowerCase() : "";
+    } catch {
+      return "";
+    }
+  }
+
+  // The ad host of a separate ad video, or "". Clips and replays play from
+  // Twitch hosts, which never match.
+  function adVideoHost(video, base) {
+    if (!video || typeof video.getAttribute !== "function") return "";
+    for (const src of fileSources(video)) {
+      const url = parseUrl(src, base);
+      if (!url) continue;
+      const host = url.hostname.toLowerCase();
+      if (isAdMediaHost(host)) return host;
+      const inner = proxiedHost(url);
+      if (inner && isAdMediaHost(inner)) return inner;
     }
     return "";
+  }
+
+  // An ad video from a host that is not in the list: a file video in the
+  // player container, outside the box of the stream, while that box has a
+  // display-ad layout class. Returns the host of the file, or "". A file from
+  // a stream-site host (a clip, a preview) never matches. Without the host
+  // list of src/settings/features.js this check is off.
+  function adSlotVideoHost(video, base) {
+    if (!video || typeof video.getAttribute !== "function" || typeof video.closest !== "function") return "";
+    const F = typeof globalThis !== "undefined" ? globalThis.GeckoFeatures : null;
+    if (!F || typeof F.isStreamHost !== "function") return "";
+    if (video.closest(".video-ref")) return "";
+    const container = video.closest(".video-player__container");
+    if (!container || typeof container.querySelector !== "function") return "";
+    if (!container.querySelector(SDA_LAYOUT_SELECTOR)) return "";
+    for (const src of fileSources(video)) {
+      const url = parseUrl(src, base);
+      if (!url) continue;
+      const host = url.hostname.toLowerCase();
+      if (!F.isStreamHost(host)) return host;
+    }
+    return "";
+  }
+
+  function isAdVideo(video, base) {
+    return !!(adVideoHost(video, base) || adSlotVideoHost(video, base));
   }
 
   // Stop one separate ad video: no sound, not shown, and paused one time for
@@ -63,7 +133,7 @@ function installTwitchDirectoryAds(target) {
   const quieted = typeof WeakMap === "function" ? new WeakMap() : null;
   function quietAdVideo(video, base, eventType) {
     if (!video || String(video.tagName || "").toLowerCase() !== "video") return false;
-    const isAd = !!adVideoHost(video, base);
+    const isAd = isAdVideo(video, base);
     const marked = typeof video.hasAttribute === "function" && video.hasAttribute(AD_VIDEO_ATTR);
     let state = quieted && quieted.get(video);
     if (!isAd) {
@@ -176,6 +246,10 @@ function installTwitchDirectoryAds(target) {
   target.SDA_SHRINK_SELECTOR = SDA_SHRINK_SELECTOR;
   target.AD_VIDEO_ATTR = AD_VIDEO_ATTR;
   target.adVideoHost = adVideoHost;
+  target.adSlotVideoHost = adSlotVideoHost;
+  target.isAdVideo = isAdVideo;
+  target.AD_MEDIA_HOSTS = AD_MEDIA_HOSTS;
+  target.SDA_LAYOUT_SELECTOR = SDA_LAYOUT_SELECTOR;
   target.AD_VIDEO_SELECTOR = AD_VIDEO_SELECTOR;
   target.AD_BOX_SELECTOR = AD_BOX_SELECTOR;
   target.quietAdVideos = quietAdVideos;
