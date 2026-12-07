@@ -4,6 +4,18 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## Unreleased
+
+### Changed
+
+- List storage, step 1 of 2 (no change you can see): the service worker can now read a list payload that is stored gzip-compressed under `listData:z:<name>`. It still writes the plain copy under `listData:<name>`, so a step back to an older version stays safe. A later release will turn the compressed writes on (one constant, `LIST_DATA_PACKED_WRITES`) to free space in the 10 MB `chrome.storage.local` quota.
+  - When a plain and a compressed copy of a list both exist, the plain copy is used and the compressed one is removed. A compressed copy that cannot be read is removed alone and the list is downloaded again. Nothing is removed when the browser cannot decompress.
+  - Before a refresh, compressed copies that no list state names, or that sit next to a plain copy, are removed. **Revert lists** removes both kinds of copy.
+  - A list write now puts the new copy in place before it removes the copy under the other key, so a failed write keeps the last good copy. Only on a quota error is the other copy removed first and the write tried one more time.
+  - New test file `test/list-data-pack.test.js` (26 tests, both modes).
+  - UNVERIFIED in Chrome: all of the above ran only in the test model. Any storage size (an outside run gave a total `chrome.storage.local` of about 8.6 MB plain and about 4.2 MB compressed) is UNVERIFIED in Chrome.
+- List storage: reads, writes and the clean-up of stored list payloads now run one at a time in the worker. Before, a read at the moment of a write could remove the packed key while the write removed the plain one. With packed writes turned on (a later release) that left the list with no stored copy until the next full download. This build writes plain copies and was not affected. New test for a read during a write, in both modes.
+
 ## 0.3.9 (2026-12-07)
 
 The changes of PRs 45 to 47 and 52 after 0.3.8. The larger ones: Twitch's ad video beside the stream is stopped and hidden; the uBlock Origin YouTube filters are synced to a newer uAssets commit; five bugs from a review of 0.3.8 are fixed; the URLhaus list is checked again after 12 hours. Tested on 2026-12-07 in the owner's signed-in Chrome with 0.3.8 installed: no stream ad played on Twitch (one preroll, three midrolls) and the player did not freeze. The new Twitch code stopped the ad beside the stream two times when it was pasted into the live page. UNVERIFIED as an installed build in Chrome: each change of this version.
