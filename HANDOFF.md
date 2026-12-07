@@ -1,6 +1,6 @@
 # Handoff
 
-Last update: 2026-12-02 (overnight session).
+Last update: 2026-12-07 (Twitch test in the owner's Chrome; ad video beside the stream).
 
 ## State
 
@@ -10,7 +10,24 @@ Last update: 2026-12-02 (overnight session).
 - UNVERIFIED: every change of 0.3.8 and of #45 to #49 in the owner's signed-in Chrome.
 - The uBlock Origin YouTube filters on `main` are now from uAssets `1a9e21a` (#45). The weekly drift check should be green again at its next run (not yet seen).
 
-## Last session (2026-12-02, overnight): five pull requests
+## Last session (2026-12-07): Twitch test in the owner's Chrome; the ad video beside the stream
+
+The owner reported that Twitch ads freeze the player, asked for a switch of the vendored script to vaft, and then asked to check that no ad plays on Twitch. This session had the owner's signed-in Chrome (through a browser tool), with release 0.3.8 installed. It had no Deno, Python or ripgrep, so CI was the run of the Deno suite, the gate and the privacy check.
+
+What the test found, on live channels (2026-12-07; one account, one region; Twitch changes this often):
+
+- **Stream ads with 0.3.8 (video-swap-new 1.55): no ad played and nothing froze.** One preroll (58 s) and three midrolls (2 to 3.5 min): "Blocking ads", a clean 360p stream after about 1 s, full quality 2 to 3 s after the ad. The owner's freeze report was not reproduced.
+- **Why it works today:** a probe asked Twitch for playback tokens of each player type, signed in, on three channels with ads. Only `picture-by-picture` came back without ad segments (360p). `site`, `popout`, `embed`, `autoplay`, `thunderdome` and `frontpage` had ads. video-swap-new has `picture-by-picture` in its backup list.
+- **vaft 37.0.0 is worse today (#51, now a draft, do not merge):** its backup list has no `picture-by-picture`. On two real prerolls it showed "Blocking ads (stripping)" and no picture for 40 and 43 s. Upstream TwitchAdSolutions is archived since 2026-03-05. An active fork exists (`ryanbr/TwitchAdSolutions`); not vendored, many commits each day.
+- **An ad did play with 0.3.8: the ad video beside the stream** (a "stream display ad"). About every 4 to 10 minutes Twitch shrank the stream and played a second video with a file from `m.media-amazon.com` for 15 to 30 s. Fixed in `src/twitch-directory-ads.js` (see `CHANGELOG.md`, Unreleased). The same code, pasted into the live page, stopped the ad: marked at `loadstart`, the stream kept its full size, Twitch took the slot away within 1 s.
+- If `picture-by-picture` stops giving a clean stream, video-swap-new shows a still picture for the length of the ad (it replaces the ad segments with blank video). No client-side way without a proxy is known that then gives a picture.
+
+Also built: the URLhaus hosts list follows its `# Expires: 12 hours` header (one of seven research commits on the branch `research/2026-12-06`; the others are in `TODO.md`, section 0d).
+
+Checked: CI on the pull request (Deno suite, gate, privacy check). A review with three lenses found no blocker; its findings are corrected (the full-size rule is tied to a stopped ad video; no mark on a box; one pause for each load).
+
+Not checked: the change as an installed build in Chrome; an ad video from another host; the full suite on a PC.
+## Earlier session (2026-12-02, overnight): five pull requests
 
 The owner asked for the remaining TODO items, a battery of tests and a report. The full report, with numbers and the decision list: `docs/overnight-2026-12-02.md`.
 

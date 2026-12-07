@@ -3,7 +3,7 @@
 // for a refresh; it runs at most once per 12 h after a successful run (and at
 // most every 30 min after a failed attempt: a failed run asks the worker for
 // one "gecko-refresh-retry" alarm 31 min later), each list is only re-downloaded
-// after its own "! Expires:" window, plus the popup's Update button.
+// after its own "! Expires:" (or "# Expires:") window, plus the popup's Update button.
 // Conditional requests (ETag / If-Modified-Since). Lists are parsed to
 // domain block rules and swapped into dynamic DNR rules; the bundled static
 // "general" ruleset stays enabled as the floor (only the lists switch turns it
@@ -485,7 +485,11 @@ function installGeneralAdblockUpdate(target) {
   // "! Expires: 4 days" / "! Expires: 12 hours" in the header; default 1 day.
   function parseExpires(text) {
     const head = String(text || "").slice(0, 4000);
-    const m = /^!\s*Expires:\s*(\d+)\s*(day|hour)/im.exec(head);
+    // "! Expires:" (Adblock Plus header) is read first. A hosts-file list has
+    // "# Expires:" (urlhaus-filter-hosts-online.txt: "# Expires: 12 hours
+    // (update frequency)"); it counts only when the "!" form is absent.
+    const m = /^!\s*Expires:\s*(\d+)\s*(day|hour)/im.exec(head) ||
+      /^#\s*Expires:\s*(\d+)\s*(day|hour)/im.exec(head);
     if (!m) return DEFAULT_EXPIRES_MS;
     const n = parseInt(m[1], 10);
     const ms = n * (m[2].toLowerCase() === "day" ? 86400000 : 3600000);

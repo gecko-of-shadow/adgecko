@@ -15,13 +15,16 @@ const api = {};
 const install = new Function(`${source}\nreturn installTwitchDirectoryAds;`)();
 install(api);
 
-Deno.test("directory cosmetic targets the banner slot and grid Ad cards only", () => {
+Deno.test("display ads: the sheet targets the banner slot and grid Ad cards, and the script does not drive the stream player", () => {
   assert(api.CSS.includes('[data-a-target="browse-banner-ad-slot"]'), "top banner slot");
   assert(api.CSS.includes("display:none!important") || api.CSS.includes("display: none !important"), "slot is hidden");
   assert(source.includes('Leave feedback for this Ad'), "grid Ad feedback control");
   assert(!source.includes("video-swap-new"), "does not edit the player script");
   assert(!source.includes("gql.twitch.tv"), "does not rewrite gql");
-  assert(!/video\.pause|currentTime/.test(source), "does not drive the player");
+  // The one pause in the file stops a separate ad video (quietAdVideo). The
+  // stream player is never paused, sought or reloaded.
+  assert((source.match(/\.pause\(/g) || []).length === 1 && /function quietAdVideo\([\s\S]*?video\.pause\(\);[\s\S]*?\n  \}\n/.test(source), "one pause, in quietAdVideo");
+  assert(!/currentTime|\.play\(|\.load\(|\.src\s*=/.test(source), "does not drive the player");
 });
 
 Deno.test("a grid Ad card is the node above the shared stream grid", () => {
@@ -94,4 +97,130 @@ Deno.test("directory page: a feedback button with no card boundary never hides t
   assert(api.cardFor(button) === null, "no boundary -> no card");
   api.hideDirectoryAds(html);
   for (const el of [html, body, root, tiles]) assert(!el.hidden, `${el.tagName} must stay visible`);
+});
+
+// Stream display ads (2026-12-07): on a channel page Twitch shrinks the stream
+// and plays a second <video> beside it, with a file from the Amazon ad host.
+function fakeVideo(src, opts) {
+  const o = opts || {};
+  const attrs = {};
+  if (src && !o.viaSource) attrs.src = src;
+  const el = {
+    tagName: "VIDEO", currentSrc: o.viaSource ? "" : (src || ""), muted: !!o.muted, paused: !!o.paused, pauses: 0,
+    getAttribute: (k) => (k in attrs ? attrs[k] : null),
+    setAttribute: (k, v) => { attrs[k] = v; },
+    removeAttribute: (k) => { delete attrs[k]; },
+    hasAttribute: (k) => k in attrs,
+    querySelectorAll: (s) => (s === "source" && o.viaSource ? [{ getAttribute: () => src }] : []),
+    pause() { el.pauses++; el.paused = true; },
+  };
+  return el;
+}
+const fakeRoot = (videos) => ({
+  querySelectorAll: (s) => (s === "video" ? videos : s === "[" + api.AD_VIDEO_ATTR + "]" ? videos.filter((v) => v.hasAttribute(api.AD_VIDEO_ATTR)) : []),
+});
+const AD_SRC = "https://m.media-amazon.com/images/S/redacted/ad.mp4";
+const STREAM_SRC = "blob:https://www.twitch.tv/0f0f";
+
+Deno.test("stream display ad: the sheet hides the ad wrapper, a marked video and its box", () => {
+  const hide = api.CSS.slice(0, api.CSS.indexOf("{display:none!important;}"));
+  assert(hide.split(",").includes('[data-test-selector="sda-wrapper"]'), "ad wrapper");
+  assert(api.AD_VIDEO_SELECTOR === "video[data-gk-av]" && hide.includes("," + api.AD_VIDEO_SELECTOR + ","), "marked ad video");
+  // The box rule: a child of the player container, never the stream box, with a
+  // marked video in it and no video that is not marked. It follows the mark.
+  assert(api.AD_BOX_SELECTOR === ".video-player__container>:not(.video-ref):has(video[data-gk-av]):not(:has(video:not([data-gk-av])))", "box rule: " + api.AD_BOX_SELECTOR);
+  assert(hide.endsWith("," + api.AD_BOX_SELECTOR), "box rule in the hide list");
+  assert(!/adgecko|gecko/i.test(api.CSS) && !/adgecko|gecko/i.test(api.AD_VIDEO_ATTR), "no product name in the page");
+  assert(!source.includes(".setAttribute(AD_VIDEO_ATTR, \"\");\n      if (box"), "no mark is put on a box");
+});
+
+Deno.test("stream display ad: the stream box gets its full size back only while a marked ad video is in the same player container", () => {
+  assert(api.SDA_SHRINK_SELECTOR === '.video-player__container:has(video[data-gk-av])>.video-ref[class*="video-player--stream-display-ad"]', "shrink rule: " + api.SDA_SHRINK_SELECTOR);
+  const rule = api.CSS.slice(api.CSS.indexOf("{display:none!important;}") + "{display:none!important;}".length);
+  assert(rule.startsWith(api.SDA_SHRINK_SELECTOR + "{"), "one rule after the hide list");
+  for (const part of ["width:100%!important", "height:100%!important", "inset:0!important", "transform:none!important"]) assert(rule.includes(part), part);
+  assert(!/display\s*:/.test(rule), "the stream box is never hidden");
+  assert((api.CSS.match(/\.video-ref/g) || []).length === 2, "the stream box is named two times: not hidden as a box, and resized");
+});
+
+Deno.test("stream display ad: only a file from the Amazon ad host is an ad video", () => {
+  assert(api.adVideoHost(fakeVideo(AD_SRC)) === "m.media-amazon.com", "ad host");
+  assert(api.adVideoHost(fakeVideo("https://media-amazon.com/x.mp4")) === "media-amazon.com", "bare host");
+  assert(api.adVideoHost(fakeVideo(AD_SRC, { viaSource: true })) === "m.media-amazon.com", "source child");
+  for (const src of [STREAM_SRC, "", "https://video.example/clip.mp4", "https://d.twitchcdn.example/a.mp4",
+    "https://m.media-amazon.com.evil.example/a.mp4", "https://notmedia-amazon.com/a.mp4", "https://evil.example/?u=m.media-amazon.com", "not a url ://"]) {
+    assert(api.adVideoHost(fakeVideo(src)) === "", "not an ad video: " + src);
+  }
+  assert(api.adVideoHost(null) === "" && api.adVideoHost({}) === "", "no element");
+});
+
+Deno.test("stream display ad: the ad video is muted, marked and paused one time for each load; the stream video is not touched", () => {
+  const ad = fakeVideo(AD_SRC, { paused: true });
+  assert(api.quietAdVideo(ad, "", "loadstart") === true, "ad video");
+  assert(ad.muted === true && ad.hasAttribute(api.AD_VIDEO_ATTR), "muted and marked at loadstart");
+  assert(ad.pauses === 0, "a video that does not play is not paused");
+  ad.paused = false;
+  api.quietAdVideo(ad, "", "play");
+  assert(ad.pauses === 1 && ad.paused === true, "paused when it starts to play");
+  // The page plays it again: no second pause (no play and pause loop). It
+  // stays muted and marked, thus hidden.
+  ad.paused = false;
+  ad.muted = false;
+  api.quietAdVideo(ad, "", "play");
+  api.quietAdVideo(ad, "", "playing");
+  assert(ad.pauses === 1 && ad.muted === true && ad.hasAttribute(api.AD_VIDEO_ATTR), "one pause for each load; still muted and marked");
+  api.quietAdVideo(ad, "", "loadstart");
+  assert(ad.pauses === 2, "a new load can be paused one time again");
+  const stream = fakeVideo(STREAM_SRC);
+  for (const type of ["loadstart", "loadedmetadata", "play", "playing"]) assert(api.quietAdVideo(stream, "", type) === false, "the stream is not an ad");
+  assert(stream.pauses === 0 && stream.muted === false && !stream.hasAttribute(api.AD_VIDEO_ATTR), "stream untouched");
+  assert(api.quietAdVideo({ tagName: "DIV" }) === false && api.quietAdVideo(null) === false, "not a video");
+});
+
+Deno.test("stream display ad: a video element that Twitch uses again loses its mark", () => {
+  const ad = fakeVideo(AD_SRC, { muted: false });
+  api.quietAdVideo(ad, "", "loadstart");
+  ad.currentSrc = "https://video.example/clip.mp4";
+  ad.setAttribute("src", "https://video.example/clip.mp4");
+  assert(api.quietAdVideo(ad, "", "loadstart") === false, "no longer an ad");
+  assert(!ad.hasAttribute(api.AD_VIDEO_ATTR) && ad.muted === false, "mark off; the sound that the ad had comes back");
+  // An ad that was muted by the page stays as the page has it.
+  const quiet = fakeVideo(AD_SRC, { muted: true });
+  api.quietAdVideo(quiet, "", "loadstart");
+  quiet.currentSrc = STREAM_SRC;
+  quiet.removeAttribute("src");
+  api.quietAdVideo(quiet, "", "loadstart");
+  assert(quiet.muted === true && !quiet.hasAttribute(api.AD_VIDEO_ATTR), "muted is not changed for a video that was muted before");
+  // The page already gave the element its sound back: it is not changed again.
+  const reused = fakeVideo(AD_SRC, { muted: false });
+  api.quietAdVideo(reused, "", "loadstart");
+  reused.muted = false;
+  reused.currentSrc = STREAM_SRC;
+  reused.removeAttribute("src");
+  api.quietAdVideo(reused, "", "loadstart");
+  assert(reused.muted === false, "left as the page set it");
+});
+
+Deno.test("stream display ad: the switch-off takes the marks off, and the switch-on looks at each video one time", () => {
+  const ad = fakeVideo(AD_SRC);
+  const stream = fakeVideo(STREAM_SRC);
+  const root = fakeRoot([stream, ad]);
+  api.quietAdVideos(root, "");
+  assert(ad.hasAttribute(api.AD_VIDEO_ATTR) && ad.muted && ad.pauses === 1, "the ad video is stopped");
+  assert(!stream.hasAttribute(api.AD_VIDEO_ATTR) && stream.pauses === 0 && !stream.muted, "the stream is not touched");
+  api.releaseAdVideos(root);
+  assert(!ad.hasAttribute(api.AD_VIDEO_ATTR), "released");
+  api.quietAdVideos(root, "");
+  assert(ad.hasAttribute(api.AD_VIDEO_ATTR) && ad.pauses === 1, "marked again; no second pause in the same load");
+  api.quietAdVideos(null, "");
+  api.releaseAdVideos(null);
+});
+
+Deno.test("stream display ad: the content script listens for media events in the capture phase and obeys the switch", () => {
+  assert(source.includes('for (const type of ["loadstart", "loadedmetadata", "play", "playing"])'), "media events");
+  assert(source.includes("document.addEventListener(type, onMedia, true);"), "capture phase");
+  assert(/const onMedia = \(event\) => \{\s*if \(!on\) return;/.test(source), "nothing happens while the switch is off");
+  assert(source.includes("api.quietAdVideo(el, location.href, event.type);"), "the event type goes to quietAdVideo");
+  assert(source.includes("if (!on) api.releaseAdVideos(document);"), "switch off takes the marks off");
+  assert(source.includes("if (on) api.quietAdVideos(document, location.href);"), "switch on looks at the videos on the page");
 });
