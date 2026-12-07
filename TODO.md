@@ -36,7 +36,7 @@ The automatic test was not signed in. The black screen of 6 to 21 s (`CHANGELOG.
 | Commit | What | State |
 |---|---|---|
 | `87459c1` | The hosts-file `# Expires:` header. | Built again on `main` with one change (the `!` form wins). |
-| `f9f43e3` | `scripts/dnr-probe.mjs`: asks the browser's own rule matcher about a list of must-allow and must-block addresses. | Worth it with fixes. Its own pull request. |
+| `f9f43e3` | `scripts/dnr-probe.mjs`: asks the browser's own rule matcher about a list of must-allow and must-block addresses. | Built again with the review fixes (shared browser helper, a wait for the downloaded lists, an offline test of the corpus in CI). See `CHANGELOG.md`, Unreleased. |
 | `d8cce28`, `5e6f6cc` | Compressed list payloads in storage. | Worth it, but not safe for a roll back as written (three defects reproduced). Its own pull request, in two steps; owner decision. |
 | `bd0c24c`, `c3794ec`, `d020f3c` | Spotify: the switch-off proof, one docs line, a drift alarm. | Wait for owner decision 44 (the Spotify port edits the release gate and is on by default with no signed-in test). |
 ### 0b. Fake replies: check in real Chrome

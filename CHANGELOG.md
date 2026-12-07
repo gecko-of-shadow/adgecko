@@ -4,6 +4,14 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## Unreleased
+
+### Added
+
+- New maintainer script `scripts/dnr-probe.mjs` (not in CI, live network): it loads the unpacked extension in a headless browser and asks the browser's own rule matcher (`chrome.declarativeNetRequest.testMatchOutcome()`) which rule decides each request of `test/fixtures/dnr-corpus.json`. The corpus has 45 requests that must stay allowed (Spotify audio, real YouTube and Twitch video hosts, payment, sign-in and captcha scripts), 8 that must be blocked, and 14 that are only reported. The script waits until the downloaded lists are installed and the rule count is at rest; `--wait-dynamic-ms 0` runs without network on the packed rules only. Exit code 0: all asserted cases pass; 1: a case failed; 2: no result (the browser or the lists did not load, or a tool error). UNVERIFIED in Chrome for Testing. Runs of 2026-12-07 in Microsoft Edge 152 (headless, throwaway profile): 53 of 53 asserted cases pass with the packed rules only (2 dynamic rules) and with the downloaded lists (3049 dynamic rules).
+- New test `test/dnr-probe.test.js`: every `allow` and `block` case of the corpus runs against the three packed rulesets with the offline matcher. A packed-rule change that blocks Spotify audio or a checkout script now fails the suite. The rules of the downloaded lists are checked only by a hand run of the probe.
+- `scripts/dnr-probe.mjs`: an option that the script does not know, or an option without its value, ends the run with exit code 2.
+
 ## 0.3.9 (2026-12-07)
 
 The changes of PRs 45 to 47 and 52 after 0.3.8. The larger ones: Twitch's ad video beside the stream is stopped and hidden; the uBlock Origin YouTube filters are synced to a newer uAssets commit; five bugs from a review of 0.3.8 are fixed; the URLhaus list is checked again after 12 hours. Tested on 2026-12-07 in the owner's signed-in Chrome with 0.3.8 installed: no stream ad played on Twitch (one preroll, three midrolls) and the player did not freeze. The new Twitch code stopped the ad beside the stream two times when it was pasted into the live page. UNVERIFIED as an installed build in Chrome: each change of this version.
