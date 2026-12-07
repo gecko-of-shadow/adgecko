@@ -70,7 +70,8 @@ Style: most files define a local `function assert(c, l) { if (!c) throw new Erro
 
 The worker model `loadWorker(opts)`:
 
-- It simulates `chrome.runtime`, `chrome.storage.local` (with `opts.quotaBytes` and `opts.setError`), `chrome.storage.session`, `storage.onChanged`, `declarativeNetRequest` (dynamic rule updates are atomic and need unique ids), `chrome.action`, `chrome.alarms`, `importScripts` and `fetch`.
+- It simulates `chrome.runtime`, `chrome.storage.local` (with `opts.quotaBytes` and `opts.setError`; `opts.getKeys` adds `storage.local.getKeys`), `chrome.storage.session`, `storage.onChanged`, `declarativeNetRequest` (dynamic rule updates are atomic and need unique ids), `chrome.action`, `chrome.alarms`, `importScripts` and `fetch`.
+- `opts.packedWrites` runs the worker text with `LIST_DATA_PACKED_WRITES` set to `true` (the packed list storage of a later release), so `list-data-pack` tests both modes.
 - `fetch` serves the packed files of `src/rules/` for extension URLs. `opts.listFetch` supplies all other responses.
 - `dnr.staticOn`, `dnr.threatOn` and `dnr.uboYoutubeOn` hold the static ruleset state. `dnr.rulesetCalls` logs each `updateEnabledRulesets` call. `opts.rulesetError(o)` can make a call fail with `lastError`.
 - It returns `chrome`, `store`, `dnr`, `send` (a message from the popup), `fireAlarm`, `install`, `startup` (fires `onStartup`), `fetched`, `warnings` and byte counters. The file also exports `settle(ms)`.
@@ -78,7 +79,7 @@ The worker model `loadWorker(opts)`:
 
 ## 4. Test inventory
 
-`test/` has 151 test files, all in one directory, and 26 fixture files.
+`test/` has 152 test files, all in one directory, and 26 fixture files.
 
 | Subject | Test files (each name has the suffix `.test.js`) |
 |---|---|
@@ -88,7 +89,7 @@ The worker model `loadWorker(opts)`:
 | uBlock Origin YouTube port | `ubo-youtube`, `ubo-youtube-edge`, `ubo-rpnt-payload` |
 | Network rules and packer | `dnr`, `filter-options`, `packer-options`, `navigation-scope`, `meta-counts`, `hcaptcha-never-block`, `imasdk-never-block`, `final-dnr-fields`, `final-lists-*` (6 files), `wave2-lists-network-options` |
 | Cosmetic filtering | `cosmetic`, `cosmetic-filters`, `cosmetic-adopted-sheet`, `cosmetic-feature-gate`, `cosmetic-generichide`, `cosmetic-parse-nesting`, `cosmetic-resync-cost`, `cosmetic-unscoped-root`, `pr12-cosmetic-parent-child-exclusion`, `wave2-lists-cosmetic-pack`, `wave2-perf-cosmetic-index`, `cosmetic-frame-generics`, `cosmetic-grouped-sheet` |
-| Worker and list refresh | `threat-allow-before-packed-allows`, `background-message`, `dnr-queue`, `general-race`, `list-guard`, `list-refresh`, `list-expires-hosts`, `list-toggle-threat`, `storage-alarm`, `worker-restart`, `no-background-fetch`, `final-storage-budget`, `list-exception-allow-rules`, `packed-exception-allows` |
+| Worker and list refresh | `threat-allow-before-packed-allows`, `background-message`, `dnr-queue`, `general-race`, `list-guard`, `list-refresh`, `list-expires-hosts`, `list-toggle-threat`, `storage-alarm`, `worker-restart`, `no-background-fetch`, `final-storage-budget`, `list-exception-allow-rules`, `packed-exception-allows`, `list-data-pack` (packed list payloads: read now, written by a later release; both modes) |
 | Settings and registry | `settings`, `settings-page`, `settings-page-writes`, `flags-port-window`, `wave2-perf-features-idempotent`, `wave2-ux-settings`, `final-upgrade-*` (2 files), `storage-keys` (each storage key literal is in one known list), `settings-narrow-layout` |
 | Popup | `popup-allow-page`, `popup-design`, `popup-general`, `popup-ui-review`, `wave2-ux-popup`, `site-test-scope` (what the second test of "Something broke?" leaves on), `list-test-expiry` (an unanswered second test ends after 24 hours), `popup-disabled-button` |
 | Page guards | `guards`, `clipboard-0.3.6`, `popup-guard-keydown`, `final-clipboard-8-9-cross-realm-and-nested-copy` |

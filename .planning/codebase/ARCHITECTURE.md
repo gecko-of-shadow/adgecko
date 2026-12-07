@@ -163,7 +163,7 @@ The engine is `src/general/update.js` (`GeneralAdblockUpdate`, alias `GU`). It c
 4. `shouldRun` applies the throttle. A manual run always runs.
 5. The engine removes the data of retired lists.
 6. For each source in `SOURCES` that is due: download, then `parseEntriesFull()`, then `checkListChange()`. A rejected list keeps its last good copy.
-7. Storage: `listData:<name>` gets the parsed payload. `listState` gets the small metadata.
+7. Storage: `listData:<name>` gets the parsed payload. `listState` gets the small metadata. The worker can also read a gzip-compressed copy under `listData:z:<name>`, but this build does not write it (section 9, "Packed list payloads").
 8. If all `cosmetic: true` sources have a parsed copy: `mergeCosmetic()`, then `writeCosmetic()` writes the hide-rule keys.
 9. `swap()` runs in one `dnrExclusive` section. `crossListRules()` applies `$badfilter` cancels and unconditional exceptions across all lists. One `updateDynamicRules` call removes the `isOurRule` ids and adds the new rules and the kept rules.
 10. `applyThreatRules()` rebuilds the threat range in a second call.
@@ -194,7 +194,8 @@ All keys are in `chrome.storage.local`, but `tabSignals` is in `chrome.storage.s
 | `generalEnabled`, `generalAllowedOrigins` | Legacy mirrors (section 10). Their change starts `applyGeneralState()`. When `settings` exists, no code reads their values. | worker |
 | `threatAllowDomains` | The **Allow this domain** list. | settings page |
 | `listState` | Small run metadata: lists, times, counts, errors, threat state. | worker |
-| `listData:<list>` | Parsed payload of one list. | worker |
+| `listData:<list>` | Parsed payload of one list, plain. | worker |
+| `listData:z:<list>` | The same payload gzip-compressed as base64 text, `{ z: "gzip-b64", d }`. This build reads and removes it but does not write it. See "Packed list payloads" below. | worker (a later build) |
 | `generalListRefresh` | Old single key. The worker migrates it one time, then removes it. | worker |
 | `generalListStatus`, `generalListUpdatedAt` | Status text and time for the user interface. | worker |
 | `generalListUpdateRequestAt` | In the key table of `src/general-settings.js` only. No code uses it. | none |
@@ -210,6 +211,12 @@ All keys are in `chrome.storage.local`, but `tabSignals` is in `chrome.storage.s
 | `tabSignals` (session) | The last guard event for each tab. | worker |
 
 - A file that uses a key of a different file repeats the string. Do not rename a key without a search of all files. `test/storage-keys.test.js` checks each key literal in `src/` against one known list (the keys of this table). Add a new key to that list and to this table.
+- **Packed list payloads.** The change from plain to gzip-compressed payloads comes in two releases, so that a step back to the release before stays safe. The constant `LIST_DATA_PACKED_WRITES` in `src/general-background.js` is the switch.
+  - Phase 1 (this build, constant `false`): the worker writes `listData:<name>` as before. It reads `listData:z:<name>` when no plain copy exists. When both keys exist, the plain copy wins and the packed key is removed. A packed copy that does not unpack is removed alone, and the next refresh downloads the list again. Nothing is deleted when `DecompressionStream` is missing or fails for a known good input. Before each refresh that runs, `dropStalePackedListData()` removes each packed key whose list has no entry in `listState`, and each packed key that has a plain copy next to it. **Revert lists** removes both keys. With `storage.local.getKeys` the worker finds each packed key; without it, only the keys of the list names it knows. UNVERIFIED in Chrome: `getKeys`, and `DecompressionStream` in the service worker.
+  - Phase 2 (a later release, constant `true`): the worker writes the packed key. It writes the new copy first and removes the plain copy after it. If the write fails for the quota, it removes the plain copy and tries one more time. If that fails too, nothing is restored: the copy under the written key (if there was one) stays, and the list gets an error. A worker with no `CompressionStream` writes plain.
+  - Do not turn the constant on in the release that first reads the packed key. A build older than phase 1 never removes a packed key and writes plain copies next to it, which can go over the 10 MB quota.
+  - The saving is not measured in this repository. A figure from one run outside it (total `chrome.storage.local` after a refresh: about 8.6 MB plain, about 4.2 MB packed) is UNVERIFIED in Chrome.
+  - Tests: `test/list-data-pack.test.js` runs both phases (the fixture option `packedWrites` turns the constant on).
 - `writeCosmetic()` writes the rule keys first, then `cosMeta`, then removes stale keys.
 - A child frame uses the generic hides (`cosGF`, and the bundled fallback sheet) only when all of these hold: the top site is known from `location.ancestorOrigins` (last entry, http or https only); the top site is not a stream site; cosmetic hiding is on for the top site (`F.resolve`, or the legacy allow list); the top site has no `$generichide`. UNVERIFIED in Chrome: what `location.ancestorOrigins` gives in a content script for cross-origin, nested, sandboxed or no-referrer frames. If it gives `"null"` or no entries, the frame drops only the generic hides.
 - A frame's own-host site rules (`cosS:`) do not follow an Allow on the top site.
