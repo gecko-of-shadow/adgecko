@@ -5,7 +5,7 @@ Last update: 2026-12-07 (Twitch test; the ad video beside the stream).
 ## Where it stands
 
 - **Release 0.3.9 (2026-12-07):** PRs 45 to 47 and 52. Assets: `adgecko-0.3.9.zip` and `adgecko-0.3.9.zip.sha256`. Twitch stream ads were tested in the owner's signed-in Chrome with 0.3.8 (blocked, no freeze); the new code for the ad video beside the stream is UNVERIFIED as an installed build (section 0c).
-- **Merged on 2026-12-02, in 0.3.9:** #46, #45, #47. **Open for the owner:** #48 and #49. The report and the decision list: `docs/overnight-2026-12-02.md`. #45 fixes the red uBlock Origin YouTube drift check; #46 fixes five bugs found in a review of 0.3.8; #47 refreshes the public-suffix data; #48 is the stand-in measurement (plan PR 5); #49 is the gate cleanup proposal (decision 43).
+- **Merged on 2026-12-02, in 0.3.9:** #46, #45, #47. **Merged on 2026-12-07 after the release, not released:** #54, #55, #48, #49 (the gate patch of #49 is not applied; applying it is owner decision 43). **Open:** #51 (vaft draft, do not merge). The report and the decision list: `docs/overnight-2026-12-02.md`. #45 fixes the red uBlock Origin YouTube drift check; #46 fixes five bugs found in a review of 0.3.8; #47 refreshes the public-suffix data; #48 is the stand-in measurement (plan PR 5); #49 is the gate cleanup proposal (decision 43).
 
 - **Release 0.3.8 (2026-12-01):** PRs 22 to 27 and 30 to 43. Assets: `adgecko-0.3.8.zip` and `adgecko-0.3.8.zip.sha256`. The release before: [v0.3.7](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.7) (`cc3e764`).
 - **Tested:** `scripts/chrome-live.mjs` in Chrome for Testing 155, signed out, on 2026-12-01, on the release commit: 27 PASS, 0 FAIL, 2 SKIP (cnn.com ads behind the consent banner; no live Twitch channel found).
@@ -37,7 +37,7 @@ The automatic test was not signed in. The black screen of 6 to 21 s (`CHANGELOG.
 |---|---|---|
 | `87459c1` | The hosts-file `# Expires:` header. | Built again on `main` with one change (the `!` form wins). |
 | `f9f43e3` | `scripts/dnr-probe.mjs`: asks the browser's own rule matcher about a list of must-allow and must-block addresses. | Built again with the review fixes (shared browser helper, a wait for the downloaded lists, an offline test of the corpus in CI). See `CHANGELOG.md`, Unreleased. |
-| `d8cce28`, `5e6f6cc` | Compressed list payloads in storage. | Worth it, but not safe for a roll back as written (three defects reproduced). Its own pull request, in two steps; owner decision. |
+| `d8cce28`, `5e6f6cc` | Compressed list payloads in storage. | Built again in two steps. Step 1 (read compressed, write plain) is merged (#55). Step 2 (turn the compressed writes on) is for a later release than step 1; see the risks in #55. |
 | `bd0c24c`, `c3794ec`, `d020f3c` | Spotify: the switch-off proof, one docs line, a drift alarm. | Wait for owner decision 44 (the Spotify port edits the release gate and is on by default with no signed-in test). |
 ### 0b. Fake replies: check in real Chrome
 
