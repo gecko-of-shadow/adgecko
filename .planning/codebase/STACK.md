@@ -2,7 +2,7 @@
 
 Analysis date: 2026-11-16
 Commit: 5cd4ab6 (version 0.3.6)
-Updated 2026-12-02 (after 0.3.8): only the uAssets YouTube filters row in the vendored-code table. Version 0.3.8 (2026-12-01) changes no row of the vendored-code table. Updated 2026-11-20 for version 0.3.7: only the uAssets YouTube filters row in the vendored-code table. All other rows describe commit 5cd4ab6. Changes of 2026-11-27 (in 0.3.8): the `.gitignore`, Node script and hide-sheet rows were updated.
+Version 0.3.9 (2026-12-07) changes no row of the vendored-code table after the update of 2026-12-02. Updated 2026-12-02 (after 0.3.8, in 0.3.9): only the uAssets YouTube filters row in the vendored-code table. Version 0.3.8 (2026-12-01) changes no row of the vendored-code table. Updated 2026-11-20 for version 0.3.7: only the uAssets YouTube filters row in the vendored-code table. All other rows describe commit 5cd4ab6. Changes of 2026-11-27 (in 0.3.8): the `.gitignore`, Node script and hide-sheet rows were updated.
 
 This document lists the languages, runtimes, browser APIs, tools and vendored code of Adgecko.
 UNVERIFIED: all behaviour in Chrome and on Windows. No script that downloads was run for this document.

@@ -4,11 +4,12 @@ Last update: 2026-12-07 (Twitch test; the ad video beside the stream).
 
 ## Where it stands
 
-- **Merged on 2026-12-02, not released:** #46, #45, #47. **Open for the owner:** #48 and #49. The report and the decision list: `docs/overnight-2026-12-02.md`. #45 fixes the red uBlock Origin YouTube drift check; #46 fixes five bugs found in a review of 0.3.8; #47 refreshes the public-suffix data; #48 is the stand-in measurement (plan PR 5); #49 is the gate cleanup proposal (decision 43).
+- **Release 0.3.9 (2026-12-07):** PRs 45 to 47 and 52. Assets: `adgecko-0.3.9.zip` and `adgecko-0.3.9.zip.sha256`. Twitch stream ads were tested in the owner's signed-in Chrome with 0.3.8 (blocked, no freeze); the new code for the ad video beside the stream is UNVERIFIED as an installed build (section 0c).
+- **Merged on 2026-12-02, in 0.3.9:** #46, #45, #47. **Open for the owner:** #48 and #49. The report and the decision list: `docs/overnight-2026-12-02.md`. #45 fixes the red uBlock Origin YouTube drift check; #46 fixes five bugs found in a review of 0.3.8; #47 refreshes the public-suffix data; #48 is the stand-in measurement (plan PR 5); #49 is the gate cleanup proposal (decision 43).
 
 - **Release 0.3.8 (2026-12-01):** PRs 22 to 27 and 30 to 43. Assets: `adgecko-0.3.8.zip` and `adgecko-0.3.8.zip.sha256`. The release before: [v0.3.7](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.7) (`cc3e764`).
 - **Tested:** `scripts/chrome-live.mjs` in Chrome for Testing 155, signed out, on 2026-12-01, on the release commit: 27 PASS, 0 FAIL, 2 SKIP (cnn.com ads behind the consent banner; no live Twitch channel found).
-- **UNVERIFIED:** the behaviour of 0.3.8 in the owner's signed-in Chrome.
+- **UNVERIFIED:** the behaviour of 0.3.8 and 0.3.9 in the owner's signed-in Chrome, but for Twitch stream ads (tested with 0.3.8 on 2026-12-07).
 - **YouTube spinner of 4 to 12 s before play:** accepted by the owner on 2026-11-27. It is YouTube's server-side wait. See `docs/youtube-slow-start.md`.
 - **cnn.com request loop:** stopped by the fake replies (owner decisions 26 to 29 of 2026-12-01).
 - **Merged on 2026-12-01 on the owner's word:** PR 43, PR 30 (the **Something broke?** test) and PR 33 (master switch). The cnn.com popup report of 2026-11-23 was not reproduced in any automatic run and was not tested again by the owner.

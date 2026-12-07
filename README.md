@@ -5,8 +5,8 @@
 <img src="icons/icon128-working.png" width="128" height="128" alt="Adgecko icon: a neon purple gecko head on a dark rounded square, its tongue snapping a cluster of pixel squares (an ad)">
 
 **A Chrome extension (Manifest V3) that blocks ads on Twitch, YouTube, Kick and other websites, blocks known malware sites, and stops pages from copying shell commands into your clipboard.**<br>
-Current version: 0.3.8. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
-Get it: download `adgecko-0.3.8.zip` from the newest release, [Adgecko 0.3.8](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.8). Then load it into Chrome (see [Install](#install)).
+Current version: 0.3.9. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
+Get it: download `adgecko-0.3.9.zip` from the newest release, [Adgecko 0.3.9](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.9). Then load it into Chrome (see [Install](#install)).
 
 [Features](#features) · [Install](#install) · [How to use](#how-to-use) · [Privacy and permissions](#privacy-and-permissions) · [Troubleshooting](#troubleshooting) · [Development](#development) · [License](#license-and-brand)
 
