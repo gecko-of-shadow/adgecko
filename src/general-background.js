@@ -741,6 +741,17 @@ async function unpackListData(stored) {
 }
 const listDataKeys = (n) => [LIST_DATA_Z_PREFIX + n, LIST_DATA_PREFIX + n];
 const isQuotaError = (e) => /quota/i.test(String(e && e.message || e));
+// One read, write or clean-up of list payloads at a time. A write has both
+// keys of a list in storage for a moment (new copy written, other copy not
+// yet removed). A read in that moment would take the plain copy and remove
+// the packed key; with packed writes on, that is the new copy, and the write
+// then removes the plain one: no copy left.
+let listDataQueue = Promise.resolve();
+function listDataExclusive(fn) {
+  const run = listDataQueue.then(fn);
+  listDataQueue = run.catch(() => {});
+  return run;
+}
 
 // Removes the listData:z:<name> keys that nothing needs:
 //   - the list is not in `keep` (a Set of list names). Such a key is left
@@ -752,7 +763,8 @@ const isQuotaError = (e) => /quota/i.test(String(e && e.message || e));
 // (Chrome 130 and later; UNVERIFIED in Chrome) all packed keys are checked;
 // without it only the keys of the list names this build knows. Sizes only: it
 // never reads a payload.
-async function dropStalePackedListData(keep) {
+const dropStalePackedListData = (keep) => listDataExclusive(() => dropStalePackedNow(keep));
+async function dropStalePackedNow(keep) {
   await storageReady();
   const local = chrome.storage.local;
   const bytes = (key) => new Promise((resolve) => {
@@ -795,7 +807,7 @@ function listDeps() {
     now: () => Date.now(),
     getState: getListState,
     setState: setListState,
-    getListData: async (names) => {
+    getListData: (names) => listDataExclusive(async () => {
       await storageReady();
       const got = await localGet([].concat(...names.map(listDataKeys)));
       const out = {};
@@ -808,7 +820,9 @@ function listDeps() {
         if (plain) {
           // Both keys: the plain copy wins. They exist together only when a
           // build that does not know the packed key wrote the plain copy
-          // later, or when a packed write did not finish (setListData).
+          // later, or when the worker stopped in the middle of a packed
+          // write. A write that is still running is never seen here
+          // (listDataExclusive).
           out[n] = plain;
           if (packed !== undefined) drop.push(n);
         } else if (packed !== undefined) {
@@ -824,7 +838,7 @@ function listDeps() {
       const remove = drop.concat(bad).map((n) => LIST_DATA_Z_PREFIX + n);
       if (remove.length) await localRemove(remove).catch(() => {});
       return out;
-    },
+    }),
     // One copy per list: the plain key, or the packed key when
     // LIST_DATA_PACKED_WRITES is on and this worker can compress. The new copy
     // is written first and the copy under the other key is removed after it,
@@ -833,7 +847,7 @@ function listDeps() {
     // more time; a second failure restores nothing, keeps what is still
     // stored under the written key, and is thrown (update.js records it for
     // the list, localSet records it for the popup).
-    setListData: async (name, payload) => {
+    setListData: (name, payload) => listDataExclusive(async () => {
       await storageReady();
       const packed = LIST_DATA_PACKED_WRITES ? await packListData(payload) : null;
       const key = (packed ? LIST_DATA_Z_PREFIX : LIST_DATA_PREFIX) + name;
@@ -853,7 +867,7 @@ function listDeps() {
         return;
       }
       await localRemove([other]);
-    },
+    }),
     removeListData: async (names) => {
       await storageReady();
       await localRemove([].concat(...names.map(listDataKeys)));

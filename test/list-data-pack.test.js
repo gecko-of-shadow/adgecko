@@ -350,6 +350,51 @@ for (const phase of PHASES) {
   });
 }
 
+// ---- a read of a list while a write of it runs ----
+
+// A worker whose list storage functions the test calls directly.
+async function startWithDeps(store, opts = {}) {
+  let api = null;
+  const s = start(store, Object.assign({ expose: (a) => { api = a; } }, opts));
+  await settle(50);
+  s.deps = api.listDeps();
+  return s;
+}
+
+for (const phase of PHASES) {
+  Deno.test(phase.label + ": a read of a list at the moment of its write removes no copy that the write needs, and one copy of the new payload is left", async () => {
+    const n = NAMES[0];
+    const oldP = { domains: ["old.example"], parser: U.PARSER_VERSION };
+    const newP = { domains: ["new.example"], parser: U.PARSER_VERSION };
+    // The old copy is under the key this phase does not write, so the write
+    // has both keys in storage for a moment.
+    const seed = await startWithDeps(BASE, { packedWrites: !phase.packedWrites });
+    await seed.deps.setListData(n, oldP);
+    const oldKey = phase.packedWrites ? plainKey(n) : zKey(n);
+    const newKey = phase.packedWrites ? zKey(n) : plainKey(n);
+    assert(oldKey in seed.w.store && !(newKey in seed.w.store), "the old copy is under the other key: " + Object.keys(seed.w.store));
+    for (const readFirst of [false, true]) {
+      const label = readFirst ? "read started first" : "read started at the payload write";
+      let reader = null;
+      const s = await startWithDeps(structuredClone(seed.w.store), { packedWrites: phase.packedWrites, setError: (items) => {
+        if (!reader && newKey in items) reader = s.deps.getListData([n]);
+        return null;
+      } });
+      if (readFirst) reader = s.deps.getListData([n]);
+      await s.deps.setListData(n, newP);
+      assert(reader, label + ": the read ran");
+      const got = await reader;
+      await settle(20);
+      const left = Object.keys(s.w.store).filter((k) => k.startsWith("listData:"));
+      assert(JSON.stringify(left) === JSON.stringify([newKey]), label + ": one copy, under the key of this phase: " + JSON.stringify(left));
+      const stored = await payloadOf(s.w.store, n);
+      assert(stored && stored.domains[0] === "new.example", label + ": the new payload is stored: " + JSON.stringify(stored));
+      const seen = got && got[n] && got[n].domains[0];
+      assert(seen === "old.example" || seen === "new.example", label + ": the read returned a whole payload: " + JSON.stringify(got));
+    }
+  });
+}
+
 // ---- the write order of phase 2 ----
 
 Deno.test("phase 2: the packed copy is written before the plain copy is removed; with no room for both, the plain copy goes first and the write is tried one more time", async () => {

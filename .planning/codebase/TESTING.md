@@ -72,6 +72,7 @@ The worker model `loadWorker(opts)`:
 
 - It simulates `chrome.runtime`, `chrome.storage.local` (with `opts.quotaBytes` and `opts.setError`; `opts.getKeys` adds `storage.local.getKeys`), `chrome.storage.session`, `storage.onChanged`, `declarativeNetRequest` (dynamic rule updates are atomic and need unique ids), `chrome.action`, `chrome.alarms`, `importScripts` and `fetch`.
 - `opts.packedWrites` runs the worker text with `LIST_DATA_PACKED_WRITES` set to `true` (the packed list storage of a later release), so `list-data-pack` tests both modes.
+- `opts.expose(api)` is called one time with `{ listDeps }` of the worker, so a test can call the list storage functions directly (a read at the moment of a write in `list-data-pack`).
 - `fetch` serves the packed files of `src/rules/` for extension URLs. `opts.listFetch` supplies all other responses.
 - `dnr.staticOn`, `dnr.threatOn` and `dnr.uboYoutubeOn` hold the static ruleset state. `dnr.rulesetCalls` logs each `updateEnabledRulesets` call. `opts.rulesetError(o)` can make a call fail with `lastError`.
 - It returns `chrome`, `store`, `dnr`, `send` (a message from the popup), `fireAlarm`, `install`, `startup` (fires `onStartup`), `fetched`, `warnings` and byte counters. The file also exports `settle(ms)`.

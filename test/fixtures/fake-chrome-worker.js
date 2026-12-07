@@ -157,8 +157,12 @@ export function loadWorker(opts = {}) {
     if (source.split(off).length !== 2) throw new Error("fake-chrome-worker: LIST_DATA_PACKED_WRITES = false not found exactly one time");
     source = source.replace(off, "const LIST_DATA_PACKED_WRITES = true;");
   }
+  // opts.expose(api): called one time with { listDeps } of this worker, so a
+  // test can call the list storage functions (getListData, setListData)
+  // directly, for example a read at the moment of a write.
+  if (opts.expose) source += "\n;__expose({ listDeps });\n";
   // Startup timer suppressed like the repo tests.
-  new Function("chrome", "importScripts", "setTimeout", "fetch", "console", source)(chrome, importScripts, opts.setTimeout || (() => 0), fakeFetch, workerConsole);
+  new Function("chrome", "importScripts", "setTimeout", "fetch", "console", "__expose", source)(chrome, importScripts, opts.setTimeout || (() => 0), fakeFetch, workerConsole, opts.expose);
   const send = (message, sender) => new Promise((resolve) => {
     const keep = onMessage(message, sender || { id: EXT, url: "chrome-extension://" + EXT + "/src/popup.html" }, resolve);
     if (keep !== true) resolve(undefined);
