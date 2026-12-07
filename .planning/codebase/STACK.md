@@ -2,7 +2,7 @@
 
 Analysis date: 2026-11-16
 Commit: 5cd4ab6 (version 0.3.6)
-Updated 2026-12-02 (after 0.3.8): only the uAssets YouTube filters row in the vendored-code table. Version 0.3.8 (2026-12-01) changes no row of the vendored-code table. Updated 2026-11-20 for version 0.3.7: only the uAssets YouTube filters row in the vendored-code table. All other rows describe commit 5cd4ab6. Changes of 2026-11-27 (in 0.3.8): the `.gitignore`, Node script and hide-sheet rows were updated.
+Version 0.3.9 (2026-12-07) changes no row of the vendored-code table after the update of 2026-12-02. Updated 2026-12-02 (after 0.3.8, in 0.3.9): only the uAssets YouTube filters row in the vendored-code table. Version 0.3.8 (2026-12-01) changes no row of the vendored-code table. Updated 2026-11-20 for version 0.3.7: only the uAssets YouTube filters row in the vendored-code table. All other rows describe commit 5cd4ab6. Changes of 2026-11-27 (in 0.3.8): the `.gitignore`, Node script and hide-sheet rows were updated. Changes of 2026-12-07: the Node.js rows, and three script rows (`chrome-smoke.mjs`, `chrome-live.mjs`, `dnr-probe.mjs`).
 
 This document lists the languages, runtimes, browser APIs, tools and vendored code of Adgecko.
 UNVERIFIED: all behaviour in Chrome and on Windows. No script that downloads was run for this document.
@@ -13,7 +13,7 @@ UNVERIFIED: all behaviour in Chrome and on Windows. No script that downloads was
 - The extension code is plain JavaScript, HTML, CSS and JSON in `src/`. Chrome loads the files as they are.
 - There is no build step, no bundler, no transpiler, no package manager and no lockfile. The tracked files include no `package.json`, `deno.json` or `tsconfig.json`.
 - Third-party code is copied into the repository. Pin records and tests replace a lockfile (section 7).
-- The tools in `scripts/` use Deno, Python 3 (standard library only), Bash, ripgrep and zip. Two scripts use Node.js.
+- The tools in `scripts/` use Deno, Python 3 (standard library only), Bash, ripgrep and zip. Six scripts use Node.js.
 - The tests in `test/` are Deno tests. GitHub Actions runs the tests, a privacy scan and the release gate.
 
 ## 2. Languages
@@ -74,7 +74,7 @@ Web platform APIs: `fetch` in the worker (list downloads and reads of package fi
 | ripgrep (`rg`) | No pin. CI installs it only if it is absent. | The gate stops if `deno`, `python3` or `rg` is absent. Two tests are ignored without `rg`. |
 | `zip` (Info-ZIP), `unzip` | No pin | Packaging, the gate with `--zip`. Windows `tar.exe` is the fallback for `zip`. |
 | `git` | No pin | uBlock Origin sync, privacy scan, gate section 1b, reproducible zip time |
-| Node.js | 22 or later for `scripts/lib/chrome-shot.mjs` | `scripts/build-icons.mjs`, `scripts/bench-youtube.mjs`, `scripts/chrome-smoke.mjs` (not in CI) |
+| Node.js | 22 or later for `scripts/lib/chrome-shot.mjs` | `scripts/build-icons.mjs`, `scripts/bench-youtube.mjs`, `scripts/chrome-smoke.mjs`, `scripts/chrome-live.mjs`, `scripts/dnr-probe.mjs`, `scripts/stand-in-probe.mjs` (none in CI) |
 | `gh` CLI | No pin | The release workflow |
 
 Remote module: four test files import `jsr:@std/assert@1`. Deno must download it one time. `--no-lock` means that no lockfile pins it.
@@ -98,8 +98,12 @@ Remote module: four test files import `jsr:@std/assert@1`. Deno must download it
 | `scripts/release-notes.py` | Python 3 | Prints the `CHANGELOG.md` section for one version. | No |
 | `scripts/build-icons.mjs` | Node.js | Renders `icons/*.png` from `icons/source/*.svg` with a local Chrome or with Playwright. | No |
 | `scripts/bench-youtube.mjs` | Node.js with Puppeteer | YouTube page-load benchmark for the unpacked extension. | Yes |
+| `scripts/chrome-smoke.mjs` | Node.js, Chrome for Testing | Smoke test of the unpacked extension in a headless browser, with a local server for every host. Not in CI. | No |
+| `scripts/chrome-live.mjs` | Node.js, Chrome for Testing | Run of the unpacked extension on live sites, next to a baseline browser. Not in CI. | Yes |
+| `scripts/dnr-probe.mjs` | Node.js, Chrome for Testing | Asks the browser's own rule matcher which rule decides each request of `test/fixtures/dnr-corpus.json`. Not in CI. | Yes (the extension downloads the lists); no with `--wait-dynamic-ms 0` |
+| `scripts/stand-in-probe.mjs` | Node.js 22, Chrome for Testing | Measurement for Part B of `docs/proposals/stand-ins.md` (PR 5). Loads changed copies of the extension from the OS temp folder. Pure parts: `scripts/lib/stand-in-probe-core.mjs`. | No (local server only) |
 
-Libraries in `scripts/lib/`: `package_files.py` (the one derived list of package files; checks a zip), `curben_check.py` (list source rule), `feed-tools.mjs` (key and signature helpers), `twitch-vendor.mjs` (helpers and pin sites of the Twitch update), `ubo-commit-pin.mjs` (which uBlock Origin commit the sync can run), `youtube-local-patches.mjs` and `youtube-expire-window.mjs` (local YouTube changes that the sync applies), `chrome-shot.mjs` (HTML to PNG with a local Chrome).
+Libraries in `scripts/lib/`: `package_files.py` (the one derived list of package files; checks a zip), `curben_check.py` (list source rule), `feed-tools.mjs` (key and signature helpers), `twitch-vendor.mjs` (helpers and pin sites of the Twitch update), `ubo-commit-pin.mjs` (which uBlock Origin commit the sync can run), `youtube-local-patches.mjs` and `youtube-expire-window.mjs` (local YouTube changes that the sync applies), `chrome-shot.mjs` (starts a local Chrome with a throwaway profile and a DevTools connection; HTML to PNG), `dnr-verdict.mjs` (the result of one corpus case, for `dnr-probe.mjs` and its test).
 
 Each script starts with a header that gives its purpose and its command line. Read the header before you run a script.
 

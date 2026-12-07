@@ -1,16 +1,57 @@
 # Handoff
 
-Last update: 2026-12-01 (release 0.3.8).
+Last update: 2026-12-07 (Twitch test in the owner's Chrome; ad video beside the stream).
 
 ## State
 
-- Release 0.3.8: the version on `main` is 0.3.8 (this change). The release is made by the `release` workflow from `main` after this change is merged; see "Next steps" if the tag `v0.3.8` does not exist.
-- The release before: [v0.3.7](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.7), from commit `cc3e764`.
-- 0.3.8 has PRs 22 to 27 and 30 to 43. No pull request for the extension is open. Open drafts for Android: #18, #19, #28, #29.
-- UNVERIFIED: every change of 0.3.8 in the owner's signed-in Chrome. `scripts/chrome-live.mjs` checked the code of 0.3.8 on live sites in Chrome for Testing 155, signed out (see below).
-- The weekly uBlock Origin YouTube drift check is red since 2026-11-30: upstream uAssets `461b899` (2026-11-29) changed the payload, and `ARG_PATCHES[0]` and `ARG_PATCHES[1]` of `scripts/sync-ubo-youtube.mjs` matched nothing. 0.3.8 ships the filters of 0.3.7 (`900a2a3`). Branch `fix/ubo-youtube-sync-2026-12` (not merged) has the new patches and a sync to uAssets `1a9e21a`. Not yet tested on YouTube in Chrome.
+- Release 0.3.9 (2026-12-07): the version on `main` is 0.3.9. It has PRs 45 to 47 and 52. The tag `v0.3.9`, the zip and the checksum come from the `release` workflow; look at the [releases page](https://github.com/gecko-of-shadow/adgecko/releases) for its result. The release before: [v0.3.8](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.8), from commit `3e9f2dc`.
+- Merged on 2026-12-02 (owner's word), squashed, in this order: #46, #45, #47. Released in 0.3.9. Each was brought up to date with `main` first and passed the Deno suite, the gate and the privacy check, locally and in CI.
+- Still open: #48 and #49 (brought up to date with `main`, not merged). Open drafts for Android: #18, #19, #28, #29.
+- UNVERIFIED: every change of 0.3.8, of 0.3.9 and of #48 and #49 as an installed build in the owner's signed-in Chrome. Seen on 2026-12-07 with 0.3.8 installed: Twitch stream ads were blocked and the player did not freeze.
+- The uBlock Origin YouTube filters on `main` are now from uAssets `1a9e21a` (#45). The weekly drift check should be green again at its next run (not yet seen).
 
-## Last session (2026-12-01, evening): three merges and release 0.3.8
+## Last session (2026-12-07): Twitch test in the owner's Chrome; the ad video beside the stream
+
+The owner reported that Twitch ads freeze the player, asked for a switch of the vendored script to vaft, and then asked to check that no ad plays on Twitch. This session had the owner's signed-in Chrome (through a browser tool), with release 0.3.8 installed. It had no Deno, Python or ripgrep, so CI was the run of the Deno suite, the gate and the privacy check.
+
+What the test found, on live channels (2026-12-07; one account, one region; Twitch changes this often):
+
+- **Stream ads with 0.3.8 (video-swap-new 1.55): no ad played and nothing froze.** One preroll (58 s) and three midrolls (2 to 3.5 min): "Blocking ads", a clean 360p stream after about 1 s, full quality 2 to 3 s after the ad. The owner's freeze report was not reproduced.
+- **Why it works today:** a probe asked Twitch for playback tokens of each player type, signed in, on three channels with ads. Only `picture-by-picture` came back without ad segments (360p). `site`, `popout`, `embed`, `autoplay`, `thunderdome` and `frontpage` had ads. video-swap-new has `picture-by-picture` in its backup list.
+- **vaft 37.0.0 is worse today (#51, now a draft, do not merge):** its backup list has no `picture-by-picture`. On two real prerolls it showed "Blocking ads (stripping)" and no picture for 40 and 43 s. Upstream TwitchAdSolutions is archived since 2026-03-05. An active fork exists (`ryanbr/TwitchAdSolutions`); not vendored, many commits each day.
+- **An ad did play with 0.3.8: the ad video beside the stream** (a "stream display ad"). About every 4 to 10 minutes Twitch shrank the stream and played a second video with a file from `m.media-amazon.com` for 15 to 30 s. Fixed in `src/twitch-directory-ads.js` (see `CHANGELOG.md`, 0.3.9). The same code, pasted into the live page, stopped the ad: marked at `loadstart`, the stream kept its full size, Twitch took the slot away within 1 s.
+- If `picture-by-picture` stops giving a clean stream, video-swap-new shows a still picture for the length of the ad (it replaces the ad segments with blank video). No client-side way without a proxy is known that then gives a picture.
+
+Also built, after the release of 0.3.9: `scripts/dnr-probe.mjs` with its request corpus and a CI test (from research commit `f9f43e3`, with review fixes; run in Microsoft Edge 152 only, UNVERIFIED in Chrome for Testing). Also built: the URLhaus hosts list follows its `# Expires: 12 hours` header (one of seven research commits on the branch `research/2026-12-06`; the others are in `TODO.md`, section 0d).
+
+Checked: CI on the pull request (Deno suite, gate, privacy check). A review with three lenses found no blocker; its findings are corrected (the full-size rule is tied to a stopped ad video; no mark on a box; one pause for each load).
+
+Not checked: the change as an installed build in Chrome; an ad video from another host; the full suite on a PC.
+## Earlier session (2026-12-02, overnight): five pull requests
+
+The owner asked for the remaining TODO items, a battery of tests and a report. The full report, with numbers and the decision list: `docs/overnight-2026-12-02.md`.
+
+| PR | What |
+|---|---|
+| #45 | uBlock Origin YouTube filters synced to uAssets `1a9e21a` (fixes the red drift check). |
+| #46 | Five bugs from a review of 0.3.8, each confirmed by two checkers, fixed test-first: clipboard `cmd /t:0a`, popup list-test record, worker expiry race, fake-reply allow-list cap, XHR re-open event. |
+| #47 | Public-suffix data of 2026-12-01; numbers of a scratch list repack (storage peak 8,236,651 bytes; package about 215 KB under the cap after a repack, as the gate counts). |
+| #48 | Stand-in measurement harness (plan PR 5), ships nothing. Headless: U13 and U14 go against the plan. |
+| #49 | Proposal only: gate cleanup patch (concern M6, owner decision 43). |
+
+Checked: each branch and `main` had the full Deno suite (0 failed), the gate (`VERDICT: CLEAN`) and the privacy check. A test build with #45, #46 and #47 also passed them, plus `scripts/chrome-live.mjs` (25 PASS, 0 FAIL, 4 SKIP) and `scripts/chrome-smoke.mjs` (7 of 7).
+
+Same-night comparison with `main`: four YouTube runs in turn gave the same first-video time (about 6 s, the accepted wait) on `main` and on the test build; one test-build run failed the related-video chain because the run script found no related video, although its screenshot shows them (a script gap). `main` also gave the three fake-reply SKIPs and the AdGuard download problem. Fix 5 of #46 matches real Chrome for Testing (local XHR probe).
+
+Not checked: the owner's Chrome; the fake-reply fixes on a live cnn.com loop (cnn.com did not load brightline in any run of this night, also without the extension); the patched gate in a full run.
+
+Found, not investigated: the list refresh in the live runs reported `filters.adtidy.org: HTTP 403` (or a network error) for the AdGuard list, also on `main`; a plain download from this PC gave 200.
+
+Other AI's copy (read only): it had the same uBlock Origin sync uncommitted; #45 is the same work with the newer upstream commit and correct comments.
+
+Scratch items of this session outside the repository (remove only with the owner's approval): the worktrees `.claude/worktrees/wf_d8f8d7de-68f-1` to `-4` and `wf_67de40b9-e96-1`, and the worktrees `main-wt`, `integ-wt` (branch `tmp/integration-2026-12-02`, local only) and `gate-wt` in the session scratch folder.
+
+## Earlier session (2026-12-01, evening): three merges and release 0.3.8
 
 The owner said: merge #43, then #30, then #33, then release 0.3.8.
 
@@ -130,7 +171,8 @@ YouTube's server sends a "wait" reply (4,000, 8,800 or 12,000 ms) on a direct wa
 
 ## Next steps
 
-1. If the tag `v0.3.8` does not exist: run the `release` workflow on `main` (Actions, release, Run workflow) and read its log.
-2. The owner: load 0.3.8 in the signed-in Chrome. Tick **YouTube start times** in Settings, watch YouTube as usual, then send **Copy as text** (`TODO.md`, section 0). Try the popup on cnn.com.
-3. Sync the uBlock Origin YouTube filters (the drift check is red): write the two local patches for the new upstream payload, then test YouTube.
-4. Open owner decisions: 30 to 42 (a wider reply table; stand-in files) and the older ones in `TODO.md`, section 2.
+1. The owner: decide on #48 and #49 (decisions d and e in `docs/overnight-2026-12-02.md`); #45, #46 and #47 are merged. Then release 0.3.9 after the signed-in YouTube check (decision g).
+2. The owner: load 0.3.8 (or `main` after the merges) in the signed-in Chrome. Tick **YouTube start times** in Settings, watch YouTube as usual, then send **Copy as text** (`TODO.md`, section 0). Try the popup on cnn.com.
+3. The owner, optional: the stand-in owner steps of #48 (`node scripts/stand-in-probe.mjs --owner`).
+4. Before the next list repack: decide on the package headroom (about 215 KB left after a repack, as the gate counts; concern H2 and M8).
+5. Open owner decisions: 30 to 43 and the older ones in `TODO.md`, section 2.

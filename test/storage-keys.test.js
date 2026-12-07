@@ -15,8 +15,8 @@ const KNOWN = Object.freeze([
   "cosG", "cosGF", "cosMeta", "ytStartTimes", "cosKeys", "feedState", "feedCache", "feedPaused",
   "popupFix", "popupWelcomed", "uiTheme", "tabSignals",
 ]);
-// Keys with a variable part: listData:<list>, cosS:<host>, cosE:<host>, cosNoG:<host>.
-const KNOWN_PREFIXES = Object.freeze(["listData:", "cosS:", "cosE:", "cosNoG:"]);
+// Keys with a variable part: listData:<list>, listData:z:<list> (packed copy), cosS:<host>, cosE:<host>, cosNoG:<host>.
+const KNOWN_PREFIXES = Object.freeze(["listData:", "listData:z:", "cosS:", "cosE:", "cosNoG:"]);
 
 // Constants with a key-like name that hold no storage key.
 const NOT_STORAGE = Object.freeze({

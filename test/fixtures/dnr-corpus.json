@@ -1,0 +1,425 @@
+{
+ "_about": "Must-allow and must-block requests for scripts/dnr-probe.mjs (the browser's own matcher) and test/dnr-probe.test.js (the packed rules, with the offline matcher). expect: allow = no block rule may decide the request; block = a block rule must decide it; any = reported only, with the reason in the note. initiator is the origin of the page or frame that sends the request (null for a typed address).",
+ "cases": [
+  {
+   "url": "https://audio-ak-spotify-com.akamaized.net/audio/abc",
+   "type": "media",
+   "initiator": "https://open.spotify.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://audio4-fa.scdn.co/audio/abc",
+   "type": "media",
+   "initiator": "https://open.spotify.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://adstudio-assets.scdn.co/mp3/abc.mp3",
+   "type": "media",
+   "initiator": "https://open.spotify.com",
+   "expect": "allow",
+   "note": "An ad audio file of the Spotify web player. It must stay allowed: a block rule here is reported to stall the player (UNVERIFIED)."
+  },
+  {
+   "url": "https://spclient.wg.spotify.com/track-playback/v1/devices",
+   "type": "xmlhttprequest",
+   "initiator": "https://open.spotify.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://spclient.wg.spotify.com/storage-resolve/files/audio/interactive/abc",
+   "type": "xmlhttprequest",
+   "initiator": "https://open.spotify.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://pixel.byspotify.com/x",
+   "type": "image",
+   "initiator": "https://open.spotify.com",
+   "expect": "block"
+  },
+  {
+   "url": "https://rr3---sn-abc.googlevideo.com/videoplayback?expire=1796600000&ei=x",
+   "type": "xmlhttprequest",
+   "initiator": "https://www.youtube.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://rr3---sn-abc.googlevideo.com/videoplayback?expire=4102444800&ei=x",
+   "type": "xmlhttprequest",
+   "initiator": "https://www.youtube.com",
+   "expect": "block",
+   "note": "The decoy request of the YouTube script: the expire value is the year 2100. A packed rule blocks it."
+  },
+  {
+   "url": "https://www.youtube.com/youtubei/v1/player",
+   "type": "xmlhttprequest",
+   "initiator": "https://www.youtube.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://video-weaver.sea02.hls.ttvnw.net/v1/playlist/abc.m3u8",
+   "type": "xmlhttprequest",
+   "initiator": "https://www.twitch.tv",
+   "expect": "allow"
+  },
+  {
+   "url": "https://googleads.g.doubleclick.net/pagead/id",
+   "type": "xmlhttprequest",
+   "initiator": "https://www.youtube.com",
+   "expect": "block"
+  },
+  {
+   "url": "https://securepubads.g.doubleclick.net/tag/js/gpt.js",
+   "type": "script",
+   "initiator": "https://www.cnn.com",
+   "expect": "block"
+  },
+  {
+   "url": "https://www.google-analytics.com/g/collect",
+   "type": "ping",
+   "initiator": "https://example.org",
+   "expect": "block"
+  },
+  {
+   "url": "https://www.cnn.com/ads/foo.js",
+   "type": "script",
+   "initiator": "https://www.cnn.com",
+   "expect": "any",
+   "note": "Not asserted: an ad path on the site's own host. Only a path filter of a list can match it."
+  },
+  {
+   "url": "https://example.org/wp-content/plugins/adsanity/x.js",
+   "type": "script",
+   "initiator": "https://example.org",
+   "expect": "any",
+   "note": "Not asserted: a generic ad path. Only a path filter of a list can match it."
+  },
+  {
+   "url": "https://hcaptcha.com/1/api.js",
+   "type": "script",
+   "initiator": "https://example.org",
+   "expect": "allow"
+  },
+  {
+   "url": "https://js.stripe.com/v3/",
+   "type": "script",
+   "initiator": "https://shop.example",
+   "expect": "allow"
+  },
+  {
+   "url": "https://challenges.cloudflare.com/turnstile/v0/api.js",
+   "type": "script",
+   "initiator": "https://example.org",
+   "expect": "allow"
+  },
+  {
+   "url": "https://accounts.google.com/gsi/client",
+   "type": "script",
+   "initiator": "https://example.org",
+   "expect": "allow"
+  },
+  {
+   "url": "https://cdn.jsdelivr.net/npm/foo",
+   "type": "script",
+   "initiator": "https://example.org",
+   "expect": "allow"
+  },
+  {
+   "url": "https://rr3---sn-abc.googlevideo.com/videoplayback?expire=1798761600&ei=x",
+   "type": "xmlhttprequest",
+   "initiator": "https://www.youtube.com",
+   "expect": "allow",
+   "note": "A real expire value (2027-01-01). The decoy rule must not match it."
+  },
+  {
+   "url": "https://rr3---sn-abc.googlevideo.com/videoplayback?expire=1800000000&ei=x",
+   "type": "xmlhttprequest",
+   "initiator": "https://www.youtube.com",
+   "expect": "allow",
+   "note": "A real expire value (2027-01-15). The decoy rule must not match it."
+  },
+  {
+   "url": "https://www.paypal.com/sdk/js?client-id=x",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.paypalobjects.com/api/checkout.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://js.braintreegateway.com/web/3.97.2/js/client.min.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://checkoutshopper-live.adyen.com/checkoutshopper/sdk/5.0.0/adyen.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://x.klarnacdn.net/kp/lib/v1/api.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://js.klarna.com/web-sdk/v1/klarna.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://applepay.cdn-apple.com/jsapi/v1/apple-pay-sdk.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://static-na.payments-amazon.com/checkout.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://cdn.shopify.com/shopifycloud/shop-js/client.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://pay.google.com/gp/p/js/pay.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://js.stripe.com/v3/",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://m.stripe.network/inner.html",
+   "type": "sub_frame",
+   "initiator": "https://js.stripe.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://r.stripe.com/b",
+   "type": "xmlhttprequest",
+   "initiator": "https://m.stripe.network",
+   "expect": "any",
+   "note": "Not asserted: a telemetry request of the Stripe checkout. No decision yet whether it must stay allowed."
+  },
+  {
+   "url": "https://www.google.com/recaptcha/api.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.gstatic.com/recaptcha/releases/x/recaptcha__en.js",
+   "type": "script",
+   "initiator": "https://www.google.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.recaptcha.net/recaptcha/api.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://connect.facebook.net/en_US/sdk.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "any",
+   "note": "Not asserted: the Facebook sign-in and share script, on the same host as the tracking pixel script. No decision yet whether it must stay allowed."
+  },
+  {
+   "url": "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+   "type": "sub_frame",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://accounts.google.com/gsi/client",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://cdn.auth0.com/js/auth0/9.23.0/auth0.min.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://js.hcaptcha.com/1/api.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://challenges.cloudflare.com/turnstile/v0/api.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://cdn.plaid.com/link/v2/stable/link-initialize.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://js.squareup.com/v2/paymentform",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.affirm.com/js/v2/affirm.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://cdn1.affirm.com/js/v2/affirm.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://js.afterpay.com/afterpay-1.x.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://sdk.forter.com/x/script.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "any",
+   "note": "Not asserted: a fraud-check script that some checkouts load. No decision yet whether it must stay allowed."
+  },
+  {
+   "url": "https://cdn.signifyd.com/js/sigdx.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "any",
+   "note": "Not asserted: a fraud-check script that some checkouts load. No decision yet whether it must stay allowed."
+  },
+  {
+   "url": "https://h.online-metrix.net/fp/tags.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "any",
+   "note": "Not asserted: a fraud-check script that some checkouts load. No decision yet whether it must stay allowed."
+  },
+  {
+   "url": "https://static.zdassets.com/ekr/snippet.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://widget.intercom.io/widget/abc",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://connect.facebook.net/en_US/sdk/xfbml.customerchat.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "any",
+   "note": "Not asserted: the Facebook customer chat script, on the same host as the tracking pixel script. No decision yet whether it must stay allowed."
+  },
+  {
+   "url": "https://connect.facebook.net/en_US/fbevents.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "block"
+  },
+  {
+   "url": "https://connect.facebook.net/signals/config/1234567890?v=2.9",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "block"
+  },
+  {
+   "url": "https://connect.facebook.net/signals/plugins/identity.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "block"
+  },
+  {
+   "url": "https://www.facebook.com/tr/?id=123&ev=PageView",
+   "type": "image",
+   "initiator": "https://shop.example.com",
+   "expect": "any",
+   "note": "Not asserted: the Facebook tracking pixel. Its host also serves sign-in and like buttons, so only a path filter can block it."
+  },
+  {
+   "url": "https://www.facebook.com/v18.0/plugins/like.php?href=x",
+   "type": "sub_frame",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.facebook.com/v18.0/dialog/oauth?client_id=1",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.walmart.com/px/PXu6b0qd2S/init.js",
+   "type": "script",
+   "initiator": "https://www.walmart.com",
+   "expect": "any",
+   "note": "Not asserted: a bot-check script on the shop's own host. Some lists block this path."
+  },
+  {
+   "url": "https://www.bestbuy.com/akam/13/4b74d128",
+   "type": "script",
+   "initiator": "https://www.bestbuy.com",
+   "expect": "any",
+   "note": "Not asserted: a bot-check script on the shop's own host. Some lists block this path."
+  },
+  {
+   "url": "https://cdn.privacy-mgmt.com/wrapper/v2/pv-data",
+   "type": "xmlhttprequest",
+   "initiator": "https://www.bbc.com",
+   "expect": "any",
+   "note": "Not asserted: a request of a consent manager. Some lists block it."
+  },
+  {
+   "url": "https://succeedscene.com/_adslot/adsadview.js",
+   "type": "script",
+   "initiator": "https://www.foxnews.com",
+   "expect": "any",
+   "note": "Not asserted: a script host of an ad-recovery service. The result depends on the downloaded lists."
+  },
+  {
+   "url": "https://html-load.com/_default-app.bundle/1lq_uiX.js",
+   "type": "script",
+   "initiator": "https://www.allrecipes.com",
+   "expect": "any",
+   "note": "Not asserted: a script host of an ad-recovery service. The result depends on the downloaded lists."
+  }
+ ]
+}

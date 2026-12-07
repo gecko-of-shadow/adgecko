@@ -521,11 +521,15 @@ async function applyGeneralStateNow() {
 
 // Storage layout (worker only; the popup and content scripts never read these):
 //   listState            small run metadata (see general/update.js), < a few KB
-//   listData:<list name> one list's parsed payload {domains, cosmetic?}
+//   listData:<list name> one list's parsed payload {domains, cosmetic?}, plain
+//   listData:z:<list name> the same payload gzip-compressed: { z: "gzip-b64", d }
+//                        (read by this build, written only by a later one;
+//                        see LIST_DATA_PACKED_WRITES)
 // Before this split everything sat in one ~6 MB "generalListRefresh" key that
 // was re-read and rewritten 4 times per refresh, and write errors were dropped.
 const LIST_STATE_KEY = "listState";
 const LIST_DATA_PREFIX = "listData:";
+const LIST_DATA_Z_PREFIX = "listData:z:";
 const OLD_LIST_STATE_KEY = "generalListRefresh";
 
 function cb(fn) {
@@ -648,6 +652,151 @@ function setListState(patch) {
   return run;
 }
 
+// List payloads can be stored gzip-compressed as base64 text under
+// listData:z:<name> ({ z: "gzip-b64", d }); chrome.storage keeps strings, not
+// bytes. The packed copy has its own key, so an older build never reads a
+// payload shape it does not know: it finds listData:<name> missing and
+// downloads the list again.
+//
+// The change comes in two releases, so that a step back to the release before
+// stays safe:
+//   phase 1 (LIST_DATA_PACKED_WRITES = false): the worker READS a packed copy
+//     but still WRITES the plain copy. It also cleans up: when both keys
+//     exist the plain copy wins and the packed key is removed (an older build
+//     wrote the plain copy later, so it is the newer one); a packed copy that
+//     cannot be read is removed alone; a packed key of a list with no entry in
+//     listState, or with a plain copy next to it, is removed before each
+//     refresh (dropStalePackedListData).
+//   phase 2 (LIST_DATA_PACKED_WRITES = true, a later release): the worker
+//     writes the packed copy. A step back to a phase 1 build then reads it.
+// Do not turn the constant on in the same release that first reads the packed
+// key: a build older than phase 1 leaves packed keys in storage for ever and
+// writes plain copies next to them (10 MB quota).
+const LIST_DATA_PACKED_WRITES = false;
+const LIST_PACK = "gzip-b64";
+// gzip of the text "ok": tells "this payload is bad" from "this worker cannot
+// decompress right now" (see unpackListData).
+const GZIP_PROBE = "H4sIAAAAAAAC/8vPBgBH3dx5AgAAAA==";
+async function streamBytes(bytes, stream) {
+  const out = await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer();
+  return new Uint8Array(out);
+}
+function toB64(u8) {
+  let s = "";
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function fromB64(b64) {
+  const s = atob(b64);
+  const u8 = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
+  return u8;
+}
+// null when this worker cannot compress (no CompressionStream) or it fails.
+async function packListData(payload) {
+  if (typeof CompressionStream !== "function" || !payload || typeof payload !== "object") return null;
+  try {
+    const json = new TextEncoder().encode(JSON.stringify(payload));
+    return { z: LIST_PACK, d: toB64(await streamBytes(json, new CompressionStream("gzip"))) };
+  } catch {
+    return null;
+  }
+}
+async function gunzipWorks() {
+  try {
+    const raw = await streamBytes(fromB64(GZIP_PROBE), new DecompressionStream("gzip"));
+    return new TextDecoder().decode(raw) === "ok";
+  } catch {
+    return false;
+  }
+}
+// One of:
+//   { payload }     the unpacked payload
+//   { bad: true }   the stored value is not a packed payload this build can
+//                   read, now or later: the caller removes the packed key
+//   { skip: true }  this worker cannot decompress (no DecompressionStream, or
+//                   it fails also for a known good input): the caller deletes
+//                   nothing
+async function unpackListData(stored) {
+  if (!stored || stored.z !== LIST_PACK || typeof stored.d !== "string") return { bad: true };
+  if (typeof DecompressionStream !== "function") return { skip: true };
+  let bytes;
+  try {
+    bytes = fromB64(stored.d);
+  } catch {
+    return { bad: true };
+  }
+  let text;
+  try {
+    text = new TextDecoder().decode(await streamBytes(bytes, new DecompressionStream("gzip")));
+  } catch {
+    return (await gunzipWorks()) ? { bad: true } : { skip: true };
+  }
+  try {
+    const p = JSON.parse(text);
+    return p && typeof p === "object" ? { payload: p } : { bad: true };
+  } catch (e) {
+    return e instanceof SyntaxError ? { bad: true } : { skip: true };
+  }
+}
+const listDataKeys = (n) => [LIST_DATA_Z_PREFIX + n, LIST_DATA_PREFIX + n];
+const isQuotaError = (e) => /quota/i.test(String(e && e.message || e));
+// One read, write or clean-up of list payloads at a time. A write has both
+// keys of a list in storage for a moment (new copy written, other copy not
+// yet removed). A read in that moment would take the plain copy and remove
+// the packed key; with packed writes on, that is the new copy, and the write
+// then removes the plain one: no copy left.
+let listDataQueue = Promise.resolve();
+function listDataExclusive(fn) {
+  const run = listDataQueue.then(fn);
+  listDataQueue = run.catch(() => {});
+  return run;
+}
+
+// Removes the listData:z:<name> keys that nothing needs:
+//   - the list is not in `keep` (a Set of list names). Such a key is left
+//     behind when a build that does not know the packed key ran in between
+//     and reverted or dropped the list;
+//   - the list is in `keep`, but a plain copy is stored too. That build then
+//     downloaded the list again, so the plain copy is the newer one.
+// Both would fill the 10 MB quota for nothing. With storage.local.getKeys
+// (Chrome 130 and later; UNVERIFIED in Chrome) all packed keys are checked;
+// without it only the keys of the list names this build knows. Sizes only: it
+// never reads a payload.
+const dropStalePackedListData = (keep) => listDataExclusive(() => dropStalePackedNow(keep));
+async function dropStalePackedNow(keep) {
+  await storageReady();
+  const local = chrome.storage.local;
+  const bytes = (key) => new Promise((resolve) => {
+    if (typeof local.getBytesInUse !== "function") return resolve(0);
+    local.getBytesInUse([key], (b) => {
+      void chrome.runtime.lastError;
+      resolve(b || 0);
+    });
+  });
+  let keys = null;
+  if (typeof local.getKeys === "function") {
+    try {
+      const all = await new Promise((resolve, reject) => local.getKeys((k) => {
+        const err = chrome.runtime.lastError;
+        if (err || !Array.isArray(k)) reject(new Error("getKeys failed"));
+        else resolve(k);
+      }));
+      keys = all.filter((k) => typeof k === "string" && k.startsWith(LIST_DATA_Z_PREFIX));
+    } catch {
+      keys = null;
+    }
+  }
+  if (!keys) keys = GU.SOURCES.map((s) => s.name).concat(GU.RETIRED_LISTS).map((n) => LIST_DATA_Z_PREFIX + n);
+  const stale = [];
+  for (const k of keys) {
+    const name = k.slice(LIST_DATA_Z_PREFIX.length);
+    if (!keep.has(name)) stale.push(k);
+    else if ((await bytes(k)) > 0 && (await bytes(LIST_DATA_PREFIX + name)) > 0) stale.push(k);
+  }
+  if (stale.length) await localRemove(stale);
+  return stale;
+}
 function listDeps() {
   const dnr = chrome.declarativeNetRequest;
   return {
@@ -658,32 +807,82 @@ function listDeps() {
     now: () => Date.now(),
     getState: getListState,
     setState: setListState,
-    getListData: async (names) => {
+    getListData: (names) => listDataExclusive(async () => {
       await storageReady();
-      const got = await localGet(names.map((n) => LIST_DATA_PREFIX + n));
+      const got = await localGet([].concat(...names.map(listDataKeys)));
       const out = {};
-      for (const n of names) if (got[LIST_DATA_PREFIX + n]) out[n] = got[LIST_DATA_PREFIX + n];
+      const drop = [];
+      const bad = [];
+      const skipped = [];
+      for (const n of names) {
+        const plain = got[LIST_DATA_PREFIX + n];
+        const packed = got[LIST_DATA_Z_PREFIX + n];
+        if (plain) {
+          // Both keys: the plain copy wins. They exist together only when a
+          // build that does not know the packed key wrote the plain copy
+          // later, or when the worker stopped in the middle of a packed
+          // write. A write that is still running is never seen here
+          // (listDataExclusive).
+          out[n] = plain;
+          if (packed !== undefined) drop.push(n);
+        } else if (packed !== undefined) {
+          const r = await unpackListData(packed);
+          if (r.payload) out[n] = r.payload;
+          else if (r.bad) bad.push(n);
+          else skipped.push(n);
+        }
+      }
+      if (bad.length) console.warn("Adgecko: stored list data did not unpack, removed so the next refresh downloads it: " + bad.join(", "));
+      if (skipped.length) console.warn("Adgecko: this worker cannot unpack stored list data, kept as it is: " + skipped.join(", "));
+      // Only the packed key goes, never the plain one.
+      const remove = drop.concat(bad).map((n) => LIST_DATA_Z_PREFIX + n);
+      if (remove.length) await localRemove(remove).catch(() => {});
       return out;
-    },
-    setListData: async (name, payload) => {
+    }),
+    // One copy per list: the plain key, or the packed key when
+    // LIST_DATA_PACKED_WRITES is on and this worker can compress. The new copy
+    // is written first and the copy under the other key is removed after it,
+    // so a failed write keeps the last good copy. Only when the write fails
+    // for the quota does the other copy go first, and the write is tried one
+    // more time; a second failure restores nothing, keeps what is still
+    // stored under the written key, and is thrown (update.js records it for
+    // the list, localSet records it for the popup).
+    setListData: (name, payload) => listDataExclusive(async () => {
       await storageReady();
-      await localSet({ [LIST_DATA_PREFIX + name]: payload });
-    },
+      const packed = LIST_DATA_PACKED_WRITES ? await packListData(payload) : null;
+      const key = (packed ? LIST_DATA_Z_PREFIX : LIST_DATA_PREFIX) + name;
+      const other = (packed ? LIST_DATA_PREFIX : LIST_DATA_Z_PREFIX) + name;
+      const items = { [key]: packed || payload };
+      try {
+        // Raw write: a quota failure that the second try repairs is no error
+        // for the popup.
+        await cb((done) => chrome.storage.local.set(items, done));
+      } catch (e) {
+        if (!isQuotaError(e)) {
+          recordWriteError(e, [key]);
+          throw e;
+        }
+        await localRemove([other]);
+        await localSet(items);
+        return;
+      }
+      await localRemove([other]);
+    }),
     removeListData: async (names) => {
       await storageReady();
-      await localRemove(names.map((n) => LIST_DATA_PREFIX + n));
+      await localRemove([].concat(...names.map(listDataKeys)));
     },
     // Size only, so checking for a payload does not read megabytes.
     listDataPresent: async (names) => {
       await storageReady();
       const local = chrome.storage.local;
       if (typeof local.getBytesInUse !== "function") {
-        const got = await localGet(names.map((n) => LIST_DATA_PREFIX + n));
-        return names.filter((n) => got[LIST_DATA_PREFIX + n]);
+        const got = await localGet([].concat(...names.map(listDataKeys)));
+        return names.filter((n) => got[LIST_DATA_Z_PREFIX + n] || got[LIST_DATA_PREFIX + n]);
       }
       const out = [];
       for (const n of names) {
-        const bytes = await new Promise((resolve) => local.getBytesInUse([LIST_DATA_PREFIX + n], (b) => {
+        const bytes = await new Promise((resolve) => local.getBytesInUse(listDataKeys(n), (b) => {
           void chrome.runtime.lastError;
           resolve(b || 0);
         }));
@@ -926,10 +1125,15 @@ async function refreshLists(manual, opts) {
       // A new attempt starts with a clean storage-error slate. A throttled
       // alarm tick is not an attempt: it retries nothing, so it keeps the
       // recorded error and (below) the status text as they are.
-      const before = await getListState().catch(() => ({}));
-      if (manual || GU.shouldRun(before, Date.now(), false)) {
+      const before = await getListState().catch(() => null);
+      if (manual || GU.shouldRun(before || {}, Date.now(), false)) {
         lastWriteError = null;
         await setListState({ lastError: null }).catch(() => {});
+        // Packed copies of lists that listState does not name, or that have a
+        // plain copy next to them, are left over
+        // from another build. Not when the state did not read: then nothing
+        // says which lists are in use.
+        if (before) await dropStalePackedListData(new Set(Object.keys(before.lists || {}))).catch(() => {});
       }
       // Only the rule swap runs inside the DNR queue (deps.exclusive); the
       // downloads do not hold it.
@@ -985,7 +1189,14 @@ async function revertLists() {
         // reverting anyway
       }
     }
-    const deps = Object.assign(listDeps(), {
+    const base = listDeps();
+    const removeKnown = base.removeListData;
+    const deps = Object.assign(base, {
+      // Also the packed copies of lists this build does not know.
+      removeListData: async (names) => {
+        await removeKnown(names);
+        await dropStalePackedListData(new Set()).catch(() => {});
+      },
       revertCosmetic: async () => {
         const bundled = await loadBundledCosmetic();
         bundledExtras = bundled.extras || [];

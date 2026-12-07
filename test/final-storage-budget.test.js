@@ -81,7 +81,11 @@ Deno.test({
     assert(Object.keys(st.lastErrors || {}).length === 0, "every list parsed: " + JSON.stringify(st.lastErrors));
     const meta = w.store.cosMeta;
     assert(meta && meta.source === "refresh", "hide sheet written from the refresh: " + JSON.stringify(meta && { source: meta.source, count: meta.count }));
-    const ag = w.store["listData:adguard_base"];
+    // Plain under listData:<name>, or packed under listData:z:<name> (a later release).
+    const agZ = w.store["listData:z:adguard_base"];
+    const ag = agZ
+      ? JSON.parse(await new Response(new Blob([Uint8Array.from(atob(agZ.d), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("gzip"))).text())
+      : w.store["listData:adguard_base"];
     assert(ag && Array.isArray(ag.domains) && ag.domains.length > 0, "AdGuard network data stored");
     assert(!("cosmetic" in ag), "AdGuard payload carries no hide data");
     assert(st.dynamicActive === true, "list rules active");

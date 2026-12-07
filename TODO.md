@@ -1,12 +1,15 @@
 # To do
 
-Last update: 2026-12-01, release 0.3.8 (PRs 43, 30 and 33 merged).
+Last update: 2026-12-07 (Twitch test; the ad video beside the stream).
 
 ## Where it stands
 
+- **Release 0.3.9 (2026-12-07):** PRs 45 to 47 and 52. Assets: `adgecko-0.3.9.zip` and `adgecko-0.3.9.zip.sha256`. Twitch stream ads were tested in the owner's signed-in Chrome with 0.3.8 (blocked, no freeze); the new code for the ad video beside the stream is UNVERIFIED as an installed build (section 0c).
+- **Merged on 2026-12-02, in 0.3.9:** #46, #45, #47. **Open for the owner:** #48 and #49. The report and the decision list: `docs/overnight-2026-12-02.md`. #45 fixes the red uBlock Origin YouTube drift check; #46 fixes five bugs found in a review of 0.3.8; #47 refreshes the public-suffix data; #48 is the stand-in measurement (plan PR 5); #49 is the gate cleanup proposal (decision 43).
+
 - **Release 0.3.8 (2026-12-01):** PRs 22 to 27 and 30 to 43. Assets: `adgecko-0.3.8.zip` and `adgecko-0.3.8.zip.sha256`. The release before: [v0.3.7](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.7) (`cc3e764`).
 - **Tested:** `scripts/chrome-live.mjs` in Chrome for Testing 155, signed out, on 2026-12-01, on the release commit: 27 PASS, 0 FAIL, 2 SKIP (cnn.com ads behind the consent banner; no live Twitch channel found).
-- **UNVERIFIED:** the behaviour of 0.3.8 in the owner's signed-in Chrome.
+- **UNVERIFIED:** the behaviour of 0.3.8 and 0.3.9 in the owner's signed-in Chrome, but for Twitch stream ads (tested with 0.3.8 on 2026-12-07).
 - **YouTube spinner of 4 to 12 s before play:** accepted by the owner on 2026-11-27. It is YouTube's server-side wait. See `docs/youtube-slow-start.md`.
 - **cnn.com request loop:** stopped by the fake replies (owner decisions 26 to 29 of 2026-12-01).
 - **Merged on 2026-12-01 on the owner's word:** PR 43, PR 30 (the **Something broke?** test) and PR 33 (master switch). The cnn.com popup report of 2026-11-23 was not reproduced in any automatic run and was not tested again by the owner.
@@ -23,6 +26,19 @@ The automatic test was not signed in. The black screen of 6 to 21 s (`CHANGELOG.
 - [ ] Check that the "Experiencing interruptions?" popup does not show, and that "Link copied to clipboard" still shows after Share, Copy link.
 - [ ] On cnn.com: open the popup. If it does not open (the report of 2026-11-23), record the Chrome version and the other extensions that are on.
 
+### 0c. Twitch: check the ad video beside the stream as an installed build
+
+- [ ] In your own Chrome, with a build that has the change (`CHANGELOG.md`): watch a live channel that shows ads for 15 minutes. No second video plays beside the stream, and the stream does not shrink. If an ad video shows, open DevTools, select the ad video, and record the host of its `src`.
+- [ ] If Twitch ads show a still picture for the length of an ad: the `picture-by-picture` backup stream stopped being clean (see `HANDOFF.md`, session of 2026-12-07). Record the date here. Do not switch to vaft 37.0.0 (#51): it has no `picture-by-picture` and was worse on 2026-12-07.
+
+### 0d. Research commits of 2026-12-06 (branch `research/2026-12-06`, seven commits on top of the held Spotify port)
+
+| Commit | What | State |
+|---|---|---|
+| `87459c1` | The hosts-file `# Expires:` header. | Built again on `main` with one change (the `!` form wins). |
+| `f9f43e3` | `scripts/dnr-probe.mjs`: asks the browser's own rule matcher about a list of must-allow and must-block addresses. | Built again with the review fixes (shared browser helper, a wait for the downloaded lists, an offline test of the corpus in CI). See `CHANGELOG.md`, Unreleased. |
+| `d8cce28`, `5e6f6cc` | Compressed list payloads in storage. | Worth it, but not safe for a roll back as written (three defects reproduced). Its own pull request, in two steps; owner decision. |
+| `bd0c24c`, `c3794ec`, `d020f3c` | Spotify: the switch-off proof, one docs line, a drift alarm. | Wait for owner decision 44 (the Spotify port edits the release gate and is on by default with no signed-in test). |
 ### 0b. Fake replies: check in real Chrome
 
 The owner said yes to decisions 26 to 29 on 2026-12-01. The fake replies are on by default.
@@ -107,7 +123,7 @@ Older decisions that are open:
 ### 4. Keep an eye on
 
 - [ ] The weekly uBlock Origin YouTube drift check (Mondays 06:00 UTC). A red run means that the upstream filters changed. Then follow `docs/UPDATING-DEPENDENCIES.md`.
-  - Red since 2026-11-30: upstream uAssets `461b899` (2026-11-29) changed the payload; `ARG_PATCHES[0]` and `ARG_PATCHES[1]` of `scripts/sync-ubo-youtube.mjs` matched nothing. 0.3.8 ships the filters of 0.3.7. Branch `fix/ubo-youtube-sync-2026-12` has the new patches and a sync to uAssets `1a9e21a`. Open: test YouTube in Chrome, then merge.
+  - Red since 2026-11-30: upstream uAssets `461b899` (2026-11-29) changed the payload; `ARG_PATCHES[0]` and `ARG_PATCHES[1]` of `scripts/sync-ubo-youtube.mjs` matched nothing. 0.3.8 ships the filters of 0.3.7. PR 45 (merged 2026-12-02) has the new patches and a sync to uAssets `1a9e21a`; the live run passed YouTube with it. Open: see the next drift run green, then YouTube in the signed-in Chrome.
 - [ ] Twitch ad changes. No upstream correction will come for the vendored script.
 
 ### 5. Later
