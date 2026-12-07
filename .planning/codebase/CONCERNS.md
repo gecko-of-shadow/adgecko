@@ -53,7 +53,7 @@ Section 5 lists items that were checked and are not a concern now.
 
 ### H3. The vendored Twitch script has an archived upstream and an `eval` call
 
-- **What.** `src/vendor/video-swap-new.user.js` is TwitchAdSolutions video-swap-new 1.55 (upstream commit of 2026-02-26), copied byte for byte.
+- **What.** `src/vendor/vaft.user.js` is TwitchAdSolutions vaft 37.0.0 (upstream commit of 2026-02-28), copied byte for byte. It replaced video-swap-new 1.55 on 2026-12-07 (owner decision), because video-swap-new could hold the player on a still picture for a whole ad break.
 - **Evidence.** `docs/UPDATING-DEPENDENCIES.md` says that the upstream repository is archived. The file contains `eval(workerString)` and one `innerHTML` write. It runs in the MAIN world in all Twitch frames, and the user cannot switch it off (`twitchPlayer`, `apply: "always"`). It copies session headers of the page into its requests to Twitch. `test/twitch-playlist.test.js` records one upstream defect: the ad tracking-URL rewrite has no effect.
 - **Impact.** If Twitch changes its player, no upstream correction will come. The `eval` call is a risk for a store submission (`docs/STORE-REVIEW-NOTES.md`).
 - **Action.** Owner decision: stay on the archived copy, move to a maintained fork (`--repo` option of the update script), or own the code.
@@ -139,7 +139,7 @@ Section 5 lists items that were checked and are not a concern now.
 
 | What | Impact |
 |---|---|
-| The Twitch conflict version is a literal (`ourTwitchAdSolutionsVersion = 23`). | The update script does not edit the gate. The owner must change the line by hand. |
+| The Twitch conflict version is a literal (`ourTwitchAdSolutionsVersion = 24`). | The update script does not edit the gate. The owner must change the line by hand. |
 | Three lines print PASS with no real check ("ad-server names permitted inside src/rules/ only", "youtube malformed JSON covered by deno suite", and the Kick video host line in section 2). | The output looks stronger than the checks are. |
 | Old comments ("General-adblock beta (Phase 0)", "YouTube is the beta script", "Manual list Update (popup fetch)"). | They describe an older design. |
 | Fixed file names in the system temp folder (`gate-popup.txt`, `gate-danger.txt` and others). The Deno log of section 5 has its own file for each run since 2026-11-27. | Two gate runs at the same time on one machine can mix their results. |

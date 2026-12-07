@@ -96,7 +96,7 @@ Do not read the large JSON files in full. `general-network.json` has 5,168,730 b
 
 | File | Context | Purpose |
 |---|---|---|
-| `video-swap-new.user.js` | CS-1 | Vendored and frozen. TwitchAdSolutions userscript, a byte-for-byte copy. |
+| `vaft.user.js` | CS-1 | Vendored and frozen. TwitchAdSolutions userscript, a byte-for-byte copy. |
 | `ubo-youtube.js` | CS-2 | Generated. uBlock Origin scriptlets for YouTube, MAIN world. |
 | `ubo-youtube-isolated.js`, `ubo-youtube.css` | CS-3 | Generated. The ISOLATED part and plain hide rules of the same sync. |
 | `ubo-youtube-meta.json` | NONE | Generated. Commits used, ported filters and skipped filters. |

@@ -30,7 +30,7 @@ const canGate = (await bash("command -v rg && command -v python3")).code === 0;
 
 Deno.test("frozen pins: each frozen file in the checkout matches its pin; the Twitch pin agrees with vendor-pins.json", async () => {
   const files = Object.keys(frozen.frozen).sort();
-  assert(files.join() === "src/kick.js,src/vendor/video-swap-new.user.js", "frozen files: " + files.join());
+  assert(files.join() === "src/kick.js,src/vendor/vaft.user.js", "frozen files: " + files.join());
   for (const rel of files) {
     const bytes = await Deno.readFile(new URL(rel, ROOT));
     assert(bytes.length === frozen.frozen[rel].bytes, rel + " size differs from scripts/frozen-pins.json");

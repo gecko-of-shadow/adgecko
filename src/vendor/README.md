@@ -1,8 +1,8 @@
-# Vendored: TwitchAdSolutions video-swap-new
+# Vendored: TwitchAdSolutions vaft
 
-`video-swap-new.user.js` is copied byte-for-byte from
-https://github.com/pixeltris/TwitchAdSolutions/blob/cebf3d73f0743f99708812dfeb946be701f1a97f/video-swap-new/video-swap-new.user.js
-(userscript v1.55, ourTwitchAdSolutionsVersion 23). MIT License, Copyright (c) 2020-present
+`vaft.user.js` is copied byte-for-byte from
+https://github.com/pixeltris/TwitchAdSolutions/blob/f8f86706daf90daa534b26bce5b2f01238667d5f/vaft/vaft.user.js
+(userscript v37.0.0, ourTwitchAdSolutionsVersion 24). MIT License, Copyright (c) 2020-present
 TwitchAdSolutions Contributors; see `LICENSE-TwitchAdSolutions`.
 
 It runs unmodified as the Twitch MAIN-world `document_start` content script (the same place a

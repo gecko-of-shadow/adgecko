@@ -58,8 +58,8 @@ Deno.test("diagnostic logging is off by default in the page", () => {
 });
 
 Deno.test("the vendored Twitch file is untouched (its AuthorizationHeader switch is listed for the owner)", () => {
-  const v = read("src/vendor/video-swap-new.user.js");
-  assert(v.includes("ourTwitchAdSolutionsVersion = 23") && v.includes("scope.AuthorizationHeader = undefined;"), "vendored file unchanged");
+  const v = read("src/vendor/vaft.user.js");
+  assert(v.includes("ourTwitchAdSolutionsVersion = 24") && v.includes("scope.AuthorizationHeader = undefined;"), "vendored file unchanged");
 });
 
 // Security review L-18: the extension's own MAIN-world files add no globals

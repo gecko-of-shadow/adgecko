@@ -1,6 +1,6 @@
 # Handoff
 
-Last update: 2026-12-01 (release 0.3.8).
+Last update: 2026-12-07 (Twitch: vaft replaces video-swap-new; not released).
 
 ## State
 
@@ -10,7 +10,27 @@ Last update: 2026-12-01 (release 0.3.8).
 - UNVERIFIED: every change of 0.3.8 in the owner's signed-in Chrome. `scripts/chrome-live.mjs` checked the code of 0.3.8 on live sites in Chrome for Testing 155, signed out (see below).
 - The weekly uBlock Origin YouTube drift check is red since 2026-11-30: upstream uAssets `461b899` (2026-11-29) changed the payload, and `ARG_PATCHES[0]` and `ARG_PATCHES[1]` of `scripts/sync-ubo-youtube.mjs` matched nothing. 0.3.8 ships the filters of 0.3.7 (`900a2a3`). Branch `fix/ubo-youtube-sync-2026-12` (not merged) has the new patches and a sync to uAssets `1a9e21a`. Not yet tested on YouTube in Chrome.
 
-## Last session (2026-12-01, evening): three merges and release 0.3.8
+## Last session (2026-12-07): Twitch player freeze, vaft replaces video-swap-new
+
+The owner reported: Twitch ads freeze the player (0.3.8, release zip loaded unpacked in the owner's Chrome).
+
+Found, in the owner's Chrome with 0.3.8 on live channels:
+
+- Simulated ads (`simulateAds(1)`, `(3)`, then `(0)`): the swap to a backup stream and the way back played with no stall. The script found the player and the player state.
+- With all segments marked as ad segments (`allSegmentsAreAdSegments()`): the picture stood still after about 5 s, for the 20 s of the test, and played again about 1 s after the end. The "Blocking ads" label did not show. This is the last step of video-swap-new: no backup stream without ads, thus blank video in place of the ad segments. Its upstream has no correction for it.
+- No real ad break came in the test (4 channels). Thus the cause of the owner's report is not proved.
+
+The owner said on 2026-12-07: switch to vaft. Done on branch `feat/twitch-vaft`:
+
+- `src/vendor/vaft.user.js`: TwitchAdSolutions vaft 37.0.0, upstream commit `f8f86706daf90daa534b26bce5b2f01238667d5f`, byte for byte (the git blob id equals the upstream blob). `src/vendor/video-swap-new.user.js` is removed.
+- Pins: `scripts/frozen-pins.json`, `scripts/vendor-pins.json`. Gate: the file name, the conflict version literal 24, and the two markers of section 6. `scripts/lib/twitch-vendor.mjs` now accepts only the vaft userscript.
+- `manifest.json`, `src/settings/features.js`, the tests, the docs and the codebase map name the new file. `test/twitch-playlist.test.js` is written again for the vaft functions.
+
+Checked: `twitch-playlist`, `vendor-pin`, `fixtures`, `playlist`, `hardening`, `kick`, `youtube` and `twitch-directory-ads` pass in Node with a small stand-in for the Deno test API (the PC of this session has no Deno, Python or ripgrep).
+
+Not checked: the full Deno suite, the release gate and the privacy check on a PC (CI runs them on the pull request). vaft in Chrome. A real ad break with either script.
+
+## Earlier session (2026-12-01, evening): three merges and release 0.3.8
 
 The owner said: merge #43, then #30, then #33, then release 0.3.8.
 
@@ -130,6 +150,7 @@ YouTube's server sends a "wait" reply (4,000, 8,800 or 12,000 ms) on a direct wa
 
 ## Next steps
 
+0. Twitch: read the CI result of the vaft pull request. The owner: load the branch in Chrome and watch a live channel through one real ad break (`TODO.md`, section 4).
 1. If the tag `v0.3.8` does not exist: run the `release` workflow on `main` (Actions, release, Run workflow) and read its log.
 2. The owner: load 0.3.8 in the signed-in Chrome. Tick **YouTube start times** in Settings, watch YouTube as usual, then send **Copy as text** (`TODO.md`, section 0). Try the popup on cnn.com.
 3. Sync the uBlock Origin YouTube filters (the drift check is red): write the two local patches for the new upstream payload, then test YouTube.

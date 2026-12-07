@@ -3,7 +3,7 @@ import popupHtml from "../src/popup.html" with { type: "text" };
 import settingsSource from "../src/general-settings.js" with { type: "text" };
 import backgroundSource from "../src/general-background.js" with { type: "text" };
 import manifest from "../manifest.json" with { type: "json" };
-import vendorSource from "../src/vendor/video-swap-new.user.js" with { type: "text" };
+import vendorSource from "../src/vendor/vaft.user.js" with { type: "text" };
 import youtubeSource from "../src/youtube.js" with { type: "text" };
 
 function assert(condition, label) {

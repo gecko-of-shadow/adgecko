@@ -107,7 +107,7 @@ Each script starts with a header that gives its purpose and its command line. Re
 
 | Dependency | Files | Version and pin | Pin record |
 |---|---|---|---|
-| TwitchAdSolutions `video-swap-new` (MIT) | `src/vendor/video-swap-new.user.js` | Userscript 1.55, conflict version 23, upstream commit `cebf3d73f0743f99708812dfeb946be701f1a97f`, 51,556 bytes, SHA-256 `ef804d16e4d7623554aec59b1608097b5059ac7a337ee4e22120efb955c3b6f4` | `scripts/vendor-pins.json` and `scripts/frozen-pins.json`; `test/vendor-pin.test.js`, `test/release-tooling.test.js` |
+| TwitchAdSolutions `vaft` (MIT) | `src/vendor/vaft.user.js` | Userscript 37.0.0, conflict version 24, upstream commit `f8f86706daf90daa534b26bce5b2f01238667d5f`, 60,670 bytes, SHA-256 `06861594a5e6e984ec3da73a4f25d84bea6a816b97ab7cbf4c80fa205583b3ee` | `scripts/vendor-pins.json` and `scripts/frozen-pins.json`; `test/vendor-pin.test.js`, `test/release-tooling.test.js` |
 | `src/kick.js` (frozen project file) | `src/kick.js` | 29,743 bytes, SHA-256 `b4230d325f4f4a3fda1aa73fe621d5b615c44fa6fa16e4e063896a198399d5fe` | `scripts/frozen-pins.json` |
 | uBlock Origin scriptlets (GPLv3) | `src/vendor/ubo-youtube.js`, `ubo-youtube-isolated.js` | Tag 1.75.0, commit `21f0e686506bb21b514b451c8c6cb9bf8c82d232` | `src/vendor/ubo-youtube-meta.json`; the default tag in `scripts/sync-ubo-youtube.mjs` |
 | uAssets YouTube filters (GPLv3) | The two files above, `src/vendor/ubo-youtube.css`, `src/rules/ubo-youtube-network.json` | uAssets commit `1a9e21a6373694c338ffa34e66ec9d41ca0c5939`, generated 2026-12-02 | `src/vendor/ubo-youtube-meta.json` |

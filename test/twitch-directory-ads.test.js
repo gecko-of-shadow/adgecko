@@ -19,7 +19,7 @@ Deno.test("directory cosmetic targets the banner slot and grid Ad cards only", (
   assert(api.CSS.includes('[data-a-target="browse-banner-ad-slot"]'), "top banner slot");
   assert(api.CSS.includes("display:none!important") || api.CSS.includes("display: none !important"), "slot is hidden");
   assert(source.includes('Leave feedback for this Ad'), "grid Ad feedback control");
-  assert(!source.includes("video-swap-new"), "does not edit the player script");
+  assert(!source.includes("video-swap-new") && !source.includes("vaft"), "does not edit the player script");
   assert(!source.includes("gql.twitch.tv"), "does not rewrite gql");
   assert(!/video\.pause|currentTime/.test(source), "does not drive the player");
 });

@@ -3,9 +3,9 @@
 // Tested by test/vendor-pin.test.js.
 
 export const PIN_FILE = "scripts/vendor-pins.json";
-export const VENDOR_FILE = "src/vendor/video-swap-new.user.js";
+export const VENDOR_FILE = "src/vendor/vaft.user.js";
 export const DEFAULT_REPO = "pixeltris/TwitchAdSolutions";
-export const DEFAULT_PATH = "video-swap-new/video-swap-new.user.js";
+export const DEFAULT_PATH = "vaft/vaft.user.js";
 export const MAX_BYTES = 2_000_000;
 
 // The release gate (scripts/release-gate.sh) is NOT edited by the update
@@ -14,7 +14,7 @@ export const MAX_BYTES = 2_000_000;
 export const GATE_NOTES = {
   frozen: "section 1b: the file must match origin/main (any update fails until it is on main)",
   conflict: "section 6: the literal \"ourTwitchAdSolutionsVersion = <n>\" (line 774)",
-  markers: ["AD_SIGNIFIER = 'stitched-ad'", "function reloadTwitchPlayer"],
+  markers: ["AdSignifier = 'stitched'", "window.reloadTwitchPlayer = "],
 };
 
 export async function sha256Hex(bytes) {
@@ -29,7 +29,7 @@ export function printable(text, max = 100) {
   return clean.length > max ? clean.slice(0, max - 3) + "..." : clean;
 }
 
-/** Checks that the bytes are a video-swap-new userscript and reads its two version numbers. */
+/** Checks that the bytes are a vaft userscript and reads its two version numbers. */
 export function inspectUserscript(bytes, { repo = DEFAULT_REPO } = {}) {
   if (!(bytes instanceof Uint8Array)) throw new Error("inspectUserscript wants bytes");
   if (bytes.length === 0) throw new Error("upstream file is empty");
@@ -46,7 +46,7 @@ export function inspectUserscript(bytes, { repo = DEFAULT_REPO } = {}) {
   const header = /^\/\/ ==UserScript==\n([\s\S]*?)\n\/\/ ==\/UserScript==\n/.exec(text);
   if (!header) throw new Error("upstream file does not start with a ==UserScript== header");
   const field = (name) => new RegExp("^// @" + name + "\\s+(.+)$", "m").exec(header[1])?.[1].trim();
-  if (field("name") !== "TwitchAdSolutions (video-swap-new)") throw new Error("unexpected @name: " + printable(field("name")));
+  if (field("name") !== "TwitchAdSolutions (vaft)") throw new Error("unexpected @name: " + printable(field("name")));
   const version = field("version");
   if (!version || !/^\d+(\.\d+){0,3}$/.test(version)) throw new Error("unexpected @version: " + printable(version));
   const conflict = /\bconst ourTwitchAdSolutionsVersion = (\d+);/.exec(text);
@@ -130,12 +130,12 @@ export function pinSites(pin, scan) {
       [/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/[0-9a-f]{40}\/\S+/, `https://github.com/${pin.repo}/blob/${pin.commit}/${pin.path}`],
       [/\(userscript v[\w.]+, ourTwitchAdSolutionsVersion \d+\)/, `(userscript v${pin.userscript_version}, ourTwitchAdSolutionsVersion ${pin.conflict_version})`],
     ] },
-    { file: "docs/credits.md", rules: [[/video-swap-new v[\w.]+, MIT/, `video-swap-new v${pin.userscript_version}, MIT`]] },
+    { file: "docs/credits.md", rules: [[/vaft v[\w.]+, MIT/, `vaft v${pin.userscript_version}, MIT`]] },
     { file: "docs/how-it-works.md", rules: [[/\) v[\w.]+, copied unmodified/, `) v${pin.userscript_version}, copied unmodified`]] },
   ];
   const manual = [];
   const store = { file: "docs/STORE-REVIEW-NOTES.md", rules: [
-    [/video-swap-new [\w.]+, vendored unchanged/, `video-swap-new ${pin.userscript_version}, vendored unchanged`],
+    [/vaft [\w.]+, vendored unchanged/, `vaft ${pin.userscript_version}, vendored unchanged`],
   ] };
   // The store notes describe ONE eval call and where it is. Line numbers are
   // only rewritten while that description is still true.

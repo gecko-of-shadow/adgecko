@@ -492,7 +492,7 @@ Deno.test({
     assert(!/window\.postMessage\(|addEventListener\("message"/.test(src), "flags.js window channel");
     const yt = read("youtube.js");
     assert(/FLAGS\[id\] !== false/.test(yt), "youtube.js fails open");
-    for (const v of ["src/vendor/video-swap-new.user.js", "src/vendor/ubo-youtube.js", "src/vendor/ubo-youtube-isolated.js"]) {
+    for (const v of ["src/vendor/vaft.user.js", "src/vendor/ubo-youtube.js", "src/vendor/ubo-youtube-isolated.js"]) {
       const t = Deno.readTextFileSync(new URL("../" + v, import.meta.url));
       assert(!t.includes("gk-p1") && !t.includes("gk-f1"), "no flag checks in vendored " + v);
     }

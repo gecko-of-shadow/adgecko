@@ -66,7 +66,7 @@ The numbers 1 to 25 are the numbers in `docs/review-2026-11-16/RESULTS.md`, sect
 | 20 | The second, one-shot alarm `gecko-refresh-retry`. The 2026-11-02 decision named one alarm. | In 0.3.6. Confirm. |
 | 21 | The order of `document_start` scripts was measured only in headless Chromium. | Measure in Chrome on the PC. |
 | 23 | The list `REGIONAL_WILDCARD_BASES` (12 entries) in `scripts/build-psl-subset.mjs`. | Check. |
-| 24 | Upstream defect in TwitchAdSolutions 1.55: the ad tracking-URL rewrite has no effect. | Recorded by a test. No action is possible in the frozen file. |
+| 24 | Upstream defect in TwitchAdSolutions (video-swap-new 1.55, and vaft 37.0.0 since 2026-12-07): the ad tracking-URL rewrite has no effect. | Recorded by a test. No action is possible in the frozen file. |
 | 25 | `src/vendor/LICENSE-uBlock.md` shows `deno run -A` for the sync. | Not changed, because the file ships in the zip. |
 | 26 | Change the frozen `scripts/release-gate.sh` for Part A (fake replies): `docs/proposals/gate-fake-replies.patch`. | Yes, on 2026-12-01. The patch is applied. |
 | 27 | Fake replies on by default, with the stage A1 table only (3 brightline hosts on cnn.com, discoveryplus.com, hbomax.com). | Yes, on 2026-12-01. On by default. |
@@ -89,7 +89,7 @@ The numbers 1 to 25 are the numbers in `docs/review-2026-11-16/RESULTS.md`, sect
 Older decisions that are open:
 
 - [x] Block the Twitch ad host `ads.twitch.tv`. Done on 2026-11-20 (PR 24). Test Twitch in real Chrome.
-- [ ] The vendored Twitch script has an archived upstream: stay, move to a maintained fork, or own the code (`CONCERNS.md`, H3).
+- [ ] The vendored Twitch script has an archived upstream: stay, move to a maintained fork, or own the code (`CONCERNS.md`, H3). On 2026-12-07 the owner moved it from video-swap-new to vaft of the same upstream (player freeze on ads); this question stays open.
 - [ ] The signed threat feed: the feed host (D-1) and the signer (D-7), or a record that the feed stays off.
 - [ ] Ideas that are not built: **Allow this site** also allows third-party frames on that page; a default allow list for checkout and login helpers; path filters and generic URL filters.
 - [x] Remove `src/rules/cosmetic-sample.json` (172,666 bytes, no reader) from the zip (`CONCERNS.md`, H2). Done on 2026-11-20 (PR 25).
@@ -108,6 +108,7 @@ Older decisions that are open:
 - [ ] The weekly uBlock Origin YouTube drift check (Mondays 06:00 UTC). A red run means that the upstream filters changed. Then follow `docs/UPDATING-DEPENDENCIES.md`.
   - Red since 2026-11-30: upstream uAssets `461b899` (2026-11-29) changed the payload; `ARG_PATCHES[0]` and `ARG_PATCHES[1]` of `scripts/sync-ubo-youtube.mjs` matched nothing. 0.3.8 ships the filters of 0.3.7. Branch `fix/ubo-youtube-sync-2026-12` has the new patches and a sync to uAssets `1a9e21a`. Open: test YouTube in Chrome, then merge.
 - [ ] Twitch ad changes. No upstream correction will come for the vendored script.
+  - 2026-12-07: the vendored script is vaft 37.0.0 (before: video-swap-new 1.55). Open: test Twitch in the owner's Chrome through one real ad break. If the picture stands still, read the label in the top left corner of the player ("Blocking ads (stripping)" means that no backup stream without ads was found). `issues.md` of the upstream repository names the vaft options for buffering problems.
 
 ### 5. Later
 

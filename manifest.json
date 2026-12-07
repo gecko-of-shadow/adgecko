@@ -63,7 +63,7 @@
         "*://*.twitch.tv/*"
       ],
       "js": [
-        "src/vendor/video-swap-new.user.js"
+        "src/vendor/vaft.user.js"
       ],
       "run_at": "document_start",
       "world": "MAIN",

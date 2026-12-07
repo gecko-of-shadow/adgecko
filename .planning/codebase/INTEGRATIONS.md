@@ -12,7 +12,7 @@ UNVERIFIED: all behaviour in Chrome. No list URL and no upstream repository was 
 |---|---|---|---|
 | Eight public filter lists (eight hosts, nine host patterns in the manifest) | The worker downloads | Yes | `src/general/update.js`, `src/general-background.js` |
 | Signed threat feed | The worker downloads | No (dormant) | `src/feed/*` |
-| Twitch (GraphQL, playlists, media) | A page script sends requests | On Twitch pages only | `src/vendor/video-swap-new.user.js` |
+| Twitch (GraphQL, playlists, media) | A page script sends requests | On Twitch pages only | `src/vendor/vaft.user.js` |
 | YouTube and Kick | No request to a host of the extension | On those pages only | `src/vendor/ubo-youtube*.js`, `src/youtube.js`, `src/kick.js` |
 | Upstream repositories | Developer tools download | Developer PC and CI only | `scripts/update-twitch-vendor.mjs`, `scripts/sync-ubo-youtube.mjs`, `scripts/pack-filter-lists.py` |
 | GitHub Actions | CI and release | Yes | `.github/workflows/*.yml` |
@@ -132,16 +132,16 @@ Tools: `scripts/feed-keygen.mjs` makes a key pair and refuses an output path in 
 
 ## 5. Twitch: what the vendored script sends
 
-`src/vendor/video-swap-new.user.js` is an unchanged copy of the upstream userscript, version 1.55. The extension code adds no request of its own on Twitch.
+`src/vendor/vaft.user.js` is an unchanged copy of the upstream vaft userscript, version 37.0.0. The extension code adds no request of its own on Twitch.
 
 | Request | Destination | Data sent |
 |---|---|---|
-| GraphQL `PlaybackAccessToken` (POST) | `gql.twitch.tv/gql` | Channel name, player type, platform and a fixed query hash. Headers: `Client-Id`, `X-Device-Id`, `Authorization`, and `Client-Integrity` when available. |
+| GraphQL `PlaybackAccessToken` (POST) | `gql.twitch.tv/gql` | Channel name, player type, platform and a fixed query hash. Headers: `Client-ID`, `X-Device-Id`, `Authorization`, and `Client-Integrity`, `Client-Version` and `Client-Session-Id` when available. |
 | Backup playlist list | `usher.ttvnw.net` | Channel name, the usher parameters of the page, and the `sig` and `token` values of the access token |
 | Stream playlists and one ad segment for each playlist request | The URLs in the playlists | No added data |
 
-- The script copies the `Authorization`, `Client-Integrity` and device id headers from the page's own GraphQL requests. Thus each replacement of this file needs a code review.
-- The backup player types are `autoplay`, `picture-by-picture` and `embed`. The script changes `playerType` to `popout` in the page's own token requests.
+- The script copies the `Authorization`, `Client-Integrity`, `Client-Version`, `Client-Session-Id` and device id headers from the page's own GraphQL requests. Thus each replacement of this file needs a code review.
+- The backup player types are `embed`, `popout` and `autoplay`. The script changes `playerType` to `popout` in the page's own token requests.
 - The script reads and hooks five `localStorage` keys of the page (`video-quality`, `video-muted`, `volume`, `lowLatencyModeEnabled`, `persistenceEnabled`). It writes the first three only when the hook failed.
 - One synchronous `XMLHttpRequest` reads the player worker script from a blob URL. This is a local read.
 - Known upstream gap: the ad tracking-URL rewrite in `stripAdSegments` has no effect (`test/twitch-playlist.test.js` records it).
@@ -195,6 +195,6 @@ The full list of outbound destinations is thus: the nine filter-list host patter
 
 - A new list host needs a change in `LIST_HOSTS` (runtime and gate), `manifest.json`, the packer and `docs/permissions-and-privacy.md`.
 - A new list needs an entry in the two `SOURCES` tables, with the same name and URL. Full steps: `STRUCTURE.md` section 6.
-- Do not edit `src/vendor/video-swap-new.user.js` by hand. Use `scripts/update-twitch-vendor.mjs`.
+- Do not edit `src/vendor/vaft.user.js` by hand. Use `scripts/update-twitch-vendor.mjs`.
 - A new third-party action must be pinned to a full commit SHA.
 - Use `src/rules/meta.json` as the source for list counts.

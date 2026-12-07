@@ -8,8 +8,8 @@ This page has the technical detail for each site, and for the popup. The short v
 
 Covers `twitch.tv` and subdomains.
 
-- **Live streams.** Live playlists are handled by [TwitchAdSolutions video-swap-new](https://github.com/pixeltris/TwitchAdSolutions) v1.55, copied unmodified into `src/vendor/video-swap-new.user.js`.
-- **Ad breaks.** When a playlist contains the `stitched-ad` marker, the script requests backup playlists (player types `autoplay`, `picture-by-picture`, and `embed`) and prefers one without that marker. The last backup is still used if it has the marker. The player reloads back once the main playlist no longer has it. That backup ladder can be a lower resolution.
+- **Live streams.** Live playlists are handled by [TwitchAdSolutions vaft](https://github.com/pixeltris/TwitchAdSolutions) v37.0.0, copied unmodified into `src/vendor/vaft.user.js`.
+- **Ad breaks.** When a playlist contains the `stitched` marker, the script requests backup playlists (player types `embed`, `popout`, and `autoplay`) and uses the first one without that marker. It asks again on each playlist refresh while the ad break lasts. When each backup has the marker, the script uses the `embed` backup and replaces its ad segments with blank video; the picture can then stand still until a backup without the marker comes. When the main playlist no longer has the marker, the script reloads the player. When the player stalls outside of that replacement, the script pauses and resumes it, at most one time in 8 seconds. The `autoplay` backup can be a lower resolution.
 - **Browse pages.** Browse-page ad slots are hidden separately by `src/twitch-directory-ads.js` (the browse banner, elements labeled Advertisement, and the card around an ad-feedback button).
 - **Every Twitch page.** The same Twitch script is injected on every Twitch page, including VODs and clips: it rewrites `PlaybackAccessToken` `playerType` to `popout`, and it reports the page as visible.
 - **Ad host.** The general network rules block Twitch's ad host `ads.twitch.tv` and its subdomains. They block no other Twitch host. UNVERIFIED in Chrome: the player with this host blocked.

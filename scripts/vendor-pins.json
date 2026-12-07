@@ -1,14 +1,14 @@
 {
   "_comment": "Written by scripts/update-twitch-vendor.mjs. Do not edit by hand. Checked by test/vendor-pin.test.js.",
   "twitch": {
-    "file": "src/vendor/video-swap-new.user.js",
+    "file": "src/vendor/vaft.user.js",
     "repo": "pixeltris/TwitchAdSolutions",
-    "path": "video-swap-new/video-swap-new.user.js",
-    "commit": "cebf3d73f0743f99708812dfeb946be701f1a97f",
-    "commit_date": "2026-02-26T14:22:30Z",
-    "userscript_version": "1.55",
-    "conflict_version": 23,
-    "sha256": "ef804d16e4d7623554aec59b1608097b5059ac7a337ee4e22120efb955c3b6f4",
-    "bytes": 51556
+    "path": "vaft/vaft.user.js",
+    "commit": "f8f86706daf90daa534b26bce5b2f01238667d5f",
+    "commit_date": "2026-02-28T11:27:48Z",
+    "userscript_version": "37.0.0",
+    "conflict_version": 24,
+    "sha256": "06861594a5e6e984ec3da73a4f25d84bea6a816b97ab7cbf4c80fa205583b3ee",
+    "bytes": 60670
   }
 }

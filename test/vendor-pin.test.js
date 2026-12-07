@@ -50,8 +50,8 @@ Deno.test("pin sites: a new version rewrites every site; a lost anchor stops the
     assert(out[f].includes("ourTwitchAdSolutionsVersion = 31") && !out[f].includes("ourTwitchAdSolutionsVersion = " + pin.conflict_version), f);
   }
   assert(out["src/vendor/README.md"].includes("https://github.com/someone/Fork/blob/" + "a".repeat(40) + "/a/b.user.js") && out["src/vendor/README.md"].includes("(userscript v2.0, ourTwitchAdSolutionsVersion 31)"), "vendor README");
-  assert(out["docs/STORE-REVIEW-NOTES.md"].includes("video-swap-new 2.0, vendored unchanged") && out["docs/STORE-REVIEW-NOTES.md"].includes("at line 180") && out["docs/STORE-REVIEW-NOTES.md"].includes("(line 222)"), "store notes");
-  assert(out["docs/credits.md"].includes("video-swap-new v2.0, MIT") && out["docs/how-it-works.md"].includes(") v2.0, copied unmodified"), "docs");
+  assert(out["docs/STORE-REVIEW-NOTES.md"].includes("vaft 2.0, vendored unchanged") && out["docs/STORE-REVIEW-NOTES.md"].includes("at line 180") && out["docs/STORE-REVIEW-NOTES.md"].includes("(line 222)"), "store notes");
+  assert(out["docs/credits.md"].includes("vaft v2.0, MIT") && out["docs/how-it-works.md"].includes(") v2.0, copied unmodified"), "docs");
   throws(() => applyRules("x.md", "no anchor here", sites[0].rules), "pin anchor not found in x.md");
   // A second eval call: the store notes are left for a human.
   const two = pinSites(next, { evalCalls: 2, evalWorkerLine: [1], getWasmWorkerJsLine: [2] });
@@ -59,13 +59,13 @@ Deno.test("pin sites: a new version rewrites every site; a lost anchor stops the
   assert(two.sites.at(-1).rules.length === 1, "line numbers not rewritten");
 });
 
-Deno.test("inspectUserscript: only a real video-swap-new userscript passes, as text", () => {
-  const good = "// ==UserScript==\n// @name         TwitchAdSolutions (video-swap-new)\n// @namespace    https://github.com/pixeltris/TwitchAdSolutions\n// @version      9.1\n// ==/UserScript==\n(function() {\n    const ourTwitchAdSolutionsVersion = 40;\n})();\n";
+Deno.test("inspectUserscript: only a real vaft userscript passes, as text", () => {
+  const good = "// ==UserScript==\n// @name         TwitchAdSolutions (vaft)\n// @namespace    https://github.com/pixeltris/TwitchAdSolutions\n// @version      9.1\n// ==/UserScript==\n(function() {\n    const ourTwitchAdSolutionsVersion = 40;\n})();\n";
   const info = inspectUserscript(enc(good));
   assert(info.version === "9.1" && info.conflictVersion === 40 && info.warnings.length === 0, "parsed");
   throws(() => inspectUserscript(enc(good.replace(/\n/g, "\r\n"))), "CR bytes");
   throws(() => inspectUserscript(enc("<html>404</html>")), "==UserScript== header");
-  throws(() => inspectUserscript(enc(good.replace("(video-swap-new)", "(vaft)"))), "unexpected @name");
+  throws(() => inspectUserscript(enc(good.replace("(vaft)", "(video-swap-new)"))), "unexpected @name");
   throws(() => inspectUserscript(enc(good.replace("9.1", "9.1; evil"))), "unexpected @version");
   throws(() => inspectUserscript(enc(good.replace("ourTwitchAdSolutionsVersion = 40", "x = 1"))), "ourTwitchAdSolutionsVersion not found");
   throws(() => inspectUserscript(new Uint8Array([0x2f, 0x2f, 0xff, 0xfe])), "not valid UTF-8");

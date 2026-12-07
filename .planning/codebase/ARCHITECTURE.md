@@ -29,7 +29,7 @@ The manifest has 11 entries. All run at `document_start`. No `world` key means t
 
 | Entry | Sites | World | Frames | Files |
 |---|---|---|---|---|
-| CS-1 | Twitch | MAIN | all | `src/vendor/video-swap-new.user.js` |
+| CS-1 | Twitch | MAIN | all | `src/vendor/vaft.user.js` |
 | CS-2 | YouTube (`www`, `m`, bare domain) | MAIN | top | `src/vendor/ubo-youtube.js` |
 | CS-3 | same YouTube hosts | ISOLATED | top | `src/vendor/ubo-youtube-isolated.js`; CSS `src/vendor/ubo-youtube.css`, `src/youtube-ads.css` |
 | CS-4 | same YouTube hosts | MAIN | top | `src/youtube.js` |
@@ -357,7 +357,7 @@ The signed feed design, limits and switches are in `INTEGRATIONS.md`, section 4.
 - The watchdog does not reload pages that cannot play (premieres, sign-in or age-check pages).
 - The static `ubo-youtube` ruleset and the two CSS files are part of the same layer. The master switch disables the ruleset. The scriptlets and the CSS files keep running.
 
-The Twitch script `src/vendor/video-swap-new.user.js` is a byte-for-byte upstream copy. It has no flag port and no connection to other extension code.
+The Twitch script `src/vendor/vaft.user.js` is a byte-for-byte upstream copy. It has no flag port and no connection to other extension code.
 
 ## 16. Error policy
 

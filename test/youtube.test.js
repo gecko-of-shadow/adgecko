@@ -232,9 +232,9 @@ Deno.test("the youtube script does not swap media or phone home", () => {
   assert(youtube.matches.includes("*://www.youtube.com/*"), "www.youtube.com");
   assertEquals(youtube.world, "MAIN");
   const twitch = manifest.content_scripts.find((script) =>
-    (script.js || []).includes("src/vendor/video-swap-new.user.js")
+    (script.js || []).includes("src/vendor/vaft.user.js")
   );
-  assertEquals(twitch.js, ["src/vendor/video-swap-new.user.js"]);
+  assertEquals(twitch.js, ["src/vendor/vaft.user.js"]);
   assertEquals(twitch.world, "MAIN");
   assertEquals(youtube.js, ["src/youtube.js"]);
   const debugScript = manifest.content_scripts.find((script) =>
