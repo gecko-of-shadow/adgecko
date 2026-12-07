@@ -4,10 +4,12 @@ Last update: 2026-12-07 (Twitch test in the owner's Chrome; ad video beside the 
 
 ## State
 
-- Release 0.3.9 (2026-12-07): the version on `main` is 0.3.9. It has PRs 45 to 47 and 52. The tag `v0.3.9`, the zip and the checksum come from the `release` workflow; look at the [releases page](https://github.com/gecko-of-shadow/adgecko/releases) for its result. The release before: [v0.3.8](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.8), from commit `3e9f2dc`.
+- Release 0.3.9 (2026-12-07): the version on `main` is 0.3.9. It has PRs 45 to 47 and 52. The tag `v0.3.9`, the zip and the checksum were made by the `release` workflow on 2026-12-07: [v0.3.9](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.9). The release before: [v0.3.8](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.8), from commit `3e9f2dc`.
 - Merged on 2026-12-02 (owner's word), squashed, in this order: #46, #45, #47. Released in 0.3.9. Each was brought up to date with `main` first and passed the Deno suite, the gate and the privacy check, locally and in CI.
-- Still open: #48 and #49 (brought up to date with `main`, not merged). Open drafts for Android: #18, #19, #28, #29.
-- UNVERIFIED: every change of 0.3.8, of 0.3.9 and of #48 and #49 as an installed build in the owner's signed-in Chrome. Seen on 2026-12-07 with 0.3.8 installed: Twitch stream ads were blocked and the player did not freeze.
+- Merged on 2026-12-07 after the release (owner's word: merge the finished and checked work), squashed, not released: #54 (rule-matcher probe and corpus test), #55 (list storage, step 1 of 2: the worker reads compressed list payloads and still writes plain ones), #48 (stand-in measurement) and #49 (gate cleanup proposal; the gate itself is unchanged, the patch is not applied). Each was brought up to date with `main` and passed the Deno suite, the gate and the privacy check in CI. They are in `CHANGELOG.md` under Unreleased.
+- Still open: #51 (vaft, a draft, do not merge: worse than the present script on 2026-12-07). Open drafts for Android: #18, #19, #28, #29.
+- List storage step 2 (turn `LIST_DATA_PACKED_WRITES` on) must not ship in the same release as step 1. Read the risks in #55 first.
+- UNVERIFIED: every change of 0.3.8, of 0.3.9 and of #55 as an installed build in the owner's signed-in Chrome. Seen on 2026-12-07 with 0.3.8 installed: Twitch stream ads were blocked and the player did not freeze.
 - The uBlock Origin YouTube filters on `main` are now from uAssets `1a9e21a` (#45). The weekly drift check should be green again at its next run (not yet seen).
 
 ## Last session (2026-12-07): Twitch test in the owner's Chrome; the ad video beside the stream
