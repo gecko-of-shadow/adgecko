@@ -69,7 +69,7 @@ The packer downloads from the primary URL only and keeps the raw lists in `scrip
 | Minimum interval after a failed attempt | 30 minutes | `RETRY_MIN_MS` |
 | Retry after a failed run | One one-shot alarm `gecko-refresh-retry` after 31 minutes | `RETRY_ALARM`, `RETRY_DELAY_MINUTES` |
 | Stored time in the future | Ignored when it is more than 5 minutes ahead | `CLOCK_SKEW_MS` |
-| List expiry | From the `! Expires:` header, 12 hours minimum and 7 days maximum. Default 24 hours. | `DEFAULT_EXPIRES_MS` |
+| List expiry | From the `! Expires:` header, or the `# Expires:` header of a hosts-file list when the `!` form is absent. 12 hours minimum and 7 days maximum. Default 24 hours. | `DEFAULT_EXPIRES_MS` |
 | Manual run (**Update lists**) | Always runs and checks each list | - |
 | First install | One manual-type refresh, at once | - |
 
