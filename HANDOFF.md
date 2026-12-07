@@ -22,7 +22,7 @@ What the test found, on live channels (2026-12-07; one account, one region; Twit
 - **An ad did play with 0.3.8: the ad video beside the stream** (a "stream display ad"). About every 4 to 10 minutes Twitch shrank the stream and played a second video with a file from `m.media-amazon.com` for 15 to 30 s. Fixed in `src/twitch-directory-ads.js` (see `CHANGELOG.md`, 0.3.9). The same code, pasted into the live page, stopped the ad: marked at `loadstart`, the stream kept its full size, Twitch took the slot away within 1 s.
 - If `picture-by-picture` stops giving a clean stream, video-swap-new shows a still picture for the length of the ad (it replaces the ad segments with blank video). No client-side way without a proxy is known that then gives a picture.
 
-Also built: the URLhaus hosts list follows its `# Expires: 12 hours` header (one of seven research commits on the branch `research/2026-12-06`; the others are in `TODO.md`, section 0d).
+Also built, after the release of 0.3.9: `scripts/dnr-probe.mjs` with its request corpus and a CI test (from research commit `f9f43e3`, with review fixes; run in Microsoft Edge 152 only, UNVERIFIED in Chrome for Testing). Also built: the URLhaus hosts list follows its `# Expires: 12 hours` header (one of seven research commits on the branch `research/2026-12-06`; the others are in `TODO.md`, section 0d).
 
 Checked: CI on the pull request (Deno suite, gate, privacy check). A review with three lenses found no blocker; its findings are corrected (the full-size rule is tied to a stopped ad video; no mark on a box; one pause for each load).
 

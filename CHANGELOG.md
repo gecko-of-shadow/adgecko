@@ -6,6 +6,12 @@ Dates in this file are the owner's local date (UTC-6). The dates stored on packe
 
 ## Unreleased
 
+### Added
+
+- New maintainer script `scripts/dnr-probe.mjs` (not in CI, live network): it loads the unpacked extension in a headless browser and asks the browser's own rule matcher (`chrome.declarativeNetRequest.testMatchOutcome()`) which rule decides each request of `test/fixtures/dnr-corpus.json`. The corpus has 45 requests that must stay allowed (Spotify audio, real YouTube and Twitch video hosts, payment, sign-in and captcha scripts), 8 that must be blocked, and 14 that are only reported. The script waits until the downloaded lists are installed and the rule count is at rest; `--wait-dynamic-ms 0` runs without network on the packed rules only. Exit code 0: all asserted cases pass; 1: a case failed; 2: no result (the browser or the lists did not load, or a tool error). UNVERIFIED in Chrome for Testing. Runs of 2026-12-07 in Microsoft Edge 152 (headless, throwaway profile): 53 of 53 asserted cases pass with the packed rules only (2 dynamic rules) and with the downloaded lists (3049 dynamic rules).
+- New test `test/dnr-probe.test.js`: every `allow` and `block` case of the corpus runs against the three packed rulesets with the offline matcher. A packed-rule change that blocks Spotify audio or a checkout script now fails the suite. The rules of the downloaded lists are checked only by a hand run of the probe.
+- `scripts/dnr-probe.mjs`: an option that the script does not know, or an option without its value, ends the run with exit code 2.
+
 ### Changed
 
 - List storage, step 1 of 2 (no change you can see): the service worker can now read a list payload that is stored gzip-compressed under `listData:z:<name>`. It still writes the plain copy under `listData:<name>`, so a step back to an older version stays safe. A later release will turn the compressed writes on (one constant, `LIST_DATA_PACKED_WRITES`) to free space in the 10 MB `chrome.storage.local` quota.
