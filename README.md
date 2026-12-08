@@ -4,9 +4,10 @@
 
 <img src="icons/icon128-working.png" width="128" height="128" alt="Adgecko icon: a neon purple gecko head on a dark rounded square, its tongue snapping a cluster of pixel squares (an ad)">
 
-**A Chrome extension (Manifest V3) that blocks ads on Twitch, YouTube, Kick and other websites, blocks known malware sites, and stops pages from copying shell commands into your clipboard.**<br>
-Current version: 0.3.21. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
-Get it: download `adgecko-0.3.21.zip` from the newest release, [Adgecko 0.3.21](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.21). Then load it into Chrome (see [Install](#install)).
+**A Chrome extension (Manifest V3), with a Firefox build since 0.3.22, that blocks ads on Twitch, YouTube, Kick and other websites, blocks known malware sites, and stops pages from copying shell commands into your clipboard.**<br>
+Current version: 0.3.22. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
+Get it: download `adgecko-0.3.22.zip` from the newest release, [Adgecko 0.3.22](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.22). Then load it into Chrome (see [Install](#install)).<br>
+Firefox (148 or newer): `adgecko-firefox-<version>.xpi` from a release that has it (see [Install in Firefox](#install-in-firefox)).
 
 [Features](#features) · [Install](#install) · [How to use](#how-to-use) · [Privacy and permissions](#privacy-and-permissions) · [Troubleshooting](#troubleshooting) · [Development](#development) · [License](#license-and-brand)
 
@@ -47,6 +48,16 @@ Adgecko is not on the Chrome Web Store. You load it into Chrome yourself:
 5. Optional: click the puzzle-piece icon next to the address bar, then the pin next to **Adgecko**.
 
 Removing the extension, or loading a copy from a different folder, forgets your allowed sites.
+
+### Install in Firefox
+
+Since 0.3.22 there is a Firefox build, signed by Mozilla but not listed on Mozilla's add-on site. It has the same blocking, plus script control in the address bar (off by default; NoScript-style, with an import of a NoScript backup). Details: [docs/firefox.md](docs/firefox.md).
+
+1. Download `adgecko-firefox-<version>.xpi` from the [latest release](https://github.com/gecko-of-shadow/adgecko/releases/latest). The file appears once Mozilla has signed that version; a release without it is not signed for Firefox yet.
+2. Drag the file into a Firefox window, or open `about:addons`, click the gear, then **Install Add-on From File**. Confirm **Add**.
+3. Firefox updates the add-on by itself from later releases.
+
+UNVERIFIED: the signed install and the automatic update (no version was signed before this release).
 
 ## How to use
 
