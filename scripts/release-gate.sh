@@ -261,7 +261,10 @@ echo "  package bytes: $SIZE"
 # set was 332KB and broke this cap) brings it to ~7.82MB.
 # 2026-12-07: the Twitch stream script is now TwitchAdSolutions vaft (317KB; the
 # file before it was 52KB), so the package list is ~8.12MB; 8.5MB keeps the runaway-pack check.
-if [[ "$SIZE" -gt 8500000 ]]; then fail "package unexpectedly large (>8.5MB)"; else pass "package size sane"; fi
+# 2026-12-08 (owner decision 45): URL-path rules from EasyList, AdGuard and the uBlock
+# Origin lists (~2.1MB in general-network.json) bring it to ~10.2MB; 11MB keeps the
+# runaway-pack check.
+if [[ "$SIZE" -gt 11000000 ]]; then fail "package unexpectedly large (>11MB)"; else pass "package size sane"; fi
 
 section "1b. Playback files untouched"
 PLAYBACK_OK=1
