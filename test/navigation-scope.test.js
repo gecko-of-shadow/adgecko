@@ -329,12 +329,32 @@ Deno.test("settings text: the allow box covers ordinary-list navigation blocks t
 // The shipped static ruleset (BLOCK 6 repack, 2026-11-03).
 Deno.test("packed general rules: only deliberate $document rules block opening a page; exempt and stream hosts never", () => {
   let nav = 0;
+  let urlRules = 0;
+  let urlNav = 0;
   const navHosts = new Set();
   for (const r of bundled) {
     if (r.action.type !== "block") continue;
     const c = r.condition;
     const deliberate = (c.resourceTypes || []).includes("main_frame");
     if (c.excludedResourceTypes && !c.resourceTypes) assert(c.excludedResourceTypes.includes("main_frame"), "excluded-only rule without main_frame: " + r.id);
+    if (!c.requestDomains) {
+      // A URL rule (scripts/pack-url-rules.mjs). It opens no page unless its
+      // filter asks for it; then it names one host that is not exempt, or it
+      // is a long scam-page pattern of a malware list.
+      urlRules++;
+      const host = (/^\|\|([a-z0-9.-]+)/.exec(c.urlFilter || "") || [])[1] || null;
+      if (!deliberate) {
+        const probe = { url: host ? `https://${host}/` : "https://nav.example/", type: "main_frame", initiator: null };
+        const onlyTypes = Object.assign({}, r, { condition: Object.assign({}, c, { urlFilter: undefined, initiatorDomains: undefined, excludedInitiatorDomains: undefined, domainType: undefined }) });
+        for (const k of Object.keys(onlyTypes.condition)) if (onlyTypes.condition[k] === undefined) delete onlyTypes.condition[k];
+        assert(!ruleMatches(onlyTypes, probe), `URL rule ${r.id} can block opening a page`);
+        continue;
+      }
+      urlNav++;
+      if (host) assert(!FO.isNavExempt(host) && !FO.isNavProtected(host), "navigation block on an exempt / stream host: " + host);
+      else assert((c.urlFilter || "").replace(/[*^|]/g, "").length >= 8, `URL rule ${r.id}: a page block without a host needs 8 characters: ${c.urlFilter}`);
+      continue;
+    }
     const d = c.requestDomains[0];
     const hits = ruleMatches(r, typed(d)) || ruleMatches(r, clicked(d));
     assert(hits === deliberate, `rule ${r.id} ${FO.conditionKey(c)} navigation=${hits}`);
@@ -346,6 +366,7 @@ Deno.test("packed general rules: only deliberate $document rules block opening a
     }
   }
   assert(nav > 0 && navHosts.size > 2500, "the $document rules are there: " + navHosts.size);
+  assert(urlRules > 1000 && urlNav < urlRules / 10, `URL rules: ${urlRules}, of them page blocks: ${urlNav}`);
   // bug 1 sample from the review: whole-domain AND navigation-blocked now
   const whole = new Set(bundled.filter((r) => r.action.type === "block" && r.priority === 1 && !FO.conditionKey(r.condition)).flatMap((r) => r.condition.requestDomains));
   for (const h of ["a-ads.com", "popcash.net", "adblock-360.com"]) assert(whole.has(h) && navHosts.has(h), "bug 1 host " + h);

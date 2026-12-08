@@ -37,7 +37,8 @@
 //     direction; no page domain under a stream site.
 //  7. Exceptions win: a pair is dropped when a packed list exception
 //     (packed-cross.json allow, limit or cancel host, in either direction)
-//     or an allow rule of the packed general ruleset can cover it.
+//     or an allow rule of the packed general ruleset can cover it. An allow
+//     rule with domainType firstParty covers only a pair of one site.
 // Exit code 1 when a curated line gives no entry (the report says why).
 // Exit code 1 also when a packed allowAllRequests rule is for a site that is
 // not a stream site (see buildTable).
@@ -98,6 +99,7 @@ export function parseLine(line) {
 export function buildTable(inputs) {
   const F = globalThis.GeckoFeatures;
   const P = globalThis.GeckoProtectedHosts;
+  const PS = globalThis.GeckoPublicSuffix;
   if (!F || !P) throw new Error("registry or protected hosts not loaded");
   const report = [];
   const empty = [];
@@ -164,6 +166,10 @@ export function buildTable(inputs) {
     if (c.excludedResourceTypes && c.excludedResourceTypes.includes("xmlhttprequest")) return false;
     if (c.requestDomains && !c.requestDomains.some((d) => related(host, d))) return false;
     if (c.initiatorDomains && !c.initiatorDomains.some((d) => related(page, d))) return false;
+    // A first-party allow rule cannot decide a request from the page to
+    // another site. Fail closed: page and host count as one site when one
+    // is under the other or both have the same registrable domain.
+    if (c.domainType === "firstParty" && !related(page, host) && PS.registrableDomain(page) !== PS.registrableDomain(host)) return false;
     if (!c.requestDomains && !c.regexFilter && c.urlFilter) {
       const fh = filterHost(c.urlFilter);
       if (fh && !related(host, fh)) return false;

@@ -1,0 +1,40 @@
+{
+  "_about": "Which lists give URL rules to src/rules/general-network.json. Read by scripts/pack-url-rules.mjs and scripts/pack-filter-lists.py. A URL rule is a list filter with a URL pattern (||host/path, /generic-path, |https://...) or a list exception (@@) with a path or options; the list tier reads only ||host^ filters. rules: all = block filters and exceptions; exceptions = only the @@ lines; blocked-exceptions = only the @@ lines that name a host which the packed domain rules block (the exceptions that can lift a block of the list tier). navigation: true for a malware list, whose unanchored $document filters may block opening a page (scripts/lib/url-rules.mjs, toRule). A list of the list tier (SOURCES of scripts/pack-filter-lists.py) is named by its id. A list with a url is read for URL rules only: the packer downloads it at pack time (the extension never downloads it), and it needs a role and a license text. budget_bytes: the packer stops when the URL rules are larger than this as JSON (the package has a size limit in scripts/release-gate.sh); budget_rules the same for their number (the enabled static rulesets have 30,000 rules at most). A new list here, or a larger budget, is an owner decision (the lists with a url and these budgets: owner decision 45 of 2026-12-08).",
+  "budget_bytes": 2700000,
+  "budget_rules": 22000,
+  "lists": [
+    { "name": "easylist", "rules": "all" },
+    { "name": "ublock_badware", "rules": "all", "navigation": true },
+    { "name": "dandelion_antimalware", "rules": "all", "navigation": true },
+    {
+      "name": "ublock_filters",
+      "rules": "all",
+      "url": "https://ublockorigin.github.io/uAssets/filters/filters.min.txt",
+      "role": "ads",
+      "license": "uBlock filters (uAssets) - GPL-3.0 (repository LICENSE, checked 2026-12-08). Credit: Raymond Hill and uBlock Origin contributors. https://github.com/uBlockOrigin/uAssets"
+    },
+    {
+      "name": "ublock_unbreak",
+      "rules": "all",
+      "url": "https://ublockorigin.github.io/uAssets/filters/unbreak.min.txt",
+      "role": "unbreak",
+      "license": "uBlock filters - Unbreak (uAssets) - GPL-3.0 (repository LICENSE, checked 2026-12-08). Credit: Raymond Hill and uBlock Origin contributors. https://github.com/uBlockOrigin/uAssets"
+    },
+    {
+      "name": "ublock_quick_fixes",
+      "rules": "all",
+      "url": "https://ublockorigin.github.io/uAssets/filters/quick-fixes.min.txt",
+      "role": "ads",
+      "license": "uBlock filters - Quick fixes (uAssets) - GPL-3.0 (repository LICENSE, checked 2026-12-08). Credit: Raymond Hill and uBlock Origin contributors. https://github.com/uBlockOrigin/uAssets"
+    },
+    { "name": "adguard_base", "rules": "all" },
+    {
+      "name": "easylist_notifications",
+      "rules": "all",
+      "url": "https://ublockorigin.github.io/uAssets/thirdparties/easylist-notifications.txt",
+      "role": "annoyances",
+      "license": "EasyList - Notifications (Fanboy's Notifications Blocking List) - same EasyList dual license (GPL-3.0-or-later OR CC BY-SA 3.0-or-later). Credit: \"The EasyList authors\". https://easylist.to/pages/licence.html"
+    },
+    { "name": "easyprivacy", "rules": "blocked-exceptions" }
+  ]
+}

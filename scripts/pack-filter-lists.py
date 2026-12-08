@@ -111,6 +111,35 @@ SOURCES = OrderedDict(
     ]
 )
 
+# Lists read for URL rules only (scripts/url-rule-sources.json, the entries
+# with a url): downloaded here at pack time and kept in the list cache for
+# scripts/pack-url-rules.mjs. The extension never downloads them, and the
+# list tier above does not read them. Owner decision 45 (2026-12-08).
+URL_RULE_TABLE = ROOT / "scripts" / "url-rule-sources.json"
+
+
+def load_url_rule_sources() -> OrderedDict:
+    """name -> {url, role, license, rules} for each URL-only list. A list of
+    the table that is not in SOURCES must have a url, a role and a license."""
+    table = json.loads(URL_RULE_TABLE.read_text(encoding="utf-8"))
+    out: OrderedDict = OrderedDict()
+    for entry in table["lists"]:
+        name = entry["name"]
+        if name in SOURCES:
+            if "url" in entry:
+                raise ValueError(f"{name} is a list of the list tier; it takes its url from SOURCES")
+            continue
+        missing = [k for k in ("url", "role", "license") if not entry.get(k)]
+        if missing:
+            raise ValueError(f"URL-rule list {name} has no {', '.join(missing)} in {URL_RULE_TABLE.name}")
+        if not entry["url"].startswith("https://"):
+            raise ValueError(f"URL-rule list {name} must use https")
+        out[name] = {"url": entry["url"], "role": entry["role"], "license": entry["license"], "rules": entry.get("rules", "all")}
+    return out
+
+
+URL_RULE_SOURCES = load_url_rule_sources()
+
 # Never emit these as block targets (stream / player CDNs). DNR agent also adds allows.
 NEVER_BLOCK_SUFFIXES = (
     "twitch.tv",
@@ -647,9 +676,35 @@ def check_shrink(stats: dict, old_meta: dict, accept: bool) -> list[str]:
     return [] if accept else problems
 
 
+def lists_from_dir() -> Path | None:
+    """The folder of `--lists-from <folder>`, or None. With it no list is
+    downloaded: each list is read from <folder>/<list name>.txt, a download
+    of the list's address that was made on another machine (for a machine
+    that cannot reach the list hosts). The body checks, the shrink guard and
+    the digests are the same; meta.json records the mode as "list_input"."""
+    args = sys.argv[1:]
+    if "--lists-from" not in args:
+        return None
+    i = args.index("--lists-from")
+    if i + 1 >= len(args):
+        raise SystemExit("--lists-from needs a folder")
+    return Path(args[i + 1])
+
+
 def fetch(url: str, name: str) -> tuple[str, str]:
     """Download one list and check its body. The cache file is written by
     main() only after every list passed (a refused pack writes nothing)."""
+    local = lists_from_dir()
+    if local is not None:
+        path = local / f"{name}.txt"
+        print(f"read {name}: {path.name} (local copy of {url})")
+        try:
+            data = path.read_bytes()
+        except OSError as e:
+            raise ListRefused(f"{name}: no local copy ({e.strerror})")
+        text = data.decode("utf-8", errors="replace")
+        check_body(name, text)
+        return text, hashlib.sha256(data).hexdigest()
     print(f"fetch {name}: {url}")
     req = urllib.request.Request(
         url,
@@ -1031,10 +1086,56 @@ def extract_domains(text: str) -> list[str]:
     return extract_entries(text)[0]
 
 
+# Lists made for a DNS blocker. They name whole sites, and here a whole-domain
+# rule does not block opening the page: the page opened and then lost its own
+# scripts, styles and pictures (stripchat.com, scoop.it, bonanza.com,
+# newrelic.com: found 2026-12-08). An entry of such a list that is a site's own
+# domain (the name right under an ICANN suffix), and that no other list blocks
+# whole, is kept as a third-party block (THIRD_PARTY_SCOPE). A subdomain entry
+# stays a whole-domain block. Mirrors hostsListSites() / `hostsList` in
+# src/general/update.js (test/hosts-list-sites.test.js compares them).
+HOSTS_LIST_SOURCES = ("peter_lowe", "hagezi_pro_mini")
+THIRD_PARTY_SCOPE = "p=thirdParty|t=|x="
+
+
+def is_site_domain(domain: str) -> bool:
+    i = domain.find(".")
+    return i > 0 and is_public_suffix(domain[i + 1 :])
+
+
+def hosts_list_sites(buckets: dict[str, list[str]]) -> set[str]:
+    other: set[str] = set()
+    for name, domains in buckets.items():
+        if name not in HOSTS_LIST_SOURCES:
+            other.update(domains)
+    out: set[str] = set()
+    for name, domains in buckets.items():
+        if name in HOSTS_LIST_SOURCES:
+            out.update(d for d in domains if d not in other and is_site_domain(d))
+    return out
+
+
+def drop_covered_subdomains(domains: list[str]) -> tuple[list[str], int]:
+    """Whole-domain entries without the ones a parent entry already covers
+    (`requestDomains` matches every subdomain). Order kept. Pack only: the
+    runtime refresh keeps its entries. Returns (entries, number left out)."""
+    whole = set(domains)
+    out: list[str] = []
+    for d in domains:
+        labels = d.split(".")
+        if any(".".join(labels[i:]) in whole for i in range(1, len(labels) - 1)):
+            continue
+        out.append(d)
+    return out, len(domains) - len(out)
+
+
 def merge_domains(buckets: dict[str, list[str]]) -> tuple[list[str], dict]:
-    """Priority-stable unique domain list with never-block removed."""
+    """Priority-stable unique domain list with never-block removed, and
+    without the hosts-list sites (hosts_list_sites; merge_scoped keeps them
+    as third-party blocks)."""
     seen: set[str] = set()
     ordered: list[str] = []
+    sites = hosts_list_sites(buckets)
     stats = {name: {"raw": 0, "kept": 0, "skipped_never": 0} for name in buckets}
     # Higher priority sources first (already OrderedDict by priority in caller).
     for name, domains in buckets.items():
@@ -1045,7 +1146,7 @@ def merge_domains(buckets: dict[str, list[str]]) -> tuple[list[str], dict]:
             if is_never_block(d):
                 stats[name]["skipped_never"] += 1
                 continue
-            if d in seen:
+            if d in seen or d in sites:
                 continue
             seen.add(d)
             ordered.append(d)
@@ -1060,19 +1161,26 @@ def merge_domains(buckets: dict[str, list[str]]) -> tuple[list[str], dict]:
     return ordered, stats
 
 
-def merge_scoped(buckets: dict[str, list[list[str]]], whole: list[str]) -> tuple[list[list[str]], dict]:
+def merge_scoped(buckets: dict[str, list[list[str]]], whole: list[str], whole_buckets: dict[str, list[str]] | None = None) -> tuple[list[list[str]], dict]:
     """Scoped entries in source order; deduped, never-block removed, and reduced
     to their $document (main_frame) part or dropped when the domain is already a
-    whole-domain block (scope_for_merge). Mirrors mergeScoped()."""
+    whole-domain block (scope_for_merge). Mirrors mergeScoped().
+    whole_buckets: the whole-domain entries per list, for the hosts-list sites
+    that merge_domains left out; each follows its list's scoped entries as a
+    third-party block (stats: "site_third_party")."""
     whole_set = set(whole)
     seen: set[str] = set()
     out: list[list[str]] = []
-    stats = {name: {"raw": 0, "kept": 0} for name in buckets}
+    sites = hosts_list_sites(whole_buckets) if whole_buckets else set()
+    stats = {name: {"raw": 0, "kept": 0, "site_third_party": 0} for name in buckets}
     for name, entries in buckets.items():
         cap = SOURCES[name].get("max_domains")
         stats[name]["raw"] = len(entries)
         kept_here = 0
-        for d, key0 in entries:
+        own = [(d, k, False) for d, k in entries]
+        if name in HOSTS_LIST_SOURCES and sites:
+            own += [(d, THIRD_PARTY_SCOPE, True) for d in whole_buckets.get(name, []) if d in sites]
+        for d, key0, site in own:
             if is_never_block(d):
                 continue
             key = scope_for_merge(d, key0, d in whole_set)
@@ -1084,7 +1192,7 @@ def merge_scoped(buckets: dict[str, list[list[str]]], whole: list[str]) -> tuple
             seen.add(ident)
             out.append([d, key])
             kept_here += 1
-            stats[name]["kept"] += 1
+            stats[name]["site_third_party" if site else "kept"] += 1
             if cap is not None and kept_here >= cap:
                 break
     return out, stats
@@ -1240,7 +1348,7 @@ def domains_to_dnr_rules(domains: list[str], scoped: list[list[str]] | None = No
     return rules
 
 
-def write_licenses(digests: dict[str, str], fetched_at: str) -> str:
+def write_licenses(digests: dict[str, str], fetched_at: str, url_digests: dict[str, str] | None = None) -> str:
     lines = [
         "# Third-party filter list licenses",
         "",
@@ -1278,11 +1386,27 @@ def write_licenses(digests: dict[str, str], fetched_at: str) -> str:
         lines.append(f"- SHA-256 of downloaded bytes: `{digests.get(name, 'n/a')}`")
         lines.append(f"- License / terms: {meta['license']}")
         lines.append("")
+    lines.append("## Sources read for URL rules only")
+    lines.append("")
+    lines.append("These lists are downloaded when the rules are packed. The extension does not download them.")
+    lines.append("Only their network filters are used, as URL rules in `general-network.json`.")
+    lines.append("")
+    for name, meta in URL_RULE_SOURCES.items():
+        lines.append(f"### {name}")
+        lines.append("")
+        lines.append(f"- URL: `{meta['url']}`")
+        lines.append(f"- Role: `{meta['role']}`")
+        lines.append(f"- SHA-256 of downloaded bytes: `{(url_digests or {}).get(name, 'n/a')}`")
+        lines.append(f"- License / terms: {meta['license']}")
+        lines.append("")
     lines.extend(
         [
             "## How we use them",
             "",
             "- Network blocking in `general-network.json` (domain -> DNR `requestDomains`), from all lists.",
+            "- URL rules in `general-network.json` (a filter with a URL pattern, or a list exception with a",
+            "  path or options -> DNR `urlFilter`), from the lists in `scripts/url-rule-sources.json`",
+            "  (built by `scripts/pack-url-rules.mjs`).",
             "- The malware and threat lists also go into the `threat` ruleset in `threat-network.json`",
             "  (built by `scripts/build-threat-rules.mjs`).",
             "- At run time the extension downloads new copies of the lists and puts them in dynamic",
@@ -1322,7 +1446,7 @@ MANIFEST_HINT = {
 # writer). test/packer-options.test.js compares the rows with the folder
 # (CONCERNS L4).
 RULES_README_ROWS = [
-    ("general-network.json", "Static rules of the `general` ruleset: the list block rules and the stream-site allow rules.", "this packer, with `scripts/merge-dnr-rules.py`"),
+    ("general-network.json", "Static rules of the `general` ruleset: the list block rules, the URL rules and the stream-site allow rules.", "this packer, with `scripts/pack-url-rules.mjs` and `scripts/merge-dnr-rules.py`"),
     ("dnr-merge-meta.json", "Rule counts, id ranges and host lists of the merge.", "`scripts/merge-dnr-rules.py`"),
     ("meta.json", "Source URLs, hashes and counts of the list pack.", "this packer"),
     ("packed-cross.json", "Cross-list exception and cancel data of each packed list. The list refresh uses a list's part while it has no current copy of that list.", "this packer"),
@@ -1414,13 +1538,23 @@ def main() -> int:
         extracted_by_name[name] = entry
         buckets[name], scoped_buckets[name] = entry
 
+    # The URL-only lists (same body checks; a refused one stops the pack).
+    url_texts: dict[str, str] = {}
+    url_digests: dict[str, str] = {}
+    for name, src in URL_RULE_SOURCES.items():
+        try:
+            url_texts[name], url_digests[name] = fetch(src["url"], name)
+        except ListRefused as e:
+            print(f"ERROR: refused list {e}; nothing written", file=sys.stderr)
+            return 1
+
     # Rebuild buckets in priority order for merge_domains iteration.
     buckets = OrderedDict((n, buckets[n]) for n in ordered_names)
     scoped_buckets = OrderedDict((n, scoped_buckets[n]) for n in ordered_names)
     # $badfilter and unconditional `@@||host^` across lists, as uBO does.
     buckets, scoped_buckets = apply_cross_list(buckets, scoped_buckets, extracted)
     domains, stats = merge_domains(buckets)
-    scoped, scoped_stats = merge_scoped(scoped_buckets, domains)
+    scoped, scoped_stats = merge_scoped(scoped_buckets, domains, buckets)
     # Ad landing pages: main_frame entries for popup-only hosts of the browser
     # ad lists (popup_landing_entries). After the per-list statistics: these
     # entries belong to no single list.
@@ -1428,7 +1562,12 @@ def main() -> int:
     for name in stats:
         stats[name]["scoped_raw"] = scoped_stats[name]["raw"]
         stats[name]["scoped_kept"] = scoped_stats[name]["kept"]
+        if name in HOSTS_LIST_SOURCES:
+            stats[name]["site_third_party"] = scoped_stats[name]["site_third_party"]
     scoped = scoped + popup_landing
+    # The packed file leaves out an entry that a parent entry covers; the
+    # per-list numbers above count the entries before that.
+    domains, covered_by_parent = drop_covered_subdomains(domains)
     sentinel_sources = {
         h: sorted(
             n
@@ -1457,7 +1596,7 @@ def main() -> int:
     # Every list passed: now fill the download cache (pack-cosmetic.mjs and
     # build-threat-rules.mjs read it).
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    for name, text in texts.items():
+    for name, text in list(texts.items()) + list(url_texts.items()):
         (CACHE_DIR / f"{name}.txt").write_text(text, encoding="utf-8")
     # Each list's full cross-list data, for the runtime refresh while
     # that list has no parsed copy (final review #6). Only after the budget
@@ -1482,6 +1621,7 @@ def main() -> int:
         "packed_at_utc": fetched_at,
         "format": "chrome_declarativeNetRequest_rules_array",
         "domains_total": len(domains),
+        "domains_covered_by_parent": covered_by_parent,
         "scoped_entries_total": len(scoped),
         # Part of scoped_entries_total: main_frame entries for popup-only hosts.
         "popup_landing_entries": len(popup_landing),
@@ -1499,27 +1639,50 @@ def main() -> int:
             }
             for name in ordered_names
         },
+        # Lists read for URL rules only (scripts/url-rule-sources.json).
+        "url_rule_sources": {
+            name: {"url": src["url"], "sha256": url_digests[name], "role": src["role"]}
+            for name, src in URL_RULE_SOURCES.items()
+        },
         # Captcha suffixes (src/rules/never-block-captcha.json) are recorded
         # here too, so the packed metadata matches every host the packer skips.
         "never_block_suffixes": list(NEVER_BLOCK_SUFFIXES) + list(NEVER_BLOCK_CAPTCHA),
         "sentinel_sources": sentinel_sources,
         "manifest_hint": MANIFEST_HINT,
     }
+    if lists_from_dir() is not None:
+        meta["list_input"] = "local copies of the list addresses (--lists-from)"
     (OUT_DIR / "meta.json").write_text(
         json.dumps(meta, indent=2, ensure_ascii=True) + "\n", encoding="utf-8"
     )
+    # The URL rules, from the same downloads and the block batches above. After
+    # meta.json is written (the script adds its "url_rules" part to that file)
+    # and before the merger, which puts the rules into general-network.json.
+    url_rules_path = blocks_path.parent / "url-rules.json"
+    try:
+        url_pack = subprocess.run(
+            ["deno", "run", "--allow-read", "--allow-write", str(ROOT / "scripts" / "pack-url-rules.mjs")],
+            cwd=str(ROOT),
+            check=False,
+        )
+    except FileNotFoundError:
+        print("ERROR: deno not found; it is necessary for scripts/pack-url-rules.mjs", file=sys.stderr)
+        return 3
+    if url_pack.returncode != 0:
+        print("ERROR: scripts/pack-url-rules.mjs failed", file=sys.stderr)
+        return url_pack.returncode
     # After meta.json is written: the merger records the shipped rule count
     # (general_network_rules_total) into that file, and a merge that ran first
     # had its count overwritten by the fresh meta above.
     merged = subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "merge-dnr-rules.py"), str(blocks_path)],
+        [sys.executable, str(ROOT / "scripts" / "merge-dnr-rules.py"), str(blocks_path), str(url_rules_path)],
         check=False,
     )
     if merged.returncode != 0:
         return merged.returncode
 
     (OUT_DIR / "LICENSES.md").write_text(
-        write_licenses(digests, fetched_at), encoding="utf-8"
+        write_licenses(digests, fetched_at, url_digests), encoding="utf-8"
     )
     (OUT_DIR / "README.md").write_text(rules_readme(), encoding="utf-8")
 

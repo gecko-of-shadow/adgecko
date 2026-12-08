@@ -560,6 +560,864 @@
    "initiator": null,
    "expect": "allow",
    "note": "The company site of an ad network. The lists block its third-party requests only."
+  },
+  {
+   "url": "https://www.google.com/search?q=ads",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.wikipedia.org/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://github.com/login",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.amazon.com/gp/cart/view.html",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.reddit.com/r/all/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.nytimes.com/section/world",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.bbc.com/news",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://accounts.google.com/signin/v2/identifier",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://login.microsoftonline.com/common/oauth2/authorize",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.paypal.com/checkoutnow?token=abc",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.ebay.com/itm/123",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://ads.google.com/home/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://business.facebook.com/adsmanager/manage/campaigns",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.linkedin.com/feed/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://x.com/home",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.netflix.com/browse",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://mail.google.com/mail/u/0/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://outlook.live.com/mail/0/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.booking.com/searchresults.html",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://stackoverflow.com/questions/1/advertisement-banner",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.dropbox.com/home",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://web.whatsapp.com/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://discord.com/channels/@me",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.twitch.tv/directory",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.instagram.com/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://analytics.google.com/analytics/web/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.craigslist.org/about/sites",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://example.com/ads/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://example.com/blog/how-to-track-banner-ads.html",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.tiktok.com/foryou",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://shop.example.com/checkout/popup?step=2",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.aliexpress.com/item/1005.html",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://adsense.google.com/start/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://advertising.amazon.com/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.bing.com/search?q=x",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://duckduckgo.com/?q=ad",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.google.com/xjs/_/js/k=xjs.s.en.js",
+   "type": "script",
+   "initiator": "https://www.google.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://github.githubassets.com/assets/app.js",
+   "type": "script",
+   "initiator": "https://github.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://m.media-amazon.com/images/I/abc.jpg",
+   "type": "image",
+   "initiator": "https://www.amazon.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://images-na.ssl-images-amazon.com/images/G/01/x.js",
+   "type": "script",
+   "initiator": "https://www.amazon.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.redditstatic.com/shreddit/en-US/app.js",
+   "type": "script",
+   "initiator": "https://www.reddit.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://static.xx.fbcdn.net/rsrc.php/v3/y/r/a.js",
+   "type": "script",
+   "initiator": "https://www.facebook.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.facebook.com/api/graphql/",
+   "type": "xmlhttprequest",
+   "initiator": "https://www.facebook.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://abs.twimg.com/responsive-web/client-web/main.js",
+   "type": "script",
+   "initiator": "https://x.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://api.x.com/1.1/account/settings.json",
+   "type": "xmlhttprequest",
+   "initiator": "https://x.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://assets.nflxext.com/web/ffe/wp/app.js",
+   "type": "script",
+   "initiator": "https://www.netflix.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://static.licdn.com/aero-v1/sc/h/abc",
+   "type": "script",
+   "initiator": "https://www.linkedin.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://i.ytimg.com/vi/abc/hqdefault.jpg",
+   "type": "image",
+   "initiator": "https://www.youtube.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://upload.wikimedia.org/wikipedia/commons/a/a.png",
+   "type": "image",
+   "initiator": "https://en.wikipedia.org",
+   "expect": "allow"
+  },
+  {
+   "url": "https://cdn.shopify.com/s/files/1/0001/t/1/assets/theme.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://shop.example.com/cart/add.js",
+   "type": "xmlhttprequest",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://shop.example.com/wp-content/plugins/woocommerce/assets/js/frontend/add-to-cart.min.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://example.com/wp-includes/js/jquery/jquery.min.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://example.com/assets/js/main.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://example.com/images/banner.jpg",
+   "type": "image",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://example.com/static/header.css",
+   "type": "stylesheet",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://example.com/api/v1/tracking/orders/123",
+   "type": "xmlhttprequest",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://example.com/uploads/2026/12/photo-300x250.jpg",
+   "type": "image",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://example.com/downloads/setup.exe",
+   "type": "other",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://example.com/js/popup.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://example.com/fonts/roboto.woff2",
+   "type": "font",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.google.com/recaptcha/api.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.gstatic.com/recaptcha/releases/abc/recaptcha__en.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.recaptcha.net/recaptcha/api.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://hcaptcha.com/1/api.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://newassets.hcaptcha.com/captcha/v1/abc/static/hcaptcha.html",
+   "type": "sub_frame",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://challenges.cloudflare.com/turnstile/v0/api.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turnstile/if/ov2/av0/rcv/abc/",
+   "type": "sub_frame",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://example.com/cdn-cgi/challenge-platform/h/b/orchestrate/chl_page/v1",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://client-api.arkoselabs.com/v2/abc/api.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://geo.captcha-delivery.com/captcha/?initialCid=abc",
+   "type": "sub_frame",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://api.stripe.com/v1/payment_intents/pi_1/confirm",
+   "type": "xmlhttprequest",
+   "initiator": "https://js.stripe.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.paypal.com/sdk/js?client-id=abc",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://js.braintreegateway.com/web/3.0/js/client.min.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://checkoutshopper-live.adyen.com/checkoutshopper/sdk/5.0/adyen.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://accounts.google.com/gsi/client",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://apis.google.com/js/platform.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.facebook.com/v19.0/dialog/oauth?client_id=1",
+   "type": "main_frame",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://login.live.com/oauth20_authorize.srf",
+   "type": "main_frame",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://cdn.auth0.com/js/auth0/9.0/auth0.min.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://cdnjs.cloudflare.com/ajax/libs/lodash.js/4.17.21/lodash.min.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://cdn.jsdelivr.net/npm/bootstrap@5/dist/js/bootstrap.bundle.min.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://unpkg.com/react@18/umd/react.production.min.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://code.jquery.com/jquery-3.7.1.min.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://fonts.googleapis.com/css2?family=Roboto",
+   "type": "stylesheet",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/roboto/v30/a.woff2",
+   "type": "font",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://use.typekit.net/abc.css",
+   "type": "stylesheet",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://kit.fontawesome.com/abc.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://maps.googleapis.com/maps/api/js?key=abc",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://maps.gstatic.com/mapfiles/api-3/images/a.png",
+   "type": "image",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.youtube.com/iframe_api",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.youtube.com/embed/abc",
+   "type": "sub_frame",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://player.vimeo.com/video/123",
+   "type": "sub_frame",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://f.vimeocdn.com/p/4.0/js/player.js",
+   "type": "script",
+   "initiator": "https://player.vimeo.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://platform.twitter.com/widgets.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.instagram.com/embed.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://embed.redditmedia.com/widgets/platform.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://open.spotify.com/embed/track/abc",
+   "type": "sub_frame",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://w.soundcloud.com/player/?url=abc",
+   "type": "sub_frame",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://disqus.com/embed/comments/?base=default",
+   "type": "sub_frame",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://example.disqus.com/embed.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://widget.intercom.io/widget/abc",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://static.zdassets.com/ekr/snippet.js?key=abc",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://cdn.cookielaw.org/scripttemplates/otSDKStub.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://consent.cookiebot.com/uc.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://s3.amazonaws.com/bucket/file.pdf",
+   "type": "other",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://d111111abcdef8.cloudfront.net/assets/app.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://storage.googleapis.com/bucket/app.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://firebasestorage.googleapis.com/v0/b/x/o/a.png",
+   "type": "image",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://www.gstatic.com/firebasejs/10.0.0/firebase-app.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://firestore.googleapis.com/google.firestore.v1.Firestore/Listen/channel",
+   "type": "xmlhttprequest",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://res.cloudinary.com/demo/image/upload/sample.jpg",
+   "type": "image",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://i.imgur.com/abc.jpg",
+   "type": "image",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://secure.gravatar.com/avatar/abc",
+   "type": "image",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://avatars.githubusercontent.com/u/1",
+   "type": "image",
+   "initiator": "https://github.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://raw.githubusercontent.com/a/b/main/README.md",
+   "type": "xmlhttprequest",
+   "initiator": "https://github.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://video.twimg.com/ext_tw_video/1/pu/vid/a.mp4",
+   "type": "media",
+   "initiator": "https://x.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://v.redd.it/abc/DASH_720.mp4",
+   "type": "media",
+   "initiator": "https://www.reddit.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://cdn.plyr.io/3.7.8/plyr.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://vjs.zencdn.net/8.0.0/video.min.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://cdn.jwplayer.com/libraries/abc.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://players.brightcove.net/123/default_default/index.min.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://translate.googleapis.com/translate_a/element.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://teams.microsoft.com/v2/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://res.cdn.office.net/owamail/a.js",
+   "type": "script",
+   "initiator": "https://outlook.live.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://zoom.us/j/123",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://ssl.gstatic.com/docs/common/a.js",
+   "type": "script",
+   "initiator": "https://docs.google.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://docs.google.com/document/d/abc/edit",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://slack.com/api/client.boot",
+   "type": "xmlhttprequest",
+   "initiator": "https://app.slack.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://a.slack-edge.com/bv1-13/client-boot.js",
+   "type": "script",
+   "initiator": "https://app.slack.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://bank.example.com/online/banking/advert-preferences",
+   "type": "xmlhttprequest",
+   "initiator": "https://bank.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://news.example.com/2026/12/08/adblock-usage-grows/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://example.com/ad/listing/12345",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://example.com/advertise-with-us",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://example.com/popunder-explained",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow"
+  },
+  {
+   "url": "https://example.com/ads/banner_728x90.gif",
+   "type": "image",
+   "initiator": "https://example.com",
+   "expect": "block"
+  },
+  {
+   "url": "https://example.com/adserver/www/delivery/ajs.php?zoneid=1",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "block"
+  },
+  {
+   "url": "https://cdn.example.net/js/prebid.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "block"
+  },
+  {
+   "url": "https://example.com/banner/468x60.gif",
+   "type": "image",
+   "initiator": "https://example.com",
+   "expect": "block"
+  },
+  {
+   "url": "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "block"
+  },
+  {
+   "url": "https://example.com/sw-push-notification.js?utm=push",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "block"
   }
  ]
 }

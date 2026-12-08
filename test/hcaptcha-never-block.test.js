@@ -61,7 +61,7 @@ Deno.test("packer never-blocks hCaptcha hosts (whole-domain and scoped) and keep
     "||scopedlook.example^$script",
     "||nothcaptcha.org^$script",
     "||hcaptcha.com.evil.test^$script'''",
-    "merged, _s = mod.merge_domains({'peter_lowe': mod.extract_domains(whole_text)})",
+    "merged, _s = mod.merge_domains({'easylist': mod.extract_domains(whole_text)})",
     "entries = mod.extract_entries(scoped_text)[1]",
     "scoped, _t = mod.merge_scoped({'peter_lowe': entries}, [])",
     "print(','.join(merged))",
@@ -314,7 +314,7 @@ Deno.test("runtime isNeverBlock, mergeDomains and mergeScoped drop hCaptcha host
     assert(!U.isNeverBlock(h), "should stay blockable " + h);
   }
   const hosts = ["hcaptcha.com", "a.hcaptcha.com", "sentry.hcaptcha.com", "stats.hcaptcha.com", "nothinghcaptcha.com", "hcaptcha.com.evil.example"];
-  const merged = U.mergeDomains({ peter_lowe: hosts });
+  const merged = U.mergeDomains({ easylist: hosts });
   assert(JSON.stringify(merged) === '["nothinghcaptcha.com","hcaptcha.com.evil.example"]', "mergeDomains: " + JSON.stringify(merged));
   const scoped = U.mergeScoped({ peter_lowe: hosts.map((h) => [h, "p=|t=script|x="]) }, []);
   const names = scoped.map((e) => e[0]);

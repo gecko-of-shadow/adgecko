@@ -76,7 +76,7 @@ function installGeneralAdblockUpdate(target) {
 
   // Primary URL first, then mirrors of the same list (tried in order).
   const SOURCES = [
-    { name: "peter_lowe", url: "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext", minDomains: 1000, mirrors: [] },
+    { name: "peter_lowe", url: "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext", minDomains: 1000, mirrors: [], hostsList: true },
     { name: "urlhaus_hosts", url: "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-hosts-online.txt", mirrors: [], maxDomains: 8000, minDomains: 50 },
     { name: "easylist", url: "https://easylist.to/easylist/easylist.txt", cosmetic: true, minDomains: 10000, mirrors: [
       "https://ublockorigin.github.io/uAssets/thirdparties/easylist.txt",
@@ -88,7 +88,7 @@ function installGeneralAdblockUpdate(target) {
       "https://easylist-downloads.adblockplus.org/easyprivacy.txt",
       "https://secure.fanboy.co.nz/easyprivacy.txt",
     ] },
-    { name: "hagezi_pro_mini", url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.mini.txt", minDomains: 10000, mirrors: [] },
+    { name: "hagezi_pro_mini", url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.mini.txt", minDomains: 10000, mirrors: [], hostsList: true },
     { name: "ublock_badware", url: "https://ublockorigin.github.io/uAssets/filters/badware.txt", minDomains: 500, mirrors: [] },
     { name: "dandelion_antimalware", url: "https://raw.githubusercontent.com/DandelionSprout/adfilt/master/Dandelion%20Sprout%27s%20Anti-Malware%20List.txt", minDomains: 1000, mirrors: [] },
     // AdGuard Base: network rules only (0.3.5). Its site hide rules (a
@@ -516,13 +516,44 @@ function installGeneralAdblockUpdate(target) {
     return Math.max(MIN_INTERVAL_MS, Math.min(ms, 7 * 86400000));
   }
 
+  // A list made for a DNS blocker (SOURCES `hostsList`: Peter Lowe, HaGeZi)
+  // names whole sites, and a DNS blocker then refuses the site itself. Here a
+  // whole-domain rule does not block opening the page, so the page opened and
+  // then lost its own scripts, styles and pictures (stripchat.com, scoop.it,
+  // bonanza.com, newrelic.com: found 2026-12-08). Such an entry is kept as a
+  // third-party block (THIRD_PARTY_SCOPE) when it is a site's own domain (the
+  // name right under an ICANN suffix) and no other list blocks that domain
+  // whole: an ad or tracker host is loaded from other sites, so its block
+  // stays, and the site itself works when it is opened. A subdomain entry
+  // stays a whole-domain block (metrics.site.example, a tracker under the
+  // site's own name). Without the suffix data nothing is changed. The packer
+  // applies the same rule (hosts_list_sites in scripts/pack-filter-lists.py).
+  const THIRD_PARTY_SCOPE = "p=thirdParty|t=|x=";
+  function isSiteDomain(d) {
+    const PS = typeof globalThis !== "undefined" && globalThis.GeckoPublicSuffix;
+    const i = String(d).indexOf(".");
+    return !!PS && i > 0 && PS.isIcannSuffix(d.slice(i + 1));
+  }
+  // The hosts-list entries that become third-party blocks: a Set.
+  function hostsListSites(perList) {
+    const other = new Set();
+    for (const src of SOURCES) if (!src.hostsList) for (const d of perList[src.name] || []) other.add(d);
+    const out = new Set();
+    for (const src of SOURCES) {
+      if (!src.hostsList) continue;
+      for (const d of perList[src.name] || []) if (!other.has(d) && isSiteDomain(d)) out.add(d);
+    }
+    return out;
+  }
+
   function mergeDomains(perList) {
     const seen = new Set();
     const ordered = [];
+    const sites = hostsListSites(perList);
     for (const src of SOURCES) {
       let kept = 0;
       for (const d of perList[src.name] || []) {
-        if (isNeverBlock(d) || seen.has(d)) continue;
+        if (isNeverBlock(d) || seen.has(d) || sites.has(d)) continue;
         seen.add(d);
         ordered.push(d);
         kept += 1;
@@ -649,13 +680,19 @@ function installGeneralAdblockUpdate(target) {
   // Scoped entries per list, in source order, deduped, never-block removed, and
   // reduced to their main_frame part (or dropped) when the same domain is
   // already a whole-domain block.
-  function mergeScoped(perListScoped, wholeDomains) {
+  // perList (optional): the whole-domain entries per list, for the hosts-list
+  // sites that mergeDomains left out; each follows its list's scoped entries
+  // as a third-party block.
+  function mergeScoped(perListScoped, wholeDomains, perList) {
     const whole = new Set(wholeDomains);
     const seen = new Set();
     const out = [];
+    const sites = perList ? hostsListSites(perList) : new Set();
     for (const src of SOURCES) {
       let kept = 0;
-      for (const [d, key0] of perListScoped[src.name] || []) {
+      const own = (perListScoped[src.name] || []).slice();
+      if (src.hostsList && sites.size) for (const d of perList[src.name] || []) if (sites.has(d)) own.push([d, THIRD_PARTY_SCOPE]);
+      for (const [d, key0] of own) {
         if (isNeverBlock(d)) continue;
         const key = mergedScope(d, key0, whole);
         if (key === null) continue;
@@ -716,13 +753,21 @@ function installGeneralAdblockUpdate(target) {
     return !!(r && r.action && r.action.type === "block" && !(r.priority > 1) && !extra.has(r.id));
   }
 
+  // The packed URL rules (scripts/pack-url-rules.mjs: list filters with a URL
+  // pattern, and the lists' path exceptions as allow rules) are list rules
+  // too: priority 1 and no requestDomains. They live in the static ruleset
+  // only and are never copied into dynamic rules.
+  function isPackedUrlRule(r, extra) {
+    return !!(r && r.action && !(r.priority > 1) && !extra.has(r.id) && r.condition && !r.condition.requestDomains);
+  }
+
   // Bundled non-list rules must survive the static ruleset being disabled,
   // so copy them into dynamic rules.
   function keptBundledRules(bundled, extraIds) {
     const extra = new Set(extraIds || []);
     let id = KEPT_RULE_ID_BASE;
     return (bundled || [])
-      .filter((r) => r && r.action && !isPackedListRule(r, extra))
+      .filter((r) => r && r.action && !isPackedListRule(r, extra) && !isPackedUrlRule(r, extra))
       .map((r) => Object.assign({}, r, { id: id++ }));
   }
 
@@ -1393,7 +1438,7 @@ function installGeneralAdblockUpdate(target) {
       perListScoped[n] = crossScoped(cross, p.scoped);
     }
     let domains = mergeDomains(perList);
-    let scoped = mergeScoped(perListScoped, domains);
+    let scoped = mergeScoped(perListScoped, domains, perList);
     if (missing.length) {
       // Lists that failed and have no saved copy: keep the packed rules (whole
       // and scoped, each with its own scope) so a partial refresh never shrinks
@@ -1632,7 +1677,8 @@ function installGeneralAdblockUpdate(target) {
     MAX_CHANGE_RATIO, PROTECTED_HITS_MAX, PROTECTED_HITS_SEED_BY_LIST, PROTECTED_HITS_MARGIN, PROTECTED_HITS_SPIKE, protectedHitsCap, MAX_GENERIC_SELECTORS, MAX_PAGE_ROOT_SITE_RULES, checkListChange, checkCosmeticChange, protectedHits, revertLists,
     removeThreatRules, rebuildThreatRules,
     LIST_RULE_ID_BASE, KEPT_RULE_ID_BASE, ALLOW_RULE_ID_BASE, SOURCES, LIST_HOSTS,
-    isNeverBlock, NEVER_BLOCK_EXCEPTIONS, parseList, parseExpires, mergeDomains, buildListRules, keptBundledRules, keepsWholeDomain, popupLandingEntries, POPUP_LANDING_LISTS, POPUP_AGREE_LISTS, MAX_POPUP_LANDING_HOSTS,
+    isNeverBlock, NEVER_BLOCK_SUFFIXES, NEVER_BLOCK_EXCEPTIONS, parseList, parseExpires, mergeDomains, hostsListSites, isSiteDomain, THIRD_PARTY_SCOPE, buildListRules, keptBundledRules, isPackedUrlRule, keepsWholeDomain,
+    popupLandingEntries, POPUP_LANDING_LISTS, POPUP_AGREE_LISTS, MAX_POPUP_LANDING_HOSTS,
     shouldRun, listDue, refresh, describeError, LIST_ALLOW_RULE_ID, listAllowRule, applyEnabled, isListUrl,
   });
 }

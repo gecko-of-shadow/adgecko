@@ -4,6 +4,49 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## 0.3.17 (2026-12-08)
+
+Ads and spam on ordinary websites (the owner's request of 2026-12-07). An audit against the default lists of uBlock Origin and AdGuard found the largest gap: Adgecko used only the list lines that name a whole domain. A list line with a URL pattern (`||site.example/ads/`, `/adframe.`) blocked nothing, and a list exception with a path or with options lifted nothing, so some blocks were wider than the lists mean them. Both are now in the package as URL rules. The second finding was a false positive: a hosts-format list that names a site's own domain took the site's own files away from the site.
+
+UNVERIFIED as an installed build in the owner's signed-in Chrome. Checked in Chrome for Testing 158 with the unpacked extension and no network: Chrome loaded all 19,063 rules of the `general` ruleset (none refused), the browser's own matcher gave the expected answer for the 196 asserted requests of `test/fixtures/dnr-corpus.json`, and 405 sampled URL rules each decided a request made for them.
+
+### Added
+
+- URL rules in the packed `general` ruleset: 16,294 rules (11,444 block, 4,850 allow), each with a `urlFilter`. `scripts/pack-url-rules.mjs` and `scripts/lib/url-rules.mjs` build them from the list downloads of the pack, and `scripts/merge-dnr-rules.py` gives them the ids after the domain rules. Sources (`scripts/url-rule-sources.json`): EasyList, AdGuard Base, the uBlock Origin badware list, Dandelion Sprout's Anti-Malware List, EasyPrivacy (only the exceptions for hosts that the packed lists block), and four lists that are read at pack time for these rules only: uBlock filters, uBlock unbreak, uBlock quick fixes and the EasyList notification filters (web push prompts). The extension does not download these four lists; the URL rules change with a release.
+- What these rules add for the user: ad and tracker files that share a host with real content, first-party ad paths, push-notification prompt scripts, the scam-page patterns of the malware lists, and about 4,850 list exceptions that keep sign-in, payment, player and shop pages working where a list block was too wide.
+- Guards of the converter. Each one only blocks less than the list line:
+  - No block names a never-block, stream or captcha host. A block that is wide enough for any address (`http$domain=page.example`) leaves those hosts out.
+  - Opening a page is blocked only for a named host that is not exempt, or by a pattern of 8 or more characters from a malware list. A `$popup` filter blocks a new page only for a host that the lists block whole, or from a malware list.
+  - A generic pattern of fewer than 4 characters needs named pages. A regular expression, a wildcard in the host, a non-ASCII pattern and a pattern that matches no address are not converted. Filters that need a redirect or a changed reply (`$redirect`, `$csp`, `$removeparam`, `$replace`) are not converted.
+  - An exception that names no host and no page would allow its text on every host. It is anchored to its host when the text starts with one, else it stays for the page's own site only.
+  - `!#if` blocks of the lists are read as a Chromium Manifest V3 reader reads them.
+  - The pack stops, and writes nothing, when the URL rules are over 22,000 rules or 2,700,000 bytes.
+- **Allow this site**, **Allow this domain** and the master switch act on the URL rules as on the other list rules (same ruleset, same priority 1).
+- `scripts/pack-filter-lists.py --lists-from <folder>`: reads each list from a file in the folder and downloads nothing, for a machine that cannot reach the list hosts. `meta.json` records this mode as `list_input`.
+
+### Fixed
+
+- A site that a hosts-format list names whole lost its own files. Peter Lowe's list and HaGeZi Pro mini name whole domains with no options. When such a list names a site's own domain (the name right under a public suffix) and no other list blocks that domain whole, the entry is now a third-party block: the domain is still blocked inside other sites, and the site's own images, scripts and requests load on the site itself. 28,731 entries of the pack are of this kind. A subdomain entry stays a whole-domain block. The same rule holds for the lists that the browser downloads (`hostsListSites` in `src/general/update.js`). This is also the fix for the DNS-list case that 0.3.15 names as found and not fixed (real sites named as whole domains by a DNS list).
+
+### Changed
+
+- The ad landing page entries of 0.3.15 are not in this pack yet: it was made before 0.3.15 was merged. They still start with the first list download, as in 0.3.15; the next pack adds them to the packed rules.
+- New list pack (lists read 2026-12-08 04:27 UTC): 154,291 whole-domain and 50,090 scoped entries in 2,764 domain rules; `general-network.json` has 19,063 rules. The pack leaves out 12,311 whole-domain entries that a parent entry already covers. The threat rules, the packed hide rules and `packed-cross.json` are from the same pack. For this pack the lists were read with `--lists-from`: the build machine cannot reach most list hosts, so the files came from the publishers' own copies on GitHub (uBlock Origin's asset mirror for EasyList, EasyPrivacy and the uBlock lists, AdGuard's filter registry, the malware-filter project's GitHub mirror for the URLhaus list) and, for Peter Lowe's list, from its own address through a browser on the owner's PC (SHA-256 checked after the transfer). `src/rules/LICENSES.md` has the SHA-256 of each file.
+- Release gate (`scripts/release-gate.sh`, owner decision 45 of 2026-12-08): the package cap goes from 8,500,000 to 11,000,000 bytes. The package is now about 10.3 MB; the URL rules are about 2.4 MB of it (exact numbers: `TODO.md`, section 3). No other gate line changed.
+- Privacy check (`scripts/privacy-check.py`, the owner's word of 2026-12-08): in `src/rules/*.json` the `urlFilter` values are not checked for personal strings, as the quoted hostnames already were not. They are URL patterns of the public filter lists, and one matched a pattern by chance. Everything else in these files, and every other file, is checked as before.
+- `scripts/build-fake-replies.mjs`, rule 7: an allow rule with `domainType` `firstParty` covers only a pair of one site. The fake-reply table did not change.
+- `src/general/update.js` exports `NEVER_BLOCK_SUFFIXES`; `keptBundledRules` does not copy the packed URL rules into dynamic rules.
+
+### Tests
+
+- New `test/url-rules.test.js` (24 tests): the converter line by line, each guard, the `!#if` reader, the merger's id and field checks, and the shipped URL rules (field limits, budget, no block on a never-block or stream host, no exception for every host).
+- New `test/hosts-list-sites.test.js` (4 tests): the runtime and the packer decide the same way; the packed file has the sites as third-party rules and no entry under a whole-domain entry.
+- `test/fixtures/dnr-corpus.json`: 143 more requests (210 in all): pages and files of well-known sites, captcha, sign-in, payment, CDN, font, map, player and chat widgets must stay allowed; ad paths must be blocked. `test/dnr-probe.test.js` runs them against the packed rules.
+- Changed for the URL rules and the hosts-list rule: `meta-counts`, `navigation-scope`, `list-refresh`, `list-exception-allow-rules`, `hcaptcha-never-block`, `imasdk-never-block`, `docs-claims`.
+
+### Not in this release
+
+- Hide rules and scriptlets of the added lists (the storage limit, concern H1), filters that need a redirect, and the phishing lists (owner decisions 13 and 18b).
 ## 0.3.16 (2026-12-08)
 
 Twitch (the owner's request: end the long stop of the picture in an ad break). With 0.3.11 the picture stopped on the last frame for the length of an ad break when every backup stream had ads. The owner saw 191 s on 2026-12-07. Since 0.3.16 the live stream plays through such a break in most cases.

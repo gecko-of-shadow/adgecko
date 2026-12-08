@@ -9,6 +9,19 @@ STREAM_SITES_NOT_ALLOWED. main() stops before it writes when they differ.
 test/dnr.test.js reads the lists from src/rules/dnr-merge-meta.json and runs
 the same check. Renumbers list-pack block ids so they never collide with
 exclusion ids 1–2. Does not edit playback files.
+
+URL rules (scripts/pack-url-rules.mjs: list filters with a URL pattern and
+the lists' path exceptions, priority 1, block or allow, a `urlFilter` and no
+`requestDomains`) follow the domain block rules and get the next ids. The
+extra tracker rule stays the last rule with the highest id.
+
+  merge-dnr-rules.py [BLOCKS.json [URL-RULES.json]] [--no-url-rules] [--reuse-blocks]
+
+--no-url-rules: merge without URL rules (without it, a missing URL-rules
+file is an error, so the rules cannot be lost by accident).
+--reuse-blocks: take the domain block rules from the shipped
+general-network.json, not from the packer's cache (a merge with no list
+download, for a change to the rules that this script adds).
 """
 from __future__ import annotations
 
@@ -25,10 +38,17 @@ META_OUT = ROOT / "src" / "rules" / "dnr-merge-meta.json"
 # shipped file there, so meta.json and general-network.json cannot drift
 # (test/meta-counts.test.js). dnr_rules_total stays the list-rule count.
 PACK_META = ROOT / "src" / "rules" / "meta.json"
+_ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
+_FLAGS = {a for a in sys.argv[1:] if a.startswith("--")}
 LIST_BLOCKS = (
-    Path(sys.argv[1])
-    if len(sys.argv) > 1
+    Path(_ARGS[0])
+    if len(_ARGS) > 0
     else ROOT / "scripts" / ".dnr-cache" / "general-network.blocks.json"
+)
+URL_RULES = (
+    Path(_ARGS[1])
+    if len(_ARGS) > 1
+    else ROOT / "scripts" / ".dnr-cache" / "url-rules.json"
 )
 
 # Each host here must be in STREAM_SITES (src/settings/features.js); see
@@ -193,6 +213,71 @@ def renumber_blocks(blocks: list[dict]) -> list[dict]:
     return out
 
 
+# Condition fields of a URL rule (scripts/lib/url-rules.mjs, ruleProblem).
+URL_RULE_CONDITION_KEYS = (
+    "urlFilter",
+    "isUrlFilterCaseSensitive",
+    "resourceTypes",
+    "excludedResourceTypes",
+    "domainType",
+    "initiatorDomains",
+    "excludedInitiatorDomains",
+    "requestMethods",
+    "excludedRequestMethods",
+    "excludedRequestDomains",
+)
+
+
+def number_url_rules(rules: list[dict], first_id: int) -> list[dict]:
+    """URL rules -> merged rules with ids from first_id, priority
+    BLOCK_PRIORITY, blocks before allows as given. A rule that is not a plain
+    priority-1 block or allow with a URL pattern (or, with no pattern, with
+    initiatorDomains), that has a field outside URL_RULE_CONDITION_KEYS, or
+    whose pattern is anchored on a stream host, raises ValueError: nothing is
+    merged."""
+    stream = set(SITE_DOMAINS) | set(VIDEO_CDN_DOMAINS) | set(STREAM_SITES_NOT_ALLOWED)
+    out: list[dict] = []
+    rid = first_id
+    for rule in rules:
+        action = rule.get("action", {}).get("type")
+        cond = rule.get("condition")
+        if action not in ("block", "allow") or not isinstance(cond, dict):
+            raise ValueError(f"URL rule {len(out)} is not a block or allow rule")
+        if rule.get("priority", BLOCK_PRIORITY) != BLOCK_PRIORITY:
+            raise ValueError(f"URL rule {len(out)} has a priority other than {BLOCK_PRIORITY}")
+        unknown = sorted(set(cond) - set(URL_RULE_CONDITION_KEYS))
+        if unknown:
+            raise ValueError(f"URL rule {len(out)} has condition fields the merger does not accept: {unknown}")
+        uf = cond.get("urlFilter")
+        if uf is None:
+            if not cond.get("initiatorDomains"):
+                raise ValueError(f"URL rule {len(out)} has no urlFilter and no initiatorDomains")
+        elif not isinstance(uf, str) or not uf or not all(0x21 <= ord(c) <= 0x7E for c in uf) or uf.startswith("||*"):
+            raise ValueError(f"URL rule {len(out)} has a urlFilter that Chrome refuses: {uf!r}")
+        if action == "block" and isinstance(uf, str):
+            host = (_urlfilter_host(uf) or "").lower().rstrip(".")
+            if any(host == h or host.endswith("." + h) for h in stream):
+                raise ValueError(f"URL block rule {len(out)} names the stream host {host}")
+        out.append({
+            "id": rid,
+            "priority": BLOCK_PRIORITY,
+            "action": {"type": action},
+            "condition": {k: (list(v) if isinstance(v, list) else v) for k, v in cond.items()},
+        })
+        rid += 1
+    return out
+
+
+def shipped_list_blocks() -> list[dict]:
+    """The domain block rules of the shipped general-network.json (for
+    --reuse-blocks): the ids from block_id_start up to the first URL rule or,
+    with none, the extra tracker rule (dnr-merge-meta.json)."""
+    meta = json.loads(META_OUT.read_text(encoding="utf-8"))
+    end = meta.get("url_rule_id_start") or meta["extra_tracker_rule_id"]
+    rules = json.loads(OUT.read_text(encoding="utf-8"))
+    return [r for r in rules if meta["block_id_start"] <= r["id"] < end]
+
+
 def drop_hcaptcha(blocks: list[dict]) -> tuple[list[dict], int]:
     """Remove hCaptcha hosts from every block rule's requestDomains; drop a rule
     left with no domains. Returns (rules, number of hosts removed)."""
@@ -321,13 +406,28 @@ def main() -> int:
     except ValueError as e:
         print(str(e), file=sys.stderr)
         return 2
-    if not LIST_BLOCKS.is_file():
-        print(f"missing block rules: {LIST_BLOCKS}", file=sys.stderr)
-        return 2
-    blocks = json.loads(LIST_BLOCKS.read_text(encoding="utf-8"))
+    if "--reuse-blocks" in _FLAGS:
+        blocks = shipped_list_blocks()
+        print(f"reusing {len(blocks)} domain block rules of {OUT.name}")
+    else:
+        if not LIST_BLOCKS.is_file():
+            print(f"missing block rules: {LIST_BLOCKS}", file=sys.stderr)
+            return 2
+        blocks = json.loads(LIST_BLOCKS.read_text(encoding="utf-8"))
     if not isinstance(blocks, list):
         print("block rules must be a JSON array", file=sys.stderr)
         return 2
+    url_rules: list[dict] = []
+    if "--no-url-rules" not in _FLAGS:
+        if not URL_RULES.is_file():
+            print(f"missing URL rules: {URL_RULES} (run scripts/pack-url-rules.mjs, or pass --no-url-rules)", file=sys.stderr)
+            return 2
+        url_rules = json.loads(URL_RULES.read_text(encoding="utf-8"))
+        if not isinstance(url_rules, list):
+            print("URL rules must be a JSON array", file=sys.stderr)
+            return 2
+        url_rules, url_hcaptcha = drop_hcaptcha_filter_rules(url_rules)
+        print(f"dropped {url_hcaptcha} hCaptcha URL block rule(s)")
     blocks, hcaptcha_removed = drop_hcaptcha(blocks)
     print(f"removed {hcaptcha_removed} hCaptcha host(s) from block rules")
     blocks, hcaptcha_dropped = drop_hcaptcha_filter_rules(blocks)
@@ -339,6 +439,13 @@ def main() -> int:
         print(str(e), file=sys.stderr)
         return 2
     rid = BLOCK_ID_START + len(renumbered)
+    url_first_id = rid
+    try:
+        url_merged = number_url_rules(url_rules, url_first_id)
+    except ValueError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    rid += len(url_merged)
 
     allows = build_exclusion_rules()
     yt_blocks = build_youtube_ad_block_rules()
@@ -349,7 +456,7 @@ def main() -> int:
         "action": {"type": "block"},
         "condition": {"requestDomains": list(EXTRA_TRACKER_DOMAINS)},
     }
-    merged = allows + yt_blocks + renumbered + [extra_tracker]
+    merged = allows + yt_blocks + renumbered + url_merged + [extra_tracker]
     ids = [r["id"] for r in merged]
     if len(ids) != len(set(ids)):
         print("duplicate rule ids after merge", file=sys.stderr)
@@ -372,6 +479,11 @@ def main() -> int:
         "video_cdn_domains": VIDEO_CDN_DOMAINS,
         "block_id_start": BLOCK_ID_START,
         "source_blocks": "scripts/pack-filter-lists.py",
+        "url_rule_id_start": url_first_id,
+        "url_rules": len(url_merged),
+        "url_block_rules": sum(1 for r in url_merged if r["action"]["type"] == "block"),
+        "url_allow_rules": sum(1 for r in url_merged if r["action"]["type"] == "allow"),
+        "source_url_rules": "scripts/pack-url-rules.mjs",
         "extra_tracker_rule_id": extra_id,
         "extra_tracker_domains": list(EXTRA_TRACKER_DOMAINS),
     }

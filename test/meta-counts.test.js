@@ -11,7 +11,10 @@ function assert(condition, label) {
   if (!condition) throw new Error(label);
 }
 
-const listRules = generalRules.filter((r) => r.id >= mergeMeta.block_id_start && r.id < mergeMeta.extra_tracker_rule_id);
+// The ids of the block part: the domain rules of the lists, then the URL
+// rules (scripts/pack-url-rules.mjs), then the extra tracker rule.
+const listRules = generalRules.filter((r) => r.id >= mergeMeta.block_id_start && r.id < mergeMeta.url_rule_id_start);
+const urlRules = generalRules.filter((r) => r.id >= mergeMeta.url_rule_id_start && r.id < mergeMeta.extra_tracker_rule_id);
 const isWhole = (r) => Object.keys(r.condition).length === 1 && Array.isArray(r.condition.requestDomains);
 
 Deno.test("meta.json carries the post-merge rule count of general-network.json", () => {
@@ -31,11 +34,28 @@ Deno.test("meta.json list-rule and entry totals match the list rules in the pack
 });
 
 Deno.test("dnr-merge-meta.json parts add up to the file, and the extra tracker rule is the last one", () => {
-  assert(mergeMeta.allow_rules + mergeMeta.youtube_ad_block_rules + mergeMeta.block_rules === mergeMeta.rule_count, "parts do not add up");
+  assert(mergeMeta.allow_rules + mergeMeta.youtube_ad_block_rules + mergeMeta.block_rules + mergeMeta.url_rules === mergeMeta.rule_count, "parts do not add up");
   assert(mergeMeta.block_rules === listRules.length + 1, "block_rules = list rules + the extra tracker rule");
   const extra = generalRules.find((r) => r.id === mergeMeta.extra_tracker_rule_id);
   assert(extra && JSON.stringify(extra.condition.requestDomains) === JSON.stringify(mergeMeta.extra_tracker_domains), "extra tracker rule");
   assert(Math.max(...generalRules.map((r) => r.id)) === mergeMeta.extra_tracker_rule_id, "extra tracker rule has the highest id");
+});
+
+Deno.test("the URL rules in the packed file match dnr-merge-meta.json and meta.json, and none is a domain rule", () => {
+  assert(Number.isInteger(mergeMeta.url_rule_id_start) && mergeMeta.url_rule_id_start === mergeMeta.block_id_start + listRules.length, "the URL rules start right after the domain rules");
+  assert(urlRules.length === mergeMeta.url_rules && urlRules.length === meta.url_rules.rules, `URL rules ${urlRules.length} vs dnr-merge-meta ${mergeMeta.url_rules} vs meta ${meta.url_rules.rules}`);
+  const n = (t) => urlRules.filter((r) => r.action.type === t).length;
+  assert(n("block") === mergeMeta.url_block_rules && n("block") === meta.url_rules.block, "URL block rules");
+  assert(n("allow") === mergeMeta.url_allow_rules && n("allow") === meta.url_rules.allow, "URL allow rules");
+  assert(n("block") + n("allow") === urlRules.length, "a URL rule is a block or an allow rule");
+  for (const r of urlRules) {
+    assert(r.priority === 1, "URL rule " + r.id + " has the list priority");
+    assert(!("requestDomains" in r.condition) && !("regexFilter" in r.condition), "URL rule " + r.id + " has a field of the domain rules");
+    assert(typeof r.condition.urlFilter === "string" || (r.condition.initiatorDomains || []).length > 0, "URL rule " + r.id + " has no urlFilter and no page scope");
+  }
+  for (const r of listRules) assert(Array.isArray(r.condition.requestDomains) && !("urlFilter" in r.condition), "domain rule " + r.id + " in the URL part");
+  const perList = Object.values(meta.url_rules.lists).reduce((a, l) => a + l.block + l.allow, 0);
+  assert(perList >= urlRules.length, "the per-list counts cover the rules: " + perList);
 });
 
 Deno.test("threat-meta.json matches threat-network.json", () => {
