@@ -10,7 +10,13 @@ import platformSource from "../firefox/src/platform.js" with { type: "text" };
 import accessSource from "../firefox/src/access.js" with { type: "text" };
 import responsesSource from "../firefox/src/responses.js" with { type: "text" };
 import accessPage from "../firefox/src/access.html" with { type: "text" };
-import { firefoxManifest, firefoxVersion, plan, rulesetList, workerImports } from "../scripts/build-firefox.mjs";
+import scriptsSource from "../firefox/src/scripts.js" with { type: "text" };
+import noscriptSource from "../firefox/src/noscript.js" with { type: "text" };
+import panelSource from "../firefox/src/scripts-panel.js" with { type: "text" };
+import settingsSource from "../firefox/src/scripts-settings.js" with { type: "text" };
+import panelPage from "../firefox/src/scripts.html" with { type: "text" };
+import settingsPage from "../firefox/src/scripts-settings.html" with { type: "text" };
+import { firefoxManifest, firefoxVersion, PART_BYTES, plan, rulesetList, splitRules, workerImports } from "../scripts/build-firefox.mjs";
 
 function assert(c, l) { if (!c) throw new Error(l); }
 const M = firefoxManifest(chromeManifest, overlay, workerSource);
@@ -26,7 +32,7 @@ Deno.test("firefox build: Manifest V3 with a background page, no service worker,
 Deno.test("firefox build: the background page loads the Firefox files first, then the worker's importScripts files in order, then the worker", () => {
   const imports = workerImports(workerSource);
   assert(imports.length >= 16 && imports[0] === "src/settings/features.js", "imports: " + imports.slice(0, 2));
-  const want = ["fx/engine.js", "fx/platform.js", "fx/responses.js"].concat(imports, ["src/general-background.js"]);
+  const want = ["fx/engine.js", "fx/platform.js", "fx/responses.js", "fx/scripts.js"].concat(imports, ["src/general-background.js"]);
   assert(JSON.stringify(M.background.scripts) === JSON.stringify(want), "order: " + JSON.stringify(M.background.scripts));
   let threw = false;
   try { workerImports('importScripts("a.js", name);'); } catch { threw = true; }
@@ -54,8 +60,16 @@ Deno.test("firefox build: the Gecko settings Mozilla demands for a new add-on", 
   assert(!("gecko_android" in M.browser_specific_settings), "Android is not declared yet");
 });
 
-Deno.test("firefox build: content scripts, popup, settings page and icons are the Chrome ones", () => {
-  for (const k of ["content_scripts", "action", "icons", "options_ui"]) assert(JSON.stringify(M[k]) === JSON.stringify(chromeManifest[k]), k + " differs from the Chrome manifest");
+Deno.test("firefox build: content scripts, popup, settings page and icons are the Chrome ones; the Firefox build adds one content script and the address-bar button", () => {
+  for (const k of ["action", "icons", "options_ui"]) assert(JSON.stringify(M[k]) === JSON.stringify(chromeManifest[k]), k + " differs from the Chrome manifest");
+  const n = chromeManifest.content_scripts.length;
+  assert(JSON.stringify(M.content_scripts.slice(0, n)) === JSON.stringify(chromeManifest.content_scripts), "the shared content scripts first, unchanged");
+  const extra = M.content_scripts.slice(n);
+  assert(extra.length === 1 && JSON.stringify(extra[0].js) === '["fx/noscript.js"]' && extra[0].all_frames === true && extra[0].run_at === "document_end", "fx/noscript.js: " + JSON.stringify(extra));
+  assert(JSON.stringify(extra[0].matches) === '["http://*/*","https://*/*"]', "websites only");
+  const pa = M.page_action;
+  assert(pa && pa.default_popup === "fx/scripts.html" && JSON.stringify(pa.show_matches) === '["http://*/*","https://*/*"]', "address-bar button: " + JSON.stringify(pa));
+  assert(!("browser_style" in pa), "no browser_style (not in Manifest V3)");
 });
 
 Deno.test("firefox build: the ruleset list for the matcher is the Chrome manifest's static rulesets", () => {
@@ -80,18 +94,28 @@ Deno.test("firefox build: the plan has every Chrome package file at the same pat
   const out = new Deno.Command("python3", { args: ["-I", "scripts/lib/package_files.py", "--root", "."], cwd: new URL("../", import.meta.url) }).outputSync();
   const chromeFiles = new TextDecoder().decode(out.stdout).split(/\r?\n/).filter(Boolean);
   assert(chromeFiles.length > 50, "package list: " + chromeFiles.length);
+  // A ruleset file over the size limit of addons.mozilla.org is in parts instead.
+  const cut = p.rulesets.filter((r) => r.parts).map((r) => r.path);
   for (const f of chromeFiles) {
     const entry = p.files.find((x) => x.to === f);
+    if (cut.includes(f)) { assert(!entry, f + " is in parts, not whole"); continue; }
     assert(entry, "missing in the Firefox build: " + f);
     if (f !== "manifest.json") assert(entry.from === f, f + " is a copy of the same file");
   }
-  for (const f of ["fx/access.html", "fx/access.js", "fx/engine.js", "fx/platform.js", "fx/responses.js", "fx/rules/youtube-responses.json", "fx/rulesets.json", "manifest.json"]) assert(to.includes(f), "missing: " + f);
-  assert(to.length === chromeFiles.length + 7, "no other file: " + to.filter((f) => !chromeFiles.includes(f)));
+  const own = [
+    "fx/access.html", "fx/access.js", "fx/engine.js", "fx/platform.js", "fx/responses.js", "fx/scripts.js", "fx/noscript.js",
+    "fx/scripts.html", "fx/scripts-panel.js", "fx/scripts-settings.html", "fx/scripts-settings.js", "fx/scripts.css",
+    "fx/icons/scripts-on.svg", "fx/icons/scripts-off.svg", "fx/icons/scripts-blocked.svg",
+    "fx/rules/youtube-responses.json", "fx/rules/script-allow.json", "fx/rules/script-owners.json", "fx/rulesets.json",
+  ];
+  for (const f of own.concat("manifest.json")) assert(to.includes(f), "missing: " + f);
+  const parts = p.rulesets.flatMap((r) => r.parts || []);
+  assert(to.length === chromeFiles.length - cut.length + own.length + parts.length, "no other file: " + to.filter((f) => !chromeFiles.includes(f) && !own.includes(f) && !parts.includes(f)));
   assert(JSON.parse(p.files.find((f) => f.to === "manifest.json").text).background.scripts.length === M.background.scripts.length, "the written manifest is the Firefox manifest");
 });
 
 Deno.test("firefox build: the Firefox files ask for no remote code and name no rule-table API of the browser", () => {
-  for (const [name, src] of [["engine.js", engineSource], ["platform.js", platformSource], ["access.js", accessSource], ["responses.js", responsesSource]]) {
+  for (const [name, src] of [["engine.js", engineSource], ["platform.js", platformSource], ["access.js", accessSource], ["responses.js", responsesSource], ["scripts.js", scriptsSource], ["noscript.js", noscriptSource], ["scripts-panel.js", panelSource], ["scripts-settings.js", settingsSource]]) {
     assert(!/\beval\s*\(|new Function\b|importScripts\s*\(\s*["']http/.test(src), name + ": no eval, no new Function, no remote script");
     assert(!/https?:\/\/(?!\*)[a-z0-9.-]+\.[a-z]{2,}/i.test(src.replace(/\/\/.*$/gm, "")), name + ": no web address in code");
   }
@@ -109,4 +133,37 @@ Deno.test("firefox build: the permission panel is a page of the package with no 
   assert(/id="allow"/.test(accessPage) && /getElementById\("allow"\)/.test(accessSource), "the button the script waits for");
   assert(/permissions\.request\(ALL_SITES\)/.test(accessSource) && /origins: \["<all_urls>"\]/.test(accessSource), "asks for all websites");
   assert(/ACCESS_PANEL = "fx\/access\.html"/.test(platformSource), "the platform layer shows this file");
+});
+
+Deno.test("firefox build: the script control pages have no inline script, build no HTML from text, and name only files of the build", () => {
+  const p = plan();
+  const to = new Set(p.files.map((f) => f.to));
+  for (const [name, page, url] of [["scripts.html", panelPage, "fx/scripts.html"], ["scripts-settings.html", settingsPage, "fx/scripts-settings.html"]]) {
+    assert(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(page) && !/\son[a-z]+\s*=/i.test(page), name + ": no inline script or handler");
+    const refs = Array.from(page.matchAll(/(?:src|href)="([^"]+)"/g)).map((m) => new URL(m[1], "https://x.invalid/" + url).pathname.slice(1));
+    assert(refs.length >= 4, name + " refs: " + refs);
+    for (const r of refs) assert(to.has(r), name + " names a file the build has not: " + r);
+  }
+  for (const [name, src] of [["scripts-panel.js", panelSource], ["scripts-settings.js", settingsSource], ["noscript.js", noscriptSource]]) {
+    assert(!/\.(innerHTML|outerHTML)\s*=|insertAdjacentHTML|document\.write/.test(src), name + ": no HTML from text");
+  }
+  assert(/DOMParser\(\)\.parseFromString/.test(noscriptSource) && /importNode/.test(noscriptSource), "noscript.js parses <noscript> as an inert document");
+  assert(/PANEL = "fx\/scripts\.html"/.test(scriptsSource) && M.page_action.default_popup === "fx/scripts.html", "the panel file is the address-bar panel");
+});
+
+Deno.test("firefox build: a ruleset file over the size limit of addons.mozilla.org goes into parts that give the same rules", () => {
+  const rules = Array.from({ length: 50 }, (_, i) => ({ id: i + 1, priority: 1, action: { type: "block" }, condition: { requestDomains: ["h" + i + ".example"] } }));
+  const parts = splitRules(rules, 400);
+  assert(parts.length > 3, "parts: " + parts.length);
+  for (const t of parts) assert(t.length <= 400 || JSON.parse(t).length === 1, "each part under the size");
+  assert(JSON.stringify(parts.flatMap((t) => JSON.parse(t))) === JSON.stringify(rules), "the parts give the rules in order");
+  assert(JSON.stringify(splitRules([], 400)) === '["[]"]', "an empty file is one empty part");
+  const p = plan();
+  for (const f of p.files) {
+    const size = f.text !== undefined ? new TextEncoder().encode(f.text).length : Deno.statSync(new URL("../" + f.from, import.meta.url)).size;
+    if (/\.(js|json|html|css)$/.test(f.to)) assert(size <= 4 * 1024 * 1024, f.to + " is " + size + " bytes: over the 4 MB of addons.mozilla.org");
+  }
+  for (const r of p.rulesets) {
+    if (Deno.statSync(new URL("../" + r.path, import.meta.url)).size > PART_BYTES) assert(Array.isArray(r.parts) && r.parts.length > 1, r.id + " must be in parts");
+  }
 });

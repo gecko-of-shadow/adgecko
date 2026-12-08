@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Adgecko scripts: all sites</title>
+  <link rel="stylesheet" href="../src/popup.css">
+  <link rel="stylesheet" href="scripts.css">
+</head>
+<body class="settings-page">
+  <!-- Script control of the Firefox build: the default for every site, the
+       rules of each site, and the import of a NoScript backup
+       (firefox/src/scripts.js). -->
+  <main>
+    <header class="top">
+      <img src="icons/scripts-on.svg" alt="" width="32" height="32">
+      <h1>Scripts on all sites</h1>
+    </header>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+
+    <section class="card" aria-labelledby="default-title">
+      <p id="default-title" class="card-title">Default for every site</p>
+      <fieldset id="modes" class="modes">
+        <legend>Mode</legend>
+        <label><input type="radio" name="mode" value="off"> Off</label>
+        <label><input type="radio" name="mode" value="balanced"> Balanced</label>
+        <label><input type="radio" name="mode" value="strict"> Strict</label>
+      </fieldset>
+      <p class="note">Off: every script runs. Balanced: a site's own scripts run, and those of the same owner and of known services (captcha, payment, sign-in, video, maps, library CDNs); other sites need your allow. Strict: like NoScript, no script runs until you allow it, except captcha, payment and sign-in.</p>
+      <p class="note">The filter lists always come first: an allow here never lets an ad or a known bad site through. Twitch, YouTube and Kick are never controlled here.</p>
+    </section>
+
+    <section class="card" aria-labelledby="import-title">
+      <p id="import-title" class="card-title">Import from NoScript</p>
+      <p class="note">In NoScript: Options, General, Backup, Export. Choose the file here, or paste its text. Trusted sites become "allowed everywhere", untrusted sites "blocked everywhere".</p>
+      <input id="file" type="file" accept=".txt,.json,application/json,text/plain">
+      <textarea id="paste" aria-label="NoScript export text" placeholder="Or paste the export here"></textarea>
+      <button id="import" type="button" class="primary">Import</button>
+      <p id="import-result" class="note" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card" aria-labelledby="sites-title">
+      <p id="sites-title" class="card-title">Your sites</p>
+      <ul id="sites" class="rows"></ul>
+      <p id="sites-empty" class="note">No site has its own rules yet.</p>
+    </section>
+
+    <section class="card" aria-labelledby="everywhere-title">
+      <p id="everywhere-title" class="card-title">On every site</p>
+      <ul id="everywhere" class="rows"></ul>
+      <p id="everywhere-empty" class="note">Nothing allowed or blocked on every site.</p>
+      <button id="forget-tabs" type="button" class="secondary">Remove all "for this tab" allows</button>
+    </section>
+  </main>
+  <script src="scripts-settings.js"></script>
+</body>
+</html>

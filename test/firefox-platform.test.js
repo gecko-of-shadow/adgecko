@@ -191,3 +191,30 @@ Deno.test("firefox platform: a new background page takes away the warning an old
   w.api.permissions.contains = () => Promise.reject(new Error("no"));
   assert((await w.platform.checkAccess()) === true && /permission check/.test(w.platform.status().error), "a failed check is noted and changes nothing");
 });
+
+Deno.test("firefox platform: a ruleset in parts loads as one, and the worker's fetch of the Chrome path gets the whole array", async () => {
+  const { splitRules } = await import("../scripts/build-firefox.mjs");
+  const { rulesetList } = await import("../scripts/build-firefox.mjs");
+  const manifest = JSON.parse(Deno.readTextFileSync(new URL("../manifest.json", import.meta.url)));
+  const list = rulesetList(manifest);
+  const parts = splitRules(general, 1024 * 1024);
+  const files = {};
+  const g = list.find((r) => r.id === "general");
+  g.parts = parts.map((text, i) => {
+    const p = "fx/rules/parts/general." + (i + 1) + ".json";
+    files[p] = text;
+    return p;
+  });
+  // The Chrome path is not in the package: a read of it would fail.
+  const w = loadFirefoxBackground({ local: structuredClone(LISTS_ON), rulesetList: list, files, failFetch: (p) => p === g.path });
+  await settle();
+  const s = await w.send({ source: "adgecko-fx", type: "status" });
+  assert(parts.length > 3 && s.ready && !s.error, "parts " + parts.length + ", error " + s.error);
+  assert(s.rules.stores["static:general"].applied === general.length, "every rule of the parts is loaded");
+  assert(blocked(await w.request(page("news.example"))), "the lists block from the parts");
+  const res = await w.root.fetch(ORIGIN + "/" + g.path);
+  const rules = await res.json();
+  assert(res.ok && rules.length === general.length && rules[0].id === general[0].id && rules[rules.length - 1].id === general[general.length - 1].id, "the whole array for the worker");
+  const other = await w.root.fetch(ORIGIN + "/src/rules/threat-network.json");
+  assert((await other.json()).length === threat.length, "another file goes to the browser's fetch");
+});

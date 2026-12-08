@@ -45,8 +45,11 @@ Deno.test("firefox responses: every rule compiles and lies inside the listener f
   assert(w.responses.covered(raw), "covered");
   assert(!w.responses.covered([{ id: 1, condition: { requestDomains: ["example.com"], resourceTypes: ["xmlhttprequest"] } }]), "another host is not covered");
   assert(!w.responses.covered([{ id: 1, condition: { requestDomains: ["www.youtube.com"], resourceTypes: ["image"] } }]), "another type is not covered");
+  // The first header listener is the rewriter's; the script control adds one
+  // for documents (firefox/src/scripts.js).
   const l = w.headerListeners[0];
-  assert(w.headerListeners.length === 1 && JSON.stringify(l.extra) === '["blocking","responseHeaders"]', "one blocking listener with headers");
+  assert(w.headerListeners.length === 2 && JSON.stringify(l.extra) === '["blocking","responseHeaders"]', "one blocking listener with headers for the rewrites");
+  assert(JSON.stringify(w.headerListeners[1].filter.types) === '["main_frame","sub_frame"]', "the other one is for documents only");
   assert(l.filter.urls.includes("*://*.youtube.com/*") && !l.filter.urls.includes("<all_urls>"), "YouTube hosts only: " + l.filter.urls);
 });
 

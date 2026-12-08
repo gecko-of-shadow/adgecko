@@ -28,6 +28,12 @@
 //   response     a YouTube player reply (local server, http://youtube.com,
 //                where no YouTube page script runs) reaches the page without
 //                "adPlacements"; with the master switch off it is unchanged
+//   scripts-off / scripts-balanced / scripts-strict
+//                script control (firefox/src/scripts.js) on a test page with
+//                its own script, a script of another site and an inline
+//                script: off runs all three; balanced stops the other site's
+//                script (it never reaches the server); strict stops all
+//                three and shows the page's <noscript> content
 //   --idle       the background page unloads when idle, and the first request
 //                after that is still decided (prints the rule load time)
 // Prints one JSON object. Exit 0 when every check passed, 1 when one failed,
@@ -86,7 +92,7 @@ function freePort() {
 
 // ---- the local server: every test host name ends here -----------------------
 const seen = []; // { host, path }
-function startServer(port, pageHost, adHost, known, frameHost) {
+function startServer(port, pageHost, adHost, known, frameHost, widgetHost) {
   const page = (n) => `<!doctype html><meta charset="utf-8"><title>smoke ${n}</title>
 <div id="AD_300" style="width:30px;height:30px">box</div>
 <img id="own" src="/own.png?n=${n}"><img id="ad" src="http://${adHost}:${port}/pixel.png?n=${n}">
@@ -115,16 +121,31 @@ for (const id of ["own", "ad"]) {
       return;
     }
     const n = new URL(req.url, "http://x").searchParams.get("n") || "0";
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    // One head per answer (a second writeHead throws in Node).
+    const html = () => res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
     if (req.url.startsWith("/youtubei/")) {
       res.writeHead(200, { "Content-Type": "application/json; charset=UTF-8", "Cache-Control": "no-store" });
       res.end('{"playabilityStatus":{"status":"OK"},"adPlacements":[{"x":1}],"adSlots":[{"y":2}],"videoDetails":{"videoId":"smoke"}}');
       return;
     }
+    if (req.url.endsWith(".js") || req.url.includes(".js?")) {
+      res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" });
+      res.end(req.url.startsWith("/w.js") ? "window.__widget = 1;" : "window.__own = 1;");
+      return;
+    }
+    if (req.url.startsWith("/scripts")) {
+      html();
+      res.end(`<!doctype html><meta charset="utf-8"><title>scripts ${n}</title>
+<script src="/own.js?n=${n}"></script><script src="http://${widgetHost}:${port}/w.js?n=${n}"></script>
+<script>window.__inline = 1;</script><noscript><p id="ns">no script</p></noscript>`);
+      return;
+    }
     if (req.url.startsWith("/frame")) {
+      html();
       res.end(`<!doctype html><meta charset="utf-8"><title>frame ${n}</title><div id="AD_300" style="width:30px;height:30px">box</div>`);
       return;
     }
+    html();
     res.end(page(n));
   });
   return new Promise((resolve) => server.listen(port, "127.0.0.1", () => resolve(server)));
@@ -197,8 +218,14 @@ async function main() {
   if (!firefox) fail(2, "no Firefox found: set FIREFOX_PATH to the firefox binary");
   const manifest = JSON.parse(fs.readFileSync(path.join(DIR, "manifest.json"), "utf8"));
   const addonId = manifest.browser_specific_settings.gecko.id;
-  const general = JSON.parse(fs.readFileSync(path.join(DIR, "src/rules/general-network.json"), "utf8"));
-  const threat = JSON.parse(fs.readFileSync(path.join(DIR, "src/rules/threat-network.json"), "utf8"));
+  // A ruleset file over the size limit of addons.mozilla.org is in parts (fx/rulesets.json).
+  const rulesetFiles = JSON.parse(fs.readFileSync(path.join(DIR, "fx/rulesets.json"), "utf8"));
+  const readRuleset = (id) => {
+    const r = rulesetFiles.find((x) => x.id === id);
+    return (r.parts || [r.path]).flatMap((p) => JSON.parse(fs.readFileSync(path.join(DIR, p), "utf8")));
+  };
+  const general = readRuleset("general");
+  const threat = readRuleset("threat");
   // A packed whole-host block rule and a packed threat host, taken from the build.
   const adRule = general.find((r) => r.action.type === "block" && Object.keys(r.condition).length === 1 && r.condition.requestDomains);
   const adHost = adRule.condition.requestDomains.find((d) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) && !/^[0-9.]+$/.test(d));
@@ -206,12 +233,13 @@ async function main() {
   const pageHost = "smoke-page.example";
   const listHosts = (manifest.host_permissions || []).map((h) => { try { return new URL(h.replace("*", "x")).hostname; } catch { return ""; } }).filter(Boolean);
   const frameHost = "smoke-frame.example";
-  const testHosts = [pageHost, adHost, threatHost, frameHost, "youtube.com", "www.twitch.tv", "plain.example"];
+  const widgetHost = "smoke-widget.example";
+  const testHosts = [pageHost, adHost, threatHost, frameHost, widgetHost, "youtube.com", "www.twitch.tv", "plain.example"];
   const localDomains = testHosts.concat(listHosts);
 
   const port = await freePort();
   const bidiPort = await freePort();
-  const server = await startServer(port, pageHost, adHost, new Set(testHosts), frameHost);
+  const server = await startServer(port, pageHost, adHost, new Set(testHosts), frameHost, widgetHost);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "adgecko-fx-smoke-"));
   const prefs = {
     "extensions.webextensions.uuids": JSON.stringify({ [addonId]: UUID }),
@@ -255,7 +283,7 @@ async function main() {
     for (let i = 0; i < 40 && !(s && s.ready); i++) { await sleep(500); s = await status().catch(() => null); }
     out.status = s;
     out.permissions = await bidi.json(ext, "browser.permissions.getAll()").catch((e) => String(e.message));
-    const rulesTotal = general.length + threat.length + JSON.parse(fs.readFileSync(path.join(DIR, "src/rules/ubo-youtube-network.json"), "utf8")).length;
+    const rulesTotal = general.length + threat.length + readRuleset("ubo-youtube").length;
     // hostAccess is undefined in a build older than the permission check.
     check("start", s && s.ready && s.facade && !s.error && s.hostAccess !== false && s.rules.skipped === 0 && s.rules.applied >= rulesTotal, s ? { ready: s.ready, facade: s.facade, hostAccess: s.hostAccess, error: s.error, applied: s.rules.applied, want: rulesTotal, loadMs: s.loadMs } : "no status answer");
 
@@ -322,6 +350,32 @@ async function main() {
     const playerFetch = `fetch("/youtubei/v1/get_watch?prettyPrint=false", { method: "POST", body: "{}" }).then((r) => r.text())`;
     const rewritten = await bidi.json(yt, playerFetch).catch((e) => "error: " + e.message.slice(0, 100));
     check("response", typeof rewritten === "string" && !rewritten.includes('"adPlacements"') && !rewritten.includes('"adSlots"') && rewritten.includes('"videoId":"smoke"'), { body: String(rewritten).slice(0, 160), responses: (await status().catch(() => null) || {}).responses });
+
+    // Script control: off (the default), balanced, strict.
+    const scriptVisit = async () => {
+      const at = seen.length;
+      n++;
+      await bidi.go(tab, `http://${pageHost}:${port}/scripts?n=${n}`);
+      let r = null;
+      for (let i = 0; i < 12; i++) {
+        r = await bidi.json(tab, `({ own: window.__own === 1, widget: window.__widget === 1, inline: window.__inline === 1, noscript: !!document.querySelector("[data-adgecko-noscript] #ns") })`).catch((e) => ({ error: String(e.message).slice(0, 120) }));
+        if (r && (r.inline || r.noscript)) break;
+        await sleep(250);
+      }
+      return Object.assign({ widgetReached: reached(widgetHost, at), ownReached: reached(pageHost, at) }, r);
+    };
+    let sv = await scriptVisit();
+    check("scripts-off", sv.own && sv.widget && sv.inline && !sv.noscript, sv);
+    await setLocal({ fxScripts: { v: 1, mode: "balanced" } });
+    await sleep(1500);
+    sv = await scriptVisit();
+    check("scripts-balanced", sv.own && !sv.widget && !sv.widgetReached && sv.inline, sv);
+    await setLocal({ fxScripts: { v: 1, mode: "strict" } });
+    await sleep(1500);
+    sv = await scriptVisit();
+    check("scripts-strict", !sv.own && !sv.widget && !sv.widgetReached && !sv.inline && sv.noscript, Object.assign(sv, { scripts: (await status().catch(() => null) || {}).scripts }));
+    await setLocal({ fxScripts: { v: 1, mode: "off" } });
+    await sleep(1000);
 
     const settings = before.settings || { v: 1, enabled: true, features: {} };
     await setLocal({ settings: Object.assign({}, settings, { enabled: false }) });

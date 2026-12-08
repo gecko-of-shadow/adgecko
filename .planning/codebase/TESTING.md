@@ -60,7 +60,7 @@ Style: most files define a local `function assert(c, l) { if (!c) throw new Erro
 | File | Purpose |
 |---|---|
 | `fake-chrome-worker.js` | Model of the Chrome service-worker environment for `src/general-background.js`. |
-| `fake-firefox.js` | Model of a Firefox background page: it runs `firefox/src/engine.js`, `firefox/src/platform.js`, `firefox/src/responses.js` and then the real worker, with no `chrome.declarativeNetRequest`, a blocking `webRequest` listener, `moz-extension:` URLs, and an "all websites" permission that a test can take away (`hostAccess`, `setHostAccess`), and response streams (`respond`, `filterResponseData`). `firefox-platform.test.js` and `firefox-responses.test.js` use it. |
+| `fake-firefox.js` | Model of a Firefox background page: it runs `firefox/src/engine.js`, `firefox/src/platform.js`, `firefox/src/responses.js` and then the real worker, with no `chrome.declarativeNetRequest`, a blocking `webRequest` listener, `moz-extension:` URLs, and an "all websites" permission that a test can take away (`hostAccess`, `setHostAccess`), response streams (`respond`, `filterResponseData`), the address-bar button (`pageButton`) and closed tabs (`removeTab`). Options `rulesetList` and `files` replace the rule files. It also runs `firefox/src/scripts.js` (script control). `firefox-platform.test.js`, `firefox-responses.test.js` and `firefox-scripts.test.js` use it. |
 | `feed-world.js` | Fake storage, session rules, fetch and in-memory Ed25519 keys for the feed client tests. |
 | `dnr-matcher.js` | Small declarativeNetRequest matcher: priority, action rank, frame inheritance, domain, type, method, `urlFilter` and `regexFilter`. |
 | `main-source.mjs`, `source-opts.mjs` | `unwrapMain()`, `withYtOpts()`, `withUboOpts()`. |

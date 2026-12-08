@@ -16,6 +16,13 @@
 //   3. It looks whether Firefox lets the add-on see the requests of websites
 //      at all, and says so on the toolbar button when it does not
 //      (checkAccess below).
+//   4. A ruleset file larger than addons.mozilla.org accepts is in parts
+//      (scripts/build-firefox.mjs). This file reads the parts, and answers
+//      the worker's fetch of the Chrome path with the whole array (fetch
+//      below), so the worker runs unchanged.
+//   5. After the lists, it asks the deciders that other Firefox files add
+//      (addDecider: the script control of firefox/src/scripts.js). A decider
+//      can only cancel more; it never lifts a list block.
 //
 // Fail open: when the rules are not loaded in time, or the matcher throws, the
 // request goes through. A broken blocker must not break the web.
@@ -51,9 +58,14 @@ function installGeckoFxPlatform(root, api) {
   let rulesetState = {}; // overrides of "enabled"
   const dynamic = new Map(); // id -> rule
   const session = new Map();
+  const deciders = []; // fn(details, { listBlocked }) -> { cancel: true } | undefined | Promise of one
   const ownOrigin = (() => {
     try { return new URL(api.runtime.getURL("/")).origin; } catch { return ""; }
   })();
+  // The browser's fetch, before start() puts the parts-aware one in its place.
+  const realFetch = typeof root.fetch === "function" ? root.fetch.bind(root) : typeof fetch === "function" ? fetch : null;
+  let listLoaded = () => {};
+  const listReady = new Promise((resolve) => { listLoaded = resolve; });
 
   function noteError(where, e) {
     const text = where + ": " + (e && e.message ? e.message : String(e));
@@ -74,11 +86,36 @@ function installGeckoFxPlatform(root, api) {
   }
   const sessionArea = () => (api.storage && api.storage.session ? api.storage.session : null);
 
+  // The rules of one ruleset: its file, or its parts in order.
+  async function readRuleset(entry) {
+    const paths = Array.isArray(entry.parts) && entry.parts.length ? entry.parts : [entry.path];
+    let out = [];
+    for (const p of paths) {
+      const res = await realFetch(api.runtime.getURL(p));
+      if (!res.ok) throw new Error(p + ": HTTP " + res.status);
+      const rules = await res.json();
+      if (!Array.isArray(rules)) throw new Error(p + ": not a rule array");
+      out = out.concat(rules);
+    }
+    return out;
+  }
+
   async function loadStatic(id) {
     const entry = rulesets.find((r) => r.id === id);
     if (!entry) return;
-    const res = await fetch(api.runtime.getURL(entry.path));
-    engine.setRules("static:" + id, await res.json());
+    engine.setRules("static:" + id, await readRuleset(entry));
+  }
+
+  // fetch for the background page: the Chrome path of a cut ruleset file
+  // gives the whole array (the worker reads src/rules/general-network.json
+  // at a list refresh); everything else goes to the browser's fetch.
+  async function partsFetch(input, init) {
+    const url = typeof input === "string" ? input : input && typeof input.url === "string" ? input.url : String(input);
+    await listReady;
+    const entry = rulesets.find((r) => Array.isArray(r.parts) && r.parts.length && api.runtime.getURL(r.path) === url);
+    if (!entry) return realFetch(input, init);
+    const rules = await readRuleset(entry);
+    return new Response(JSON.stringify(rules), { status: 200, headers: { "Content-Type": "application/json" } });
   }
   const rulesetOn = (r) => (Object.prototype.hasOwnProperty.call(rulesetState, r.id) ? rulesetState[r.id] === true : r.enabled !== false);
 
@@ -87,9 +124,10 @@ function installGeckoFxPlatform(root, api) {
     const got = await storageGet(api.storage.local, [KEY_DYNAMIC, KEY_RULESETS]);
     if (got[KEY_RULESETS] && typeof got[KEY_RULESETS] === "object") rulesetState = got[KEY_RULESETS];
     try {
-      const list = await (await fetch(api.runtime.getURL(RULESETS_FILE))).json();
+      const list = await (await realFetch(api.runtime.getURL(RULESETS_FILE))).json();
       rulesets = Array.isArray(list) ? list.filter((r) => r && typeof r.id === "string" && typeof r.path === "string") : [];
     } catch (e) { noteError("ruleset list", e); }
+    listLoaded();
     await Promise.all(rulesets.filter(rulesetOn).map((r) => loadStatic(r.id).catch((e) => noteError("ruleset " + r.id, e))));
     try {
       const text = got[KEY_DYNAMIC];
@@ -106,7 +144,7 @@ function installGeckoFxPlatform(root, api) {
     state.loadMs = Date.now() - t0;
     state.ready = true;
   }
-  const ready = load().catch((e) => noteError("rule load", e));
+  const ready = load().catch((e) => { noteError("rule load", e); listLoaded(); });
 
   // One rule change at a time, in call order, each after the first load.
   let queue = ready;
@@ -224,9 +262,36 @@ function installGeckoFxPlatform(root, api) {
       initiator: initiator || null,
       frames: type === "main_frame" ? null : frameChain(details),
     });
-    if (res.action !== "block") return {};
-    state.blocked++;
-    return { cancel: true };
+    if (res.action === "block") {
+      state.blocked++;
+      for (const fn of deciders) {
+        try { fn(details, { listBlocked: true }); } catch (e) { noteError("decider", e); }
+      }
+      return { cancel: true };
+    }
+    return askDeciders(details);
+  }
+
+  // The deciders after the lists. Each answer can be a promise (a decider
+  // that is still loading its settings); the request then waits for it.
+  function askDeciders(details) {
+    if (!deciders.length) return {};
+    const answers = [];
+    for (const fn of deciders) {
+      try {
+        const a = fn(details, { listBlocked: false });
+        if (a && typeof a.then === "function") answers.push(a);
+        else if (a && a.cancel) return { cancel: true };
+      } catch (e) {
+        noteError("decider", e);
+      }
+    }
+    if (!answers.length) return {};
+    return Promise.all(answers.map((p) => p.catch(() => undefined))).then((list) => (list.some((a) => a && a.cancel) ? { cancel: true } : {}));
+  }
+
+  function addDecider(fn) {
+    if (typeof fn === "function" && !deciders.includes(fn)) deciders.push(fn);
   }
 
   function onBeforeRequest(details) {
@@ -294,6 +359,7 @@ function installGeckoFxPlatform(root, api) {
       session: session.size,
       rulesets: rulesets.map((r) => ({ id: r.id, on: rulesetOn(r) })),
       responses: root.GeckoFxResponses && typeof root.GeckoFxResponses.status === "function" ? root.GeckoFxResponses.status() : null,
+      scripts: root.GeckoFxScripts && typeof root.GeckoFxScripts.status === "function" ? root.GeckoFxScripts.status() : null,
     };
   }
 
@@ -307,6 +373,7 @@ function installGeckoFxPlatform(root, api) {
   // Start: only in the background page (a test calls the parts by hand).
   function start() {
     root.importScripts = function () {};
+    if (realFetch) root.fetch = partsFetch;
     const a = installFacade(root.chrome);
     const b = root.browser && root.browser !== root.chrome ? installFacade(root.browser) : a;
     state.facade = a && b;
@@ -329,7 +396,7 @@ function installGeckoFxPlatform(root, api) {
     });
   }
 
-  return { start, facade, decide, onBeforeRequest, frameChain, status, checkAccess, rulesetEnabled, site, ready, engine, KEYS: { KEY_DYNAMIC, KEY_RULESETS, KEY_SESSION }, RULESETS_FILE };
+  return { start, facade, decide, addDecider, partsFetch, onBeforeRequest, frameChain, status, checkAccess, rulesetEnabled, site, ready, engine, KEYS: { KEY_DYNAMIC, KEY_RULESETS, KEY_SESSION }, RULESETS_FILE };
 }
 
 if (typeof self !== "undefined" && self.GeckoFxEngine && (self.browser || self.chrome) && (self.browser || self.chrome).webRequest) {

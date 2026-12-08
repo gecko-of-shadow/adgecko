@@ -17,6 +17,7 @@
 import "../../firefox/src/engine.js";
 import platformSource from "../../firefox/src/platform.js" with { type: "text" };
 import responsesSource from "../../firefox/src/responses.js" with { type: "text" };
+import scriptsSource from "../../firefox/src/scripts.js" with { type: "text" };
 import backgroundSource from "../../src/general-background.js" with { type: "text" };
 import { rulesetList } from "../../scripts/build-firefox.mjs";
 
@@ -58,6 +59,9 @@ export function loadFirefoxBackground(opts = {}) {
   const permissionListeners = { added: [], removed: [] };
   // The toolbar button: the global badge text and panel, and every badge call.
   const button = { text: "", popup: null, badge: [] };
+  // The address-bar button (script control): the last icon and title per tab.
+  const pageButton = { icon: {}, title: {} };
+  const tabRemovedListeners = [];
   let lastError;
   const later = (fn) => setTimeout(fn, 1);
   const withErr = (err, cb, ...args) => { lastError = err; try { cb(...args); } finally { lastError = undefined; } };
@@ -130,6 +134,13 @@ export function loadFirefoxBackground(opts = {}) {
       // null puts the manifest's panel back, as in Firefox.
       setPopup(o) { button.popup = o.popup === null ? chromeManifest.action.default_popup : o.popup; return Promise.resolve(); },
     },
+    pageAction: {
+      setIcon(o) { pageButton.icon[o.tabId] = o.path; return Promise.resolve(); },
+      setTitle(o) { pageButton.title[o.tabId] = o.title; return Promise.resolve(); },
+    },
+    tabs: {
+      onRemoved: { addListener(f) { tabRemovedListeners.push(f); } },
+    },
     permissions: {
       contains(p) {
         permissionChecks.push(p);
@@ -161,8 +172,11 @@ export function loadFirefoxBackground(opts = {}) {
     }
     const p = String(url).slice(ORIGIN.length + 1);
     if (opts.failFetch && opts.failFetch(p)) throw new TypeError("NetworkError when attempting to fetch resource.");
+    if (p === "fx/rulesets.json" && opts.rulesetList) return new Response(JSON.stringify(opts.rulesetList));
+    if (opts.files && Object.prototype.hasOwnProperty.call(opts.files, p)) return new Response(opts.files[p]);
     if (p === "fx/rulesets.json") return new Response(JSON.stringify(rulesetList(chromeManifest)));
-    if (p.startsWith("fx/rules/")) return new Response(opts.responseRules ? JSON.stringify(opts.responseRules) : Deno.readTextFileSync(new URL("firefox/rules/" + p.slice(9), ROOT)));
+    if (p === "fx/rules/youtube-responses.json" && opts.responseRules) return new Response(JSON.stringify(opts.responseRules));
+    if (p.startsWith("fx/rules/")) return new Response(Deno.readTextFileSync(new URL("firefox/rules/" + p.slice(9), ROOT)));
     return new Response(Deno.readTextFileSync(new URL(p, ROOT)));
   };
   const warnings = [];
@@ -171,6 +185,7 @@ export function loadFirefoxBackground(opts = {}) {
   const root = {
     GeckoFxEngine: globalThis.GeckoFxEngine,
     get GeckoPublicSuffix() { return globalThis.GeckoPublicSuffix; },
+    get GeckoFeatures() { return globalThis.GeckoFeatures; },
     chrome: api,
     browser: api,
   };
@@ -182,9 +197,16 @@ export function loadFirefoxBackground(opts = {}) {
   const responses = installResponses(root, api, platform);
   root.GeckoFxResponses = responses;
   responses.start();
+  const installScripts = new Function("fetch", "console", "setTimeout", scriptsSource + "\nreturn installGeckoFxScripts;")(fakeFetch, quietConsole, setTimeout);
+  const scripts = installScripts(root, api, platform);
+  root.GeckoFxScripts = scripts;
+  scripts.start();
   if (opts.worker !== false) {
     const importScripts = (...names) => { for (const n of names) (0, eval)(Deno.readTextFileSync(new URL(n, SRC))); };
-    new Function("chrome", "importScripts", "setTimeout", "fetch", "console", backgroundSource)(api, importScripts, () => 0, fakeFetch, quietConsole);
+    // The worker's fetch is the page's global fetch, which the platform layer
+    // replaced in start() (the parts of a cut ruleset file).
+    const pageFetch = (...a) => (typeof root.fetch === "function" ? root.fetch(...a) : fakeFetch(...a));
+    new Function("chrome", "importScripts", "setTimeout", "fetch", "console", backgroundSource)(api, importScripts, () => 0, pageFetch, quietConsole);
   }
   // One request, as Firefox reports it. Returns the listener's answer.
   const request = async (details) => {
@@ -226,7 +248,8 @@ export function loadFirefoxBackground(opts = {}) {
     if (!kept) resolve(undefined);
   });
   return {
-    api, root, platform, responses, local, session, request, respond, send, fetched, warnings, requestListeners, headerListeners, streams, alarms, button, permissionChecks,
+    api, root, platform, responses, scripts, local, session, request, respond, send, fetched, warnings, requestListeners, headerListeners, streams, alarms, button, pageButton, permissionChecks,
+    removeTab: (tabId) => { for (const f of tabRemovedListeners) f(tabId, {}); },
     setHostAccess: (on) => {
       hostAccess = on;
       for (const f of on ? permissionListeners.added : permissionListeners.removed) f({ origins: ["<all_urls>"], permissions: [] });
