@@ -44,6 +44,8 @@ out.marker = globalThis[Symbol.for("gk.u")] === true;
 out.player = await (await fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", { method: "POST" })).json();
 out.reel = await (await fetch("https://www.youtube.com/youtubei/v1/reel/reel_watch_sequence?x=1")).json();
 out.next = await (await fetch("https://www.youtube.com/youtubei/v1/next")).json();
+// JSON.parse of a player response in a wrapper (json-prune with "playerResponse." paths; mobile and embedded nocookie hosts).
+out.parsedPlayer = JSON.parse(JSON.stringify({ playerResponse: { playabilityStatus: { status: "OK" }, adPlacements: [1], adSlots: [2], playerAds: [3] } })).playerResponse;
 out.parsedEntries = JSON.parse(JSON.stringify(served["https://www.youtube.com/youtubei/v1/reel/reel_watch_sequence?x=1"])).entries.length;
 globalThis.ytInitialPlayerResponse = { adPlacements: [1], adSlots: [2], playerAds: [3], videoDetails: { videoId: "x" } };
 out.initial = { adPlacements: ytInitialPlayerResponse.adPlacements, adSlots: ytInitialPlayerResponse.adSlots, playerAds: ytInitialPlayerResponse.playerAds, videoId: ytInitialPlayerResponse.videoDetails.videoId };
