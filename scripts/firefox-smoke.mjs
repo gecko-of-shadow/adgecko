@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Loads the Firefox build in a real Firefox and checks that it works.
 // Optional, not in CI (the CI machine has no Firefox). No package to install:
-// Node 22.4 or later (built-in WebSocket) and a Firefox 142 or later.
+// Node 22.4 or later (built-in WebSocket) and a Firefox 148 or later.
 //
 //   node scripts/build-firefox.mjs
 //   FIREFOX_PATH=<firefox binary> node scripts/firefox-smoke.mjs [--dir dist/firefox] [--headful] [--idle]
@@ -20,6 +20,8 @@
 //                the page's own image does
 //   threat       a navigation to a packed threat host does not reach the server
 //   hide         a leftover ad box (#AD_300) is hidden by the content script
+//   frame-hide   the same box in a frame of another site is hidden too: the
+//                frame knows its top site (location.ancestorOrigins)
 //   page-world   the Twitch page script runs in the page (its version marker)
 //   allow-site   with "Allow this site" on the test site, the ad image loads
 //   master       with the master switch off, the ad image loads; on: blocked
@@ -81,10 +83,11 @@ function freePort() {
 
 // ---- the local server: every test host name ends here -----------------------
 const seen = []; // { host, path }
-function startServer(port, pageHost, adHost, known) {
+function startServer(port, pageHost, adHost, known, frameHost) {
   const page = (n) => `<!doctype html><meta charset="utf-8"><title>smoke ${n}</title>
 <div id="AD_300" style="width:30px;height:30px">box</div>
 <img id="own" src="/own.png?n=${n}"><img id="ad" src="http://${adHost}:${port}/pixel.png?n=${n}">
+<iframe id="fr" src="http://${frameHost}:${port}/frame?n=${n}" width="60" height="60"></iframe>
 <script>
 window.__r = { own: null, ad: null };
 for (const id of ["own", "ad"]) {
@@ -110,6 +113,10 @@ for (const id of ["own", "ad"]) {
     }
     const n = new URL(req.url, "http://x").searchParams.get("n") || "0";
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    if (req.url.startsWith("/frame")) {
+      res.end(`<!doctype html><meta charset="utf-8"><title>frame ${n}</title><div id="AD_300" style="width:30px;height:30px">box</div>`);
+      return;
+    }
     res.end(page(n));
   });
   return new Promise((resolve) => server.listen(port, "127.0.0.1", () => resolve(server)));
@@ -190,12 +197,13 @@ async function main() {
   const threatHost = threat[0].condition.requestDomains.find((d) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) && !/^[0-9.]+$/.test(d));
   const pageHost = "smoke-page.example";
   const listHosts = (manifest.host_permissions || []).map((h) => { try { return new URL(h.replace("*", "x")).hostname; } catch { return ""; } }).filter(Boolean);
-  const testHosts = [pageHost, adHost, threatHost, "www.twitch.tv", "plain.example"];
+  const frameHost = "smoke-frame.example";
+  const testHosts = [pageHost, adHost, threatHost, frameHost, "www.twitch.tv", "plain.example"];
   const localDomains = testHosts.concat(listHosts);
 
   const port = await freePort();
   const bidiPort = await freePort();
-  const server = await startServer(port, pageHost, adHost, new Set(testHosts));
+  const server = await startServer(port, pageHost, adHost, new Set(testHosts), frameHost);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "adgecko-fx-smoke-"));
   const prefs = {
     "extensions.webextensions.uuids": JSON.stringify({ [addonId]: UUID }),
@@ -261,6 +269,20 @@ async function main() {
 
     const hidden = await bidi.json(tab, `getComputedStyle(document.getElementById("AD_300")).display`);
     check("hide", hidden === "none", { display: hidden });
+
+    // The frame of another site: its content script learns the top site from
+    // location.ancestorOrigins and then uses the generic frame sheet.
+    const tree = await bidi.send("browsingContext.getTree", { root: tab });
+    const kids = (tree.contexts && tree.contexts[0] && tree.contexts[0].children) || [];
+    const fr = kids.find((c) => String(c.url).includes(frameHost));
+    let f = null;
+    for (let i = 0; fr && i < 20; i++) {
+      f = await bidi.json(fr.context, `({ ao: Array.from(location.ancestorOrigins || []), display: getComputedStyle(document.getElementById("AD_300")).display })`).catch((e) => ({ error: String(e.message).slice(0, 120) }));
+      if (f && f.display === "none") break;
+      await sleep(250);
+    }
+    const wantTop = `http://${pageHost}:${port}`;
+    check("frame-hide", !!(f && f.display === "none" && f.ao && f.ao[0] === wantTop), fr ? f : { error: "no child frame of " + frameHost, children: kids.map((c) => c.url) });
 
     let pos = seen.length;
     const nav = await bidi.open();

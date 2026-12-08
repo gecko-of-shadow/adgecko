@@ -109,13 +109,12 @@ Open questions that only a real Firefox answers:
 
 In the order of the plan:
 
-1. The top site for frames. Firefox has no `location.ancestorOrigins`, so a frame cannot learn its top site as in Chrome. Until the background page gives it, a frame in Firefox gets no generic hide rules and no fake replies. Both fail on the safe side.
-2. YouTube response rewriting with `webRequest.filterResponseData`. uBlock Origin has filters that work only in Firefox; `scripts/sync-ubo-youtube.mjs` records them as skipped. This needs the permission `webRequestFilterResponse`.
-3. A page that says why a navigation was blocked (now the tab stays where it was).
-4. Signing and the release workflow (section 8).
-5. Twitch playlists rewritten in the background page, so that no hook runs in the Twitch page.
-6. More rule types for the matcher: path filters of the lists, redirects to neutral files, removal of tracking parameters, CNAME uncloaking with the `dns` API. Each one needs its own check for false positives.
-7. Firefox for Android. The overlay does not declare it. addons.mozilla.org lists an add-on for Android only with an empty `browser_specific_settings.gecko_android` object in the manifest; the install itself does not need it ([Extension Workshop, version compatibility](https://extensionworkshop.com/documentation/publish/version-compatibility)). Add it only after a test on Android.
+1. YouTube response rewriting with `webRequest.filterResponseData`. uBlock Origin has filters that work only in Firefox; `scripts/sync-ubo-youtube.mjs` records them as skipped. This needs the permission `webRequestFilterResponse`.
+2. A page that says why a navigation was blocked (now the tab stays where it was).
+3. Signing and the release workflow (section 8).
+4. Twitch playlists rewritten in the background page, so that no hook runs in the Twitch page.
+5. More rule types for the matcher: path filters of the lists, redirects to neutral files, removal of tracking parameters, CNAME uncloaking with the `dns` API. Each one needs its own check for false positives.
+6. Firefox for Android. The overlay does not declare it. addons.mozilla.org lists an add-on for Android only with an empty `browser_specific_settings.gecko_android` object in the manifest; the install itself does not need it ([Extension Workshop, version compatibility](https://extensionworkshop.com/documentation/publish/version-compatibility)). Add it only after a test on Android.
 
 ## 8. Signing and addons.mozilla.org
 
@@ -124,7 +123,8 @@ Firefox release and beta install only an add-on that Mozilla signed. This is tru
 - Two routes: self-distributed (a signed file, no public page) or listed on addons.mozilla.org. The add-on policies apply to both.
 - The add-on id (`gecko.id` in the overlay) is permanent after the first submission. Do not change it.
 - The first submission needs the owner's approval, a Mozilla account and its API key.
-- Data: the manifest declares "none". Firefox 142 is the minimum version because that version has the built-in data consent on desktop and on Android.
+- Data: the manifest declares "none". The built-in data consent needs Firefox 140 on desktop and 142 on Android.
+- Minimum version: Firefox 148, the first version with `location.ancestorOrigins` ([Firefox 148 for developers](https://developer.mozilla.org/Firefox/Releases/148), bug 1085214). The shared content scripts read it to learn the top site of a frame (`src/cosmetic.js`, `src/settings/flags.js`). Every Firefox that Mozilla still updates is newer: the release is 161, and ESR 140 ended in September 2026 (ESR 153 is the current ESR).
 - Notes for the reviewer must name the two vendored files with their source: `src/vendor/vaft.user.js` (pinned to a commit of a fork, `scripts/vendor-pins.json`) and `src/vendor/ubo-youtube.js` (made by `scripts/sync-ubo-youtube.mjs` from uBlock Origin scriptlets). The policy asks for release versions of third-party files. A reviewer can ask for a change.
 - `src/vendor/ubo-youtube.js` is machine-made code. The policy permits that only when Mozilla can review the source it was made from. Plan: a source archive of the commit with each submission (the repository has the generator and its pin), and the command in the notes for the reviewer.
 - `userScripts`: the policy of 2026-12-01 permits it to user script managers only. The overlay removes it (`permissions_remove`), so it cannot reach the Firefox manifest from the Chrome manifest; a test checks it.

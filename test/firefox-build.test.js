@@ -45,7 +45,9 @@ Deno.test("firefox build: request permissions replace declarativeNetRequest, and
 Deno.test("firefox build: the Gecko settings Mozilla demands for a new add-on", () => {
   const g = M.browser_specific_settings.gecko;
   assert(/^@[a-z0-9.-]+$/.test(g.id), "add-on id: " + g.id);
-  assert(Number(g.strict_min_version.split(".")[0]) >= 142, "minimum version with the built-in data consent on desktop and Android: " + g.strict_min_version);
+  // 142: the built-in data consent on desktop and Android. 148: location.ancestorOrigins,
+  // which the shared content scripts read to learn a frame's top site.
+  assert(Number(g.strict_min_version.split(".")[0]) >= 148, "minimum version with ancestorOrigins and the built-in data consent: " + g.strict_min_version);
   assert(JSON.stringify(g.data_collection_permissions) === '{"required":["none"]}', "data collection: none");
   assert(!("gecko_android" in M.browser_specific_settings), "Android is not declared yet");
 });
