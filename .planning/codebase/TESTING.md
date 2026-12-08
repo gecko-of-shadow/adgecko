@@ -64,7 +64,7 @@ Style: most files define a local `function assert(c, l) { if (!c) throw new Erro
 | `main-source.mjs`, `source-opts.mjs` | `unwrapMain()`, `withYtOpts()`, `withUboOpts()`. |
 | `memory-storage.mjs` | In-memory `localStorage` for fixture processes. |
 | `filter-options-cases.json`, `merge-scope-cases.json` | Case tables that the JavaScript runtime and the Python packer share. |
-| `dnr-corpus.json` | 67 requests with an expected result (`allow`, `block`, or `any` for reported only) and a note. `dnr-probe.test.js` and `scripts/dnr-probe.mjs` read it. |
+| `dnr-corpus.json` | 210 requests with an expected result (`allow`, `block`, or `any` for reported only) and a note. `dnr-probe.test.js` and `scripts/dnr-probe.mjs` read it. |
 | `stream-hosts.txt` | Hosts that Twitch, YouTube and Kick need. No threat rule can match them. |
 | `png-reader.js` | Minimal PNG reader for the icon tests. |
 | `threat-cache-mismatch/` | Three list files whose bytes differ from `src/rules/meta.json` on purpose. |
@@ -91,7 +91,7 @@ The worker model `loadWorker(opts)`:
 | Twitch directory, Kick | `twitch-directory-ads`, `stream-hygiene`, `kick` |
 | YouTube script | `youtube-snackbar`, `youtube`, `youtube-sim`, `youtube-decoy`, `youtube-decoy-nav`, `youtube-error-flash`, `youtube-fallback`, `youtube-layers`, `youtube-watchdog-playability`, `youtube-start-times`, `stall`, `stall-decoy`, `race`, `stealth` |
 | uBlock Origin YouTube port | `ubo-youtube`, `ubo-youtube-edge`, `ubo-rpnt-payload` |
-| Network rules and packer | `dnr`, `filter-options`, `packer-options`, `navigation-scope`, `meta-counts`, `hcaptcha-never-block`, `imasdk-never-block`, `final-dnr-fields`, `final-lists-*` (6 files), `wave2-lists-network-options`, `dnr-probe` (the request corpus against the three packed rulesets, with `fixtures/dnr-matcher.js`; the verdict helper and the exit codes of `scripts/dnr-probe.mjs`) |
+| Network rules and packer | `dnr`, `filter-options`, `packer-options`, `navigation-scope`, `meta-counts`, `url-rules` (the URL-rule converter, its guards, the merger and the shipped URL rules), `hosts-list-sites` (runtime and packer decide the same way), `hcaptcha-never-block`, `imasdk-never-block`, `final-dnr-fields`, `final-lists-*` (6 files), `wave2-lists-network-options`, `dnr-probe` (the request corpus against the three packed rulesets, with `fixtures/dnr-matcher.js`; the verdict helper and the exit codes of `scripts/dnr-probe.mjs`) |
 | Cosmetic filtering | `cosmetic`, `cosmetic-filters`, `cosmetic-adopted-sheet`, `cosmetic-feature-gate`, `cosmetic-generichide`, `cosmetic-parse-nesting`, `cosmetic-resync-cost`, `cosmetic-unscoped-root`, `pr12-cosmetic-parent-child-exclusion`, `wave2-lists-cosmetic-pack`, `wave2-perf-cosmetic-index`, `cosmetic-frame-generics`, `cosmetic-grouped-sheet` |
 | Worker and list refresh | `threat-allow-before-packed-allows`, `background-message`, `dnr-queue`, `general-race`, `list-guard`, `list-refresh`, `list-expires-hosts`, `list-toggle-threat`, `storage-alarm`, `worker-restart`, `no-background-fetch`, `final-storage-budget`, `list-exception-allow-rules`, `packed-exception-allows`, `list-data-pack` (packed list payloads: read now, written by a later release; both modes) |
 | Settings and registry | `settings`, `settings-page`, `settings-page-writes`, `flags-port-window`, `wave2-perf-features-idempotent`, `wave2-ux-settings`, `final-upgrade-*` (2 files), `storage-keys` (each storage key literal is in one known list), `settings-narrow-layout` |
@@ -155,7 +155,9 @@ These tests do not check runtime behaviour. They can fail after an edit of a doc
 | `vendor-pin` | The vendored Twitch file equals the pin. The pin sites agree with the pin: `src/vendor/README.md`, `docs/credits.md` ("vaft v68.19.1, MIT"), `docs/how-it-works.md` (") v68.19.1, copied unmodified"), `docs/STORE-REVIEW-NOTES.md` ("vaft 68.19.1, vendored unchanged", "call that runs, at line 548", "`getWasmWorkerJs` (line 634)"), `test/hardening.test.js`, and section 6 of the gate: a conflict version literal equal to the pin, or the read of `scripts/vendor-pins.json` (`docs/proposals/gate-cleanup.patch`). |
 | `playlist` | `src/vendor/README.md` names the file and says "Do not edit it here". |
 | `release-tooling` | The frozen pins, the manifest key list of the gate, the zip byte check, the uBlock Origin commit pin, the drift workflow permissions, the packer refusals, `feed-sign`. |
-| `meta-counts` | `meta.json`, `dnr-merge-meta.json` and `threat-meta.json` agree with the packed rule files. |
+| `meta-counts` | `meta.json`, `dnr-merge-meta.json` and `threat-meta.json` agree with the packed rule files, the URL rules included. |
+| `url-rules` | The shipped URL rules of `general-network.json`: field limits, the budget of `scripts/url-rule-sources.json`, no block on a never-block or stream host, no exception for every host. A repack must keep these. |
+| `hosts-list-sites` | The hosts-list sites as third-party rules in the packed file, and no whole-domain entry under another one. |
 | `packaging` | The derived package list, `REQUIRED` and `ALLOWED_RE` of the gate, the real zip. |
 | `fake-replies-table` | The table block of `src/guards/fake-replies.js` equals the output of `scripts/build-fake-replies.mjs` for `scripts/fake-reply-sources.json` and the packed rules. A repack of `src/rules/` can make it fail. |
 | `dnr-probe` | Each `allow` and `block` case of `test/fixtures/dnr-corpus.json` against the three packed rulesets. A repack of `src/rules/` that blocks a must-allow request, or no longer blocks a must-block request, makes it fail. It also reads the text of `scripts/dnr-probe.mjs` (the shared browser helper, the user agent, the exit codes). |

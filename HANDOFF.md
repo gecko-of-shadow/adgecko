@@ -1,6 +1,19 @@
 # Handoff
 
-Last update: 2026-12-07, YouTube session (embedded players and hide rules; release 0.3.12). Other sessions released from this repository on the same day: read `CHANGELOG.md` for their versions.
+Last update: 2026-12-07, general-sites session (URL rules, hosts-list sites, new list pack; release 0.3.13). Other sessions released from this repository on the same day: read `CHANGELOG.md` for their versions.
+
+## General-sites session (2026-12-07): URL rules, hosts-list sites, new list pack; release 0.3.13
+
+The owner asked for better blocking of ads and spam on ordinary websites.
+
+- **Audit.** Adgecko used only the list lines that name a whole domain. Left out were every filter with a URL pattern and every exception with a path or options (about 18,000 to 25,000 lines of the lists in use). A left-out exception is also a false positive. Second finding: a hosts-format list that names a site's own domain blocked that site's own files on the site.
+- **Built (0.3.13).** URL rules in the static `general` ruleset (`scripts/lib/url-rules.mjs`, `scripts/pack-url-rules.mjs`, `scripts/url-rule-sources.json`; the merger numbers them). Hosts-list sites as third-party blocks, at run time and in the packer. A new list pack. Details and numbers: `CHANGELOG.md`, 0.3.13; `docs/how-it-works.md`, "Other websites".
+- **Owner decision 45: yes, on 2026-12-08** (decision card: "Add lists, raise limit to 11 MB"). It covers the four lists read for URL rules only and the gate's package cap (8,500,000 to 11,000,000 bytes). No other line of the gate changed, no frozen file, no pin.
+- **How the lists were read.** The cloud machine reaches only GitHub's raw file host. The pack ran with `--lists-from` on copies from the publishers' own GitHub mirrors, and Peter Lowe's list came from its own address through the test browser on the owner's PC (hash checked). The next pack on a machine with free network access needs no option.
+- **Checked:** the Deno suite, the release gate, the privacy check. In Chrome for Testing 158 (unpacked, no network): all 19,063 rules loaded, `scripts/dnr-probe.mjs --wait-dynamic-ms 0` passed 196 of 196 asserted requests, `scripts/chrome-smoke.mjs` passed 7 of 7, and 405 sampled URL rules each decided their request.
+- **Not checked:** the installed build in the owner's signed-in Chrome (UNVERIFIED). Real pages with the downloaded lists next to the URL rules. The storage budget did not change (the four new lists are not stored at run time).
+- **Watch for:** a site that breaks after 0.3.13. **Allow this site** turns the URL rules off for it. The rule that decides a request: `scripts/dnr-probe.mjs` with the request in a corpus file. A wrong block is fixed upstream or with a guard in `scripts/lib/url-rules.mjs`, then a new pack.
+- **Next:** the URL rules are as old as the release, so a list pack every few weeks keeps them useful. Possible later: `$redirect` filters (owner decisions 39 to 42), hide rules of the added lists (needs the storage decision, concern H1).
 
 ## YouTube session (2026-12-07): embedded players, hide rules; release 0.3.12
 

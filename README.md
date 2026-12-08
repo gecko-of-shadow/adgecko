@@ -5,8 +5,8 @@
 <img src="icons/icon128-working.png" width="128" height="128" alt="Adgecko icon: a neon purple gecko head on a dark rounded square, its tongue snapping a cluster of pixel squares (an ad)">
 
 **A Chrome extension (Manifest V3) that blocks ads on Twitch, YouTube, Kick and other websites, blocks known malware sites, and stops pages from copying shell commands into your clipboard.**<br>
-Current version: 0.3.12. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
-Get it: download `adgecko-0.3.12.zip` from the newest release, [Adgecko 0.3.12](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.12). Then load it into Chrome (see [Install](#install)).
+Current version: 0.3.13. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
+Get it: download `adgecko-0.3.13.zip` from the newest release, [Adgecko 0.3.13](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.13). Then load it into Chrome (see [Install](#install)).
 
 [Features](#features) · [Install](#install) · [How to use](#how-to-use) · [Privacy and permissions](#privacy-and-permissions) · [Troubleshooting](#troubleshooting) · [Development](#development) · [License](#license-and-brand)
 
@@ -15,7 +15,7 @@ Get it: download `adgecko-0.3.12.zip` from the newest release, [Adgecko 0.3.12](
 ## Features
 
 - ✅ Blocks video ads on Twitch, YouTube and Kick (see the limits below).
-- ✅ Blocks ads on other websites with public ad lists, and hides the empty boxes that the ads leave behind.
+- ✅ Blocks ads on other websites with public ad lists, and hides the empty boxes that the ads leave behind. Since 0.3.13 the list filters for one address on a site (not only for a whole domain) block too, and so do the lists' exceptions that keep sites working: about 16,000 more rules from EasyList, uBlock Origin and AdGuard, in the package. [Details](docs/how-it-works.md#other-websites)
 - ✅ Blocks sites that public malware lists name as known-bad, on every page, without blocking the servers of Twitch, YouTube and Kick themselves. [Details](docs/threat-tier.md)
 - ✅ Stops pages from putting a shell command into your clipboard (the "paste this into Run to verify you" trick).
 - ✅ Optional pop-up guard: blocks pop-ups opened without a click (off by default).
