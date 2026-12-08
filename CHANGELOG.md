@@ -40,7 +40,7 @@ What the audit found: the packed lists already block the usual detector services
 
 ### Tests
 
-- `test/adblock-walls.test.js`: 19 tests. The wall texts seen live match; subscriber, consent, newsletter and login texts do not. On a model of a page: a wall, its cover, the scroll lock and the blur; a modal dialog; a subscriber wall with a lock and a blur stays untouched; a page shell around a wall is never hidden; a small notice; the limit of 6; a wall in a frame. The wiring: the feature entry, the switches, and that the script adds no element, class or attribute.
+- `test/adblock-walls.test.js`: 18 tests. The wall texts seen live match; subscriber, consent, newsletter and login texts do not. On a model of a page: a wall, its cover, the scroll lock and the blur; a modal dialog; a subscriber wall with a lock and a blur stays untouched; a page shell around a wall is never hidden; a small notice; the limit of 6; a wall in a frame. The wiring: the feature entry, the switches, and that the script adds no element, class or attribute.
 - `test/settings.test.js`: the registry has 15 features.
 
 ## 0.3.12 (2026-12-07)
