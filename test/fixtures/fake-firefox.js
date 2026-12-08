@@ -27,6 +27,16 @@ export const UUID = "0f0e0d0c-0b0a-4908-8706-050403020100";
 export const ORIGIN = "moz-extension://" + UUID;
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 export const settle = (ms = 400) => tick(ms);
+// Waits until the background page has done what a test waits for. A fixed
+// wait was too short on the CI machine, where the rule files load slower.
+export async function until(check, label = "condition", ms = 15000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (check()) return;
+    await tick(20);
+  }
+  throw new Error("waited " + ms + " ms in vain for: " + label);
+}
 function concatBytes(parts) {
   const size = parts.reduce((n, p) => n + p.byteLength, 0);
   const all = new Uint8Array(size);

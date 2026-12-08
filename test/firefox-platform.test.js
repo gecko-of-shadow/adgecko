@@ -6,7 +6,7 @@
 import corpus from "./fixtures/dnr-corpus.json" with { type: "json" };
 import threat from "../src/rules/threat-network.json" with { type: "json" };
 import general from "../src/rules/general-network.json" with { type: "json" };
-import { loadFirefoxBackground, ORIGIN, settle } from "./fixtures/fake-firefox.js";
+import { loadFirefoxBackground, ORIGIN, settle, until } from "./fixtures/fake-firefox.js";
 
 function assert(c, l) { if (!c) throw new Error(l); }
 const AD = corpus.cases.find((c) => c.expect === "block" && c.type === "image");
@@ -72,6 +72,7 @@ Deno.test("firefox platform: Allow this site passes the site's requests and noth
   assert(blocked(await w.request(page("news.example"))), "blocked before");
   await w.api.storage.local.set({ siteOverrides: { "news.example": { enabled: false } } });
   await settle();
+  await until(() => /news\.example/.test(local.fxDynamicRules || ""), "the worker stores the allow rule");
   assert(!blocked(await w.request(page("news.example"))), "passed on the allowed site");
   assert(blocked(await w.request(page("other.example"))), "still blocked on another site");
   assert(blocked(await w.request(page("news.example", { url: "https://" + THREAT_HOST + "/x.js", type: "script" }))), "a threat host stays blocked on the allowed site");
@@ -79,6 +80,7 @@ Deno.test("firefox platform: Allow this site passes the site's requests and noth
   assert(stored.some((r) => r.action.type === "allow" && (r.condition.initiatorDomains || []).includes("news.example")), "the allow rule is in storage");
   await w.api.storage.local.set({ siteOverrides: {} });
   await settle();
+  await until(() => !/news\.example/.test(local.fxDynamicRules || ""), "the worker removes the allow rule");
   assert(blocked(await w.request(page("news.example"))), "blocked again after the allow is removed");
 });
 
@@ -86,11 +88,13 @@ Deno.test("firefox platform: the master switch off stops every block, and on bri
   const local = { settings: { v: 1, enabled: false, features: {} }, siteOverrides: {} };
   const w = loadFirefoxBackground({ local });
   await settle();
+  await until(() => w.platform.rulesetEnabled("general") === false && w.platform.rulesetEnabled("threat") === false, "the worker switches the rulesets off");
   assert(!blocked(await w.request(page("news.example"))), "ad host passes with the master switch off");
   assert(!blocked(await w.request({ url: "https://" + THREAT_HOST + "/", type: "main_frame" })), "threat host passes with the master switch off");
   assert(local.fxRulesets && local.fxRulesets.general === false && local.fxRulesets.threat === false, "ruleset state stored: " + JSON.stringify(local.fxRulesets));
   await w.api.storage.local.set({ settings: { v: 1, enabled: true, features: {} } });
   await settle();
+  await until(() => w.platform.rulesetEnabled("general") === true && w.platform.rulesetEnabled("threat") === true, "the worker switches the rulesets on");
   assert(blocked(await w.request(page("news.example"))), "ad host blocked with the master switch on");
   assert(blocked(await w.request({ url: "https://" + THREAT_HOST + "/", type: "main_frame" })), "threat host blocked with the master switch on");
 });
@@ -101,6 +105,7 @@ Deno.test("firefox platform: a new background page starts with the stored rules 
   const session = {};
   const first = loadFirefoxBackground({ local, session });
   await settle();
+  await until(() => /news\.example/.test(local.fxDynamicRules || ""), "the worker stores the allow rule");
   assert(!blocked(await first.request(page("news.example"))), "allowed in the first page");
   // The page unloads; the next one has only the storage. No worker here, so
   // the answer can come from the stored rules alone.

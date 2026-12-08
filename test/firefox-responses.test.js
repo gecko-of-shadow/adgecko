@@ -6,7 +6,7 @@
 // the master switch and the limits work.
 import file from "../firefox/rules/youtube-responses.json" with { type: "json" };
 import meta from "../src/vendor/ubo-youtube-meta.json" with { type: "json" };
-import { loadFirefoxBackground, settle } from "./fixtures/fake-firefox.js";
+import { loadFirefoxBackground, settle, until } from "./fixtures/fake-firefox.js";
 import { collect, splitOptions, toRule } from "../scripts/sync-firefox-youtube.mjs";
 
 function assert(c, l) { if (!c) throw new Error(l); }
@@ -122,11 +122,12 @@ Deno.test("firefox responses: the master switch off stops the rewrites, Allow th
   assert(r.filtered && !r.body.includes('"adPlacements"'), "rewritten with Allow this site on YouTube");
   await w.api.storage.local.set({ settings: { v: 1, enabled: false, features: {} } });
   await settle();
-  assert(w.platform.rulesetEnabled("ubo-youtube") === false, "the worker switched the ruleset off");
+  await until(() => w.platform.rulesetEnabled("ubo-youtube") === false, "the worker switches the ruleset off");
   r = await w.respond(Object.assign({ url: PLAYER }, FROM_YT), BODY);
   assert(!r.filtered && r.body === BODY, "not touched with the master switch off");
   await w.api.storage.local.set({ settings: { v: 1, enabled: true, features: {} } });
   await settle();
+  await until(() => w.platform.rulesetEnabled("ubo-youtube") === true, "the worker switches the ruleset on");
   r = await w.respond(Object.assign({ url: PLAYER }, FROM_YT), BODY);
   assert(r.filtered && !r.body.includes('"adPlacements"'), "rewritten again with the master switch on");
 });
