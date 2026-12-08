@@ -93,6 +93,51 @@
     return prefix + body + suffix;
   }
 
+  // Tokens: runs of ASCII letters and digits, lower case. Since 0.3.17 the
+  // general ruleset has about 16,000 urlFilter rules with no requestDomains;
+  // testing each one's expression for each request took about 3.6 ms a
+  // request. So such a rule is indexed by one token of its filter that every
+  // matching URL must contain as a whole token, and a request tests only the
+  // rules of the tokens of its URL (uBlock Origin does the same).
+  // A token of the filter qualifies only when both of its ends are fixed:
+  // a literal character that is not a letter or digit, a "^" separator, an
+  // anchor ("|", "||") or the end anchor. Next to "*", or at an open end of
+  // the filter, the URL could continue the token, so it does not qualify.
+  // A rule with no such token is tested for each request, as before.
+  const TOKEN_RE = /[A-Za-z0-9]+/g;
+  const COMMON_TOKENS = new Set(["http", "https", "ws", "wss", "www", "com", "net", "org", "js", "html", "php", "jpg", "png", "gif"]);
+
+  function urlFilterToken(filter) {
+    if (typeof filter !== "string") return null;
+    let s = filter;
+    let openLeft = true;
+    let openRight = true;
+    if (s.startsWith("||")) { s = s.slice(2); openLeft = false; }
+    else if (s.startsWith("|")) { s = s.slice(1); openLeft = false; }
+    if (s.endsWith("|")) { s = s.slice(0, -1); openRight = false; }
+    let best = null;
+    let bestScore = -1;
+    TOKEN_RE.lastIndex = 0;
+    for (let m; (m = TOKEN_RE.exec(s));) {
+      const start = m.index;
+      const end = start + m[0].length;
+      if (start === 0 ? openLeft : s[start - 1] === "*") continue;
+      if (end === s.length ? openRight : s[end] === "*") continue;
+      const token = m[0].toLowerCase();
+      const score = (COMMON_TOKENS.has(token) ? 0 : 100) + Math.min(token.length, 50);
+      if (score > bestScore) { best = token; bestScore = score; }
+    }
+    return best;
+  }
+
+  // The tokens of a URL, as urlFilterToken counts them.
+  function urlTokens(url) {
+    const out = new Set();
+    TOKEN_RE.lastIndex = 0;
+    for (let m; (m = TOKEN_RE.exec(url));) out.add(m[0].toLowerCase());
+    return out;
+  }
+
   // One rule in the form that the matcher tests. null: the rule is not applied.
   function compileRule(raw) {
     if (!raw || typeof raw !== "object" || !Number.isInteger(raw.id)) return null;
@@ -116,6 +161,7 @@
       methods: Array.isArray(c.requestMethods) ? new Set(c.requestMethods) : null,
       exMethods: Array.isArray(c.excludedRequestMethods) ? new Set(c.excludedRequestMethods) : null,
       re: null,
+      token: typeof c.urlFilter === "string" ? urlFilterToken(c.urlFilter) : null,
     };
     // An empty list where the format wants at least one entry matches nothing.
     if (c.requestDomains !== undefined && !(rule.domains && rule.domains.length)) return null;
@@ -138,25 +184,58 @@
   // that store's index again.
   function buildStore(rawRules) {
     const byHost = new Map(); // request host -> rule, or an array of rules
-    const generic = []; // rules with no requestDomains
+    const byToken = new Map(); // URL token -> rule, or an array of rules (no requestDomains)
+    const generic = []; // rules with no requestDomains and no token
     let applied = 0;
     let skipped = 0;
+    const add = (map, key, rule) => {
+      const had = map.get(key);
+      if (had === undefined) map.set(key, rule);
+      else if (Array.isArray(had)) { if (had[had.length - 1] !== rule) had.push(rule); }
+      else if (had !== rule) map.set(key, [had, rule]);
+    };
     for (const raw of Array.isArray(rawRules) ? rawRules : []) {
       const rule = compileRule(raw);
       if (!rule) { skipped++; continue; }
       applied++;
-      if (!rule.domains) { generic.push(rule); continue; }
+      if (!rule.domains) {
+        if (rule.token) add(byToken, rule.token, rule);
+        else generic.push(rule);
+        continue;
+      }
       for (const d of rule.domains) {
         if (typeof d !== "string" || !d) continue;
-        const key = d.toLowerCase();
-        const had = byHost.get(key);
-        if (had === undefined) byHost.set(key, rule);
-        else if (Array.isArray(had)) { if (had[had.length - 1] !== rule) had.push(rule); }
-        else if (had !== rule) byHost.set(key, [had, rule]);
+        add(byHost, d.toLowerCase(), rule);
       }
       rule.domains = true; // the index holds the hosts now
     }
-    return { byHost, generic, applied, skipped, hosts: byHost.size };
+    return { byHost, byToken, generic, applied, skipped, hosts: byHost.size, tokens: byToken.size };
+  }
+
+  // Calls fn(rule) for each rule of a store that the request could match:
+  // the rules of its host and parent domains, of its URL tokens, and the rest.
+  function eachCandidate(store, req, fn) {
+    let h = req.host;
+    for (;;) {
+      const hit = store.byHost.get(h);
+      if (hit !== undefined) {
+        if (Array.isArray(hit)) for (const rule of hit) fn(rule);
+        else fn(hit);
+      }
+      const dot = h.indexOf(".");
+      if (dot < 0) break;
+      h = h.slice(dot + 1);
+    }
+    if (store.byToken.size) {
+      if (!req.tokens) req.tokens = urlTokens(req.url);
+      for (const t of req.tokens) {
+        const hit = store.byToken.get(t);
+        if (hit === undefined) continue;
+        if (Array.isArray(hit)) for (const rule of hit) fn(rule);
+        else fn(hit);
+      }
+    }
+    for (const rule of store.generic) fn(rule);
   }
 
   // Everything but the request host, which the index answered.
@@ -185,19 +264,7 @@
 
   // The winning rule of one store for one request, or null.
   function bestInStore(store, req, win) {
-    let h = req.host;
-    for (;;) {
-      const hit = store.byHost.get(h);
-      if (hit !== undefined) {
-        if (Array.isArray(hit)) {
-          for (const rule of hit) if (restMatches(rule, req)) win = better(rule, win);
-        } else if (restMatches(hit, req)) win = better(hit, win);
-      }
-      const dot = h.indexOf(".");
-      if (dot < 0) break;
-      h = h.slice(dot + 1);
-    }
-    for (const rule of store.generic) if (restMatches(rule, req)) win = better(rule, win);
+    eachCandidate(store, req, (rule) => { if (restMatches(rule, req)) win = better(rule, win); });
     return win;
   }
 
@@ -217,20 +284,11 @@
       method: String(request.method || "get").toLowerCase(),
       initiator: request.initiator ? String(request.initiator).toLowerCase() : null,
       third: undefined,
+      tokens: null,
       site: typeof site === "function" ? site : lastTwoLabels,
     };
     const out = new Set();
-    let h = host;
-    for (;;) {
-      const hit = store.byHost.get(h);
-      if (hit !== undefined) {
-        for (const rule of Array.isArray(hit) ? hit : [hit]) if (restMatches(rule, req)) out.add(rule);
-      }
-      const dot = h.indexOf(".");
-      if (dot < 0) break;
-      h = h.slice(dot + 1);
-    }
-    for (const rule of store.generic) if (restMatches(rule, req)) out.add(rule);
+    eachCandidate(store, req, (rule) => { if (restMatches(rule, req)) out.add(rule); });
     return Array.from(out).sort((a, b) => a.id - b.id);
   }
 
@@ -265,7 +323,7 @@
       for (let i = 0; i < frames.length; i++) {
         const host = hostOf(frames[i]);
         if (!host) continue;
-        const docReq = { url: frames[i], host, type: i === 0 ? "main_frame" : "sub_frame", method: "get", initiator: parent || null, third: undefined, site };
+        const docReq = { url: frames[i], host, type: i === 0 ? "main_frame" : "sub_frame", method: "get", initiator: parent || null, third: undefined, tokens: null, site };
         const top = best(docReq);
         if (top && top.action === "allowAllRequests" && (!out || top.priority > out.priority)) out = top;
         if (top && top.action === "block") break; // that frame does not load
@@ -290,6 +348,7 @@
         method: String(request.method || "get").toLowerCase(),
         initiator,
         third: undefined, // a request with no initiator (a typed address) counts as third-party
+        tokens: null, // the URL tokens, worked out for the first store that has a token index
         site,
       };
       let win = best(req);
@@ -302,7 +361,7 @@
     function stats() {
       const out = { stores: {}, applied: 0, skipped: 0, hosts: 0 };
       for (const [name, s] of stores) {
-        out.stores[name] = { applied: s.applied, skipped: s.skipped, hosts: s.hosts };
+        out.stores[name] = { applied: s.applied, skipped: s.skipped, hosts: s.hosts, tokens: s.tokens, untokened: s.generic.length };
         out.applied += s.applied;
         out.skipped += s.skipped;
         out.hosts += s.hosts;
@@ -313,5 +372,5 @@
     return { setRules, evaluate, stats, has: (name) => stores.has(name) };
   }
 
-  root.GeckoFxEngine = Object.freeze({ createEngine, compileRule, buildStore, matchAll, hostOf, hostIn, resourceType, urlFilterSource, TYPE_MAP });
+  root.GeckoFxEngine = Object.freeze({ createEngine, compileRule, buildStore, matchAll, hostOf, hostIn, resourceType, urlFilterSource, urlFilterToken, urlTokens, TYPE_MAP });
 })(typeof self !== "undefined" ? self : globalThis);

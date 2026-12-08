@@ -86,6 +86,61 @@ Deno.test("firefox engine: 1,500 generated requests against the packed rules mat
   assert(allowedByRule > 25, "the run must have requests that an allow rule decides: " + allowedByRule);
 });
 
+Deno.test("firefox engine: a url filter is indexed only by a token that a matching URL must contain whole", () => {
+  const T = E.urlFilterToken;
+  assert(T("/ads/") === "ads", "/ads/");
+  assert(T("||example.com^") === "example", "a common token (com) loses to a rarer one");
+  assert(T("^adserver^") === "adserver", "^ fixes both ends");
+  assert(T("/ad-banner.") === "banner", "the longest fixed token");
+  assert(T("ads*") === null, "open end and *: no token");
+  assert(T("banner*.gif") === null, "next to * and at the open end: no token");
+  assert(T("austrailasale.") === null, "open start: no token");
+  assert(T("|https://x.example/a|") === "example", "the anchors fix the ends");
+  assert(T("||Werbung.de/") === "werbung", "lower case");
+  const tokens = E.urlTokens("https://Sub.Example.com/AD-banner_1.gif?x=%20y");
+  for (const t of ["https", "sub", "example", "com", "ad", "banner", "1", "gif", "x", "20y"]) assert(tokens.has(t), "url token " + t);
+  assert(!tokens.has("banner_1"), "_ splits tokens");
+  // Most url-filter rules of the packed lists are indexed; few are left for every request.
+  const store = E.buildStore(general);
+  assert(store.tokens > 5000, "token buckets: " + store.tokens);
+  assert(store.generic.length < 1000, "rules tested for every request: " + store.generic.length);
+});
+
+Deno.test("firefox engine: URLs made from the url filters of the packed rules match the reference matcher", () => {
+  const rand = rng(1208);
+  const pick = (list) => list[Math.floor(rand() * list.length)];
+  const withFilter = PACKED.filter((r) => typeof r.condition.urlFilter === "string" && !r.condition.requestDomains);
+  assert(withFilter.length > 10000, "url-filter rules: " + withFilter.length);
+  const types = ["script", "image", "xmlhttprequest", "sub_frame", "stylesheet", "other"];
+  const fill = () => pick(["", "x", "1", "-", "/", ".", "_", "a/b"]);
+  let blocked = 0;
+  let tested = 0;
+  for (let i = 0; i < 1500; i++) {
+    const r = pick(withFilter);
+    let f = r.condition.urlFilter;
+    let url;
+    let start = "";
+    if (f.startsWith("||")) { f = f.slice(2); start = "https://" + pick(["", "cdn.", "a.b."]); }
+    else if (f.startsWith("|")) { f = f.slice(1); }
+    else start = "https://" + pick(["news.example", "www.example.org", "cdn.example.net"]) + pick(["/", "/p", "/p/x"]) + fill();
+    if (f.endsWith("|")) f = f.slice(0, -1);
+    const body = f.replace(/\*/g, () => fill()).replace(/\^/g, () => pick(["/", "?", "&"]));
+    url = start + body + (rand() < 0.5 ? "" : fill() + pick(["", "?q=1", "/z.js"]));
+    if (!/^(https?|wss?):\/\//i.test(url)) url = "https://" + url.replace(/^[^a-z0-9]+/i, "");
+    if (rand() < 0.2) url = url.replace(/[a-z]/g, (c) => (rand() < 0.3 ? c.toUpperCase() : c));
+    try { new URL(url); } catch { continue; }
+    tested++;
+    const type = pick(types);
+    const initiator = rand() < 0.2 ? null : pick(["news.example", "www.example.org", "localhost", "a.cdn.example.net"]);
+    const want = reference(PACKED, { url, type, method: "get", initiator, frames: [] });
+    const got = ENGINE.evaluate({ url, type, method: "get", initiator, frames: null });
+    assert(got.action === want.action, `#${i} ${url} ${type} from ${initiator} (from rule ${r.id} ${r.condition.urlFilter}): engine ${got.action} (rule ${got.rule && got.rule.id}), reference ${want.action} (rule ${want.rule && want.rule.id})`);
+    if (got.action === "block") blocked++;
+  }
+  assert(tested > 1400, "valid URLs: " + tested);
+  assert(blocked > 600, "the run must have many blocks by url filter: " + blocked);
+});
+
 Deno.test("firefox engine: an allow rule by initiator beats a list block, a threat block beats it (Allow this site)", () => {
   const engine = packedEngine();
   const blockCase = corpus.cases.find((c) => c.expect === "block" && c.type !== "main_frame");

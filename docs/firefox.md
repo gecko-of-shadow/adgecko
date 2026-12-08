@@ -19,7 +19,7 @@ Why the matcher and not the rule tables:
 
 - Firefox permits 5,000 dynamic declarativeNetRequest rules. Chrome permits 30,000, and the list engine is written for that number.
 - One place decides a request. An allow rule (**Allow this site**, **Allow this domain**, a list exception) is always seen together with the block rules.
-- A host lookup is a hash lookup: about 3 microseconds for one decision against the 213,509 packed hosts (Deno on the build machine, `test/firefox-engine.test.js`).
+- A host lookup is a hash lookup. A URL rule with no host (about 16,000 since 0.3.17) is indexed by one word of its filter that a matching URL must contain whole, as in uBlock Origin; about 240 rules have no such word and are tested for each request. 20,000 decisions against the packed rules took about 1 second (Deno on the build machine, `test/firefox-engine.test.js`); before the word index, 72 seconds.
 - The matcher can get rule types later that a rule table cannot express (section 7).
 - The response rewrites use the same matcher for their conditions (section 4).
 
