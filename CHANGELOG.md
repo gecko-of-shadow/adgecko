@@ -4,6 +4,24 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## 0.3.18 (2026-12-08)
+
+False positives on popular sites (the owner's request: keep improving the blocking on ordinary websites, with checks on popular sites). Two checks of the 0.3.17 rules on 2026-12-08 (`docs/popular-sites-check-2026-12.md`): a host check of the 10,000 most visited sites (Chrome UX Report top list) and real page loads of 181 popular home pages, with every request decided by the test matcher. They found three sites that a hosts-format list (HaGeZi Pro mini) took their own files away from. Nearly all other blocks of a site's own hosts were its analytics and ad servers, blocked by the same lists as in uBlock Origin.
+
+UNVERIFIED as an installed build in the owner's Chrome: the page loads ran in a test browser without the extension, and the rules were applied by `test/fixtures/dnr-matcher.js`, not by Chrome.
+
+### Fixed
+
+- `bleacherreport.com`: its own API (`prd.api.bleacherreport.com`: signed-in state, consent, feature flags, video playback information) was blocked on the site. It now loads there.
+- The AdSense publisher dashboard (`adsense.google.com`) and TikTok Ads Manager (`ads.tiktok.com`) lost their own files. They now load on these sites.
+- Each of these hosts stays blocked inside every other site.
+
+### Added
+
+- `scripts/adgecko-exceptions.txt`: this project's own exceptions list, read at pack time for URL rules only (`scripts/url-rule-sources.json`, entry `adgecko_exceptions` with a `file`; only `@@` lines). Each exception names the site, what broke and the check that found it, and applies on that site's pages only. 3 exceptions; the `general` ruleset has 19,066 rules (was 19,063).
+- `test/own-exceptions.test.js`: the list stays narrow (exceptions only, each on its own site, priority of the list rules, the host still blocked from another site).
+- `docs/popular-sites-check-2026-12.md`: method, numbers and findings of both checks, and what is open.
+
 ## 0.3.17 (2026-12-08)
 
 Ads and spam on ordinary websites (the owner's request of 2026-12-07). An audit against the default lists of uBlock Origin and AdGuard found the largest gap: Adgecko used only the list lines that name a whole domain. A list line with a URL pattern (`||site.example/ads/`, `/adframe.`) blocked nothing, and a list exception with a path or with options lifted nothing, so some blocks were wider than the lists mean them. Both are now in the package as URL rules. The second finding was a false positive: a hosts-format list that names a site's own domain took the site's own files away from the site.

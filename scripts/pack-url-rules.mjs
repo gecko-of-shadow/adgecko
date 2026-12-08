@@ -44,14 +44,20 @@ const TIER = new Set(U.SOURCES.map((s) => s.name));
 const sources = [];
 for (const l of table.lists) {
   let text;
-  try {
-    text = await Deno.readTextFile(new URL(l.name + ".txt", CACHE));
-  } catch (e) {
-    console.error(`list ${l.name} missing from the cache (${e.message}); run scripts/pack-filter-lists.py first`);
+  if (l.file && (TIER.has(l.name) || l.url || l.rules !== "exceptions")) {
+    console.error(`list ${l.name}: a list with a file is this project's own exceptions list (rules "exceptions", no url, not in the list tier)`);
     Deno.exit(1);
   }
-  if (!TIER.has(l.name) && !l.url) {
-    console.error(`list ${l.name} is not in the list tier and has no url in scripts/url-rule-sources.json`);
+  try {
+    // This project's own list is read from the repository, the others from the
+    // list cache of scripts/pack-filter-lists.py.
+    text = await Deno.readTextFile(l.file ? new URL(l.file, ROOT) : new URL(l.name + ".txt", CACHE));
+  } catch (e) {
+    console.error(l.file ? `list ${l.name}: cannot read ${l.file} (${e.message})` : `list ${l.name} missing from the cache (${e.message}); run scripts/pack-filter-lists.py first`);
+    Deno.exit(1);
+  }
+  if (!TIER.has(l.name) && !l.url && !l.file) {
+    console.error(`list ${l.name} is not in the list tier and has no url or file in scripts/url-rule-sources.json`);
     Deno.exit(1);
   }
   sources.push({ name: l.name, text: text.replace(/\r\n/g, "\n"), tier: TIER.has(l.name), rules: l.rules || "all", navigation: !!l.navigation, dropSection: DROPPED_SECTION_RE });

@@ -1,6 +1,15 @@
 # Handoff
 
-Last update: 2026-12-08, general-sites session (URL rules, hosts-list sites, new list pack; release 0.3.17). Before it: 2026-12-08, Twitch session (the break pool; release 0.3.16). Before it: 2026-12-07, adult-sites session (ad landing pages of pop-unders and the pop-up guard on by default; release 0.3.15). Other sessions released from this repository on the same day (Twitch, YouTube, general sites, anti-adblock walls): read `CHANGELOG.md` for their versions.
+Last update: 2026-12-08, general-sites session part 2 (false-positive check on popular sites; 0.3.18 prepared). Before it: 2026-12-08, general-sites session (URL rules, hosts-list sites, new list pack; release 0.3.17). Before it: 2026-12-08, Twitch session (the break pool; release 0.3.16). Before it: 2026-12-07, adult-sites session (ad landing pages of pop-unders and the pop-up guard on by default; release 0.3.15). Other sessions released from this repository on the same day (Twitch, YouTube, general sites, anti-adblock walls): read `CHANGELOG.md` for their versions.
+
+## General-sites session, part 2 (2026-12-08): false-positive check on popular sites; 0.3.18 waits for owner decision 46
+
+- **Checked:** the 10,000 most visited sites by host (Chrome UX Report list) and 181 popular home pages by real page loads on the owner's PC, with every request decided by `test/fixtures/dnr-matcher.js`. Method and numbers: `docs/popular-sites-check-2026-12.md`.
+- **Found:** three sites that HaGeZi Pro mini takes their own files away from (Bleacher Report's API, the AdSense and TikTok ad dashboards). Everything else blocked on a site's own hosts is its analytics and ad servers, as in uBlock Origin.
+- **Built (branch, not merged):** `scripts/adgecko-exceptions.txt` (this project's own exceptions, 3 lines), `test/own-exceptions.test.js`. It is a new URL-rule source, so it waits for owner decision 46 (TODO).
+- **Proposed:** HaGeZi "Fake" for the threat tier (owner decision 47, TODO). Not built.
+- **Not checked:** pages after the home page, sign-in, checkout, video; the installed build (UNVERIFIED).
+- **Next:** after decision 46, merge and release; check more sites with the same method (`docs/popular-sites-check-2026-12.md`, section 5).
 
 ## General-sites session (2026-12-07 and 08): URL rules, hosts-list sites, new list pack; release 0.3.17
 
