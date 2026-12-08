@@ -1,6 +1,17 @@
 # Handoff
 
-Last update: 2026-12-07, YouTube session (embedded players and hide rules, release 0.3.12; YouTube Music and YouTube Kids, release 0.3.13). Other sessions released from this repository on the same day: read `CHANGELOG.md` for their versions.
+Last update: 2026-12-07, news-sites session (ad-blocker walls; release 0.3.14). Before it on the same day: the YouTube session (embedded players and hide rules, release 0.3.12; YouTube Music and YouTube Kids, release 0.3.13). Other sessions released from this repository on the same day: read `CHANGELOG.md` for their versions.
+
+## News-sites session (2026-12-07): "turn off your ad blocker" walls; release 0.3.14
+
+The owner asked for help with news-site blocks. Scope, agreed: ad-blocker walls, detector effects, scroll locks and blur. Not subscriber walls.
+
+- **Audit.** The packed lists block the usual detector hosts already. Nothing handled the wall that a site builds by its own code. uBlock Origin and AdGuard do this with script rules for single sites; the gate forbids the `scripting` permission, and a page-world script cannot read a switch before the page's code runs, so a port of those rules is not possible with a working **Allow this site**.
+- **Built (0.3.14).** The wall remover, feature `adblockWalls`, the last part of `src/cosmetic.js` (`CHANGELOG.md`, 0.3.14; `docs/how-it-works.md`). It is in that file, and not in a file of its own, because the gate's file lists name each shipped file: the owner approved the two list lines on 2026-12-07, but the session's own safety check refused every edit of the gate, so the gate is unchanged.
+- **Live survey.** `scripts/walls-live-harness.js`, run through the Playwright tool on the owner's PC (a visible Chrome, not signed in, no extension). 80 sites: walls gone on 12, no false positive seen. The browser of that tool is shared with other sessions: make an own context, close only that context, never call the tool's browser close, and keep each call under 140 s.
+- **Checked:** the Deno suite, the release gate and the privacy check; the made-up pages in headless Chromium.
+- **Not checked:** an installed build in Chrome; signed in; a live wall in a frame.
+- **Next steps, not started.** (1) The detector libraries by name (FuckAdBlock, BlockAdBlock): a page-world stand-in needs a new file in the guards entry, thus a gate edit by the owner's own hand. No site of the survey used them. (2) A wall remover entry in **Fix this site** (now only **Allow this site** and the settings switch turn it off). (3) The whole-host block of `npttech.com` in the packed rules can touch a login and subscription service of news sites; not examined.
 
 ## YouTube session (2026-12-07): embedded players, hide rules; release 0.3.12
 

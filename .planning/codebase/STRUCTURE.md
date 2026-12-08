@@ -30,7 +30,7 @@ The column "Context" uses these words: SW (service worker), CS-n (content script
 |---|---|---|
 | `general-background.js` | SW (worker file) | Icon state, DNR write queue, settings sync, alarms, message handler, dependencies for the list engine and the feed. |
 | `general-settings.js` | SW | Shared storage key names and helpers (`GeneralSettings`). |
-| `cosmetic.js` | CS-7 | Hides leftover ad boxes on ordinary sites. |
+| `cosmetic.js` | CS-7 | Hides leftover ad boxes on ordinary sites. Its last part takes away "turn off your ad blocker" walls (feature `adblockWalls`). |
 | `cosmetic-hide.css` | FETCH | Bundled generic hide selectors (fallback sheet). |
 | `youtube.js` | CS-4 | YouTube ad removal in the page world and the stuck-start watchdog. |
 | `youtube-ads.css` | CS-3 (CSS) | Hides YouTube feed ad tiles, the Shorts ad card, shopping shelves and one toast. |
