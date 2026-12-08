@@ -1,4 +1,4 @@
-// Ad landing pages (0.3.13). A pop-under or a forced redirect opens a page of
+// Ad landing pages (0.3.14). A pop-under or a forced redirect opens a page of
 // an ad host. A whole-domain rule never matches main_frame, so that page
 // opened. The lists name these hosts with a popup-only filter
 // (`||host^$popup`), which was dropped. popupLandingEntries() in

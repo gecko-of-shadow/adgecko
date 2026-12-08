@@ -1,6 +1,8 @@
 # Handoff
 
-Last update: 2026-12-07, adult-sites session (ad landing pages of pop-unders; release 0.3.13). Other sessions released from this repository on the same day (Twitch, YouTube, general sites, anti-adblock walls): read `CHANGELOG.md` for their versions.
+Last update: 2026-12-07, adult-sites session (ad landing pages of pop-unders; release 0.3.14). Other sessions released from this repository on the same day (Twitch, YouTube, general sites, anti-adblock walls): read `CHANGELOG.md` for their versions.
+
+Before that: 2026-12-07, YouTube session (embedded players and hide rules, release 0.3.12; YouTube Music and YouTube Kids, release 0.3.13). Other sessions released from this repository on the same day: read `CHANGELOG.md` for their versions.
 
 ## YouTube session (2026-12-07): embedded players, hide rules; release 0.3.12
 
@@ -8,13 +10,14 @@ The owner asked for better YouTube ad blocking.
 
 - **Audit.** A sync against uAssets master (`0453b03`) gave no drift: the uBlock Origin layer on the YouTube site equals upstream (37 scriptlet filters, 4 network rules, 1 hide rule). AdGuard and EasyList of the same day were read too. Missing were: the layer in embedded players, a block for `www.youtube-nocookie.com`, and 9 hide rules.
 - **Built (0.3.12).** Two manifest entries for `/embed/` frames of `www.youtube.com` and `www.youtube-nocookie.com` (all frames, uBlock Origin files only); the nocookie host in `scripts/sync-ubo-youtube.mjs`; 9 rules in `src/youtube-ads.css`. Details: `CHANGELOG.md`, 0.3.12. No gate edit, no frozen file.
-- **Checked:** the Deno suite, the release gate and the privacy check.
+- **Built (0.3.13), the owner's choice of 2026-12-07:** YouTube Music and YouTube Kids. One manifest entry runs `src/vendor/ubo-youtube.js` in the top frame of `music.youtube.com` and `www.youtubekids.com` (7 filters each). `youtubeScriptlets` in `src/settings/features.js` names `youtubekids.com` too, so the popup is not "limited" there. No gate edit: the gate's host check reads only the `src/youtube.js` entry.
+- **Checked:** the Deno suite, the release gate and the privacy check, for each of the two releases.
 - **Not checked:** anything in Chrome. The container cannot reach YouTube, and the test browser on the owner's PC was in use by the Twitch session. UNVERIFIED: an ad in an embedded player, the 9 hide rules on the live site.
-- **Next:** a live test of an embedded player with a monetised video (a page with a `youtube.com/embed/` frame and one with `youtube-nocookie.com/embed/`). YouTube Music and YouTube Kids need the owner's word, because the gate refuses these hosts. uBlock Origin 1.75.0 is the pinned scriptlet code; newer tags exist (1.77 betas), a move needs a review of that commit (`docs/UPDATING-DEPENDENCIES.md`).
+- **Next:** a live test of an embedded player with a monetised video (a page with a `youtube.com/embed/` frame and one with `youtube-nocookie.com/embed/`). A live test of YouTube Music and YouTube Kids (signed out shows ads on Music). uBlock Origin 1.75.0 is the pinned scriptlet code; newer tags exist (1.77 betas), a move needs a review of that commit (`docs/UPDATING-DEPENDENCIES.md`).
 
 ## State
 
-- Release 0.3.13 (2026-12-07): the ad page that a pop-under or a forced redirect opens is blocked when the lists name the ad host for pop-ups and a browser list blocks it whole (`CHANGELOG.md`, 0.3.13). The rules come with the downloaded lists (`PARSER_VERSION` 7). The packed lists do not have them yet. UNVERIFIED in Chrome.
+- Release 0.3.14 (2026-12-07): the ad page that a pop-under or a forced redirect opens is blocked when the lists name the ad host for pop-ups and a browser list blocks it whole (`CHANGELOG.md`, 0.3.14). The rules come with the downloaded lists (`PARSER_VERSION` 7). The packed lists do not have them yet. UNVERIFIED in Chrome.
 - Release 0.3.11 (2026-12-07): the version on `main` is 0.3.11 after the merge of #58. It replaces the Twitch stream script with vaft 68.19.1 of a fork. The owner approved the switch, the merge and the release on 2026-12-07 (owner decision 44). The `release` workflow makes the tag `v0.3.11`, the zip and the checksum.
 - Release 0.3.10 (2026-12-07): the version on `main` is 0.3.10 after the merge of the release pull request. It has the Twitch fix of this session and #48, #49, #54 and #55. The `release` workflow makes the tag `v0.3.10`, the zip and the checksum (the owner's word of 2026-12-07: release when all checks pass).
 - Release 0.3.9 (2026-12-07): the version before. It has PRs 45 to 47 and 52. The tag `v0.3.9`, the zip and the checksum were made by the `release` workflow on 2026-12-07: [v0.3.9](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.9). The release before: [v0.3.8](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.8), from commit `3e9f2dc`.
@@ -25,7 +28,7 @@ The owner asked for better YouTube ad blocking.
 - UNVERIFIED: every change of 0.3.8, of 0.3.9, of 0.3.10, of 0.3.11 and of #55 as an installed build in the owner's signed-in Chrome. Seen on 2026-12-07 with 0.3.8 installed: Twitch stream ads were blocked and the player did not freeze.
 - The uBlock Origin YouTube filters on `main` are now from uAssets `1a9e21a` (#45). The weekly drift check should be green again at its next run (not yet seen).
 
-## Adult-sites session (2026-12-07): ad landing pages; release 0.3.13
+## Adult-sites session (2026-12-07): ad landing pages; release 0.3.14
 
 The owner asked for help with the heavy ad spam on adult sites. This session had Deno, Python and a container that reaches only GitHub (not the list hosts, not any site). It worked from the filter lists; it opened no adult site.
 
@@ -33,7 +36,7 @@ What it found:
 
 - **The hosts are covered.** The packed rules block all 354 hosts of EasyList's adult ad-server section, and each large adult ad network that was looked up. No host was added.
 - **The gap was the page that a pop-under opens.** A whole-domain rule never matches `main_frame`, and popup-only filters (`||host^$popup`, 2,478 in EasyList) were dropped. A pop-under script that the site serves itself could open the ad page of a blocked ad host.
-- **Fixed in 0.3.13** for the hosts where the lists leave no doubt (`popupLandingEntries` in `src/general/update.js`; the conditions are in its comment and in `docs/how-it-works.md`). 1,106 hosts with the lists of 2026-12-08 (UTC).
+- **Fixed in 0.3.14** for the hosts where the lists leave no doubt (`popupLandingEntries` in `src/general/update.js`; the conditions are in its comment and in `docs/how-it-works.md`). 1,106 hosts with the lists of 2026-12-08 (UTC).
 - **A false positive, handed to the general-sites session:** `hagezi_pro_mini` names real sites as whole domains (`stripchat.com`, `flirt4free.com`, `adultfriendfinder.com`, also `scoop.it`, `bonanza.com`). On the site itself its own scripts and pictures are blocked. The fix (a registrable domain that only a hosts-format list names gets a third-party scope) is in the list merge and needs a pack.
 
 Checked: the full Deno suite, the release gate and the privacy check, locally and in CI. The runtime function and the packer function gave the same hosts on the real lists.

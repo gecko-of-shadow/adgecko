@@ -145,7 +145,7 @@ function installGeneralAdblockUpdate(target) {
   // 6 (0.3.8): a type-only exception (`@@||host^$xmlhttprequest`) is kept as
   // payload.allowScoped, so every stored copy is parsed again (see
   // exceptionAllows).
-  // 7 (0.3.13): a `$popup,badfilter` line is kept as payload.popupCancel and
+  // 7 (0.3.14): a `$popup,badfilter` line is kept as payload.popupCancel and
   // the host of a pop-up or page exception as payload.popupAllow, so
   // every stored copy is parsed again and the ad landing page entries
   // (popupLandingEntries) are built from complete data.
@@ -569,7 +569,7 @@ function installGeneralAdblockUpdate(target) {
     return h && h.includes(".") ? h : null;
   }
 
-  // Ad landing pages (0.3.13). A pop-under or a forced redirect opens a page
+  // Ad landing pages (0.3.14). A pop-under or a forced redirect opens a page
   // of an ad host. The whole-domain rule of that host does not stop it: a
   // rule without resourceTypes never matches main_frame. The lists say which
   // hosts these are with a popup-only filter (`||host^$popup`), which has no

@@ -4,7 +4,7 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
-## 0.3.13 (2026-12-07)
+## 0.3.14 (2026-12-07)
 
 One change, for sites with heavy ad spam (adult, streaming and download sites): the ad page that a pop-under or a forced redirect opens is now blocked when it is on an ad host that the lists name for pop-ups. Before, only the requests inside a page were blocked for such a host, and the ad page itself opened. The rule is narrow on purpose, so that no site that a person opens on purpose is caught. The new rules come with the downloaded lists (each list is downloaded again one time after the update); the packed lists get them at the next pack. Tested with the offline rule matcher and on the lists of 2026-12-08 (UTC). UNVERIFIED in Chrome.
 
@@ -42,6 +42,28 @@ One change, for sites with heavy ad spam (adult, streaming and download sites): 
 - A typed address of one of these ad hosts is blocked too (Chrome's rule engine cannot tell it from a pop-up). **Allow this domain** on the settings page opens it.
 - The packed rules do not have these rules yet (the pack needs the list hosts, which this session could not reach). After an install or an update, they start with the first list download.
 - Found and not fixed here (it is in the list merge, which other work changes now): a DNS list names some real sites as whole domains, for example `stripchat.com` and `flirt4free.com`. The rule has no first-party or third-party part, so on the site itself its own scripts, styles and pictures are blocked while the page opens. The fix is planned with the next pack.
+
+## 0.3.13 (2026-12-07)
+
+YouTube Music and YouTube Kids (the owner's choice of 2026-12-07). Nothing in this release was seen in Chrome: the container that built it cannot reach these sites.
+
+### Added
+
+- One new manifest entry runs the uBlock Origin page-world bundle (`src/vendor/ubo-youtube.js`) in the top frame of `music.youtube.com` and `www.youtubekids.com`. The bundle has a block for these two hosts with the 7 filters that uBlock Origin has for them (uAssets `0453b034`): they remove `adPlacements`, `adSlots` and `playerAds` from the player data. UNVERIFIED in Chrome: an ad on YouTube Music or YouTube Kids with the installed build.
+- The popup on these two sites no longer says "Malware blocking only". It shows the normal status, the same as on YouTube.
+
+### Not changed
+
+- `src/youtube.js` (the start watchdog), the isolated script and the two hide sheets do not run on these sites.
+- No switch turns the bundle off there, the same as on YouTube. The master switch still stops the YouTube network rules.
+- YouTube Studio and YouTube TV are not covered.
+- The release gate. Its host check reads the `src/youtube.js` entry, and that entry did not change.
+
+### Tests
+
+- `test/ubo-youtube.test.js`: a run of the bundle as each of the two hosts (the ad fields are removed, no hook of the YouTube site is installed) and the shape of the manifest entry.
+- `test/settings.test.js`: the worker's answer to the popup for the two hosts (not limited; the threat tiers and the vendored scriptlets).
+
 ## 0.3.12 (2026-12-07)
 
 YouTube (the owner's request of 2026-12-07: better YouTube ad blocking). A comparison with uBlock Origin (uAssets `0453b03`), AdGuard and EasyList of that day found no missing filter on the YouTube site: the uBlock Origin layer of 0.3.9 equals upstream. The gaps were places where the layer did not run, and some hide rules. Nothing in this release was seen in Chrome: the container that built it cannot reach YouTube.
