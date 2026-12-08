@@ -76,7 +76,8 @@ Deno.test("LICENSES.md is exactly what the packer's write_licenses() writes", as
     "text = Path('src/rules/LICENSES.md').read_text(encoding='utf-8').replace('\\r\\n', '\\n')",
     "at = re.search(r'Packed at: `([^`]+)`', text).group(1)",
     "dig = dict(re.findall(r'### (\\w+)\\n\\n- URL: [^\\n]*\\n- Role: [^\\n]*\\n- SHA-256 of downloaded bytes: `([0-9a-f]+|n/a)`', text))",
-    "sys.stdout.write('MATCH' if mod.write_licenses(dig, at) == text else 'DIFF')",
+    // The digests of the lists read for URL rules only are in the same form.
+    "sys.stdout.write('MATCH' if mod.write_licenses(dig, at, dig) == text else 'DIFF')",
   ].join("\n"));
   assert(out === "MATCH", "src/rules/LICENSES.md differs from write_licenses(): " + out);
 });

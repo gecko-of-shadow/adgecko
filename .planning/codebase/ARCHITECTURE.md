@@ -75,7 +75,8 @@ A higher priority has precedence. Use a new id range only after you read this ta
 
 | Priority | Action | Rules | Ids | Store |
 |---|---|---|---|---|
-| 1 | block | Packed list rules, and one extra tracker rule (the last id) | 100 to 2951 | static `general` |
+| 1 | block | Packed list rules (domain rules), and one extra tracker rule (the last id, 19158 in the pack of 2026-12-08) | 100 to 2863, and the last id | static `general` |
+| 1 | block, allow | Packed URL rules (`scripts/pack-url-rules.mjs`): list filters with a URL pattern as rules with a `urlFilter` and no `requestDomains`, blocks first, then the lists' exceptions with a path or options. Static only: `isPackedUrlRule` keeps them out of the dynamic copies. `url_rule_id_start` in `dnr-merge-meta.json` is the first id. | 2864 to 19157 | static `general` |
 | 1 | block | Refreshed list rules (`LIST_RULE_ID_BASE`, maximum `MAX_LIST_RULES` = 25,000) | 100000 and up | dynamic |
 | 1 | allow | List `@@` exceptions for a host under a blocked parent, or type-only (`exceptionAllows`); after the refreshed blocks, same id series. With the packed lists alone, `syncPackedAllows` writes the packed lists' subdomain exceptions in the same range. Beat the priority-1 blocks of both stores. Not made under a `$important` block on that host, a parent or a subdomain (whole-domain or scoped), or for an exception that an `@@...$badfilter` line withdraws. With the packed lists alone, the same data comes from `packed-cross.json` (`importantScoped`, `cancelAllow`). | 100000 and up | dynamic |
 | 10,000 | allow | **Allow this site**: one rule for each host, matched by `initiatorDomains` | 900000 to 909999 | dynamic |

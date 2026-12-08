@@ -78,13 +78,19 @@ Deno.test("exception allow rules: parent-domain and type-only exceptions are hon
 // The cases of the ignored shipped-ruleset test: with the real packed rules
 // on and the exceptions of the lists, they are no longer blocked.
 Deno.test("exception allow rules over the packed ruleset: 2o7.net subdomains and the New Relic chart embed are not blocked", () => {
-  const packedBlocked = (req) => evaluate(bundled, req).action === "block";
+  // The control reads the domain rules of the packed file. The New Relic
+  // case is no longer in it: newrelic.com is named whole only by a hosts
+  // list, so the pack has it as a third-party block and the site's own
+  // chart embed passes (test/hosts-list-sites.test.js).
+  const domainRules = bundled.filter((r) => Array.isArray(r.condition.requestDomains));
+  const packedBlocked = (req) => evaluate(domainRules, req).action === "block";
+  assert(evaluate(bundled, { url: "https://chart-embed.service.newrelic.com/x", type: "xmlhttprequest", frames: ["docs.newrelic.com"] }).action !== "block", "the packed file does not block the New Relic chart embed on its own site");
   const CASES = [
     { url: "https://alllaw.112.2o7.net/b/ss/x", type: "image", frames: ["www.alllaw.com"] },
     { url: "https://puma.112.2o7.net/b/ss/x", type: "image", frames: ["us.puma.com"] },
     { url: "https://chart-embed.service.newrelic.com/x", type: "xmlhttprequest", frames: ["docs.newrelic.com"] },
   ];
-  assert(CASES.every(packedBlocked), "control: the packed ruleset blocks all three");
+  assert(CASES.filter((c) => /2o7\.net/.test(c.url)).every(packedBlocked), "control: the packed domain rules block the two 2o7.net cases");
   const lists = {
     easyprivacy: "@@||chart-embed.service.newrelic.com^$subdocument,xmlhttprequest\n||newrelic.com^$third-party",
     adguard_base: "@@||alllaw.112.2o7.net^\n@@||puma.112.2o7.net^\n||2o7.net^",

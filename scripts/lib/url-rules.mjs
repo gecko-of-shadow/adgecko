@@ -1,0 +1,347 @@
+// Filter lines with a URL pattern -> declarativeNetRequest rules with a
+// `urlFilter`. Used by scripts/pack-url-rules.mjs (the packer of the URL
+// rules in src/rules/general-network.json) and by the tests.
+//
+// The list tier (src/general/update.js, scripts/pack-filter-lists.py) reads
+// only `||host^` filters. Every other network filter of a list was dropped:
+// `||host/path`, `/generic-path`, `|https://...`, and the `@@` exceptions
+// with a path or with options. This module converts those.
+//
+// Rule: a filter converts exactly, or it is dropped. Never wider.
+//  - The pattern must be a plain Adblock Plus pattern that Chrome reads the
+//    same way: printable ASCII, `||` or `|` only at the start, `|` only at the
+//    end, `^` and `*` anywhere. A regular expression (`/.../`), a host with a
+//    wildcard (`||ads*.example.com/`, `||example.*^`) and a pattern with a
+//    space are dropped.
+//  - The options go through src/general/filter-options.js (convertOptions),
+//    the table of the list tier. An option with no exact DNR form drops the
+//    filter (`redirect=`, `csp=`, `removeparam=`, `popup` alone, ...).
+//  - A block rule never names a never-block host (stream sites, Google API
+//    hosts, captcha hosts), and never blocks opening a page of a
+//    navigation-exempt or stream host.
+//  - An unanchored pattern shorter than MIN_GENERIC characters is dropped
+//    unless the filter names the pages it applies to (`$domain=`).
+//  - `$important` is ignored: an exception of any list still wins. A missed
+//    block, never a wrong block.
+//  - `$match-case` -> isUrlFilterCaseSensitive (Chrome's default is false,
+//    as in the lists).
+//  - A `$popup` filter becomes a block of that navigation (resource type
+//    main_frame: a pop-up is a new top-level page) only when it names a host
+//    that is already a whole-domain block (an ad host), or comes from a
+//    malware list. Chrome cannot tell a pop-up from a link that the user
+//    clicked, so any other `$popup` filter is dropped (`.com/ads?$popup`, or
+//    the affiliate path of a shop): it would refuse pages that people open
+//    on purpose. `$popup` with `$domain=` is dropped too (convertOptions
+//    keeps no navigation block with an initiator).
+//  - An unanchored `$document` filter blocks a navigation only from a
+//    malware list (opt.navigation) and with MIN_NAV_GENERIC characters or
+//    more: the scam-page patterns of the uBlock Origin badware list.
+//  - An exception whose only type is the page itself (`@@||host^$document`)
+//    becomes a plain allow rule for that navigation. It does not switch the
+//    blocking off for the whole page, as it does in Adblock Plus.
+import "../../src/general/filter-options.js";
+
+const FO = globalThis.GeneralFilterOptions;
+export const MIN_GENERIC = 4;
+export const MIN_NAV_GENERIC = 8;
+const POPUP_RE = /^(?:popup|popunder)$/i;
+
+const COSMETIC_RE = /#@?[?$%]?#|#@?\$\?#|##\^|#\+js\(/;
+const OPTIONS_RE = /^~?[a-z0-9_-]+(?:=[^,]*)?(?:,\s*~?[a-z0-9_-]+(?:=[^,]*)?)*$/i;
+const ASCII_RE = /^[\x21-\x7e]+$/;
+const ANCHOR_HOST_RE = /^\|\|([a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)(?=[\^\/:?]|$)/i;
+// "host.example/", ".host.example/" or "://host.example/" at the start of a pattern.
+const LEADING_HOST_RE = /^(?::\/\/|\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)[\/^]/i;
+const MATCH_CASE_RE = /(?:^|,)\s*match-case\s*(?:,|$)/i;
+
+// "pattern$options" -> [pattern, options]. The options start at the last "$"
+// when the text after it reads as an option list.
+export function splitOptions(text) {
+  const i = text.lastIndexOf("$");
+  if (i < 0) return [text, ""];
+  const tail = text.slice(i + 1);
+  if (!tail || !OPTIONS_RE.test(tail)) return [text, ""];
+  return [text.slice(0, i), tail];
+}
+
+// A list pattern -> { urlFilter, host } or null. host: the host of a
+// `||host...` pattern (lower case), else null. urlFilter "" stands for "every
+// URL" (a bare `*`), which the caller keeps only with a `$domain=` scope.
+export function cleanPattern(p0) {
+  let p = String(p0 || "");
+  if (p.length > 1 && p.startsWith("/") && p.endsWith("/")) return null; // regular expression
+  if (p && (!ASCII_RE.test(p) || p.includes("\\"))) return null; // a backslash: a regular expression that was cut
+  const anchored = p.startsWith("||");
+  if (!anchored && !p.startsWith("|")) p = p.replace(/^\*+/, "");
+  p = p.replace(/\*+$/, "");
+  if (p === "" ) return { urlFilter: "", host: null };
+  if (p === "|" || p === "||") return null;
+  const body = p.slice(anchored ? 2 : p.startsWith("|") ? 1 : 0, p.endsWith("|") ? -1 : undefined);
+  if (!body || body.includes("|")) return null;
+  // `|` is the start of the address, so a scheme (or a wildcard) follows it.
+  // `|www.host|` or `|https:///host` matches no address.
+  if (!anchored && p.startsWith("|") && (!/^(?:\*|https?:|wss?:)/i.test(body) || body.includes(":///"))) return null;
+  let host = null;
+  if (anchored) {
+    const m = ANCHOR_HOST_RE.exec(p);
+    if (!m) return null;
+    host = FO.cleanHost(m[1]);
+    if (!host || !host.includes(".")) return null;
+    // `||host` with nothing after the host also matches `host.other.example`.
+    // The lists mean the host: the pattern gets its separator.
+    if (m[0].length === p.length) p += "^";
+  }
+  return { urlFilter: p.replace(/\*{2,}/g, "*"), host };
+}
+
+const hostUnder = (h, d) => h === d || h.endsWith("." + d);
+
+// One list line -> null (not a network filter, or dropped) or
+// { exception, urlFilter, host, key, cancel, matchCase, domainForm, plain }.
+//  key: a filter-options.js scope key ("" = every type but the page itself).
+//  domainForm: the line is `||host^` with or without options (the form the
+//  list tier reads). plain: domainForm without options.
+export function parseLine(raw) {
+  const line = String(raw || "").trim();
+  if (!line || line.startsWith("!") || line.startsWith("[") || line.startsWith("#")) return null;
+  if (COSMETIC_RE.test(line) || line.includes("##") || line.includes("#@#")) return null;
+  const exception = line.startsWith("@@");
+  const [pat, opts0] = splitOptions(exception ? line.slice(2) : line);
+  const clean = cleanPattern(pat);
+  if (!clean) return null;
+  // `$popup`: the navigation of the new page. Other types next to it stay.
+  const optParts = opts0.split(",").map((o) => o.trim()).filter(Boolean);
+  const popup = optParts.some((o) => POPUP_RE.test(o));
+  const opts = popup ? optParts.filter((o) => !POPUP_RE.test(o)).concat("document").join(",") : opts0;
+  const res = FO.convertOptions(opts, { exclusionOnly: true });
+  if (!res) return null;
+  const domainForm = FO.DOMAIN_RE.test(pat);
+  return {
+    exception,
+    urlFilter: clean.urlFilter,
+    host: clean.host,
+    key: res.key,
+    cancel: res.cancel,
+    matchCase: MATCH_CASE_RE.test(opts),
+    domainForm,
+    plain: domainForm && !opts0,
+    popup,
+  };
+}
+
+// The `!#if` lines of the uBlock Origin and AdGuard lists. A list is read as
+// uBlock Origin Lite reads it, the nearest reader to this extension (Chromium,
+// Manifest V3, declarativeNetRequest rules): a name not in this table is
+// false, so a block for another browser, for a phone or for a reader with
+// HTML filtering is left out.
+export const PREPROCESSOR_TRUE = new Set(["env_chromium", "env_mv3", "ext_ublock", "ext_ubol", "cap_user_stylesheet"]);
+
+// The value of one `!#if` expression: names, `!`, `&&`, `||` and brackets.
+// An expression that does not parse is false.
+export function preprocessorValue(expr) {
+  const tokens = String(expr || "").match(/[A-Za-z0-9_]+|&&|\|\||[!()]/g) || [];
+  let i = 0;
+  let bad = false;
+  const primary = () => {
+    const t = tokens[i++];
+    if (t === "!") return !primary();
+    if (t === "(") { const v = or(); if (tokens[i++] !== ")") bad = true; return v; }
+    if (!t || !/^[A-Za-z0-9_]+$/.test(t)) { bad = true; return false; }
+    return PREPROCESSOR_TRUE.has(t);
+  };
+  const and = () => { let v = primary(); while (tokens[i] === "&&") { i++; const r = primary(); v = v && r; } return v; };
+  const or = () => { let v = and(); while (tokens[i] === "||") { i++; const r = and(); v = v || r; } return v; };
+  const v = or();
+  return !bad && i === tokens.length && tokens.length > 0 && v;
+}
+
+// The lines of a list that its `!#if` / `!#else` / `!#endif` lines leave in.
+export function activeLines(text) {
+  const out = [];
+  const stack = []; // { parent, value, inElse }
+  let on = true;
+  for (const raw of String(text || "").split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line.startsWith("!#if ")) {
+      stack.push({ parent: on, value: preprocessorValue(line.slice(5)) });
+      on = on && stack[stack.length - 1].value;
+      continue;
+    }
+    if (line === "!#else") {
+      const top = stack[stack.length - 1];
+      if (top) on = top.parent && !top.value;
+      continue;
+    }
+    if (line === "!#endif") {
+      const top = stack.pop();
+      if (top) on = top.parent;
+      continue;
+    }
+    if (on) out.push(line);
+  }
+  return out;
+}
+
+// The id of a filter for $badfilter and for the duplicate check.
+export function filterId(f) {
+  return (f.exception ? "@@" : "") + f.urlFilter + "\n" + f.key + (f.matchCase ? "\nmc" : "");
+}
+
+// The addresses of a never-block host that a wide block is tried on.
+const NEVER_BLOCK_PATHS = ["/", "/1/api.js", "/a/b.js?c=d", "/a/b.html", "/a.png"];
+
+// A urlFilter as a regular expression (the reading of test/fixtures/dnr-matcher.js).
+export function urlFilterToRegExp(f) {
+  let s = f;
+  let prefix = "";
+  let suffix = "";
+  if (s.startsWith("||")) { prefix = "^[a-z][a-z0-9+.-]*://(?:[^/?#]*\\.)?"; s = s.slice(2); }
+  else if (s.startsWith("|")) { prefix = "^"; s = s.slice(1); }
+  if (s.endsWith("|")) { suffix = "$"; s = s.slice(0, -1); }
+  const body = s.split("").map((c) => (c === "*" ? ".*" : c === "^" ? "(?:[^a-zA-Z0-9_\\-.%]|$)" : c.replace(/[.+?${}()|[\]\\/]/g, "\\$&"))).join("");
+  return new RegExp(prefix + body + suffix, "i");
+}
+
+// A parsed filter -> one DNR rule without an id, or null when a guard drops
+// it. env: { isNeverBlock(host), isNavBlocked(host), blockedWhole(host),
+// isHostName(text): the text reads as a host name, not as a file name;
+// neverBlockHosts: the host suffixes no rule may block }.
+// opt.navigation: the list is a malware list, so an unanchored `$document`
+// filter of MIN_NAV_GENERIC characters or more may block a navigation (the
+// scam-page patterns of the uBlock Origin badware list). From another list
+// such a filter loses its navigation part.
+export function toRule(f, env, opt) {
+  let key = f.key;
+  let parts = key ? FO.parseKey(key) : {};
+  const scoped = !!(parts.i);
+  if (!f.urlFilter && !scoped) return null; // "every URL" needs named pages
+  if (!f.host && f.urlFilter && !f.urlFilter.startsWith("|") && f.urlFilter.replace(/[*^]/g, "").length < MIN_GENERIC && !scoped) return null;
+  if (!f.exception) {
+    if (f.host && env.isNeverBlock(f.host)) return null;
+    const t = parts.t ? parts.t.split(",") : [];
+    const literal = f.urlFilter.replace(/[*^|]/g, "").length;
+    const nav = !!(opt && opt.navigation);
+    const navOk = f.host
+      ? !env.isNavBlocked(f.host) && (!f.popup || nav || env.blockedWhole(f.host))
+      : nav && literal >= MIN_NAV_GENERIC;
+    if (t.includes("main_frame") && !navOk) {
+      // Opening a page is blocked only for a named host that is not exempt.
+      const rest = t.filter((v) => v !== "main_frame");
+      if (!rest.length) return null;
+      key = FO.buildKey(Object.assign({}, parts, { t: rest.join(",") }));
+      parts = FO.parseKey(key);
+    }
+  }
+  const condition = {};
+  if (f.urlFilter) condition.urlFilter = f.urlFilter;
+  Object.assign(condition, FO.keyToCondition(key));
+  if (f.exception && !f.host && f.urlFilter && !f.urlFilter.startsWith("|") && !scoped) {
+    // An exception that names no host and no page would allow its text on
+    // every host. It is narrowed, never widened:
+    //  - the text starts with a host name ("host.example/path"): it is
+    //    anchored to that host ("||host.example/path");
+    //  - else it stays only for requests of the page's own site (the files
+    //    of anti-adblock checks, which a site serves itself). With
+    //    `$third-party` nothing is left, and the exception is dropped.
+    const m = LEADING_HOST_RE.exec(f.urlFilter);
+    const named = m && env.isHostName && env.isHostName(m[1].toLowerCase()) ? m[1].toLowerCase() : null;
+    if (named) condition.urlFilter = "||" + named + f.urlFilter.slice(m[0].length - 1);
+    else if (condition.domainType === "thirdParty") return null;
+    else condition.domainType = "firstParty";
+  }
+  if (!f.exception && !f.host && env.neverBlockHosts && env.neverBlockHosts.length) {
+    // A block without a host that is wide enough to hit the plain address of
+    // a never-block host (`http$domain=page.example` blocks every request of
+    // a page) leaves those hosts out. A narrow pattern (`/ads/banner.`) stays
+    // as the lists have it.
+    const re = f.urlFilter ? urlFilterToRegExp(f.urlFilter) : null;
+    const wide = env.neverBlockHosts.some((h) => NEVER_BLOCK_PATHS.some((p) => !re || re.test("https://" + h + p) || re.test("https://www." + h + p)));
+    if (wide) condition.excludedRequestDomains = Array.from(new Set((condition.excludedRequestDomains || []).concat(env.neverBlockHosts))).sort();
+  }
+  if (f.matchCase && f.urlFilter) condition.isUrlFilterCaseSensitive = true;
+  return { priority: 1, action: { type: f.exception ? "allow" : "block" }, condition };
+}
+
+// Field limits of one rule that Chrome enforces, checked before a rule ships.
+export function ruleProblem(rule) {
+  const c = rule && rule.condition;
+  if (!c || typeof c !== "object") return "no condition";
+  if (!["block", "allow"].includes(rule.action && rule.action.type)) return "action";
+  if (rule.priority !== 1) return "priority";
+  if ("urlFilter" in c) {
+    if (typeof c.urlFilter !== "string" || !c.urlFilter || !ASCII_RE.test(c.urlFilter)) return "urlFilter text";
+    if (c.urlFilter.startsWith("||*")) return "urlFilter starts with ||*";
+  } else if (!(Array.isArray(c.initiatorDomains) && c.initiatorDomains.length)) return "no urlFilter and no initiatorDomains";
+  for (const k of ["initiatorDomains", "excludedInitiatorDomains", "excludedRequestDomains", "resourceTypes", "excludedResourceTypes", "requestMethods", "excludedRequestMethods"]) {
+    if (k in c && !(Array.isArray(c[k]) && c[k].length && c[k].every((v) => typeof v === "string" && v))) return k;
+  }
+  if (c.resourceTypes && c.excludedResourceTypes) return "both type lists";
+  if ("requestDomains" in c || "regexFilter" in c) return "field of another tier";
+  return null;
+}
+
+// sources: [{ name, text, tier, rules, navigation }] in priority order
+// (navigation: see toRule). tier true: a list
+// that the list tier reads too, so its `||host^` block lines and its plain
+// `@@||host^` lines are left to that tier. rules: "all" (default),
+// "exceptions" (only the `@@` lines) or "blocked-exceptions" (only the `@@`
+// lines that name a host with a packed domain block on it, on a parent or on
+// a subdomain: the exceptions that can lift a block of the list tier). env as
+// in toRule, plus blockedWhole(host): the host or a parent is a whole-domain
+// block of the packed list rules (a block rule under it adds nothing and is
+// left out), and blockedAny(host) for "blocked-exceptions".
+// Returns { rules, stats }: rules without ids, blocks first, each group in
+// source order.
+export function buildUrlRules(sources, env) {
+  const parsed = [];
+  const cancelled = new Set();
+  const stats = {};
+  for (const src of sources) {
+    const st = stats[src.name] = { lines: 0, network: 0, converted: 0, block: 0, allow: 0, covered: 0, guarded: 0, duplicate: 0, cancelled: 0, not_wanted: 0 };
+    const mode = src.rules || "all";
+    if (!["all", "exceptions", "blocked-exceptions"].includes(mode)) throw new Error("unknown rules mode of " + src.name + ": " + mode);
+    let dropping = false;
+    for (const line of activeLines(src.text)) {
+      if (line.startsWith("!")) dropping = !!(src.dropSection && src.dropSection.test(line));
+      if (dropping || !line || line.startsWith("!")) continue;
+      st.lines++;
+      const f = parseLine(line);
+      if (!f) continue;
+      st.network++;
+      if (f.cancel) { cancelled.add(filterId(f)); continue; }
+      if (src.tier && f.domainForm && (!f.exception || f.plain)) continue;
+      if (mode !== "all" && (!f.exception || (mode === "blocked-exceptions" && !(f.host && env.blockedAny(f.host))))) { st.not_wanted++; continue; }
+      parsed.push([src.name, f, src]);
+    }
+  }
+  const seen = new Map();
+  const blocks = [];
+  const allows = [];
+  for (const [name, f, src] of parsed) {
+    const st = stats[name];
+    if (cancelled.has(filterId(f))) { st.cancelled++; continue; }
+    st.converted++;
+    const parts = f.key ? FO.parseKey(f.key) : {};
+    if (!f.exception && f.host && env.blockedWhole(f.host) && !(parts.t || "").split(",").includes("main_frame")) { st.covered++; continue; }
+    const rule = toRule(f, env, { navigation: !!src.navigation });
+    if (!rule || ruleProblem(rule)) { st.guarded++; continue; }
+    // Filters that differ only in their `$domain=` pages share one rule.
+    const { initiatorDomains, ...rest } = rule.condition;
+    const id = rule.action.type + "\n" + JSON.stringify(rest) + (initiatorDomains ? "\ni" : "");
+    const prev = seen.get(id);
+    if (prev) {
+      if (initiatorDomains) {
+        const all = new Set(prev.condition.initiatorDomains.concat(initiatorDomains));
+        if (all.size !== prev.condition.initiatorDomains.length) { prev.condition.initiatorDomains = Array.from(all).sort(); st[f.exception ? "allow" : "block"]++; continue; }
+      }
+      st.duplicate++;
+      continue;
+    }
+    seen.set(id, rule);
+    (f.exception ? allows : blocks).push(rule);
+    st[f.exception ? "allow" : "block"]++;
+  }
+  return { rules: blocks.concat(allows), stats };
+}
+
+export { hostUnder };

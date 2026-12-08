@@ -83,8 +83,9 @@ Remote module: four test files import `jsr:@std/assert@1`. Deno must download it
 
 | Script | Runtime | Function | Network |
 |---|---|---|---|
-| `scripts/pack-filter-lists.py` | Python 3; starts Deno | Downloads the eight lists, packs the files in `src/rules/`, then runs the next three scripts. Cache: `scripts/.list-cache/`. | Yes |
-| `scripts/merge-dnr-rules.py` | Python 3 | Merges the stream-site allow rules and the list block rules into `src/rules/general-network.json`. | No |
+| `scripts/pack-filter-lists.py` | Python 3; starts Deno | Downloads the eight lists and the four lists read for URL rules only (`scripts/url-rule-sources.json`), packs the files in `src/rules/`, then runs `scripts/pack-url-rules.mjs` and the next three scripts. `--lists-from <folder>` reads each list from `<folder>/<list name>.txt` (a download made on another machine) and downloads nothing. Cache: `scripts/.list-cache/`. | Yes |
+| `scripts/merge-dnr-rules.py` | Python 3 | Merges the stream-site allow rules, the list block rules and the URL rules into `src/rules/general-network.json`. `--reuse-blocks` takes the domain rules from the shipped file; `--no-url-rules` merges without URL rules. | No |
+| `scripts/pack-url-rules.mjs`, `scripts/lib/url-rules.mjs` | Deno | Builds the URL rules (`scripts/.dnr-cache/url-rules.json`, and `url_rules` in `meta.json`) from the list cache and the packed domain blocks. It stops when the rules are over the budget of `scripts/url-rule-sources.json`. | No |
 | `scripts/pack-cosmetic.mjs` | Deno | Builds `src/rules/cosmetic-rules.json` from the list cache. | No |
 | `scripts/build-threat-rules.mjs` | Deno | Builds the three `threat-*` files from the list cache with the runtime parser. It stops if a list hash does not agree with `meta.json`. | No |
 | `scripts/build-fake-replies.mjs` | Deno | Builds the reply table block in `src/guards/fake-replies.js` from `scripts/fake-reply-sources.json` and the committed packed rules. | No |

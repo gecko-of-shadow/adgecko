@@ -176,7 +176,7 @@ Deno.test("lists failing everywhere: successes merged with packed copies, no 'to
   const d = fakeDeps({ responses: (url) => (/easylist|easyprivacy/.test(url) ? new TypeError("Failed to fetch") : ok(url)) });
   const r = await U.refresh(d, {});
   const st = await d.getState();
-  const packed = bundled.filter((x) => x.action.type === "block" && x.id !== EXTRA_ID).reduce((n, x) => n + x.condition.requestDomains.length, 0);
+  const packed = bundled.filter((x) => x.action.type === "block" && x.id !== EXTRA_ID).reduce((n, x) => n + (x.condition.requestDomains || []).length, 0);
   assert(r.ok && d.staticOn && st.domainCount >= packed, "partial swap keeps packed protection " + JSON.stringify(r));
   assert(/easylist\.to: network error \(Failed to fetch\).*ublockorigin\.github\.io/.test(st.lastErrors.easylist), st.lastErrors.easylist);
 });

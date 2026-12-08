@@ -131,7 +131,7 @@ The file list is derived, not kept by hand. `scripts/lib/package_files.py` adds 
 5. `EXTRA_REQUIRED`: the licence and credit files and `src/vendor/README.md`.
 6. `EXTRA_OPTIONAL`, if the file exists: `src/rules/README.md`, `meta.json`, `threat-meta.json`, `src/vendor/ubo-youtube-meta.json`.
 
-On 2026-12-07, with the vaft stream script, the list has 66 paths (8,116,018 bytes): `manifest.json`, 9 PNG icons and 56 `src/` files. The gate cap is 8,500,000 bytes.
+On 2026-12-07, with the vaft stream script, the list had 66 paths (8,116,018 bytes): `manifest.json`, 9 PNG icons and 56 `src/` files. With the URL rules of 0.3.17 it has 10,306,742 bytes. The gate cap is 11,000,000 bytes (owner decision 45).
 The only tracked `src/` file that is not in the list is `src/rules/never-block-captcha.json`.
 After the pack, the script makes sure that the zip holds exactly the derived list, with the same bytes as the checkout.
 The gate has a second, hand-kept control: the `REQUIRED` array and the `ALLOWED_RE` pattern. `test/packaging.test.js` compares them with the derived list.
@@ -156,6 +156,7 @@ UNVERIFIED: no change and test run proved these steps. They come from the struct
 3. For a threat list, also add the name to `THREAT_LISTS` in `src/threat/compile.js`.
 4. For a list with hide rules, also change `COSMETIC_LISTS` in `scripts/pack-cosmetic.mjs` and in `scripts/pack-filter-lists.py`.
 5. Run `scripts/pack-filter-lists.py` to write the files in `src/rules/` again.
+   For a list that should give URL rules, add it to `scripts/url-rule-sources.json` (a list outside the runtime table also needs `url`, `license` and `role` there, and its host in the gate's URL host list).
 6. Read `scripts/lib/curben_check.py` and `docs/threat-tier.md` before you add a malware or phishing source. Some sources are refused.
 7. Think about the storage quota first (`CONCERNS.md`, H1).
 

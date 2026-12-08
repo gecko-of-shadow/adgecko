@@ -1,100 +1,125 @@
 {
-  "packed_at_utc": "2026-11-14T22:00:32Z",
+  "packed_at_utc": "2026-12-08T04:27:17Z",
   "format": "chrome_declarativeNetRequest_rules_array",
-  "domains_total": 195069,
-  "scoped_entries_total": 18422,
-  "dnr_rules_total": 2851,
+  "domains_total": 154291,
+  "domains_covered_by_parent": 12311,
+  "scoped_entries_total": 50090,
+  "dnr_rules_total": 2764,
   "domains_per_rule": 80,
   "max_dnr_rules_budget": 28000,
   "headroom_note": "Reserve remaining static rule quota for stream-site allow rules (DNR agent).",
   "sources": {
     "peter_lowe": {
       "url": "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext",
-      "sha256": "197ddaa4bbbcf4e435d5eadb903e247864c47894c30f2bd6a015436b7c0a457d",
+      "sha256": "cc4ea07436574b5760713ba314c81f09f3857fc9f912b8e9ddf7e79b934e4fce",
       "role": "ads_trackers",
       "priority": 100,
-      "raw": 3563,
-      "kept": 3559,
+      "raw": 3578,
+      "kept": 2214,
       "skipped_never": 4,
       "scoped_raw": 0,
-      "scoped_kept": 0
+      "scoped_kept": 0,
+      "site_third_party": 1360
     },
     "urlhaus_hosts": {
       "url": "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-hosts-online.txt",
-      "sha256": "1a005904a07ea817764bac436a136eb9b98230711770101a8e3e3394e998420c",
+      "sha256": "7dc221ba6a0d522e722f6eeb65dc9fca1bd914bab10630ccb20a2f3af7314d7a",
       "role": "malware_threat",
       "priority": 90,
-      "raw": 574,
-      "kept": 574,
+      "raw": 624,
+      "kept": 624,
       "skipped_never": 0,
       "scoped_raw": 0,
       "scoped_kept": 0
     },
     "easylist": {
       "url": "https://easylist.to/easylist/easylist.txt",
-      "sha256": "22537bd53aa00c4c850b89a094a71f03811d2ce9454f5c56ec4e079eae67665a",
+      "sha256": "e5eda87ce37c63cb1e97e898d59bfe22d6adb1bd0ce79d7f6b4629dea9310e11",
       "role": "ads",
       "priority": 70,
-      "raw": 44222,
-      "kept": 43868,
+      "raw": 47498,
+      "kept": 47150,
       "skipped_never": 2,
-      "scoped_raw": 2239,
-      "scoped_kept": 1098
+      "scoped_raw": 2235,
+      "scoped_kept": 1999
     },
     "easyprivacy": {
       "url": "https://easylist.to/easylist/easyprivacy.txt",
-      "sha256": "e787a5bb16d5cad180c4033e51b1c62dd1cc3780c40760142655d39e0f7b05ba",
+      "sha256": "54fa20a2e55dc8c0fcb4fc5ae03687a50dbec7803222aa82c6c390e1694ddd04",
       "role": "privacy",
       "priority": 50,
-      "raw": 43436,
-      "kept": 42707,
+      "raw": 43592,
+      "kept": 42863,
       "skipped_never": 7,
-      "scoped_raw": 3973,
-      "scoped_kept": 1571
+      "scoped_raw": 3970,
+      "scoped_kept": 3570
     },
     "hagezi_pro_mini": {
       "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.mini.txt",
-      "sha256": "3420114815982741349501d40d2a9cab5509e08a6cdd60951b7c4801b55ee06c",
+      "sha256": "97e3cb01717e3116273b67c113469369a287c8526a0f1fb1f76c5b96937b8a25",
       "role": "ads_trackers",
       "priority": 40,
-      "raw": 101250,
-      "kept": 80583,
-      "skipped_never": 31,
+      "raw": 90921,
+      "kept": 48267,
+      "skipped_never": 26,
       "scoped_raw": 0,
-      "scoped_kept": 0
+      "scoped_kept": 0,
+      "site_third_party": 27371
     },
     "ublock_badware": {
       "url": "https://ublockorigin.github.io/uAssets/filters/badware.txt",
-      "sha256": "de1598a9466d60ddccfe7a54511201ece53357900c342b8ed9fd344fa965ed10",
+      "sha256": "f3e5949dd433e51b42ec27df53a1836e6498d092a12cfa9fcd3a534d87bc4975",
       "role": "malware_threat",
       "priority": 35,
-      "raw": 1118,
-      "kept": 862,
+      "raw": 1116,
+      "kept": 921,
       "skipped_never": 0,
-      "scoped_raw": 3264,
-      "scoped_kept": 3250
+      "scoped_raw": 3257,
+      "scoped_kept": 3242
     },
     "dandelion_antimalware": {
       "url": "https://raw.githubusercontent.com/DandelionSprout/adfilt/master/Dandelion%20Sprout%27s%20Anti-Malware%20List.txt",
-      "sha256": "e7c7f6bbd7565fd918a8890e3b3520aa6a7f142c22ac0a879bfe46fd76824007",
+      "sha256": "58791b18e547d4e5bb52577d44800bc4093c8cfce010f0ea9a7497d04735e489",
       "role": "malware_threat",
       "priority": 30,
-      "raw": 11729,
-      "kept": 11213,
+      "raw": 11782,
+      "kept": 11263,
       "skipped_never": 0,
-      "scoped_raw": 12028,
-      "scoped_kept": 11986
+      "scoped_raw": 12081,
+      "scoped_kept": 12040
     },
     "adguard_base": {
       "url": "https://filters.adtidy.org/extension/ublock/filters/2_without_easylist.txt",
-      "sha256": "0373107297ba30ff06cdb0d1351b03be0e3b7f021308f22514260d24bd351771",
+      "sha256": "0d60288657ea37a66193d1c9fc3099fb2e60dd1a11f726a29eb0770a8fdd7f4e",
       "role": "ads",
       "priority": 20,
-      "raw": 12749,
-      "kept": 11703,
+      "raw": 14405,
+      "kept": 13300,
       "skipped_never": 3,
-      "scoped_raw": 809,
-      "scoped_kept": 517
+      "scoped_raw": 760,
+      "scoped_kept": 508
+    }
+  },
+  "url_rule_sources": {
+    "ublock_filters": {
+      "url": "https://ublockorigin.github.io/uAssets/filters/filters.min.txt",
+      "sha256": "897de8bf4ba11fe9923274d5898f582733e8a949db203f43c77fe5f6dc4e3243",
+      "role": "ads"
+    },
+    "ublock_unbreak": {
+      "url": "https://ublockorigin.github.io/uAssets/filters/unbreak.min.txt",
+      "sha256": "2070a40bc8f0e0edd44d206e5915bf84541ac830c7a373a311845df48f9e5a1a",
+      "role": "unbreak"
+    },
+    "ublock_quick_fixes": {
+      "url": "https://ublockorigin.github.io/uAssets/filters/quick-fixes.min.txt",
+      "sha256": "a68e58759192a7369249a3e60996e36b3802f1d305d610f81cb68c332056ae65",
+      "role": "ads"
+    },
+    "easylist_notifications": {
+      "url": "https://ublockorigin.github.io/uAssets/thirdparties/easylist-notifications.txt",
+      "sha256": "756ab0e3fd884d16c5c36b1a813531e756e1c3eb2d2d1016ac9552dee4acaea2",
+      "role": "annoyances"
     }
   },
   "never_block_suffixes": [
@@ -144,13 +169,85 @@
     "declarative_net_request": {
       "rule_resources": [
         {
-          "id": "general_network",
+          "id": "general",
           "enabled": true,
           "path": "src/rules/general-network.json"
         }
       ]
     }
   },
-  "general_network_rules_total": 2856,
-  "general_network_merged_at_utc": "2026-11-20T19:52:01Z"
+  "list_input": "local copies of the list addresses (--lists-from)",
+  "url_rules": {
+    "rules": 16294,
+    "block": 11444,
+    "allow": 4850,
+    "bytes": 2232066,
+    "lists": {
+      "easylist": {
+        "rules": "all",
+        "block": 3083,
+        "allow": 564,
+        "covered_by_domain_block": 21,
+        "dropped_by_guard": 164
+      },
+      "ublock_badware": {
+        "rules": "all",
+        "block": 736,
+        "allow": 1,
+        "covered_by_domain_block": 1,
+        "dropped_by_guard": 28
+      },
+      "dandelion_antimalware": {
+        "rules": "all",
+        "block": 193,
+        "allow": 0,
+        "covered_by_domain_block": 0,
+        "dropped_by_guard": 10
+      },
+      "ublock_filters": {
+        "rules": "all",
+        "block": 2507,
+        "allow": 854,
+        "covered_by_domain_block": 238,
+        "dropped_by_guard": 70
+      },
+      "ublock_unbreak": {
+        "rules": "all",
+        "block": 103,
+        "allow": 1133,
+        "covered_by_domain_block": 39,
+        "dropped_by_guard": 2
+      },
+      "ublock_quick_fixes": {
+        "rules": "all",
+        "block": 11,
+        "allow": 14,
+        "covered_by_domain_block": 1,
+        "dropped_by_guard": 5
+      },
+      "adguard_base": {
+        "rules": "all",
+        "block": 4596,
+        "allow": 2891,
+        "covered_by_domain_block": 139,
+        "dropped_by_guard": 76
+      },
+      "easylist_notifications": {
+        "rules": "all",
+        "block": 446,
+        "allow": 16,
+        "covered_by_domain_block": 29,
+        "dropped_by_guard": 1
+      },
+      "easyprivacy": {
+        "rules": "blocked-exceptions",
+        "block": 0,
+        "allow": 472,
+        "covered_by_domain_block": 0,
+        "dropped_by_guard": 0
+      }
+    }
+  },
+  "general_network_rules_total": 19063,
+  "general_network_merged_at_utc": "2026-12-08T04:27:19Z"
 }

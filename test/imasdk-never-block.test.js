@@ -41,7 +41,7 @@ Deno.test("runtime: imasdk.googleapis.com is not never-blocked, the rest of goog
   assert(JSON.stringify(U.NEVER_BLOCK_EXCEPTIONS) === JSON.stringify(EXC), "exceptions: " + JSON.stringify(U.NEVER_BLOCK_EXCEPTIONS));
   for (const h of EXC) assert(!U.isNeverBlock(h) && !U.isNeverBlock("a." + h) && !U.isNeverBlock(h.toUpperCase() + "."), h + " must stay blockable");
   for (const h of STILL_PROTECTED) assert(U.isNeverBlock(h), h + " must stay never-block");
-  const merged = U.mergeDomains({ peter_lowe: ["imasdk.googleapis.com", "youtubei.googleapis.com", "fonts.googleapis.com", "ads.example"] });
+  const merged = U.mergeDomains({ easylist: ["imasdk.googleapis.com", "youtubei.googleapis.com", "fonts.googleapis.com", "ads.example"] });
   assert(JSON.stringify(merged) === '["imasdk.googleapis.com","ads.example"]', "mergeDomains: " + JSON.stringify(merged));
   // The threat tier never protected the SDK host, so the protected-hits guard does not count it either.
   const PH = globalThis.GeckoProtectedHosts;

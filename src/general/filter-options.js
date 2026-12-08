@@ -137,7 +137,11 @@
   }
 
   // Options string (with or without the leading "$") -> { key, cancel } or null.
-  function convertOptions(opts) {
+  // `opt.exclusionOnly` (the URL-rule packer, scripts/lib/url-rules.mjs): keep
+  // an exclusion-only `$domain=~a.com` scope. A rule with a URL pattern has an
+  // exact DNR form for it (excludedInitiatorDomains), and that packer converts
+  // the path exceptions too. The list tier never passes it.
+  function convertOptions(opts, opt) {
     const raw = String(opts || "").replace(/^\$/, "").trim();
     if (!raw) return { key: "", cancel: false };
     const types = new Set();
@@ -224,7 +228,7 @@
     // the widest form. The path / option exceptions that limit such filters
     // upstream (EasyPrivacy `@@||adobedtm.com/launch-$script`) cannot be
     // expressed here, so it stays dropped as in 0.3.4 (final review #0).
-    if (hadInitiator && !hadIncl) return null;
+    if (hadInitiator && !hadIncl && !(opt && opt.exclusionOnly)) return null;
     // Mixed $method=post|~get has no exact DNR form.
     if (methods.size && exMethods.size) return null;
     let t = Array.from(types);

@@ -1,11 +1,11 @@
 {
-  "merged_at_utc": "2026-11-20T19:52:01Z",
+  "merged_at_utc": "2026-12-08T04:27:19Z",
   "ruleset_id": "general",
   "path": "src/rules/general-network.json",
   "allow_rules": 3,
-  "block_rules": 2852,
+  "block_rules": 2765,
   "youtube_ad_block_rules": 1,
-  "rule_count": 2856,
+  "rule_count": 19063,
   "exclusion_priority": 2000000,
   "site_domains": [
     "twitch.tv",
@@ -26,7 +26,12 @@
   ],
   "block_id_start": 100,
   "source_blocks": "scripts/pack-filter-lists.py",
-  "extra_tracker_rule_id": 2951,
+  "url_rule_id_start": 2864,
+  "url_rules": 16294,
+  "url_block_rules": 11444,
+  "url_allow_rules": 4850,
+  "source_url_rules": "scripts/pack-url-rules.mjs",
+  "extra_tracker_rule_id": 19158,
   "extra_tracker_domains": [
     "facebook.net",
     "fundingchoicesmessages.google.com",
