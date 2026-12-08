@@ -42,7 +42,7 @@ function loadWorker(rec = { badges: [], session: {} }) {
       updateEnabledRulesets(_o, cb) { if (cb) cb(); },
     },
     action: {
-      setIcon(_o, cb) { if (cb) cb(); }, setTitle() {},
+      setIcon(_o, cb) { if (cb) cb(); }, setTitle(o, cb) { if (o && typeof o.tabId === "number") (rec.titles = rec.titles || []).push([o.tabId, o.title]); if (cb) cb(); },
       setBadgeText(o, cb) { rec.badges.push(["text", o.tabId, o.text]); (rec.shown = rec.shown || {})[o.tabId] = o.text; if (cb) cb(); },
       setBadgeBackgroundColor(o, cb) { rec.badges.push(["color", o.tabId, o.color]); if (cb) cb(); },
       getBadgeText(o, cb) { cb((rec.shown && rec.shown[o.tabId]) || ""); },
@@ -108,6 +108,13 @@ Deno.test("background messages: a guard event from our content script sets that 
   assert(rec.badges.at(-1)[0] === "text" && rec.badges.at(-1)[1] === 7 && rec.badges.at(-1)[2] === "", "dot cleared");
   r = await send(onMessage, { source: "adgecko-general", type: "tabSignal", tabId: 7 }, { id: EXT, url: "chrome-extension://" + EXT + "/src/popup.html" });
   assert(r.response.signal === null, "read once");
+  // The icon's hover text says what the dot is about, for that tab only, and
+  // goes back to the default when the popup has shown it.
+  assert(/clipboard/.test(rec.titles[0][1]) && rec.titles[0][0] === 7, JSON.stringify(rec.titles));
+  assert(rec.titles.at(-1)[0] === 7 && rec.titles.at(-1)[1] === "Adgecko", "hover text reset: " + JSON.stringify(rec.titles.at(-1)));
+  await send(onMessage, { source: "adgecko-general", type: "guardEvent", kind: "popup" }, { id: EXT, tab: { id: 11 }, frameId: 0, url: "https://news.example/" });
+  assert(rec.titles.at(-1)[0] === 11 && /blocked a pop-up/.test(rec.titles.at(-1)[1]) && /allow/.test(rec.titles.at(-1)[1]), "pop-up hover text: " + JSON.stringify(rec.titles.at(-1)));
+  assert(rec.shown[11] === " ", "pop-up dot on tab 11");
 });
 
 // The popup and settings page add "Last update: <date>" themselves.
