@@ -4,7 +4,7 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
-## 0.3.19 (2026-12-08)
+## 0.3.20 (2026-12-08)
 
 False positives on popular sites (the owner's request: keep improving the blocking on ordinary websites, with checks on popular sites). Two checks of the 0.3.17 rules on 2026-12-08 (`docs/popular-sites-check-2026-12.md`): a host check of the 10,000 most visited sites (Chrome UX Report top list) and real page loads of 181 popular home pages, with every request decided by the test matcher. They found three sites that a hosts-format list (HaGeZi Pro mini) took their own files away from. Nearly all other blocks of a site's own hosts were its analytics and ad servers, blocked by the same lists as in uBlock Origin.
 
@@ -21,6 +21,32 @@ UNVERIFIED as an installed build in the owner's Chrome: the page loads ran in a 
 - `scripts/adgecko-exceptions.txt`: this project's own exceptions list, read at pack time for URL rules only (`scripts/url-rule-sources.json`, entry `adgecko_exceptions` with a `file`; only `@@` lines). Each exception names the site, what broke and the check that found it, and applies on that site's pages only. 3 exceptions; the `general` ruleset has 19,066 rules (was 19,063).
 - `test/own-exceptions.test.js`: the list stays narrow (exceptions only, each on its own site, priority of the list rules, the host still blocked from another site).
 - `docs/popular-sites-check-2026-12.md`: method, numbers and findings of both checks, and what is open.
+
+## 0.3.19 (2026-12-08)
+
+Twitch, a small follow-up to 0.3.18, and two findings from the live test.
+
+### Fixed
+
+- After an ad break that the vendored stream script handled (for example one that was running when the channel was opened), its clean backup and the player's own session, which still listed the last ad, came in turn. Each change ended and started a "break" in the break pool: the console showed "ad break on" and "ad break over after 0 s" about each second for some seconds, and the pool dropped its sessions each time. Now an ad playlist that lists only ads of the break that just ended, or a later ad of the same pod (before the end of the pod that Twitch told), starts no new break. Seen live three times with 0.3.18 (test browser on the owner's PC, not signed in, not an installed build). With the first part of the fix, in two windows of such a break: more than 30 such playlists were passed without a new break, and one extra "on" and "over" pair came when the player's session listed the second ad of the pod. The second part of the fix is for that case; it is shown by a test, a live case did not come again in 30 minutes.
+
+### Found (no code change)
+
+- An ad at the moment a channel is opened is the channel's break window, not an ad for one viewer: two windows (the same viewer and a new viewer) got the same ad pod 110 s after the channel's break began, and new sessions made by raw requests without any identity at that moment had ads too (6 of 6). No session made then is clean, so this case cannot be covered on the client.
+- The earlier start of 0.3.18 seen in real breaks: breaks 23 s, 40 s and 81 s after a channel was opened were covered from 7, 17 to 20 and 20 prepared sessions (pauses: one of 8 and 10 s in two windows; none; one of 4 s). With 0.3.16 there was no pool, or a small one, at those times. The breaks of 40 s and 81 s ran with the code of this release (127 s and 170 s long).
+
+### Not changed
+
+- The vendored stream script, the pins, the release gate, the manifest's entries and the permissions. The pool sends the same requests as in 0.3.18.
+- Everything outside Twitch.
+
+### Known limits
+
+- As in 0.3.18. In addition: when Twitch tells no pod length, the pool takes 3.5 minutes as the end of the pod; a new break in that time after a break that the vendored script handled would be left to the vendored script. Not seen.
+
+### Tests
+
+- `test/twitch-break-pool.test.js` (25 tests): two new tests. After a break without a pool, a clean backup and the ad tail of the player's session in turn give one break line, not one each second; a later ad of the same pod, listed after the change, starts no new break. Both failed before the fix.
 
 ## 0.3.18 (2026-12-08)
 
