@@ -14,6 +14,17 @@ Last update: 2026-12-07, third session (Twitch: the stream script is replaced; r
 - UNVERIFIED: every change of 0.3.8, of 0.3.9, of 0.3.10, of 0.3.11 and of #55 as an installed build in the owner's signed-in Chrome. Seen on 2026-12-07 with 0.3.8 installed: Twitch stream ads were blocked and the player did not freeze.
 - The uBlock Origin YouTube filters on `main` are now from uAssets `1a9e21a` (#45). The weekly drift check should be green again at its next run (not yet seen).
 
+## Side session (2026-12-08): essential hosts that no list can block
+
+The owner asked for research on a built-in allowlist and then chose "Build the never-block list" (2026-12-08). Not a release: the change is under `## Unreleased` in `CHANGELOG.md`, and the next release moves it into its version section.
+
+- **Built:** the key `essential` in `src/rules/never-block-captcha.json` (24 exact hosts: payment forms, sign-in pages, captcha widgets, code libraries). The packer, the list refresh and the threat tier read it. No allow rule, no new file, no gate change, no repack. `ARCHITECTURE.md` section 13 has the design.
+- **Why 24 and not the 38 of the research:** an entry needs a vendor page that names the host, opened by the author. 14 hosts had none that could be opened (Adyen, Klarna, Google Pay, Cardinal, Apple, Auth0, Okta, login.gov, ID.me, cdnjs, jQuery, ASP.NET CDN, `funcaptcha.com`, `login.live.com`). Add them with a source.
+- **Not built:** a list of trusted websites (research advice: no). The anti-fraud and anti-bot hosts that the lists block (ThreatMetrix, iovation, Sift, Signifyd, Forter, Riskified, PerimeterX, DataDome) stay blocked; they are the likely cause of real checkout and login breakage, and a change needs a test on the owner's PC.
+- **The file name is now too narrow** (`never-block-captcha.*` also holds the essential hosts). A rename removes two files, changes the gate and about 60 test imports, so it needs the owner's approval.
+
+Checked: the full Deno suite, the release gate and the privacy check, locally. Not checked: anything in Chrome (UNVERIFIED).
+
 ## Last session (2026-12-07, third): the Twitch stream script is replaced; release 0.3.11
 
 The owner asked for a fix of problem 2 (a midroll that stays on "Blocking midroll ads (stripping)" with a black picture and a loading spinner). The owner's report names the fix: replace the vendored stream script with the vaft script of a fork that is still kept up.

@@ -129,6 +129,13 @@ function installGeneralAdblockUpdate(target) {
     throw new Error("update.js: load general/never-block-captcha.js first");
   }
   const NEVER_BLOCK_CAPTCHA = captchaData.SUFFIXES.slice();
+  // Essential hosts (payment forms, sign-in pages, more captcha widgets, code
+  // libraries): key "essential" of the same JSON, ESSENTIAL in the generated
+  // file. A list line that names one, or a host below one, makes no rule.
+  if (!Array.isArray(captchaData.ESSENTIAL) || !captchaData.ESSENTIAL.length) {
+    throw new Error("update.js: general/never-block-captcha.js has no ESSENTIAL list");
+  }
+  const NEVER_BLOCK_ESSENTIAL = captchaData.ESSENTIAL.slice();
 
   const DOMAIN_RE = /^\|\|([a-z0-9][a-z0-9.-]*[a-z0-9])\^(\$[^#]*)?$/i;
   const HOSTS_RE = /^(?:0\.0\.0\.0|127\.0\.0\.1)\s+([a-z0-9][a-z0-9.-]*[a-z0-9])\s*$/i;
@@ -173,7 +180,7 @@ function installGeneralAdblockUpdate(target) {
   function isNeverBlock(domain) {
     const d = String(domain || "").toLowerCase().replace(/\.$/, "");
     if (NEVER_BLOCK_EXCEPTIONS.some((s) => d === s || d.endsWith("." + s))) return false;
-    return NEVER_BLOCK_SUFFIXES.concat(NEVER_BLOCK_CAPTCHA).some((s) => d === s || d.endsWith("." + s));
+    return NEVER_BLOCK_SUFFIXES.concat(NEVER_BLOCK_CAPTCHA, NEVER_BLOCK_ESSENTIAL).some((s) => d === s || d.endsWith("." + s));
   }
 
   // Security review L-3: a list line naming a public suffix ("co.uk") or a

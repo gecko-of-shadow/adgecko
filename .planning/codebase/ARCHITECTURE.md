@@ -281,6 +281,7 @@ Stream sites are Twitch, YouTube, Kick and their player and media hosts. The lis
 | The hide-rule parser keeps no rule for a stream host. | `src/general/cosmetic-parse.js` |
 | Static allow rules at 2,000,000, and dynamic copies after a list swap. The merger checks its host lists against `STREAM_SITES` (`check_stream_hosts`); four stream hosts have no static allow (`STREAM_SITES_NOT_ALLOWED`). | `scripts/merge-dnr-rules.py`, `src/general/update.js` |
 | Never-block hosts in the list tier (`NEVER_BLOCK_SUFFIXES`; one exception: `imasdk.googleapis.com`). | `src/general/update.js` |
+| Not stream hosts, same guard: the captcha host and the essential hosts (payment forms, sign-in pages, captcha widgets, code libraries; section 13). A list line for one of them, or for a host below it, makes no rule. | `src/rules/never-block-captcha.json`, `src/general/update.js`, `scripts/pack-filter-lists.py` |
 | One stream host is blocked: the extra tracker rule blocks the Twitch ad host `ads.twitch.tv`. The Twitch allow rule excludes it. | `scripts/merge-dnr-rules.py` (`EXTRA_TRACKER_DOMAINS`) |
 | No **Allow this site** rule and no allowed origin for a stream host. | `src/general-background.js`, `src/general-settings.js`, `src/settings/features.js` |
 | A threat rule can never name a stream host. | `src/threat/protected-hosts.js` |
@@ -342,12 +343,14 @@ A page with no content script gives no reply. The popup then shows its "open a n
 `protectedReason(host)` in `src/threat/protected-hosts.js` returns a reason if a threat rule must not name the host:
 
 - The host is empty, not a plain host name, one label, or a non-public IPv4 address.
-- The host is equal to, below or a parent of a stream, Google API or captcha entry.
+- The host is equal to, below or a parent of a stream, Google API, captcha or essential entry.
 - The host is a public suffix, a shared platform or a parent of one (`src/threat/psl.js`).
 - The host is below a single-service platform (for example `www.facebook.com`) or is an exact shared service host (for example `raw.githubusercontent.com`).
 
 The same function checks the signed feed. `userDomainReason()` applies the public-suffix check to the **Allow this domain** input.
 The captcha list has one source: `src/rules/never-block-captcha.json`. The packer generates `src/general/never-block-captcha.js` from it.
+
+The same file has the essential hosts in the key `essential` (24 entries on 2026-12-08: payment forms, sign-in pages, captcha widgets, code libraries). The generated file gives them as `ESSENTIAL`. The list tier (`isNeverBlock`, `is_never_block`) and the threat tier (`protectedReason`) read them; the merger, the YouTube sync and `meta.json` do not. No DNR allow rule exists for them: the entry only stops a block rule. Each entry is an exact function host with a vendor page as its source, because the tracker hosts of the same companies (`r.stripe.com`, `t.paypal.com`) must stay blockable. `test/essential-never-block.test.js` holds the rules for an entry. UNVERIFIED in Chrome. On 2026-12-08 no shipped rule named an entry, so the list changes no shipped rule.
 If the public-suffix data is not loaded, each threat host is rejected and no domain is accepted.
 
 The signed feed design, limits and switches are in `INTEGRATIONS.md`, section 4.

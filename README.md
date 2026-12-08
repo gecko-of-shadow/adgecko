@@ -19,6 +19,7 @@ Get it: download `adgecko-0.3.11.zip` from the newest release, [Adgecko 0.3.11](
 - ✅ Blocks sites that public malware lists name as known-bad, on every page, without blocking the servers of Twitch, YouTube and Kick themselves. [Details](docs/threat-tier.md)
 - ✅ Stops pages from putting a shell command into your clipboard (the "paste this into Run to verify you" trick).
 - ✅ Optional pop-up guard: blocks pop-ups opened without a click (off by default).
+- ✅ Never blocks a fixed set of payment, sign-in, captcha and code-library hosts, so a wrong line in a public list cannot break a checkout or a login. [Details](docs/how-it-works.md#other-websites)
 
 ### Limits
 

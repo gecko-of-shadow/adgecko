@@ -160,12 +160,54 @@ def load_never_block_captcha() -> tuple[str, ...]:
 
 NEVER_BLOCK_CAPTCHA = load_never_block_captcha()
 
+# Essential hosts: payment forms, sign-in pages, more captcha widgets and code
+# libraries (key "essential" of the same JSON). No list line may block one of
+# them or a host below it; the runtime reads them from the generated file
+# (ESSENTIAL). Insurance against a wrong line in an upstream list: on
+# 2026-12-08 no shipped rule named one. The merger, the YouTube sync and
+# meta.json read only "suffixes".
+ESSENTIAL_GROUPS = ("captcha", "payments", "sign-in", "libraries")
+_ESSENTIAL_HOST_RE = re.compile(r"^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 
-def render_never_block_captcha_js(suffixes: tuple[str, ...]) -> str:
+
+def load_never_block_essential(data: dict | None = None) -> tuple[str, ...]:
+    if data is None:
+        data = json.loads(NEVER_BLOCK_CAPTCHA_JSON.read_text(encoding="utf-8"))
+    entries = data.get("essential")
+    if not isinstance(entries, list) or not entries:
+        raise SystemExit(f"{NEVER_BLOCK_CAPTCHA_JSON}: essential must be a non-empty list")
+    hosts = []
+    for e in entries:
+        if not isinstance(e, dict) or sorted(e) != ["added", "group", "host", "reason", "source"]:
+            raise SystemExit(f"{NEVER_BLOCK_CAPTCHA_JSON}: an essential entry needs exactly host, group, reason, source, added: {e!r}")
+        host = e["host"]
+        if not isinstance(host, str) or not _ESSENTIAL_HOST_RE.match(host):
+            raise SystemExit(f"{NEVER_BLOCK_CAPTCHA_JSON}: essential host must be a lowercase host name: {host!r}")
+        if e["group"] not in ESSENTIAL_GROUPS:
+            raise SystemExit(f"{NEVER_BLOCK_CAPTCHA_JSON}: essential group of {host}: {e['group']!r}")
+        if not isinstance(e["reason"], str) or not e["reason"].strip():
+            raise SystemExit(f"{NEVER_BLOCK_CAPTCHA_JSON}: essential entry {host} has no reason")
+        if not isinstance(e["source"], str) or not e["source"].startswith("https://"):
+            raise SystemExit(f"{NEVER_BLOCK_CAPTCHA_JSON}: essential entry {host} needs an https source")
+        if not isinstance(e["added"], str) or not re.match(r"^\d{4}-\d{2}-\d{2}$", e["added"]):
+            raise SystemExit(f"{NEVER_BLOCK_CAPTCHA_JSON}: essential entry {host} needs an added date (YYYY-MM-DD)")
+        hosts.append(host)
+    if len(set(hosts)) != len(hosts):
+        raise SystemExit(f"{NEVER_BLOCK_CAPTCHA_JSON}: duplicate essential host")
+    return tuple(hosts)
+
+
+NEVER_BLOCK_ESSENTIAL = load_never_block_essential()
+
+
+def render_never_block_captcha_js(suffixes: tuple[str, ...], essential: tuple[str, ...] | None = None) -> str:
     """The classic script the service worker loads (importScripts, before
     threat/protected-hosts.js and general/update.js) so the runtime sees the
     same list without fetching JSON at load. Tests import it for its global."""
     items = ", ".join(json.dumps(s, ensure_ascii=True) for s in suffixes)
+    if essential is None:
+        essential = NEVER_BLOCK_ESSENTIAL
+    essential_items = ",\n".join("    " + json.dumps(s, ensure_ascii=True) for s in essential)
     return (
         "// GENERATED from src/rules/never-block-captcha.json by scripts/pack-filter-lists.py.\n"
         "// Do not edit; change the JSON and run: python3 scripts/pack-filter-lists.py --never-block-captcha-js\n"
@@ -173,8 +215,12 @@ def render_never_block_captcha_js(suffixes: tuple[str, ...]) -> str:
         "// subdomain; lookalikes stay blockable). Classic script: the worker loads it\n"
         "// with importScripts before threat/protected-hosts.js and general/update.js,\n"
         "// which throw without it; tests import it for its global.\n"
+        "// ESSENTIAL (key \"essential\" of the same JSON): hosts of payment forms,\n"
+        "// sign-in pages, more captcha widgets and code libraries. The list tier and\n"
+        "// the threat tier never block them either. Only these two tiers read it.\n"
         "(function (root) {\n"
-        "  root.GeckoNeverBlockCaptcha = Object.freeze({ SUFFIXES: Object.freeze([" + items + "]) });\n"
+        "  const ESSENTIAL = Object.freeze([\n" + essential_items + ",\n  ]);\n"
+        "  root.GeckoNeverBlockCaptcha = Object.freeze({ SUFFIXES: Object.freeze([" + items + "]), ESSENTIAL });\n"
         "})(typeof self !== \"undefined\" ? self : globalThis);\n"
     )
 
@@ -678,7 +724,7 @@ def is_never_block(domain: str) -> bool:
     for exc in NEVER_BLOCK_EXCEPTIONS:
         if d == exc or d.endswith("." + exc):
             return False
-    for suf in NEVER_BLOCK_SUFFIXES + NEVER_BLOCK_CAPTCHA:
+    for suf in NEVER_BLOCK_SUFFIXES + NEVER_BLOCK_CAPTCHA + NEVER_BLOCK_ESSENTIAL:
         if d == suf or d.endswith("." + suf):
             return True
     return False
@@ -1207,7 +1253,7 @@ RULES_README_ROWS = [
     ("threat-snapshot.json", "Threat host snapshot in feed format. Used only when the feed is set up.", "`scripts/build-threat-rules.mjs`"),
     ("threat-meta.json", "Source URLs, hashes and counts of the threat build.", "`scripts/build-threat-rules.mjs`"),
     ("ubo-youtube-network.json", "Static rules of the `ubo-youtube` ruleset (uBlock Origin YouTube filters).", "`scripts/sync-ubo-youtube.mjs`"),
-    ("never-block-captcha.json", "The one list of captcha host suffixes. Not in the zip.", "by hand"),
+    ("never-block-captcha.json", "The one list of captcha host suffixes and of essential hosts. Not in the zip.", "by hand"),
     ("CREDIT-EasyList.txt", "Credit for the EasyList data.", "by hand"),
 ]
 

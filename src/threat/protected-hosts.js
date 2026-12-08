@@ -9,7 +9,8 @@
 //   - equal to or under a SUFFIX entry (the entry and all its subdomains), or
 //   - equal to or an ANCESTOR of any entry (e.g. "google.com" would match
 //     www.google.com; "googleapis.com" would match youtubei.googleapis.com).
-// Captcha entries (CAPTCHA) get the same two checks.
+// Captcha entries (CAPTCHA) and essential entries (ESSENTIAL: payment,
+// sign-in, captcha and code-library hosts) get the same two checks.
 // EXACT entries (bare googleapis.com, gstatic.com, storage.googleapis.com)
 // protect only themselves and their ancestors: deeper hosts such as
 // "<bucket>.storage.googleapis.com" may be threat-blocked unless they fall
@@ -48,6 +49,12 @@
     throw new Error("protected-hosts.js: load general/never-block-captcha.js first");
   }
   const CAPTCHA = Object.freeze(captchaData.SUFFIXES.slice());
+  // Essential hosts (key "essential" of the same JSON): a threat rule must not
+  // block a payment form, a sign-in page or a code-library host either.
+  if (!Array.isArray(captchaData.ESSENTIAL) || !captchaData.ESSENTIAL.length) {
+    throw new Error("protected-hosts.js: general/never-block-captcha.js has no ESSENTIAL list");
+  }
+  const ESSENTIAL = Object.freeze(captchaData.ESSENTIAL.slice());
 
   const HOST_RE = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
   // Two-label hosts that look like a public suffix ("co.uk", "com.au"): a
@@ -83,8 +90,10 @@
     if (labels.length === 2 && SUFFIX_LIKE_FIRST_LABEL.has(labels[0])) return "looks like a public suffix";
     for (const p of SUFFIX) if (under(h, p)) return "protected: " + p;
     for (const p of CAPTCHA) if (under(h, p)) return "protected: " + p;
+    for (const p of ESSENTIAL) if (under(h, p)) return "protected: " + p;
     for (const p of ALL) if (under(p, h)) return "ancestor of protected " + p;
     for (const p of CAPTCHA) if (under(p, h)) return "ancestor of protected " + p;
+    for (const p of ESSENTIAL) if (under(p, h)) return "ancestor of protected " + p;
     const local = localAddressReason(h);
     if (local) return local;
     const ps = root.GeckoPublicSuffix;
@@ -96,5 +105,5 @@
     return protectedReason(host) !== null;
   }
 
-  root.GeckoProtectedHosts = Object.freeze({ SUFFIX, EXACT, ALL, CAPTCHA, normalizeHost, protectedReason, isProtectedHost, localAddressReason });
+  root.GeckoProtectedHosts = Object.freeze({ SUFFIX, EXACT, ALL, CAPTCHA, ESSENTIAL, normalizeHost, protectedReason, isProtectedHost, localAddressReason });
 })(typeof self !== "undefined" ? self : globalThis);

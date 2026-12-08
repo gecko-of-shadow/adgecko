@@ -18,6 +18,13 @@ Last update: 2026-12-07, second session (Twitch: the ad video beside the stream 
 
 ## Next steps
 
+### Essential hosts (2026-12-08, under `## Unreleased` in `CHANGELOG.md`)
+
+- [ ] At the next release: move the `## Unreleased` section of `CHANGELOG.md` into the version section.
+- [ ] Owner decision: the anti-fraud and anti-bot hosts that the lists block (PerimeterX, DataDome, ThreatMetrix and five more; `HANDOFF.md`, side session of 2026-12-08). Test three or four shops and banks on the owner's PC first.
+- [ ] Add the 14 hosts that had no vendor page that could be opened, each with a source (`HANDOFF.md`).
+- [ ] Owner decision: rename `never-block-captcha.*` (removes two files, changes the gate).
+
 ### 0. Test 0.3.8 on YouTube, signed in (only the owner can do this)
 
 The automatic test was not signed in. The black screen of 6 to 21 s (`CHANGELOG.md`, section 0.3.7) was seen on a signed-in account; no click in the automatic chain test had it. The suspect that the automatic test could not reach (A) acts only after all recovery steps fail on one video.

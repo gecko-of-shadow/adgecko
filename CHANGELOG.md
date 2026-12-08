@@ -4,6 +4,24 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## Unreleased
+
+Not in a release yet. Move this section into the section of the next version.
+
+### Added
+
+- Essential hosts (the owner's decision of 2026-12-08): 24 hosts that payment forms, sign-in pages, captcha widgets and code libraries load from can no longer become a block rule, with each of their subdomains. The list is the new key `essential` in `src/rules/never-block-captcha.json`: 3 captcha hosts (`challenges.cloudflare.com`, `recaptcha.net`, `arkoselabs.com`), 14 payment hosts (Stripe, PayPal, Braintree, Square, Plaid), 5 sign-in hosts (Google, Microsoft) and 2 code-library hosts (`cdn.jsdelivr.net`, `unpkg.com`). Each entry has a vendor page that names the host as its source.
+  - The packer (`is_never_block`) and the list refresh (`isNeverBlock`) drop a list line that names an entry. The threat tier (`protectedReason`) refuses an entry, a host below it and a parent of it.
+  - No allow rule is added and no priority changes. The packed rule files are the same: on 2026-12-08 no shipped rule named one of the 24 hosts. The list is a guard against a wrong line in an upstream list.
+  - The entries are exact function hosts. The tracker hosts of the same companies (`r.stripe.com`, `t.paypal.com`, `c.paypal.com`) stay blocked.
+  - `src/general/never-block-captcha.js` (generated) now also carries `ESSENTIAL`. `src/general/update.js` and `src/threat/protected-hosts.js` do not load without it.
+  - UNVERIFIED in Chrome.
+- Not part of this change: no list of trusted websites (banks, government), and the blocked anti-fraud and anti-bot hosts (ThreatMetrix, iovation, Sift, Signifyd, Forter, Riskified, PerimeterX, DataDome) stay blocked.
+
+### Tests
+
+- New `test/essential-never-block.test.js` (7 tests): the form of each entry; no public suffix, no overlap, no whole company domain without a reason; the same list in the packer, the generated file, the list refresh and the threat tier; lookalikes and the tracker hosts stay blockable; no shipped block rule names an entry; a bad entry stops the packer.
+
 ## 0.3.11 (2026-12-07)
 
 One change: the Twitch stream script is replaced (the owner's request of 2026-12-07). The vendored file was video-swap-new 1.55 of the archived TwitchAdSolutions project. It is now vaft 68.19.1 of a fork that is still kept up. This does not end the stop of the picture in an ad break: on 2026-12-07 Twitch had ads on every backup stream. On one real midroll (117 s; a test browser on the owner's PC, not signed in, the scripts loaded into the page) both scripts had no moving picture for about 100 s. The new script kept the last frame, with a loading circle and a notice that says why. The old script showed a black picture and "Blocking midroll ads (stripping)". UNVERIFIED as an installed build in Chrome, and signed in.
