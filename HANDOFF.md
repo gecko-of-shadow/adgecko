@@ -1,6 +1,6 @@
 # Handoff
 
-Last update: 2026-12-07, adult-sites session (ad landing pages of pop-unders; release 0.3.14). Other sessions released from this repository on the same day (Twitch, YouTube, general sites, anti-adblock walls): read `CHANGELOG.md` for their versions.
+Last update: 2026-12-07, adult-sites session (ad landing pages of pop-unders, release 0.3.14; pop-up guard on by default, release 0.3.15). Other sessions released from this repository on the same day (Twitch, YouTube, general sites, anti-adblock walls): read `CHANGELOG.md` for their versions.
 
 Before that: 2026-12-07, YouTube session (embedded players and hide rules, release 0.3.12; YouTube Music and YouTube Kids, release 0.3.13). Other sessions released from this repository on the same day: read `CHANGELOG.md` for their versions.
 
@@ -29,6 +29,15 @@ The owner asked for better YouTube ad blocking.
 - The uBlock Origin YouTube filters on `main` are now from uAssets `1a9e21a` (#45). The weekly drift check should be green again at its next run (not yet seen).
 
 ## Adult-sites session (2026-12-07): ad landing pages; release 0.3.14
+
+**Added after it, release 0.3.15 (the owner's decision of 2026-12-08, UTC): the pop-up guard is on by default.**
+
+- `guardPopups` default is on (`src/settings/features.js`). Settings version 2: a stored `guardPopups: false` of version 1 is not kept (`normalizeSettings`), because the settings page saved every switch.
+- The worker sets a hover text on the icon with the dot (`SIGNAL_TITLES`, `setTabTitle` in `src/general-background.js`) and sets the default text again when the popup reads the signal.
+- Popup: `#popup-card` with **Allow pop-ups on this site** and **Block pop-ups again** (`src/popup.js`, `popupsAllowedHere`). It writes only `siteOverrides[host].features.guardPopups`. Such an entry is not a Fix (`fixedHere`). The settings page lists it as "Pop-ups allowed".
+- Checked: the Deno tests (`settings`, `popup-allow-page`, `background-message`, `wave2-ux-settings`, `art-rules`, `guards`), the gate, the privacy check.
+- Not checked: all of it in Chrome (the dot, the hover text, that Chrome drops the per-tab hover text on navigation, the card, wanted windows that the guard blocks on real sites).
+- The guard's own decision code (`src/guards/popups.js`) is not changed. It still lets through the first window of a click on a link or a button, which is how many pop-unders open (`TODO.md` section 0e).
 
 The owner asked for help with the heavy ad spam on adult sites. This session had Deno, Python and a container that reaches only GitHub (not the list hosts, not any site). It worked from the filter lists; it opened no adult site.
 

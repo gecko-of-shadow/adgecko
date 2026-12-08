@@ -4,6 +4,30 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## 0.3.15 (2026-12-07)
+
+The pop-up guard is now on by default (the owner's decision), and the Adgecko icon shows when it blocked a pop-up that you may want. UNVERIFIED in Chrome as an installed build.
+
+### Changed
+
+- **Block pop-ups opened without a click** is on by default on ordinary sites (never on Twitch, YouTube and Kick). Before, it was off. If you turned it off yourself after this update, it stays off. An "off" that was stored before this update is not kept, because the settings page stored every switch and the value was only a copy of the old default.
+- What the guard blocks did not change: a window that a page opens without a click, a second window from one click, and a window to another site from a click on plain page content. Sign-in, payment and share windows on its list still open.
+
+### Added
+
+- When the guard blocks a pop-up, the magenta dot shows on the Adgecko icon of that tab (as before), and the text that shows when you hold the mouse over the icon now says that a pop-up was blocked.
+- The Adgecko window shows a card at the top: "A pop-up was blocked on this page." with the button **Allow pop-ups on this site**. One click turns the guard off for that site only. Then click the link or button on the page again; no reload is necessary. Ad blocking, ad box hiding and the clipboard guard stay on.
+- **Block pop-ups again** in the same card takes it back. The settings page lists the site under the per-site switches as "Pop-ups allowed", with the same button.
+
+### Limits
+
+- The guard still lets through the first window that a click on a link or a button opens. Many pop-unders open this way. The page blocks of 0.3.14 stop the ad page of such a pop-under when the lists name its host.
+- The offer in the Adgecko window shows one time for each blocked pop-up. The next blocked pop-up on the site brings the dot and the offer back.
+
+### Tests
+
+- `test/settings.test.js`: the default, the settings version step. `test/popup-allow-page.test.js`: the card, the button, the way back, where the card does not show. `test/background-message.test.js`: the hover text. `test/wave2-ux-settings.test.js`: the row on the settings page. `test/art-rules.test.js`: the approved popup elements now include the card.
+
 ## 0.3.14 (2026-12-07)
 
 One change, for sites with heavy ad spam (adult, streaming and download sites): the ad page that a pop-under or a forced redirect opens is now blocked when it is on an ad host that the lists name for pop-ups. Before, only the requests inside a page were blocked for such a host, and the ad page itself opened. The rule is narrow on purpose, so that no site that a person opens on purpose is caught. The new rules come with the downloaded lists (each list is downloaded again one time after the update); the packed lists get them at the next pack. Tested with the offline rule matcher and on the lists of 2026-12-08 (UTC). UNVERIFIED in Chrome.

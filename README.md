@@ -5,8 +5,8 @@
 <img src="icons/icon128-working.png" width="128" height="128" alt="Adgecko icon: a neon purple gecko head on a dark rounded square, its tongue snapping a cluster of pixel squares (an ad)">
 
 **A Chrome extension (Manifest V3) that blocks ads on Twitch, YouTube, Kick and other websites, blocks known malware sites, and stops pages from copying shell commands into your clipboard.**<br>
-Current version: 0.3.14. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
-Get it: download `adgecko-0.3.14.zip` from the newest release, [Adgecko 0.3.14](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.14). Then load it into Chrome (see [Install](#install)).
+Current version: 0.3.15. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
+Get it: download `adgecko-0.3.15.zip` from the newest release, [Adgecko 0.3.15](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.15). Then load it into Chrome (see [Install](#install)).
 
 [Features](#features) · [Install](#install) · [How to use](#how-to-use) · [Privacy and permissions](#privacy-and-permissions) · [Troubleshooting](#troubleshooting) · [Development](#development) · [License](#license-and-brand)
 
@@ -19,13 +19,13 @@ Get it: download `adgecko-0.3.14.zip` from the newest release, [Adgecko 0.3.14](
 - ✅ Blocks the ad pages that pop-unders and forced redirects open (common on adult, streaming and download sites), when the ad lists name the ad host. The tab can still open, but it shows Chrome's "blocked by an extension" page in place of the ad. [Details](docs/how-it-works.md#other-websites)
 - ✅ Blocks sites that public malware lists name as known-bad, on every page, without blocking the servers of Twitch, YouTube and Kick themselves. [Details](docs/threat-tier.md)
 - ✅ Stops pages from putting a shell command into your clipboard (the "paste this into Run to verify you" trick).
-- ✅ Optional pop-up guard: blocks pop-ups opened without a click (off by default).
+- ✅ Pop-up guard (on by default since 0.3.15): blocks pop-ups opened without a click. When it blocks one, a magenta dot shows on the Adgecko icon of that tab. Click the icon: the window says that a pop-up was blocked, and **Allow pop-ups on this site** lets pop-ups open on that site (click the link or button on the page again). **Block pop-ups again** takes that back. UNVERIFIED in Chrome as an installed build.
 
 ### Limits
 
 - ❌ Phishing pages are blocked only when a public list names them. Chrome's Safe Browsing stays your main phishing protection.
 - ❌ Ads that are part of the video itself still play (for example, a sponsor read).
-- ❌ A pop-under tab is not closed for you, and a pop-under that goes to an ad host that no list names still opens. The optional pop-up guard (off by default) stops some of these before the tab opens.
+- ❌ A pop-under tab is not closed for you, and a pop-under that goes to an ad host that no list names still opens. The pop-up guard stops some of these before the tab opens (not a pop-under that a click on a link or a button opens).
 - ❌ On Twitch, the picture can drop to lower quality for a moment during an ad break. When no ad-free copy of the stream is available, the picture stops on the last frame, with a loading circle, for the length of the ad break (seen: about 100 s), and a notice in the player says why. No ad plays. Seen on 2026-12-07; see Known problems of 0.3.11 in the [Changelog](CHANGELOG.md).
 - ❌ On Kick, some ads still play. Adgecko skips an ad only when it can do that safely.
 - ⏳ YouTube Music and YouTube Kids: since 0.3.13 the uBlock Origin YouTube scripts also run on `music.youtube.com` and `www.youtubekids.com` and remove the ads from the player data. UNVERIFIED in Chrome. YouTube Studio and YouTube TV are not covered.
@@ -65,7 +65,7 @@ It works as soon as it is installed. Click the gecko in the toolbar to open the 
 - Purple, with the pixel "ad" lit: blocking on ordinary sites is on.
 - Grey: blocking on ordinary sites is off. If only the list blocking switch is off, the Twitch, YouTube and Kick filters keep running.
 - The master switch on the settings page stops every switchable feature. It also stops the YouTube network rules. The vendored Twitch stream swap, the uBlock Origin YouTube scripts (on YouTube and in embedded YouTube players) and the two YouTube hide sheets keep running until you turn the extension off in `chrome://extensions`.
-- A small magenta dot: a page guard blocked something on that tab. Open the popup to see what. The dot then goes away.
+- A small magenta dot: a page guard blocked something on that tab, for example a pop-up. Hold the mouse over the icon to read what, or open the popup. For a blocked pop-up the popup offers **Allow pop-ups on this site**. The dot then goes away.
 
 How the art was chosen: [docs/design](docs/design/README.md).
 
