@@ -25,7 +25,7 @@ Permissions and hosts: `STACK.md` and `INTEGRATIONS.md`.
 
 ## 2. Content scripts
 
-The manifest has 13 entries. All run at `document_start`. No `world` key means the ISOLATED world.
+The manifest has 14 entries. All run at `document_start`. No `world` key means the ISOLATED world.
 
 | Entry | Sites | World | Frames | Files |
 |---|---|---|---|---|
@@ -33,6 +33,7 @@ The manifest has 13 entries. All run at `document_start`. No `world` key means t
 | CS-2 | YouTube (`www`, `m`, bare domain) | MAIN | top | `src/vendor/ubo-youtube.js` |
 | CS-3 | same YouTube hosts | ISOLATED | top | `src/vendor/ubo-youtube-isolated.js`; CSS `src/vendor/ubo-youtube.css`, `src/youtube-ads.css` |
 | CS-4 | same YouTube hosts | MAIN | top | `src/youtube.js` |
+| CS-4c | YouTube Music and YouTube Kids (`music.youtube.com`, `www.youtubekids.com`) | MAIN | top | `src/vendor/ubo-youtube.js` |
 | CS-4a | Embedded YouTube players: `/embed/` paths of `www.youtube.com` and `www.youtube-nocookie.com` | MAIN | all | `src/vendor/ubo-youtube.js` |
 | CS-4b | same embed paths | ISOLATED | all | `src/vendor/ubo-youtube-isolated.js`; CSS `src/vendor/ubo-youtube.css` |
 | CS-5 | Kick | MAIN | all | `src/kick.js` |
@@ -43,7 +44,7 @@ The manifest has 13 entries. All run at `document_start`. No `world` key means t
 | CS-10 | Ordinary sites | ISOLATED | all, also `about:blank` frames | `src/settings/features.js`, `src/settings/flags.js` |
 | CS-11 | Ordinary sites | MAIN | all, also `about:blank` frames | `src/guards/clipboard.js`, `src/guards/popups.js`, `src/guards/fake-replies.js` |
 
-- CS-7: `src/cosmetic.js` has two parts with their own switches. The first part is the hide rules (feature `cosmetic`). The last part (`installAdblockWalls`, `startAdblockWalls`, since 0.3.13) is the wall remover (feature `adblockWalls`): it works in the top frame, and in a direct child frame it only posts the message `{ "gk-w1": 1 }` to the top frame when the whole frame text is a wall text. It is in this file so that the release gate's file lists stay as they are.
+- CS-7: `src/cosmetic.js` has two parts with their own switches. The first part is the hide rules (feature `cosmetic`). The last part (`installAdblockWalls`, `startAdblockWalls`, since 0.3.14) is the wall remover (feature `adblockWalls`): it works in the top frame, and in a direct child frame it only posts the message `{ "gk-w1": 1 }` to the top frame when the whole frame text is a wall text. It is in this file so that the release gate's file lists stay as they are.
 - "Ordinary sites" means `http://*/*` and `https://*/*` with 34 `exclude_matches` patterns for the stream sites (section 11).
 - CS-10 and CS-11 set `match_about_blank` and `match_origin_as_fallback`.
 - CS-4a and CS-4b (0.3.12) are the only YouTube entries for child frames. A top-level `/embed/` page of `www.youtube.com` matches CS-2 and CS-4a: the bundle installs one time (its marker check at the start). `src/youtube.js` and `src/youtube-ads.css` are not in these entries. The generated bundle has a host block for `www.youtube-nocookie.com` (8 filters); the manifest matches only the `/embed/` paths of that host, so its other pages stay "limited" in the popup (section 13).
@@ -241,7 +242,7 @@ All keys are in `chrome.storage.local`, but `tabSignals` is in `chrome.storage.s
 | `cosmetic` | isolated | on | live | yes | ordinary |
 | `twitchPlayer` | main | on | always | no | `twitch.tv` |
 | `twitchDisplay` | isolated | on | live | yes | `twitch.tv` |
-| `youtubeScriptlets` | main | on | always | no | `youtube.com` |
+| `youtubeScriptlets` | main | on | always | no | `youtube.com`, `youtubekids.com` |
 | `youtubeWatchdog` | main | on | live | yes | `youtube.com` |
 | `youtubeCosmetic` | main | on | live | yes | `youtube.com` |
 | `kick` | main | on | live | yes | `kick.com` |
@@ -318,7 +319,7 @@ The manifest has no `tabs` permission, thus the popup gets no `tab.url` on a nor
 1. The popup sends `pageOrigin` to frame 0 of the active tab.
 2. On an ordinary site, the top-frame `src/cosmetic.js` replies. On a stream host where `flags.js` runs, the top-frame `src/settings/flags.js` replies.
 3. The popup sends the origin to the worker in `siteInfo`. The worker reads the manifest to find which scripts run on that host.
-4. The worker replies with the features that apply and a `limited` flag. `limited` is true for a stream-family host where no feature script runs (for example YouTube Music).
+4. The worker replies with the features that apply and a `limited` flag. `limited` is true for a stream-family host where no feature script runs (for example YouTube Studio). Since 0.3.13 YouTube Music and YouTube Kids are not limited: the uBlock Origin bundle runs there (CS-4c).
 
 `popup.html` loads only `popup.js`. The popup cannot read the feature registry directly.
 A page with no content script gives no reply. The popup then shows its "open a normal page" text.

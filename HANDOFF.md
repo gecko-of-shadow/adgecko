@@ -1,13 +1,13 @@
 # Handoff
 
-Last update: 2026-12-07, news-sites session (ad-blocker walls; release 0.3.13). Other sessions released from this repository on the same day: read `CHANGELOG.md` for their versions.
+Last update: 2026-12-07, news-sites session (ad-blocker walls; release 0.3.14). Before it on the same day: the YouTube session (embedded players and hide rules, release 0.3.12; YouTube Music and YouTube Kids, release 0.3.13). Other sessions released from this repository on the same day: read `CHANGELOG.md` for their versions.
 
-## News-sites session (2026-12-07): "turn off your ad blocker" walls; release 0.3.13
+## News-sites session (2026-12-07): "turn off your ad blocker" walls; release 0.3.14
 
 The owner asked for help with news-site blocks. Scope, agreed: ad-blocker walls, detector effects, scroll locks and blur. Not subscriber walls.
 
 - **Audit.** The packed lists block the usual detector hosts already. Nothing handled the wall that a site builds by its own code. uBlock Origin and AdGuard do this with script rules for single sites; the gate forbids the `scripting` permission, and a page-world script cannot read a switch before the page's code runs, so a port of those rules is not possible with a working **Allow this site**.
-- **Built (0.3.13).** The wall remover, feature `adblockWalls`, the last part of `src/cosmetic.js` (`CHANGELOG.md`, 0.3.13; `docs/how-it-works.md`). It is in that file, and not in a file of its own, because the gate's file lists name each shipped file: the owner approved the two list lines on 2026-12-07, but the session's own safety check refused every edit of the gate, so the gate is unchanged.
+- **Built (0.3.14).** The wall remover, feature `adblockWalls`, the last part of `src/cosmetic.js` (`CHANGELOG.md`, 0.3.14; `docs/how-it-works.md`). It is in that file, and not in a file of its own, because the gate's file lists name each shipped file: the owner approved the two list lines on 2026-12-07, but the session's own safety check refused every edit of the gate, so the gate is unchanged.
 - **Live survey.** `scripts/walls-live-harness.js`, run through the Playwright tool on the owner's PC (a visible Chrome, not signed in, no extension). 80 sites: walls gone on 12, no false positive seen. The browser of that tool is shared with other sessions: make an own context, close only that context, never call the tool's browser close, and keep each call under 140 s.
 - **Checked:** the Deno suite, the release gate and the privacy check; the made-up pages in headless Chromium.
 - **Not checked:** an installed build in Chrome; signed in; a live wall in a frame.
@@ -19,9 +19,10 @@ The owner asked for better YouTube ad blocking.
 
 - **Audit.** A sync against uAssets master (`0453b03`) gave no drift: the uBlock Origin layer on the YouTube site equals upstream (37 scriptlet filters, 4 network rules, 1 hide rule). AdGuard and EasyList of the same day were read too. Missing were: the layer in embedded players, a block for `www.youtube-nocookie.com`, and 9 hide rules.
 - **Built (0.3.12).** Two manifest entries for `/embed/` frames of `www.youtube.com` and `www.youtube-nocookie.com` (all frames, uBlock Origin files only); the nocookie host in `scripts/sync-ubo-youtube.mjs`; 9 rules in `src/youtube-ads.css`. Details: `CHANGELOG.md`, 0.3.12. No gate edit, no frozen file.
-- **Checked:** the Deno suite, the release gate and the privacy check.
+- **Built (0.3.13), the owner's choice of 2026-12-07:** YouTube Music and YouTube Kids. One manifest entry runs `src/vendor/ubo-youtube.js` in the top frame of `music.youtube.com` and `www.youtubekids.com` (7 filters each). `youtubeScriptlets` in `src/settings/features.js` names `youtubekids.com` too, so the popup is not "limited" there. No gate edit: the gate's host check reads only the `src/youtube.js` entry.
+- **Checked:** the Deno suite, the release gate and the privacy check, for each of the two releases.
 - **Not checked:** anything in Chrome. The container cannot reach YouTube, and the test browser on the owner's PC was in use by the Twitch session. UNVERIFIED: an ad in an embedded player, the 9 hide rules on the live site.
-- **Next:** a live test of an embedded player with a monetised video (a page with a `youtube.com/embed/` frame and one with `youtube-nocookie.com/embed/`). YouTube Music and YouTube Kids need the owner's word, because the gate refuses these hosts. uBlock Origin 1.75.0 is the pinned scriptlet code; newer tags exist (1.77 betas), a move needs a review of that commit (`docs/UPDATING-DEPENDENCIES.md`).
+- **Next:** a live test of an embedded player with a monetised video (a page with a `youtube.com/embed/` frame and one with `youtube-nocookie.com/embed/`). A live test of YouTube Music and YouTube Kids (signed out shows ads on Music). uBlock Origin 1.75.0 is the pinned scriptlet code; newer tags exist (1.77 betas), a move needs a review of that commit (`docs/UPDATING-DEPENDENCIES.md`).
 
 ## State
 

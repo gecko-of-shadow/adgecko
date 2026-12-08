@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Adgecko",
-  "version": "0.3.13",
+  "version": "0.3.14",
   "minimum_chrome_version": "137",
   "description": "Blocks ads on Twitch, YouTube, Kick and other sites, blocks known malware sites, and stops pages from copying shell commands.",
   "permissions": [
@@ -107,6 +107,18 @@
       ],
       "js": [
         "src/youtube.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "*://music.youtube.com/*",
+        "*://www.youtubekids.com/*"
+      ],
+      "js": [
+        "src/vendor/ubo-youtube.js"
       ],
       "run_at": "document_start",
       "world": "MAIN",

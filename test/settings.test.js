@@ -350,7 +350,17 @@ Deno.test("worker: siteInfo answers the popup; the settings page may message the
   assert(yt.limited === false, "our scripts run on www.youtube.com");
   // YouTube-family hosts where no script of ours runs: only the network tiers
   // are listed, so the popup offers no switch that would do nothing.
-  for (const host of ["music.youtube.com", "studio.youtube.com", "tv.youtube.com", "www.youtubekids.com", "www.youtube-nocookie.com"]) {
+  // YouTube Music and YouTube Kids (the owner's choice of 2026-12-07): the uBlock Origin page-world bundle
+  // runs in the top frame, and nothing else of the YouTube layer. The popup lists the
+  // vendored scriptlets (no switch) next to the network tiers.
+  for (const host of ["music.youtube.com", "www.youtubekids.com"]) {
+    const mk = await w.send({ source: "adgecko-general", type: "siteInfo", origin: "https://" + host });
+    assert(mk.stream && mk.limited === false, host + " is not limited");
+    assert(eq(mk.features.map((f) => f.id), ["threatTier", "threatFeed", "youtubeScriptlets"]), host + ": " + mk.features.map((f) => f.id));
+    const exact = manifest.content_scripts.filter((c) => c.matches.includes("*://" + host + "/*") && (c.js || []).some((j) => /youtube/.test(j)));
+    assert(exact.length === 1 && exact[0].world === "MAIN" && exact[0].all_frames === false && eq(exact[0].js, ["src/vendor/ubo-youtube.js"]) && !exact[0].css, host + ": one top-frame entry with the bundle only");
+  }
+  for (const host of ["studio.youtube.com", "tv.youtube.com", "www.youtube-nocookie.com"]) {
     const lim = await w.send({ source: "adgecko-general", type: "siteInfo", origin: "https://" + host });
     assert(lim.stream && lim.limited === true, host + " limited");
     assert(eq(lim.features.map((f) => f.id), ["threatTier", "threatFeed"]), host + ": " + lim.features.map((f) => f.id));
