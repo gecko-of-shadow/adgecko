@@ -1,0 +1,281 @@
+// Firefox platform layer. First scripts of the background page, before the
+// shared worker files (firefox/manifest.overlay.json gives the order).
+//
+// What it does:
+//   1. The shared worker (src/general-background.js) was written for a Chrome
+//      service worker. It calls importScripts() and
+//      chrome.declarativeNetRequest. A Firefox background page has neither
+//      (the Firefox build does not ask for the declarativeNetRequest
+//      permission). This file gives the worker both: importScripts() does
+//      nothing, because the manifest lists the files, and
+//      chrome.declarativeNetRequest is a small object with the five calls the
+//      worker uses. The rules that the worker writes go to the matcher
+//      (firefox/src/engine.js) and to storage, not to the browser.
+//   2. It asks the matcher about each request (blocking webRequest) and
+//      cancels what a block rule decides.
+//
+// Fail open: when the rules are not loaded in time, or the matcher throws, the
+// request goes through. A broken blocker must not break the web.
+//
+// UNVERIFIED in Firefox: all of this file. Tests: test/firefox-platform.test.js
+// (a model of the Firefox APIs).
+function installGeckoFxPlatform(root, api) {
+  const E = root.GeckoFxEngine;
+  const KEY_DYNAMIC = "fxDynamicRules"; // storage.local: JSON text of the dynamic rules
+  const KEY_RULESETS = "fxRulesets"; // storage.local: { rulesetId: bool }, only the changed ones
+  const KEY_SESSION = "fxSessionRules"; // storage.session: array of the session rules
+  const RULESETS_FILE = "fx/rulesets.json"; // written by scripts/build-firefox.mjs
+  const READY_WAIT_MS = 5000;
+
+  const state = {
+    ready: false,
+    error: null, // why the rules are not complete, as text
+    facade: false, // chrome.declarativeNetRequest is our object
+    blocked: 0,
+    seen: 0,
+    loadMs: 0,
+    startedAt: Date.now(),
+  };
+  const site = (host) => {
+    const P = root.GeckoPublicSuffix;
+    return P && P.registrableDomain ? P.registrableDomain(host) : String(host || "").split(".").slice(-2).join(".");
+  };
+  const engine = E.createEngine({ site });
+  let rulesets = []; // [{ id, path, enabled }] from RULESETS_FILE
+  let rulesetState = {}; // overrides of "enabled"
+  const dynamic = new Map(); // id -> rule
+  const session = new Map();
+  const ownOrigin = (() => {
+    try { return new URL(api.runtime.getURL("/")).origin; } catch { return ""; }
+  })();
+
+  function noteError(where, e) {
+    const text = where + ": " + (e && e.message ? e.message : String(e));
+    state.error = text;
+    try { console.warn("adgecko: " + text); } catch { /* no console */ }
+  }
+
+  // The promise form of the storage API (Firefox has it in both namespaces).
+  async function storageGet(area, keys) {
+    try {
+      return (await area.get(keys)) || {};
+    } catch {
+      return {};
+    }
+  }
+  async function storageSet(area, items) {
+    await area.set(items);
+  }
+  const sessionArea = () => (api.storage && api.storage.session ? api.storage.session : null);
+
+  async function loadStatic(id) {
+    const entry = rulesets.find((r) => r.id === id);
+    if (!entry) return;
+    const res = await fetch(api.runtime.getURL(entry.path));
+    engine.setRules("static:" + id, await res.json());
+  }
+  const rulesetOn = (r) => (Object.prototype.hasOwnProperty.call(rulesetState, r.id) ? rulesetState[r.id] === true : r.enabled !== false);
+
+  async function load() {
+    const t0 = Date.now();
+    const got = await storageGet(api.storage.local, [KEY_DYNAMIC, KEY_RULESETS]);
+    if (got[KEY_RULESETS] && typeof got[KEY_RULESETS] === "object") rulesetState = got[KEY_RULESETS];
+    try {
+      const list = await (await fetch(api.runtime.getURL(RULESETS_FILE))).json();
+      rulesets = Array.isArray(list) ? list.filter((r) => r && typeof r.id === "string" && typeof r.path === "string") : [];
+    } catch (e) { noteError("ruleset list", e); }
+    await Promise.all(rulesets.filter(rulesetOn).map((r) => loadStatic(r.id).catch((e) => noteError("ruleset " + r.id, e))));
+    try {
+      const text = got[KEY_DYNAMIC];
+      const rules = typeof text === "string" && text ? JSON.parse(text) : [];
+      for (const r of Array.isArray(rules) ? rules : []) if (r && Number.isInteger(r.id)) dynamic.set(r.id, r);
+    } catch (e) { noteError("stored dynamic rules", e); }
+    engine.setRules("dynamic", Array.from(dynamic.values()));
+    const area = sessionArea();
+    if (area) {
+      const s = (await storageGet(area, [KEY_SESSION]))[KEY_SESSION];
+      for (const r of Array.isArray(s) ? s : []) if (r && Number.isInteger(r.id)) session.set(r.id, r);
+    }
+    engine.setRules("session", Array.from(session.values()));
+    state.loadMs = Date.now() - t0;
+    state.ready = true;
+  }
+  const ready = load().catch((e) => noteError("rule load", e));
+
+  // One rule change at a time, in call order, each after the first load.
+  let queue = ready;
+  function exclusive(op) {
+    const run = queue.then(op);
+    queue = run.catch(() => {});
+    return run;
+  }
+
+  // The callback when there is one (the shared worker's form, with no
+  // runtime.lastError: a failed write is in state.error), else a promise.
+  function answer(promise, cb) {
+    if (typeof cb !== "function") return promise;
+    promise.then((v) => cb(v), (e) => { noteError("rule write", e); cb(); });
+    return undefined;
+  }
+
+  function applyUpdate(map, opts) {
+    const o = opts || {};
+    for (const id of Array.isArray(o.removeRuleIds) ? o.removeRuleIds : []) map.delete(id);
+    for (const r of Array.isArray(o.addRules) ? o.addRules : []) if (r && Number.isInteger(r.id)) map.set(r.id, r);
+  }
+
+  const facade = {
+    getDynamicRules(cb) {
+      return answer(exclusive(() => Array.from(dynamic.values())), cb);
+    },
+    updateDynamicRules(opts, cb) {
+      return answer(exclusive(async () => {
+        applyUpdate(dynamic, opts);
+        const all = Array.from(dynamic.values());
+        engine.setRules("dynamic", all);
+        // The matcher has the rules now. A failed write only means that the
+        // next start has the older set until the next list refresh.
+        await storageSet(api.storage.local, { [KEY_DYNAMIC]: JSON.stringify(all) }).catch((e) => noteError("dynamic rule store", e));
+      }), cb);
+    },
+    getSessionRules(cb) {
+      return answer(exclusive(() => Array.from(session.values())), cb);
+    },
+    updateSessionRules(opts, cb) {
+      return answer(exclusive(async () => {
+        applyUpdate(session, opts);
+        const all = Array.from(session.values());
+        engine.setRules("session", all);
+        const area = sessionArea();
+        if (area) await storageSet(area, { [KEY_SESSION]: all }).catch((e) => noteError("session rule store", e));
+      }), cb);
+    },
+    getEnabledRulesets(cb) {
+      return answer(exclusive(() => rulesets.filter(rulesetOn).map((r) => r.id)), cb);
+    },
+    updateEnabledRulesets(opts, cb) {
+      return answer(exclusive(async () => {
+        const o = opts || {};
+        const known = (id) => rulesets.some((r) => r.id === id);
+        const next = Object.assign({}, rulesetState);
+        for (const id of Array.isArray(o.disableRulesetIds) ? o.disableRulesetIds : []) if (known(id)) next[id] = false;
+        for (const id of Array.isArray(o.enableRulesetIds) ? o.enableRulesetIds : []) if (known(id)) next[id] = true;
+        rulesetState = next;
+        for (const r of rulesets) {
+          const on = rulesetOn(r);
+          if (on && !engine.has("static:" + r.id)) await loadStatic(r.id).catch((e) => noteError("ruleset " + r.id, e));
+          else if (!on && engine.has("static:" + r.id)) engine.setRules("static:" + r.id, null);
+        }
+        await storageSet(api.storage.local, { [KEY_RULESETS]: next }).catch((e) => noteError("ruleset state store", e));
+      }), cb);
+    },
+  };
+
+  function installFacade(obj) {
+    if (!obj) return false;
+    try { obj.declarativeNetRequest = facade; } catch { /* a getter with no setter */ }
+    if (obj.declarativeNetRequest !== facade) {
+      try { Object.defineProperty(obj, "declarativeNetRequest", { value: facade, configurable: true, enumerable: true, writable: true }); } catch { /* not configurable */ }
+    }
+    return obj.declarativeNetRequest === facade;
+  }
+
+  // The documents above a request, the top document first.
+  function frameChain(details) {
+    const out = [];
+    const up = Array.isArray(details.frameAncestors) ? details.frameAncestors : [];
+    for (let i = up.length - 1; i >= 0; i--) if (up[i] && typeof up[i].url === "string") out.push(up[i].url);
+    // The document that sends the request. For a frame's own navigation
+    // (sub_frame) that is the parent, which frameAncestors has already.
+    if (details.type !== "sub_frame" || !out.length) {
+      if (typeof details.documentUrl === "string") out.push(details.documentUrl);
+    }
+    return out;
+  }
+
+  const isExtensionUrl = (u) => typeof u === "string" && u.startsWith("moz-extension:");
+
+  function decide(details) {
+    state.seen++;
+    const url = details.url;
+    if (!E.hostOf(url)) return {};
+    // Requests of this add-on (list downloads) and of other add-ons.
+    if (isExtensionUrl(details.originUrl) || isExtensionUrl(details.documentUrl)) return {};
+    if (ownOrigin && typeof details.originUrl === "string" && details.originUrl.startsWith(ownOrigin)) return {};
+    const type = E.resourceType(details.type);
+    let initiator = E.hostOf(details.originUrl);
+    if (type === "main_frame") {
+      // A typed address or a bookmark has no initiator.
+    } else {
+      if (!initiator) initiator = E.hostOf(details.documentUrl);
+      // A request that no web page sent (the browser itself): not ours to block.
+      if (!initiator) return {};
+    }
+    const res = engine.evaluate({
+      url,
+      type,
+      method: details.method,
+      initiator: initiator || null,
+      frames: type === "main_frame" ? null : frameChain(details),
+    });
+    if (res.action !== "block") return {};
+    state.blocked++;
+    return { cancel: true };
+  }
+
+  function onBeforeRequest(details) {
+    try {
+      if (state.ready) return decide(details);
+      // The background page has just started: hold the request until the
+      // rules are loaded, for READY_WAIT_MS at most.
+      return Promise.race([
+        ready.then(() => (state.ready ? decide(details) : {})),
+        new Promise((resolve) => setTimeout(() => resolve({}), READY_WAIT_MS)),
+      ]).catch(() => ({}));
+    } catch (e) {
+      noteError("request check", e);
+      return {};
+    }
+  }
+
+  function status() {
+    return {
+      ok: true,
+      ready: state.ready,
+      facade: state.facade,
+      error: state.error,
+      blocked: state.blocked,
+      seen: state.seen,
+      loadMs: state.loadMs,
+      upMs: Date.now() - state.startedAt,
+      rules: engine.stats(),
+      dynamic: dynamic.size,
+      session: session.size,
+      rulesets: rulesets.map((r) => ({ id: r.id, on: rulesetOn(r) })),
+    };
+  }
+
+  // Start: only in the background page (a test calls the parts by hand).
+  function start() {
+    root.importScripts = function () {};
+    const a = installFacade(root.chrome);
+    const b = root.browser && root.browser !== root.chrome ? installFacade(root.browser) : a;
+    state.facade = a && b;
+    if (!state.facade) noteError("start", new Error("the rule interface could not be installed"));
+    api.webRequest.onBeforeRequest.addListener(onBeforeRequest, { urls: ["<all_urls>"] }, ["blocking"]);
+    // Status for the pages of this add-on (and for a test in a real Firefox).
+    api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+      if (!msg || msg.source !== "adgecko-fx" || msg.type !== "status") return undefined;
+      if (sender && sender.id && api.runtime.id && sender.id !== api.runtime.id) return undefined;
+      ready.then(() => sendResponse(status()));
+      return true;
+    });
+  }
+
+  return { start, facade, decide, onBeforeRequest, frameChain, status, ready, engine, KEYS: { KEY_DYNAMIC, KEY_RULESETS, KEY_SESSION }, RULESETS_FILE };
+}
+
+if (typeof self !== "undefined" && self.GeckoFxEngine && (self.browser || self.chrome) && (self.browser || self.chrome).webRequest) {
+  self.GeckoFxPlatform = installGeckoFxPlatform(self, self.browser || self.chrome);
+  self.GeckoFxPlatform.start();
+}

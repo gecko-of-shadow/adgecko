@@ -1,0 +1,20 @@
+{
+  "_about": "What the Firefox manifest has that the Chrome manifest (manifest.json at the repository root) has not. scripts/build-firefox.mjs reads the Chrome manifest, applies this file and writes dist/firefox/manifest.json. Do not copy content scripts, icons or the version here: they come from the Chrome manifest.",
+  "revision": 0,
+  "remove": ["minimum_chrome_version", "declarative_net_request"],
+  "permissions_remove": ["declarativeNetRequest"],
+  "permissions_add": ["webRequest", "webRequestBlocking"],
+  "host_permissions_add": ["<all_urls>"],
+  "background_first": ["fx/engine.js", "fx/platform.js"],
+  "set": {
+    "browser_specific_settings": {
+      "gecko": {
+        "id": "@adgecko.gecko-of-shadow",
+        "strict_min_version": "142.0",
+        "data_collection_permissions": {
+          "required": ["none"]
+        }
+      }
+    }
+  }
+}

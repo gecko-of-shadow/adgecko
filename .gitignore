@@ -10,3 +10,6 @@ __pycache__/
 _metadata/
 # Packed extension files (Chrome web store / pack-zip output).
 *.crx
+# Firefox build output (scripts/build-firefox.mjs).
+dist/
+*.xpi

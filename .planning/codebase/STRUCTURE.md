@@ -13,6 +13,7 @@ This document tells you where each file is, what its function is, and where to a
 | `manifest.json` | Chrome Manifest V3 definition. | Yes |
 | `src/` | All extension code and packed data. | Yes (all files but one, see section 5) |
 | `icons/` | 9 PNG icons and 2 SVG sources. | PNG files only |
+| `firefox/` | The Firefox build: `manifest.overlay.json` and the Firefox-only code in `firefox/src/` (`engine.js`, `platform.js`). `scripts/build-firefox.mjs` writes the add-on to `dist/firefox/` (not in git). See `docs/firefox.md`. | No (the Chrome zip has no Firefox file) |
 | `scripts/` | Maintainer tools. See `STACK.md` section 6. | No |
 | `test/` | 154 Deno test files and 27 fixture files. See `TESTING.md`. | No |
 | `docs/` | Documents, images and the review record. See section 4. | No |
@@ -114,7 +115,7 @@ Do not read the large JSON files in full. `general-network.json` has 5,168,730 b
 | Group | Content |
 |---|---|
 | Current user documents | `how-it-works.md`, `allow-a-page.md`, `permissions-and-privacy.md`, `threat-tier.md`, `credits.md` |
-| Current owner documents | `UPDATING-DEPENDENCIES.md`, `feed-setup.md`, `STORE-REVIEW-NOTES.md`, `youtube-expire-window.md` |
+| Current owner documents | `UPDATING-DEPENDENCIES.md`, `feed-setup.md`, `STORE-REVIEW-NOTES.md`, `youtube-expire-window.md`, `firefox.md` (the Firefox build: design, files, build, tests, signing) |
 | `design/` | `DESIGN-RULES.md`, `README.md`, images, `rejected/`, `screenshots/`. Tests refer to it. |
 | `review-2026-11-16/` | Record of the 0.3.6 code review: `PLAN.md`, `RESULTS.md`, `findings.json`, `repros/`. |
 | `proposals/` | `kick-0.3.5-fixes.patch`: Kick corrections. The owner approved them on 2026-11-20, and they are applied to `src/kick.js`. The file stays as a record. `stand-ins.md`: the plan for fake replies (Part A, built) and stand-in files (Part B), with its patches. `stand-ins-measure-2026-12-02.md`: the results of `scripts/stand-in-probe.mjs` (PR 5). |

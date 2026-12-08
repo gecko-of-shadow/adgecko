@@ -1,0 +1,154 @@
+#!/usr/bin/env node
+// Builds the Firefox add-on from the same files as the Chrome extension.
+//
+//   node scripts/build-firefox.mjs [--out DIR] [--zip FILE]
+//
+// Default output: dist/firefox/ (not in git). With --zip, also a zip of that
+// folder (the file for addons.mozilla.org, and for "Load Temporary Add-on").
+//
+// The build COPIES files. It changes no code file, so the package is its own
+// source (no source upload for Mozilla's review). What it writes itself:
+//   manifest.json      the Chrome manifest with firefox/manifest.overlay.json
+//                      applied (firefoxManifest below)
+//   fx/rulesets.json   the static rulesets of the Chrome manifest, for the
+//                      matcher (rulesetList below)
+// What it copies:
+//   every file of the Chrome package (scripts/lib/package_files.py, the same
+//   list as scripts/pack-zip.sh), at the same path, and firefox/src/*.js to fx/.
+//
+// The background page loads: the Firefox files first, then the files of the
+// shared worker's importScripts() call in their order, then the worker.
+// Needs Node 22 or later (or Deno), python3, and zip for --zip.
+// Tests: test/firefox-build.test.js.
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const WORKER = "src/general-background.js";
+
+// The importScripts("a.js", "b.js") targets of the worker, as package paths.
+// String literals only, as the package tool demands.
+export function workerImports(workerText, workerPath = WORKER) {
+  const out = [];
+  const dir = path.posix.dirname(workerPath);
+  const calls = workerText.matchAll(/\bimportScripts\s*\(([^)]*)\)/g);
+  for (const call of calls) {
+    const args = call[1].split(",").map((a) => a.trim()).filter(Boolean);
+    for (const a of args) {
+      const m = /^(["'])([^"'\\]+)\1$/.exec(a);
+      if (!m) throw new Error("importScripts argument is not a string literal: " + a);
+      out.push(path.posix.normalize(path.posix.join(dir, m[2])));
+    }
+  }
+  return out;
+}
+
+export function firefoxVersion(chromeVersion, revision) {
+  if (!/^\d+(\.\d+){1,2}$/.test(String(chromeVersion))) throw new Error("Chrome version is not a.b or a.b.c: " + chromeVersion);
+  if (revision === undefined || revision === 0) return chromeVersion;
+  if (!Number.isInteger(revision) || revision < 0 || revision > 65535) throw new Error("overlay revision must be an integer from 0 to 65535");
+  const parts = String(chromeVersion).split(".");
+  while (parts.length < 3) parts.push("0");
+  return parts.concat(String(revision)).join(".");
+}
+
+export function rulesetList(chromeManifest) {
+  const res = (chromeManifest.declarative_net_request && chromeManifest.declarative_net_request.rule_resources) || [];
+  return res.map((r) => ({ id: r.id, path: r.path, enabled: r.enabled !== false }));
+}
+
+// The Firefox manifest: the Chrome manifest with the overlay applied.
+export function firefoxManifest(chromeManifest, overlay, workerText) {
+  const m = JSON.parse(JSON.stringify(chromeManifest));
+  if (m.manifest_version !== 3) throw new Error("the Chrome manifest is not Manifest V3");
+  const worker = m.background && m.background.service_worker;
+  if (typeof worker !== "string") throw new Error("the Chrome manifest has no background.service_worker");
+  for (const k of overlay.remove || []) delete m[k];
+  const drop = new Set(overlay.permissions_remove || []);
+  m.permissions = (m.permissions || []).filter((p) => !drop.has(p));
+  for (const p of overlay.permissions_add || []) if (!m.permissions.includes(p)) m.permissions.push(p);
+  m.host_permissions = (m.host_permissions || []).slice();
+  for (const h of overlay.host_permissions_add || []) if (!m.host_permissions.includes(h)) m.host_permissions.push(h);
+  m.version = firefoxVersion(m.version, overlay.revision);
+  // Firefox has no extension service worker: a background page that unloads
+  // when idle, with the files in the order the worker asks for them.
+  m.background = { scripts: (overlay.background_first || []).concat(workerImports(workerText, worker), [worker]) };
+  for (const [k, v] of Object.entries(overlay.set || {})) m[k] = v;
+  const gecko = m.browser_specific_settings && m.browser_specific_settings.gecko;
+  if (!gecko || !gecko.id || !gecko.strict_min_version || !gecko.data_collection_permissions) {
+    throw new Error("the overlay must set gecko.id, gecko.strict_min_version and gecko.data_collection_permissions");
+  }
+  return m;
+}
+
+// Every file of the build: [{ to, from }] for a copy, [{ to, text }] for a
+// file that the build writes.
+export function plan(root = ROOT) {
+  const read = (p) => fs.readFileSync(path.join(root, p), "utf8");
+  const chromeManifest = JSON.parse(read("manifest.json"));
+  const overlay = JSON.parse(read("firefox/manifest.overlay.json"));
+  const manifest = firefoxManifest(chromeManifest, overlay, read(chromeManifest.background.service_worker));
+  const listed = execFileSync("python3", ["-I", path.join(root, "scripts/lib/package_files.py"), "--root", root], { encoding: "utf8" })
+    .split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const files = [];
+  for (const p of listed) if (p !== "manifest.json") files.push({ to: p, from: p });
+  const fxDir = path.join(root, "firefox/src");
+  for (const name of fs.readdirSync(fxDir).sort()) {
+    if (name.endsWith(".js") || name.endsWith(".html") || name.endsWith(".css")) files.push({ to: "fx/" + name, from: "firefox/src/" + name });
+  }
+  files.push({ to: "fx/rulesets.json", text: JSON.stringify(rulesetList(chromeManifest), null, 2) + "\n" });
+  files.push({ to: "manifest.json", text: JSON.stringify(manifest, null, 2) + "\n" });
+  files.sort((a, b) => (a.to < b.to ? -1 : a.to > b.to ? 1 : 0));
+  const have = new Set(files.map((f) => f.to));
+  const need = manifest.background.scripts.concat(...(manifest.content_scripts || []).map((c) => (c.js || []).concat(c.css || [])));
+  for (const p of need) if (!have.has(p)) throw new Error("the manifest names a file that the build does not have: " + p);
+  for (const r of rulesetList(chromeManifest)) if (!have.has(r.path)) throw new Error("ruleset file missing: " + r.path);
+  return { manifest, files };
+}
+
+function sourceEpoch(root) {
+  const env = Number(process.env.SOURCE_DATE_EPOCH);
+  if (Number.isInteger(env) && env > 0) return env;
+  try {
+    const t = Number(execFileSync("git", ["-C", root, "log", "-1", "--format=%ct"], { encoding: "utf8" }).trim());
+    if (Number.isInteger(t) && t > 0) return t;
+  } catch { /* not a git checkout */ }
+  return 315532800; // zip times start in 1980
+}
+
+export function build({ root = ROOT, out = path.join(ROOT, "dist/firefox"), zip = null } = {}) {
+  const { manifest, files } = plan(root);
+  fs.rmSync(out, { recursive: true, force: true });
+  const epoch = Math.max(sourceEpoch(root), 315532800);
+  for (const f of files) {
+    const dest = path.join(out, f.to);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    if (f.from) fs.copyFileSync(path.join(root, f.from), dest);
+    else fs.writeFileSync(dest, f.text);
+    fs.chmodSync(dest, 0o644);
+    fs.utimesSync(dest, epoch, epoch);
+  }
+  if (zip) {
+    // Same recipe as scripts/pack-zip.sh: sorted names, one time for every
+    // entry, no extra fields, so two builds of one commit give the same bytes.
+    const zipPath = path.resolve(zip);
+    fs.rmSync(zipPath, { force: true });
+    execFileSync("zip", ["-q", "-X", "-D", zipPath, "-@"], { cwd: out, input: files.map((f) => f.to).join("\n") + "\n", env: Object.assign({}, process.env, { TZ: "UTC" }) });
+  }
+  return { manifest, files, out, zip };
+}
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  const args = process.argv.slice(2);
+  const opt = (name) => {
+    const i = args.indexOf(name);
+    return i >= 0 ? args[i + 1] : null;
+  };
+  const out = opt("--out") ? path.resolve(opt("--out")) : path.join(ROOT, "dist/firefox");
+  const r = build({ out, zip: opt("--zip") });
+  console.log(`Wrote ${path.relative(process.cwd(), r.out) || "."} (${r.files.length} files), version ${r.manifest.version}` + (r.zip ? `, and ${r.zip}` : ""));
+}

@@ -18,6 +18,15 @@ Last update: 2026-12-07, second session (Twitch: the ad video beside the stream 
 
 ## Next steps
 
+### F. Firefox build (`docs/firefox.md`)
+
+1. Run `scripts/firefox-smoke.mjs --idle` in a real Firefox and record the result in `docs/firefox.md` section 6. Correct what fails. Needs a Firefox 142 or later on the owner's PC (owner decision, asked on 2026-12-08).
+2. By hand in that Firefox: the popup, the settings page, a list refresh, Twitch, YouTube and Kick playback.
+3. The top site for frames (Firefox has no `location.ancestorOrigins`).
+4. YouTube response rewriting with `filterResponseData` (the filters that `scripts/sync-ubo-youtube.mjs` skips as Firefox-only).
+5. Signing and a release workflow. The first submission to Mozilla needs the owner's approval, a Mozilla account and its API key. The Chrome `release` workflow and the gate stay as they are.
+6. Later, each on its own: a "blocked" page, Twitch playlists in the background page, more rule types for the matcher, Firefox for Android.
+
 ### 0. Test 0.3.8 on YouTube, signed in (only the owner can do this)
 
 The automatic test was not signed in. The black screen of 6 to 21 s (`CHANGELOG.md`, section 0.3.7) was seen on a signed-in account; no click in the automatic chain test had it. The suspect that the automatic test could not reach (A) acts only after all recovery steps fail on one video.

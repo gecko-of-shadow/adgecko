@@ -24,6 +24,17 @@ The owner asked for better YouTube ad blocking.
 - UNVERIFIED: every change of 0.3.8, of 0.3.9, of 0.3.10, of 0.3.11 and of #55 as an installed build in the owner's signed-in Chrome. Seen on 2026-12-07 with 0.3.8 installed: Twitch stream ads were blocked and the player did not freeze.
 - The uBlock Origin YouTube filters on `main` are now from uAssets `1a9e21a` (#45). The weekly drift check should be green again at its next run (not yet seen).
 
+## Firefox build (2026-12-08, a work stream of its own)
+
+The owner asked for a Firefox version that is designed for Firefox, not a port. The design, the files and the open points: `docs/firefox.md`.
+
+- **Built, not released, not signed:** `firefox/` (overlay manifest, matcher, platform layer), `scripts/build-firefox.mjs`, `scripts/firefox-smoke.mjs`, three test files and one fixture. No file of the Chrome build is changed: not `src/`, not `manifest.json`, not the gate, not a workflow.
+- **The design in one sentence:** the Firefox build does not use declarativeNetRequest; a matcher of its own on the blocking `webRequest` API reads the same rule objects, and the shared worker runs unchanged on a small `chrome.declarativeNetRequest` object.
+- **Checked:** the matcher gives the same answer as the offline matcher of the tests on the request corpus and on 1,500 generated requests against the packed rules; the real worker on the Firefox model: the master switch and **Allow this site** work; `web-ext lint` 10.9.0 on the build: 0 errors, 0 warnings.
+- **Not checked: anything in a real Firefox.** The build machine cannot run one, and the owner's PC had none on 2026-12-08. `scripts/firefox-smoke.mjs` was never run. `docs/firefox.md` section 6 lists the questions that only Firefox answers.
+- **Owner decisions that are open:** Firefox on the owner's PC for the test; the route at Mozilla (self-distributed or listed) and the first submission. Nothing was submitted.
+- **Rule for the other work streams:** a change to the worker's rule calls, to the `importScripts` call or to the static rulesets of the manifest reaches the Firefox build. `test/firefox-build.test.js` and `test/firefox-platform.test.js` fail when the two no longer fit.
+
 ## Last session (2026-12-07, third): the Twitch stream script is replaced; release 0.3.11
 
 The owner asked for a fix of problem 2 (a midroll that stays on "Blocking midroll ads (stripping)" with a black picture and a loading spinner). The owner's report names the fix: replace the vendored stream script with the vaft script of a fork that is still kept up.

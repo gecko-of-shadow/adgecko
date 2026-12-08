@@ -1,0 +1,156 @@
+// Model of a Firefox background page for the Firefox build (firefox/src/).
+// It runs the real files in the order of the built manifest: the matcher
+// (firefox/src/engine.js), the platform layer (firefox/src/platform.js), then
+// the shared worker (src/general-background.js) with its importScripts files.
+//
+// The model is Firefox-shaped where that matters to the code under test:
+//   - no chrome.declarativeNetRequest (the build does not ask for it);
+//   - webRequest.onBeforeRequest with a blocking listener;
+//   - storage calls answer a callback (with runtime.lastError) or, with no
+//     callback, return a promise;
+//   - alarms.create throws on a key it does not know;
+//   - extension URLs start with moz-extension://<uuid>/.
+// UNVERIFIED: that a real Firefox behaves like this model.
+import "../../firefox/src/engine.js";
+import platformSource from "../../firefox/src/platform.js" with { type: "text" };
+import backgroundSource from "../../src/general-background.js" with { type: "text" };
+import { rulesetList } from "../../scripts/build-firefox.mjs";
+
+const ROOT = new URL("../../", import.meta.url);
+const SRC = new URL("src/", ROOT);
+export const UUID = "0f0e0d0c-0b0a-4908-8706-050403020100";
+export const ORIGIN = "moz-extension://" + UUID;
+const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+export const settle = (ms = 400) => tick(ms);
+
+// opts.local / opts.session: the storage areas (objects that the model
+// changes in place, so a second background page can start on the same data).
+// opts.failFetch(path): true makes the fetch of that package file fail.
+// opts.worker === false: only the Firefox files, without the shared worker.
+export function loadFirefoxBackground(opts = {}) {
+  const local = opts.local || {};
+  const session = opts.session || {};
+  const changeListeners = [];
+  const messageListeners = [];
+  const requestListeners = [];
+  const installListeners = [];
+  const startupListeners = [];
+  const alarmListeners = [];
+  const alarms = new Map();
+  const fetched = [];
+  let lastError;
+  const later = (fn) => setTimeout(fn, 1);
+  const withErr = (err, cb, ...args) => { lastError = err; try { cb(...args); } finally { lastError = undefined; } };
+  // A callback when the caller gave one, else a promise.
+  const reply = (cb, value) => {
+    if (typeof cb === "function") { later(() => withErr(undefined, cb, value)); return undefined; }
+    return tick(1).then(() => value);
+  };
+  function area(store, name) {
+    return {
+      get(keys, cb) {
+        const snap = {};
+        const list = keys === null || keys === undefined ? Object.keys(store) : [].concat(keys);
+        for (const k of list) if (k in store) snap[k] = structuredClone(store[k]);
+        return reply(cb, snap);
+      },
+      set(items, cb) {
+        const changes = {};
+        for (const [k, v] of Object.entries(items)) { changes[k] = { oldValue: store[k], newValue: v }; store[k] = structuredClone(v); }
+        later(() => { for (const l of changeListeners) l(changes, name); });
+        return reply(cb, undefined);
+      },
+      remove(keys, cb) {
+        for (const k of [].concat(keys)) delete store[k];
+        return reply(cb, undefined);
+      },
+      getBytesInUse(keys, cb) {
+        let n = 0;
+        for (const k of [].concat(keys || [])) if (k in store) n += k.length + JSON.stringify(store[k]).length;
+        return reply(cb, n);
+      },
+    };
+  }
+  const chromeManifest = JSON.parse(Deno.readTextFileSync(new URL("manifest.json", ROOT)));
+  const api = {
+    runtime: {
+      id: "@adgecko.test",
+      get lastError() { return lastError; },
+      getURL: (p) => ORIGIN + "/" + String(p).replace(/^\//, ""),
+      getManifest: () => chromeManifest,
+      onMessage: { addListener(f) { messageListeners.push(f); } },
+      onInstalled: { addListener(f) { installListeners.push(f); } },
+      onStartup: { addListener(f) { startupListeners.push(f); } },
+    },
+    storage: {
+      local: area(local, "local"),
+      session: area(session, "session"),
+      onChanged: { addListener(f) { changeListeners.push(f); } },
+    },
+    webRequest: {
+      onBeforeRequest: { addListener(fn, filter, extra) { requestListeners.push({ fn, filter, extra }); } },
+    },
+    action: { setIcon(_o, cb) { if (cb) cb(); }, setTitle() {}, setBadgeText(_o, cb) { if (cb) cb(); }, setBadgeBackgroundColor(_o, cb) { if (cb) cb(); }, getBadgeText(_o, cb) { if (cb) cb(""); } },
+    alarms: {
+      create(name, info, cb) {
+        for (const k of Object.keys(info || {})) {
+          if (!["when", "delayInMinutes", "periodInMinutes"].includes(k)) throw new TypeError("Type error for parameter alarmInfo (Unexpected property \"" + k + "\") for alarms.create.");
+        }
+        alarms.set(name, { name, periodInMinutes: info.periodInMinutes });
+        return reply(cb, undefined);
+      },
+      get(name, cb) { return reply(cb, alarms.get(name)); },
+      clear(name, cb) { return reply(cb, alarms.delete(name)); },
+      onAlarm: { addListener(f) { alarmListeners.push(f); } },
+    },
+  };
+  const fakeFetch = async (url) => {
+    await tick(1);
+    fetched.push(url);
+    if (!String(url).startsWith(ORIGIN + "/")) {
+      if (opts.listFetch) return opts.listFetch(url);
+      throw new TypeError("NetworkError when attempting to fetch resource.");
+    }
+    const p = String(url).slice(ORIGIN.length + 1);
+    if (opts.failFetch && opts.failFetch(p)) throw new TypeError("NetworkError when attempting to fetch resource.");
+    if (p === "fx/rulesets.json") return new Response(JSON.stringify(rulesetList(chromeManifest)));
+    return new Response(Deno.readTextFileSync(new URL(p, ROOT)));
+  };
+  const warnings = [];
+  const quietConsole = Object.assign(Object.create(console), { warn: (...a) => { warnings.push(a.map(String).join(" ")); } });
+  // The page's global, as the platform layer sees it.
+  const root = {
+    GeckoFxEngine: globalThis.GeckoFxEngine,
+    get GeckoPublicSuffix() { return globalThis.GeckoPublicSuffix; },
+    chrome: api,
+    browser: api,
+  };
+  const install = new Function("fetch", "console", "setTimeout", platformSource + "\nreturn installGeckoFxPlatform;")(fakeFetch, quietConsole, setTimeout);
+  const platform = install(root, api);
+  platform.start();
+  if (opts.worker !== false) {
+    const importScripts = (...names) => { for (const n of names) (0, eval)(Deno.readTextFileSync(new URL(n, SRC))); };
+    new Function("chrome", "importScripts", "setTimeout", "fetch", "console", backgroundSource)(api, importScripts, () => 0, fakeFetch, quietConsole);
+  }
+  // One request, as Firefox reports it. Returns the listener's answer.
+  const request = async (details) => {
+    let out = {};
+    for (const l of requestListeners) {
+      const r = await l.fn(Object.assign({ method: "GET", tabId: 1, frameId: 0, type: "script" }, details));
+      if (r && r.cancel) out = r;
+    }
+    return out;
+  };
+  const send = (message, sender) => new Promise((resolve) => {
+    let kept = false;
+    for (const f of messageListeners) {
+      if (f(message, sender || { id: api.runtime.id, url: ORIGIN + "/src/popup.html" }, resolve) === true) kept = true;
+    }
+    if (!kept) resolve(undefined);
+  });
+  return {
+    api, root, platform, local, session, request, send, fetched, warnings, requestListeners, alarms,
+    install: (details = { reason: "install" }) => { for (const f of installListeners) f(details); },
+    startup: () => { for (const f of startupListeners) f(); },
+  };
+}
