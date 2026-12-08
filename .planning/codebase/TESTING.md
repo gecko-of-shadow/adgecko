@@ -83,11 +83,12 @@ The worker model `loadWorker(opts)`:
 
 ## 4. Test inventory
 
-`test/` has 156 test files, all in one directory, and 27 fixture files.
+`test/` has 157 test files, all in one directory, and 27 fixture files.
 
 | Subject | Test files (each name has the suffix `.test.js`) |
 |---|---|
 | Twitch vendor script | `playlist`, `fixtures`, `twitch-playlist`, `vendor-pin` |
+| Twitch prelude and break pool | `twitch-vendor-prelude` (the update check option, the page part), `twitch-break-pool` (the worker part against a model of Twitch's ad break rules: a player that asks each 2 s, breaks of 1 and 3 minutes, channels with prerolls, failures) |
 | Twitch directory, Kick | `twitch-directory-ads`, `stream-hygiene`, `kick` |
 | Ad-blocker walls | `adblock-walls` (the text test, the page work on a small model of a page, the wiring) |
 | YouTube script | `youtube-snackbar`, `youtube`, `youtube-sim`, `youtube-decoy`, `youtube-decoy-nav`, `youtube-error-flash`, `youtube-fallback`, `youtube-layers`, `youtube-watchdog-playability`, `youtube-start-times`, `stall`, `stall-decoy`, `race`, `stealth` |

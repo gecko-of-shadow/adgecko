@@ -5,8 +5,8 @@
 <img src="icons/icon128-working.png" width="128" height="128" alt="Adgecko icon: a neon purple gecko head on a dark rounded square, its tongue snapping a cluster of pixel squares (an ad)">
 
 **A Chrome extension (Manifest V3) that blocks ads on Twitch, YouTube, Kick and other websites, blocks known malware sites, and stops pages from copying shell commands into your clipboard.**<br>
-Current version: 0.3.14. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
-Get it: download `adgecko-0.3.14.zip` from the newest release, [Adgecko 0.3.14](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.14). Then load it into Chrome (see [Install](#install)).
+Current version: 0.3.16. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
+Get it: download `adgecko-0.3.16.zip` from the newest release, [Adgecko 0.3.16](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.16). Then load it into Chrome (see [Install](#install)).
 
 [Features](#features) · [Install](#install) · [How to use](#how-to-use) · [Privacy and permissions](#privacy-and-permissions) · [Troubleshooting](#troubleshooting) · [Development](#development) · [License](#license-and-brand)
 
@@ -26,7 +26,7 @@ Get it: download `adgecko-0.3.14.zip` from the newest release, [Adgecko 0.3.14](
 - ❌ Phishing pages are blocked only when a public list names them. Chrome's Safe Browsing stays your main phishing protection.
 - ❌ Subscriber walls stay ("subscribe to read", "you have reached your limit"). Adgecko does not unlock paid content. A "turn off your ad blocker" message that is part of the article text, and not a box over the page, also stays.
 - ❌ Ads that are part of the video itself still play (for example, a sponsor read).
-- ❌ On Twitch, the picture can drop to lower quality for a moment during an ad break. When no ad-free copy of the stream is available, the picture stops on the last frame, with a loading circle, for the length of the ad break (seen: about 100 s), and a notice in the player says why. No ad plays. Seen on 2026-12-07; see Known problems of 0.3.11 in the [Changelog](CHANGELOG.md).
+- ❌ On Twitch, an ad break can pause the stream one or two times near its start (seen: 4 to 12 seconds each), and the picture can drop to lower quality for a moment. Then the live stream plays on (since 0.3.16; seen in real ad breaks on 2026-12-08, not signed in). When an ad break starts in about the first minute after you open a channel (about the first five minutes on a channel that starts every stream with an ad), the picture stops on the last frame, with a loading circle, until the ad break ends, and a notice in the player says why. No ad plays. See Known limits of 0.3.16 in the [Changelog](CHANGELOG.md).
 - ❌ On Kick, some ads still play. Adgecko skips an ad only when it can do that safely.
 - ⏳ YouTube Music and YouTube Kids: since 0.3.13 the uBlock Origin YouTube scripts also run on `music.youtube.com` and `www.youtubekids.com` and remove the ads from the player data. UNVERIFIED in Chrome. YouTube Studio and YouTube TV are not covered.
 - ⏳ On YouTube, a video can show a loading spinner for 4 to 12 seconds before it plays. YouTube sets this wait when the ad is removed. [Details](docs/youtube-slow-start.md)
@@ -77,7 +77,7 @@ How the art was chosen: [docs/design](docs/design/README.md).
 - The clipboard guard checks text inside your browser only. Nothing is sent anywhere.
 - **YouTube start times** on the settings page is off by default. When you turn it on, it keeps a log of how long each YouTube video took to start (time to the minute, version, wait, ad, popup, timeout; no video, address or account) in this browser only. [Details](docs/permissions-and-privacy.md#local-only)
 - Only one list comes from Curben's malware-filter project: curbengh's urlhaus-filter (abuse.ch URLhaus malware hosts, CC0). His phishing list and every OpenPhish source are not used. [Details](docs/threat-tier.md#where-the-hosts-come-from)
-- On Twitch, it asks Twitch for ad-free copies of the stream. Those requests go to Twitch.
+- On Twitch, it asks Twitch for ad-free copies of the stream, and while you watch a stream it keeps up to 20 spare copies ready for the next ad break. Those requests go to Twitch.
 - **Permissions:** the API permissions `storage`, `declarativeNetRequest` and `alarms`, and host permissions for the list sites above only (to download the lists). The content scripts also run on all http and https websites (hide rules and page guards), so Chrome shows "Read and change all your data on all websites". Page content stays in your browser. [Site access](docs/permissions-and-privacy.md#site-access)
 
 Full details: [docs/permissions-and-privacy.md](docs/permissions-and-privacy.md)

@@ -4,6 +4,55 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## 0.3.16 (2026-12-08)
+
+Twitch (the owner's request: end the long stop of the picture in an ad break). With 0.3.11 the picture stopped on the last frame for the length of an ad break when every backup stream had ads. The owner saw 191 s on 2026-12-07. Since 0.3.16 the live stream plays through such a break in most cases.
+
+What was measured first, on 2026-12-08, with raw playlist requests in about 19 real ad breaks (`docs/twitch-ad-breaks-2026-12.md`): Twitch switches a break on for the whole channel. The playing stream session gets ads, and each session that is opened during the break gets ads too, with any player type, platform or identity. That is why the stream script found no clean backup. But a session that was opened and read before the break, and then left alone, answered its next read during the break with a clean playlist of the last 30 s: 42 of 42 times, 17 s to 11 minutes after it was prepared. That read starts the session's own ads, so each session is good for one read.
+
+### Added
+
+- The break pool, in `src/twitch-vendor-prelude.js` (this project's own file; the vendored stream script `src/vendor/vaft.user.js` is not changed).
+  - While a stream is watched, the pool keeps 20 prepared stream sessions for that channel: the first after about 20 s of watching, one more each 2 s, each replaced after 8 minutes, all made again after a break.
+  - During an ad break it answers the player's playlist requests from them, one session each 6 to 26 s, spread over the break length that Twitch tells. The player gets the live stream in the quality it asked for. The vendored script sees no ad marker and does nothing.
+  - A channel that starts each new stream session with an ad: a prepared session is read a second time after its own ad, and is ready then. The first such session is a trial; the other 19 follow when the trial was clean.
+  - If a prepared session has ads two times in a row, if a request fails or if the pool is empty, the player's own playlist passes unchanged and the vendored script handles the break as in 0.3.11 (the picture stops, with a notice).
+  - Where it runs: in the player's worker, in front of the vendored worker code. The vendored script starts that worker from a text of its own; the prelude wraps `window.Worker` and puts its function `pool` before that text. No text from the network is run.
+  - Requests: for each session an access token from `gql.twitch.tv` (Twitch's public web client id; no cookies, no account, no device id), the master playlist from `usher.ttvnw.net` and one playlist. To Twitch only. `docs/permissions-and-privacy.md` and `.planning/codebase/INTEGRATIONS.md` name them.
+  - Console lines on the Twitch page start with `[Adgecko]`: "ready for the next ad break of ...", "ad break on ..., about N s of ads: K prepared streams", "ad break over after N s: live stream shown from K prepared streams".
+  - Switch for a test: on the Twitch page, `localStorage.setItem("gk.twitch.breakPool", "off")` and reload. There is no switch on the settings page.
+- `docs/twitch-ad-breaks-2026-12.md`: the record of the measurements.
+
+### Tested
+
+- Live, on 2026-12-08, with the real Twitch player in a test browser on the owner's PC (a visible Chrome, not signed in, no extension; the prelude and the vendored script were loaded into the page before the page's code, and the packed network blocks were copied; this is not an installed build). Details and a table: `docs/twitch-ad-breaks-2026-12.md`, section 6.
+  - 8 real ad breaks of 48 to 167 s began when the pool was ready. In each one the live stream played through the break from the pool (9 to 20 prepared sessions), with no notice in the player and no player reload. In 3 of them the picture never paused for 3 s or more; in 5 it paused one or two times, 4 to 8 s each, in the first 45 s.
+  - In 5 of these breaks a second window without the pool showed the same break: the picture stopped for 31 to 112 s, with the notice for 41 to 134 s, and in at least two of them a player reload followed. The longest of these: a break of 137 s on a channel with prerolls. With the pool: two pauses, 6 s and 8 s. Without it: stopped for 100 s, then 4 s and 8 s.
+  - The two longest breaks, 137 s and 167 s, each used all 20 sessions and ended without a stop of the picture at their end.
+  - A ninth break (about 157 s of ads told by Twitch) was running when the test was closed: 5 clean reads in its first 30 s, and one pause of 12 s. The rest of it was not seen.
+  - 8 breaks began in the first minute after a channel was opened: no pool yet, the picture stopped for 14 to 55 s with the notice, as in 0.3.11.
+  - Channels that start each session with an ad (4 channels): the second read was clean for each prepared session (80 of 80), and the pool was full 4.5 to 5 minutes after the channel was opened. One midroll came on such a channel (the break of 137 s above): 20 of 20 sessions were clean at their third read.
+- With raw playlist requests, before the build: about 19 real ad breaks on 7 large channels (see above).
+
+### Not changed
+
+- The vendored stream script, the pins, the release gate, the manifest's Twitch entry and the permissions.
+- Everything outside Twitch.
+
+### Known limits
+
+- A break in about the first minute after a channel is opened finds no pool or a small one. The picture then stops as in 0.3.11 (seen: 14 to 55 s, with the notice). On a channel that starts each stream session with an ad, the pool is ready about five minutes after the channel is opened.
+- In the first part of a break the stream can pause one or two times for a few seconds (seen: none to 14 s in sum, the longest single pause 12 s), and the player can drop to a lower quality for a moment. A longer break gives a longer pause, because the 20 sessions are spread over it. The cause is the player's small buffer: `docs/twitch-ad-breaks-2026-12.md`, section 6.
+- After a break the stream is about 10 s behind live for a while; Twitch's player catches up by itself at 1.03 times speed.
+- A break longer than about 8 minutes uses up the pool, and each change of quality during a break uses one session more. Then the vendored script takes over. Not seen: the longest break on 2026-12-08 had 167 s.
+- The rule that the pool uses is Twitch's and not documented. Twitch can change it at any time (`.planning/codebase/CONCERNS.md`, H6).
+- UNVERIFIED: the installed build in Chrome, and a signed-in viewer. All tests ran with the code loaded into the page of a test browser that was not signed in.
+
+### Tests
+
+- New: `test/twitch-break-pool.test.js` (21 tests). The worker part runs against a model of Twitch's break rules with a player that asks each 2 s: breaks of 1 and 3 minutes without an ad segment or a hole, the pool of 20, the 8 minute replacement, another quality, two codecs, the v1 playlist form, channels with prerolls, a break while sessions wait for their second read, a trial that keeps its ads, failed requests, refused token requests (the tries become rarer), an empty pool, shifted segment numbers, another channel, and a scan of the worker part (same ad markers and token hash as the vendored script, two fixed addresses, no other API).
+- `test/twitch-vendor-prelude.test.js`: the page part sends no request and changes only `window.Worker`.
+
 ## 0.3.14 (2026-12-07)
 
 News sites (the owner's request of 2026-12-07: help with news-site blocks). Scope, agreed with the owner: "turn off your ad blocker" walls and the scroll locks and blur that come with them. Not in scope: walls for subscribers. Adgecko does not unlock paid content.
