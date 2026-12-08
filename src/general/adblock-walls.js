@@ -1,7 +1,7 @@
 // Feature "adblockWalls": takes away a "turn off your ad blocker" wall.
 // All behaviour in Chrome is UNVERIFIED on the owner's PC.
-// ISOLATED world, document_start, ordinary sites, the top frame only (never
-// on Twitch, YouTube or Kick).
+// ISOLATED world, document_start, ordinary sites (never on Twitch, YouTube
+// or Kick). The work is in the top frame.
 // A wall is a box that lies over the page (a modal dialog, or a fixed or
 // absolute box in front of the middle of the window), has a short text, and
 // that text names an ad blocker AND asks for something or says it was found
@@ -20,9 +20,15 @@
 // class and no element to the page.
 // Switch: feature "adblockWalls" (src/settings/features.js), read from
 // storage. Off until storage says on. "Allow this site" turns it off.
-// Limits: at most MAX_WALLS walls for each page load. A wall inside a frame
-// of another site is not read. A wall that is part of the article text (not
-// a box over the page) is not touched.
+// A wall inside a frame: some sites show the wall as a frame in a box over
+// the page (a message service). The top frame cannot read that text. So in a
+// direct child frame the script only reads the frame's own text, and when the
+// whole frame is a wall text it posts one message ({ "gk-w1": 1 }) to the top
+// frame. The top frame then hides the box that holds that frame, by the same
+// rules. A page can post this message itself; it then hides a box of its own
+// page, nothing else. A frame deeper than one level is not read.
+// Limits: at most MAX_WALLS walls for each page load. A wall that is part of
+// the article text (not a box over the page) is not touched.
 function installAdblockWalls(target) {
   // A wall text is short. A longer text is page content that only talks
   // about ad blockers.
@@ -36,6 +42,10 @@ function installAdblockWalls(target) {
   const COVER_AREA = 0.85;
   const COVER_MAX_TEXT = 40;
   const MAX_WALLS = 6;
+  // The text a box may have around a wall frame.
+  const FRAME_BOX_MAX_TEXT = 300;
+  // The message of a child frame to the top frame (a neutral name).
+  const FRAME_MESSAGE = "gk-w1";
   const MIN_SCAN_GAP_MS = 700;
 
   // Part 1: the text names an ad blocker.
@@ -348,7 +358,34 @@ function installAdblockWalls(target) {
       return n;
     }
 
+    // The box over the page that holds `frame`: the outermost layer above it
+    // with next to no text of its own (a close button, a logo line).
+    function frameLayer(frame) {
+      let best = null;
+      for (let a = parentOf(frame), depth = 0; a && !isRoot(a) && depth < 60; a = parentOf(a), depth++) {
+        if (!isLayer(a)) continue;
+        if (textOf(a, FRAME_BOX_MAX_TEXT).length > FRAME_BOX_MAX_TEXT) break;
+        best = a;
+      }
+      return best;
+    }
+
     let walls = 0;
+    // A child frame said that its whole text is a wall. Returns true when
+    // the box of that frame was hidden.
+    function frameWall(frame) {
+      if (walls >= MAX_WALLS || !frame) return false;
+      const layer = frameLayer(frame);
+      if (!layer || !shown(layer)) return false;
+      if (coverOf(layer) < MIN_AREA && !scrollLocked()) return false;
+      hideWall(layer);
+      walls++;
+      hideCovers();
+      unlockScroll();
+      clearBlur();
+      return true;
+    }
+
     // One pass. Returns the number of walls it hid.
     function sweep() {
       if (walls >= MAX_WALLS) return 0;
@@ -369,12 +406,13 @@ function installAdblockWalls(target) {
       return hid;
     }
 
-    return { textOf, coverOf, isLayer, wallAbove, findWalls, hideWall, hideCovers, unlockScroll, clearBlur, scrollLocked, sweep, undoAll, changes, count: () => walls, done: () => walls >= MAX_WALLS };
+    return { textOf, coverOf, isLayer, wallAbove, findWalls, hideWall, hideCovers, unlockScroll, clearBlur, scrollLocked, frameLayer, frameWall, sweep, undoAll, changes, count: () => walls, done: () => walls >= MAX_WALLS };
   }
 
   target.MAX_TEXT = MAX_TEXT;
   target.MAX_WALLS = MAX_WALLS;
   target.MIN_SCAN_GAP_MS = MIN_SCAN_GAP_MS;
+  target.FRAME_MESSAGE = FRAME_MESSAGE;
   target.isWallText = isWallText;
   target.makeGuard = makeGuard;
 }
@@ -382,9 +420,11 @@ function installAdblockWalls(target) {
 function startAdblockWalls() {
   const F = typeof globalThis !== "undefined" ? globalThis.GeckoFeatures : null;
   if (!F || typeof chrome === "undefined" || !chrome.storage || !chrome.storage.local) return;
+  let top = false;
   try {
-    if (window.top !== window) return;
     if (F.isStreamHost(location.hostname)) return;
+    top = window.top === window;
+    if (!top && window.parent !== window.top) return;
   } catch {
     return;
   }
@@ -402,12 +442,30 @@ function startAdblockWalls() {
       return el.shadowRoot || null;
     },
   });
+  if (!top) return reportFrameWall(api, guard);
 
   let on = false;
   let last = 0;
   let pending = false;
   let observer = null;
   const timers = [];
+
+  // A direct child frame whose whole text is a wall (reportFrameWall).
+  function onFrameMessage(event) {
+    try {
+      if (!on || guard.done()) return;
+      const d = event && event.data;
+      if (!d || typeof d !== "object" || d[api.FRAME_MESSAGE] !== 1 || !event.source) return;
+      for (const frame of document.querySelectorAll("iframe")) {
+        if (frame.contentWindow !== event.source) continue;
+        guard.frameWall(frame);
+        break;
+      }
+      if (guard.done()) stop();
+    } catch {
+      // fail open
+    }
+  }
 
   function stop() {
     try {
@@ -416,8 +474,10 @@ function startAdblockWalls() {
       // already off
     }
     observer = null;
+    started = false;
     while (timers.length) clearTimeout(timers.pop());
     document.removeEventListener("scroll", schedule, true);
+    window.removeEventListener("message", onFrameMessage, true);
   }
 
   function run() {
@@ -439,8 +499,10 @@ function startAdblockWalls() {
     setTimeout(run, wait);
   }
 
+  let started = false;
   function start() {
-    if (observer || guard.done()) return;
+    if (started || guard.done()) return;
+    started = true;
     if (typeof MutationObserver === "function") {
       observer = new MutationObserver(schedule);
       // New boxes anywhere, a <dialog> that opens, and a class or style
@@ -455,6 +517,7 @@ function startAdblockWalls() {
       document.addEventListener("DOMContentLoaded", watchRoot, { once: true });
     }
     document.addEventListener("scroll", schedule, { capture: true, passive: true });
+    window.addEventListener("message", onFrameMessage, true);
     for (const ms of [1500, 4000, 8000, 15000, 30000, 60000]) timers.push(setTimeout(schedule, ms));
     schedule();
   }
@@ -488,6 +551,31 @@ function startAdblockWalls() {
   } catch {
     // no live updates
   }
+}
+
+// In a direct child frame: when the whole text of the frame is a wall text,
+// tell the top frame, one time. The switch is the top frame's: it ignores the
+// message while the feature is off for its site.
+function reportFrameWall(api, guard) {
+  let sent = false;
+  let tries = 0;
+  const check = () => {
+    if (sent || !document.body) return;
+    try {
+      if (!api.isWallText(guard.textOf(document.body, api.MAX_TEXT))) return;
+      sent = true;
+      window.parent.postMessage({ [api.FRAME_MESSAGE]: 1 }, "*");
+    } catch {
+      // the top frame gets no message
+    }
+  };
+  // A message frame fills in after its load, so look a few times.
+  const again = () => {
+    check();
+    if (!sent && ++tries < 6) setTimeout(again, 1500 * tries);
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", again, { once: true });
+  else again();
 }
 
 if (typeof document !== "undefined" && typeof location !== "undefined") {

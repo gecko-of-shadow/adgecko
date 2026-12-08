@@ -95,7 +95,7 @@
       // The survey reads the script's own list of changes through this hook.
       const hooked = walls.replace("const guard = api.makeGuard(", "const guard = window.__wallGuard = api.makeGuard(");
       if (hooked === walls) throw new Error("the hook place in adblock-walls.js is gone");
-      await ctx.addInitScript({ content: `(() => { if (window.top !== window) return; ${shim}\n${features}\n${hooked}\n})();` });
+      await ctx.addInitScript({ content: `(() => { ${shim}\n${features}\n${hooked}\n})();` });
     }
     const scan = () => {
       const RE = /ad[\s-]?block|ads?[\s-]blocker|blocking ads|ads? (are|is|being) blocked|werbeblocker|blocking software|bloqueur|bloqueador/i;
