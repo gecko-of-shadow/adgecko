@@ -1457,6 +1457,26 @@ const GUARD_KINDS = ["clipboard", "popup"];
 const SIGNAL_KEY = "tabSignals";
 const SIGNAL_TABS_MAX = 50;
 const BADGE_COLOR = "#e81cd8"; // magenta
+// Hover text of the toolbar icon while the dot is up (per tab, so Chrome drops
+// it with the dot when the tab navigates; UNVERIFIED in Chrome).
+const SIGNAL_TITLES = {
+  popup: "Adgecko blocked a pop-up on this page. Click to see it or to allow pop-ups here.",
+  clipboard: "Adgecko blocked a clipboard command on this page. Click to see it.",
+};
+function setTabTitle(tabId, title) {
+  try {
+    chrome.action.setTitle({ tabId, title }, () => void chrome.runtime.lastError);
+  } catch {
+    // the default title stays
+  }
+}
+function defaultTitle() {
+  try {
+    return chrome.runtime.getManifest().action.default_title || "Adgecko";
+  } catch {
+    return "Adgecko";
+  }
+}
 const lastSignalAt = new Map();
 
 function sessionArea() {
@@ -1510,6 +1530,7 @@ function guardEvent(tabId, kind, documentId) {
   } catch {
     // no dot; nothing else depends on it
   }
+  setTabTitle(tabId, SIGNAL_TITLES[kind] || defaultTitle());
   const area = sessionArea();
   if (!area) return;
   // On failure the dot is still shown.
@@ -1534,6 +1555,7 @@ function takeTabSignal(tabId) {
       } catch {
         // nothing shown
       }
+      setTabTitle(tabId, defaultTitle());
       const area = sessionArea();
       if (!area) return resolve({ ok: true, signal: null });
       let signal = null;

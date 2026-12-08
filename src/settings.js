@@ -233,6 +233,10 @@
   function siteRow(h, e) {
     const feats = Object.entries(e.features || {});
     if (e.enabled === false) return { key: h, kind: "allowed", button: "Block again", text: h + ": Allowed – not blocking here " };
+    // "Allow pop-ups on this site" in the popup: only the pop-up guard is off.
+    if (feats.length === 1 && feats[0][0] === "guardPopups" && feats[0][1] === false) {
+      return { key: h, kind: "fixed", button: "Block pop-ups again", text: h + ": Pop-ups allowed " };
+    }
     if (feats.length && feats.every(([id, on]) => FIXABLE.includes(id) && on === false)) {
       return { key: h, kind: "fixed", button: "Undo fix", text: h + ": Fixed – hidden ad boxes and page guards off " };
     }

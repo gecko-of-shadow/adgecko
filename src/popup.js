@@ -101,6 +101,10 @@
   const openAllowDomain = el("open-allow-domain");
   const fixScope = el("fix-scope");
   const fixLists = el("fix-lists");
+  const popupCard = el("popup-card");
+  const popupTitle = el("popup-title");
+  const popupNote = el("popup-note");
+  const allowPopups = el("allow-popups");
 
   let activeTab = null;
   let pageChecked = false;
@@ -116,6 +120,9 @@
   // Set only by a "No" to the first test in this popup: then "Test with the
   // ad lists off" shows (render() checks that it still applies).
   let offerLists = false;
+  // The dot on this tab was about a blocked pop-up (readSignal): the pop-up
+  // card offers "Allow pop-ups on this site" while this popup is open.
+  let popupBlocked = false;
 
   function packagedVersion() {
     try {
@@ -301,7 +308,26 @@
     const entry = o && typeof o === "object" ? o[host] : null;
     const features = entry && entry.features && typeof entry.features === "object" ? entry.features : null;
     if (!features) return false;
+    if (popupsAllowedHere(host)) return false;
     return fixIds().some((id) => features[id] === false);
+  }
+
+  // "Allow pop-ups on this site" was used here: this host's own entry turns
+  // off the pop-up guard and no other extra filter (a Fix turns off several,
+  // and its Undo fix puts the guard back with the rest).
+  function popupsAllowedHere(host) {
+    if (!host) return false;
+    const o = all[KEYS.overrides];
+    const entry = o && typeof o === "object" ? o[host] : null;
+    const features = entry && entry.features && typeof entry.features === "object" ? entry.features : null;
+    if (!features || features.guardPopups !== false) return false;
+    return !FIXABLE.some((id) => id !== "guardPopups" && features[id] === false);
+  }
+
+  // The pop-up guard is on for this page (worker's siteInfo).
+  function popupGuardHere(host) {
+    const list = info && info.host === host && Array.isArray(info.features) ? info.features : [];
+    return list.some((f) => f.id === "guardPopups" && f.on === true);
   }
 
   // The fixMap() key of the unanswered Fix for this page: its own host, or
@@ -451,6 +477,21 @@
     }
     fixNote.textContent = note;
 
+    // Pop-up card: a pop-up was just blocked here (offer to allow pop-ups on
+    // this site), or pop-ups are allowed here (offer to block them again).
+    if (popupCard) {
+      const usable = !!origin && on && !allowed && !limited && !pending;
+      const popupsAllowed = usable && popupsAllowedHere(host);
+      const offer = usable && !popupsAllowed && popupBlocked && popupGuardHere(host);
+      popupCard.hidden = !(popupsAllowed || offer);
+      popupTitle.textContent = popupsAllowed ? "Pop-ups are allowed on this site." : offer ? "A pop-up was blocked on this page." : "";
+      popupNote.textContent = popupsAllowed
+        ? (popupBlocked ? "Click the link or button on the page again to open it." : "")
+        : offer ? "Wanted it? Allow pop-ups here, then click the link or button again." : "";
+      allowPopups.textContent = popupsAllowed ? "Block pop-ups again" : "Allow pop-ups on this site";
+      allowPopups.disabled = busy;
+    }
+
     if (listsStatus) listsStatus.textContent = listText();
     if (feedStatus) feedStatus.textContent = feedText();
     if (versionLine) versionLine.textContent = "Version " + packagedVersion();
@@ -553,9 +594,13 @@
       ? "Blocked: this page tried to put a command into your clipboard."
       : kind === "popup" ? "Blocked a pop-up on this page." : "";
     signalLine.textContent = reason;
-    // The dot is already gone, so this is the one chance to read why.
+    popupBlocked = kind === "popup";
+    render();
+    // The dot is already gone, so this is the one chance to read why. A
+    // blocked pop-up shows in its own card at the top when it can be allowed
+    // there; anything else opens Show more.
     const more = el("more");
-    if (reason && more) more.open = true;
+    if (reason && more && !(popupBlocked && popupCard && !popupCard.hidden)) more.open = true;
   }
 
   function tabId() {
@@ -754,6 +799,31 @@
       render();
       applyRules();
       return fixSite;
+    }));
+  }
+
+  // "Allow pop-ups on this site" / "Block pop-ups again": the pop-up guard
+  // switch of this page's own host, nothing else. The guard reads its flag at
+  // use time, so no reload is needed.
+  if (allowPopups) {
+    allowPopups.addEventListener("click", guarded(async () => {
+      const host = pageHost();
+      if (!host) return null;
+      const o = overridesCopy();
+      const entry = Object.assign({}, o[host]);
+      const features = Object.assign({}, entry.features);
+      if (popupsAllowedHere(host)) delete features.guardPopups;
+      else features.guardPopups = false;
+      if (Object.keys(features).length) entry.features = features;
+      else delete entry.features;
+      if (Object.keys(entry).length) o[host] = entry;
+      else delete o[host];
+      note = "";
+      await save({ [KEYS.overrides]: o });
+      await refreshInfo();
+      render();
+      applyRules();
+      return allowPopups;
     }));
   }
 

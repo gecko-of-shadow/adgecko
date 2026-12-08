@@ -4,7 +4,7 @@
 // manifest, the settings page loads it, tests import it for its global.
 //
 // Storage (chrome.storage.local), small keys only:
-//   settings       { v: 1, enabled: bool, features: { <id>: bool } }  global switches
+//   settings       { v: 2, enabled: bool, features: { <id>: bool } }  global switches
 //   siteOverrides  { "<host>": { enabled?: false, features?: { <id>: bool } } }
 // The old generalEnabled / generalAllowedOrigins keys are migrated once and
 // then kept by the worker as derived mirrors for the DNR and cosmetic code.
@@ -48,7 +48,7 @@
     { id: "youtubeCosmetic", label: "YouTube: remove sponsored feed tiles (script part)", layer: "main", default: true, apply: "live", perSite: true, sites: ["youtube.com"], scripts: ["src/youtube.js"] },
     { id: "kick", label: "Kick: skip in-stream ads", layer: "main", default: true, apply: "live", perSite: true, sites: ["kick.com"], scripts: ["src/kick.js"] },
     { id: "guardClipboard", label: "Stop pages from copying shell commands (ClickFix)", layer: "main", default: true, apply: "live", perSite: true, keepOnAllow: true, sites: ["ordinary"], scripts: ["src/guards/clipboard.js"] },
-    { id: "guardPopups", label: "Block pop-ups opened without a click", layer: "main", default: false, apply: "live", perSite: true, sites: ["ordinary"], scripts: ["src/guards/popups.js"] },
+    { id: "guardPopups", label: "Block pop-ups opened without a click", layer: "main", default: true, apply: "live", perSite: true, sites: ["ordinary"], scripts: ["src/guards/popups.js"] },
     // Part A of docs/proposals/stand-ins.md. On by default with the stage A1
     // table only (owner decision 27). perSite without keepOnAllow:
     // "Allow this site" turns it off. Not in the popup FIXABLE list (decision 28).
@@ -76,10 +76,11 @@
     return out;
   }
 
+  const SETTINGS_VERSION = 2;
   function defaultSettings() {
     const features = {};
     for (const f of FEATURES) features[f.id] = f.default;
-    return { v: 1, enabled: true, features };
+    return { v: SETTINGS_VERSION, enabled: true, features };
   }
 
   // Stored value -> complete, valid settings (unknown ids dropped).
@@ -88,7 +89,15 @@
     if (!stored || typeof stored !== "object") return out;
     if (stored.enabled === false) out.enabled = false;
     const f = stored.features || {};
-    for (const id of IDS) if (typeof f[id] === "boolean" && byId(id).apply !== "always") out.features[id] = f[id];
+    // Version 1 settings were saved whole, so a stored guardPopups:false there
+    // is a copy of the old default (off), not a choice: the new default (on,
+    // owner decision 2026-12-08) applies. A v1 true and every v2 value count.
+    const old = !(typeof stored.v === "number" && stored.v >= SETTINGS_VERSION);
+    for (const id of IDS) {
+      if (typeof f[id] !== "boolean" || byId(id).apply === "always") continue;
+      if (old && id === "guardPopups" && f[id] === false) continue;
+      out.features[id] = f[id];
+    }
     return out;
   }
 
