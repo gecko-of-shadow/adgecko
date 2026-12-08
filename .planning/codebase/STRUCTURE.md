@@ -33,7 +33,7 @@ The column "Context" uses these words: SW (service worker), CS-n (content script
 | `cosmetic.js` | CS-7 | Hides leftover ad boxes on ordinary sites. |
 | `cosmetic-hide.css` | FETCH | Bundled generic hide selectors (fallback sheet). |
 | `youtube.js` | CS-4 | YouTube ad removal in the page world and the stuck-start watchdog. |
-| `youtube-ads.css` | CS-3 (CSS) | Hides YouTube feed ad tiles and one toast. |
+| `youtube-ads.css` | CS-3 (CSS) | Hides YouTube feed ad tiles, the Shorts ad card, shopping shelves and one toast. |
 | `kick.js` | CS-5 | Kick in-stream ad skip. Frozen. |
 | `twitch-vendor-prelude.js` | CS-1 | Runs right before the vendored Twitch script. Sets the script's option that switches off its update check. |
 | `twitch-directory-ads.js` | CS-6 | Hides the Twitch directory banner and ad cards. On a channel page, stops and hides the separate ad video beside the stream. |
@@ -98,8 +98,8 @@ Do not read the large JSON files in full. `general-network.json` has 5,168,730 b
 | File | Context | Purpose |
 |---|---|---|
 | `vaft.user.js` | CS-1 | Vendored and frozen. TwitchAdSolutions vaft userscript, a byte-for-byte copy. |
-| `ubo-youtube.js` | CS-2 | Generated. uBlock Origin scriptlets for YouTube, MAIN world. |
-| `ubo-youtube-isolated.js`, `ubo-youtube.css` | CS-3 | Generated. The ISOLATED part and plain hide rules of the same sync. |
+| `ubo-youtube.js` | CS-2, CS-4a | Generated. uBlock Origin scriptlets for YouTube, MAIN world. |
+| `ubo-youtube-isolated.js`, `ubo-youtube.css` | CS-3, CS-4b | Generated. The ISOLATED part and plain hide rules of the same sync. |
 | `ubo-youtube-meta.json` | NONE | Generated. Commits used, ported filters and skipped filters. |
 | `README.md` | NONE | Source and rule for the Twitch userscript. The update script and two tests read it. |
 | `LICENSE-TwitchAdSolutions`, `LICENSE-uBlock.md`, `LICENSE-uBlock-GPLv3.txt` | NONE | Licence texts. |

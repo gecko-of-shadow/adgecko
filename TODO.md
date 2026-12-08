@@ -79,7 +79,7 @@ The numbers 1 to 25 are the numbers in `docs/review-2026-11-16/RESULTS.md`, sect
 | 1 | Apply the Kick corrections in `docs/proposals/kick-0.3.5-fixes.patch`? | Done on 2026-11-20 (PR 26). Test on kick.com in real Chrome. |
 | 2 | Accept the content pins in `scripts/frozen-pins.json`. | Done in 0.3.6. Confirm. |
 | 3 | Master switch: must it also stop the `ubo-youtube` ruleset? | Yes (Option A), on 2026-11-27. Done in 0.3.8 (PR 33). Test in real Chrome. |
-| 4 | YouTube players that are embedded in other websites. | Documented as not covered. |
+| 4 | YouTube players that are embedded in other websites. | Covered since 0.3.12 (the owner asked for better YouTube blocking on 2026-12-07): the uBlock Origin layer runs in `/embed/` frames. Test in real Chrome. |
 | 5, 7 | EasyList licence option (CC BY-SA 3.0 or GPL-3.0-or-later). The project `LICENSE` in the zip. | Done on 2026-11-20 (PR 23): GPL-3.0-or-later; `LICENSE` ships as `src/LICENSE.txt`. |
 | 6 | Peter Lowe list terms ("non-commercial"). | Open since 0.3.4. |
 | 8 | Cross-list `@@` exceptions. | Recommendation: keep the same-host rule and add a note to the docs. |
@@ -88,7 +88,7 @@ The numbers 1 to 25 are the numbers in `docs/review-2026-11-16/RESULTS.md`, sect
 | 11, 12 | Release gate tests in parallel. A reproducible zip with Windows `tar.exe`. | The gate stays serial. Only the Info-ZIP path is reproducible. |
 | 13, 14, 15 | Clipboard guard: plain-text copies on ordinary sites, the 500 ms timing limit, the two limits that stay. | In 0.3.6. Accept or change. |
 | 16 | `ubo-youtube-network.json` blocks `ads.youtube.com`, which the stream-host registry lists. | Done on 2026-11-20 (PR 22): a named exception in the test. |
-| 17, 22 | YouTube with the uBlock Origin layer: a toast with plain text is not hidden; CSS rules for more ad nodes. | Open. |
+| 17, 22 | YouTube with the uBlock Origin layer: a toast with plain text is not hidden; CSS rules for more ad nodes. | 22: done in 0.3.12 for the nodes that EasyList and AdGuard hide (Shorts ad card, mobile companion ad, shopping and merchandise shelves). The nodes inside `#player-ads` are left alone. 17: open. |
 | 18 | Feed: no serial reset when a kill is released. | Accept. |
 | 20 | The second, one-shot alarm `gecko-refresh-retry`. The 2026-11-02 decision named one alarm. | In 0.3.6. Confirm. |
 | 21 | The order of `document_start` scripts was measured only in headless Chromium. | Measure in Chrome on the PC. |
@@ -141,7 +141,7 @@ Older decisions that are open:
 ### 5. Later
 
 - [ ] **Chrome Web Store:** nothing was submitted. Read [docs/STORE-REVIEW-NOTES.md](docs/STORE-REVIEW-NOTES.md) first.
-- [ ] Not covered today: YouTube Music, YouTube Kids, YouTube players in other websites, and ads that are part of the video.
+- [ ] Not covered today: YouTube Music, YouTube Kids, and ads that are part of the video. Music and Kids need a gate change (the gate refuses these hosts), so they need the owner's word.
 - [x] Correct the header comment of `src/youtube.js` (lines 4 to 8). The owner let the agent decide on 2026-11-27. Done in PR 32 (comment only).
 - [x] Apply `docs/proposals/gate-deno-log.patch`. The owner approved it on 2026-11-27. Each gate run now has its own Deno log file.
 - [ ] Work through `.planning/codebase/CONCERNS.md`. It is sorted by impact.

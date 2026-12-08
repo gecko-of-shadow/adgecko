@@ -5,8 +5,8 @@
 <img src="icons/icon128-working.png" width="128" height="128" alt="Adgecko icon: a neon purple gecko head on a dark rounded square, its tongue snapping a cluster of pixel squares (an ad)">
 
 **A Chrome extension (Manifest V3) that blocks ads on Twitch, YouTube, Kick and other websites, blocks known malware sites, and stops pages from copying shell commands into your clipboard.**<br>
-Current version: 0.3.11. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
-Get it: download `adgecko-0.3.11.zip` from the newest release, [Adgecko 0.3.11](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.11). Then load it into Chrome (see [Install](#install)).
+Current version: 0.3.12. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
+Get it: download `adgecko-0.3.12.zip` from the newest release, [Adgecko 0.3.12](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.12). Then load it into Chrome (see [Install](#install)).
 
 [Features](#features) · [Install](#install) · [How to use](#how-to-use) · [Privacy and permissions](#privacy-and-permissions) · [Troubleshooting](#troubleshooting) · [Development](#development) · [License](#license-and-brand)
 
@@ -29,7 +29,7 @@ Get it: download `adgecko-0.3.11.zip` from the newest release, [Adgecko 0.3.11](
 - ❌ On Kick, some ads still play. Adgecko skips an ad only when it can do that safely.
 - ❌ YouTube Music and YouTube Kids are not covered.
 - ⏳ On YouTube, a video can show a loading spinner for 4 to 12 seconds before it plays. YouTube sets this wait when the ad is removed. [Details](docs/youtube-slow-start.md)
-- ❌ YouTube videos embedded in other websites are not covered: the YouTube ad scripts run only on the YouTube site itself. On those players, only the network block rules apply.
+- ⏳ YouTube videos embedded in other websites: since 0.3.12 the uBlock Origin YouTube scripts also run in these players (`/embed/` frames of `www.youtube.com` and `www.youtube-nocookie.com`). No switch turns them off there, the same as on YouTube itself. UNVERIFIED in Chrome: an ad in an embedded player with the installed build.
 
 ## Install
 
@@ -63,7 +63,7 @@ It works as soon as it is installed. Click the gecko in the toolbar to open the 
 
 - Purple, with the pixel "ad" lit: blocking on ordinary sites is on.
 - Grey: blocking on ordinary sites is off. If only the list blocking switch is off, the Twitch, YouTube and Kick filters keep running.
-- The master switch on the settings page stops every switchable feature. It also stops the YouTube network rules. The vendored Twitch stream swap, the uBlock Origin YouTube scripts and the two YouTube hide sheets keep running until you turn the extension off in `chrome://extensions`.
+- The master switch on the settings page stops every switchable feature. It also stops the YouTube network rules. The vendored Twitch stream swap, the uBlock Origin YouTube scripts (on YouTube and in embedded YouTube players) and the two YouTube hide sheets keep running until you turn the extension off in `chrome://extensions`.
 - A small magenta dot: a page guard blocked something on that tab. Open the popup to see what. The dot then goes away.
 
 How the art was chosen: [docs/design](docs/design/README.md).

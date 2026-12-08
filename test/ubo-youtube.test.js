@@ -8,11 +8,11 @@ import youtubeSource from "../src/youtube.js" with { type: "text" };
 import { unwrapMain } from "./fixtures/main-source.mjs";
 function assert(c, l) { if (!c) throw new Error(l); }
 
-async function runBundle(opts) {
+async function runBundle(opts, location = "https://www.youtube.com/watch?v=x") {
   const env = opts ? { UBO_OPTS: JSON.stringify(opts) } : {};
   const out = await new Deno.Command(Deno.execPath(), {
     env,
-    args: ["run", "-A", "--location", "https://www.youtube.com/watch?v=x", new URL("./fixtures/ubo-youtube-run.mjs", import.meta.url).pathname],
+    args: ["run", "-A", "--location", location, new URL("./fixtures/ubo-youtube-run.mjs", import.meta.url).pathname],
     stdout: "piped", stderr: "piped",
   }).output();
   const text = new TextDecoder().decode(out.stdout).trim().split("\n").pop();
@@ -297,4 +297,52 @@ Deno.test("uBO videoplayback expire window: more than 180 days left before its e
   assert(daysLeft > 180, `the YouTube expire window starts blocking normal links on ${new Date(edge * 1000).toISOString().slice(0, 10)} (${daysLeft} days left): widen it in scripts/lib/youtube-expire-window.mjs, re-sync and ship`);
   // Today the edge is 2033-05-18 (expire=1999999999 is the last allowed second).
   assert(edge >= Date.UTC(2033, 4, 18) / 1000 - 86400, "edge earlier than expected: " + new Date(edge * 1000).toISOString());
+});
+
+// 0.3.12: embedded players. The uBlock Origin layer also runs in /embed/ frames of
+// www.youtube.com and www.youtube-nocookie.com, on any website. src/youtube.js (the
+// start watchdog) and src/youtube-ads.css stay in the top frame of YouTube itself.
+Deno.test("manifest: the uBO layer runs in embedded players, in both worlds, and nothing else does", async () => {
+  const EMBED = ["*://www.youtube.com/embed/*", "*://www.youtube-nocookie.com/embed/*"];
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const frames = manifest.content_scripts.filter((c) => c.all_frames === true && c.matches.some((p) => /youtube/.test(p)));
+  assert(frames.length === 2 && frames.every((c) => same(c.matches, EMBED) && c.run_at === "document_start" && !c.exclude_matches), "two embed entries: " + JSON.stringify(frames));
+  const main = frames.find((c) => c.world === "MAIN"), iso = frames.find((c) => !c.world);
+  assert(main && same(main.js, ["src/vendor/ubo-youtube.js"]) && !main.css, "page world: the scriptlets only");
+  assert(iso && same(iso.js, ["src/vendor/ubo-youtube-isolated.js"]) && same(iso.css, ["src/vendor/ubo-youtube.css"]), "isolated world: uBO's own script and sheet only");
+  const top = manifest.content_scripts.filter((c) => (c.js || []).some((j) => j === "src/youtube.js") || (c.css || []).includes("src/youtube-ads.css"));
+  assert(top.length === 2 && top.every((c) => c.all_frames === false), "the watchdog and the feed hide sheet stay in the top frame");
+  const meta = JSON.parse(await Deno.readTextFile(new URL("../src/vendor/ubo-youtube-meta.json", import.meta.url)));
+  assert(meta.hosts.includes("www.youtube-nocookie.com") && meta.scriptlet_calls.MAIN["www.youtube-nocookie.com"] > 0, "the bundle has filters for the nocookie host");
+  const js = await Deno.readTextFile(new URL("../src/vendor/ubo-youtube.js", import.meta.url));
+  assert(js.includes('if (["www.youtube-nocookie.com"].includes(hostname)) {'), "host block in the bundle");
+  // A top-level /embed/ page of www.youtube.com matches two entries: the bundle must not stack.
+  assert(/^;?\s*if \(globalThis\[Symbol\.for\("gk\.u"\)\]\) \{ return; \}/m.test(js), "install-once guard");
+});
+
+Deno.test("youtube-ads.css: hides the Shorts ad card and the shopping shelves, never #player-ads", async () => {
+  const css = (await Deno.readTextFile(new URL("../src/youtube-ads.css", import.meta.url))).replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const sel of [
+    "#shorts-inner-container > .ytd-shorts:has(> .ytd-reel-video-renderer > ytd-ad-slot-renderer)",
+    "ytm-companion-slot[data-content-type] > ytm-companion-ad-renderer",
+    "#description-inner > ytd-merch-shelf-renderer > #main.ytd-merch-shelf-renderer",
+    "#shopping-timely-shelf",
+    "yt-overlay-product-sticker",
+  ]) assert(css.includes(sel + " { display: none !important; }"), "missing " + sel);
+  // uBlock Origin excepts this node on YouTube (youtube.com#@##player-ads).
+  assert(!/#player-ads/.test(css), "#player-ads must stay visible");
+  // No rule may hide the player's own controls of a playing ad (the skip button).
+  assert(!/ytp-(ad-)?skip|ytp-ad-module|ytp-ad-player-overlay/.test(css), "ad controls stay");
+});
+
+Deno.test("uBO bundle in an embedded nocookie player: player ads are pruned, the www-only hooks are not installed", async () => {
+  const r = await runBundle(undefined, "https://www.youtube-nocookie.com/embed/x");
+  assert(r.marker, "bundle ran");
+  assert(r.initial.videoId === "x" && r.initial.adPlacements === undefined && r.initial.adSlots === undefined && r.initial.playerAds === undefined, "set-constant on ytInitialPlayerResponse " + JSON.stringify(r.initial));
+  assert(r.parsedPlayer.playabilityStatus.status === "OK" && !("adPlacements" in r.parsedPlayer) && !("adSlots" in r.parsedPlayer) && !("playerAds" in r.parsedPlayer), "JSON.parse prune " + JSON.stringify(r.parsedPlayer));
+  assert(r.parsedEntries === 1 && r.reel.entries.length === 1, "Shorts ad entries pruned");
+  assert(r.globalsTouched.join() === "", "no timer or JSON.stringify hook on this host: " + r.globalsTouched);
+  assert(r.boot.every((x) => x === true), "bootstrap " + JSON.stringify(r.boot));
+  const www = await runBundle(undefined, "https://www.youtube.com/embed/x");
+  assert(www.marker && !("adPlacements" in www.player) && www.initial.adPlacements === undefined, "www embed path: same filters as the watch page");
 });
