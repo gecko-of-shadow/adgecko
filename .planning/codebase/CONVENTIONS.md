@@ -13,7 +13,7 @@ UNVERIFIED: the effect of these rules in a real Chrome page.
 - Page-world (MAIN world) files of the project are one IIFE each. They add no global to the page.
 - Names that a web page can see are neutral (`gk-*`, `gk.*`). They do not contain the product name.
 - Logic that a test must run does not call `chrome.*`. The caller injects the dependencies.
-- Two playback files are frozen: `src/vendor/video-swap-new.user.js` and `src/kick.js` (section 9).
+- Two playback files are frozen: `src/vendor/vaft.user.js` and `src/kick.js` (section 9).
 - Do not edit a generated file by hand. Change the source and run the generator (section 8).
 - All text files use LF line ends and UTF-8.
 - Do not write absolute paths, e-mail addresses, real IP addresses, tokens or names of persons in a file or a commit message. `scripts/privacy-check.py` rejects them.
@@ -134,14 +134,14 @@ How to run the gate: `TESTING.md` section 8. The owner must approve each change 
 
 | Section | Rules |
 |---|---|
-| 1. Package | The manifest version equals the expected version. Each file in `REQUIRED` exists. With `--zip`: each file agrees with `ALLOWED_RE`, the zip holds exactly the derived file list, and a zip with the version of the checkout holds the same bytes as the checkout. `src/popup.html` loads only `popup.js`. The package size is 8,000,000 bytes or less. |
-| 1b. Frozen files | `src/vendor/video-swap-new.user.js` and `src/kick.js` have no content difference from `origin/main` (or `main`). Each file also equals its SHA-256 pin in `scripts/frozen-pins.json`, in repository mode and in zip mode. No debug file is in the package. |
+| 1. Package | The manifest version equals the expected version. Each file in `REQUIRED` exists. With `--zip`: each file agrees with `ALLOWED_RE`, the zip holds exactly the derived file list, and a zip with the version of the checkout holds the same bytes as the checkout. `src/popup.html` loads only `popup.js`. The package size is 8,500,000 bytes or less. |
+| 1b. Frozen files | `src/vendor/vaft.user.js` and `src/kick.js` have no content difference from `origin/main` (or `main`). Each file also equals its SHA-256 pin in `scripts/frozen-pins.json`, in repository mode and in zip mode. No debug file is in the package. |
 | 2. Manifest and DNR | Only the 13 known top-level manifest keys. `host_permissions` is empty, or exactly the list of filter-list hosts, or that list plus the one feed host. Permissions: `declarativeNetRequest` and `storage` are necessary, `alarms` is permitted, nothing else. No optional permissions. The shapes of the Twitch, YouTube and Kick content-script entries are fixed. The stream scripts do not match YouTube Music, Studio or Kids. The cosmetic script excludes the stream sites. Each ruleset has unique ids and only `block`, `allow`, `allowAllRequests` or `upgradeScheme` actions. The enabled rulesets together have 30,000 rules or fewer. |
 | 2c. List sources | `scripts/lib/curben_check.py` must pass: only the `urlhaus_hosts` source from one fixed URL (#13, #18b). |
 | 3. Dangerous APIs | No `eval(`, `.innerHTML =`, `document.write(`, `importScripts(`, identity APIs, `sendBeacon`, geolocation or WebRTC in `src/**/*.js`. Three exceptions: `eval(workerString)` and one `innerHTML` write in the vendored Twitch file, and the one `importScripts` line of the worker. No `new Function(`. No secret patterns in `manifest.json` and `src/` (not `src/rules/`). Tracker names only in `src/rules/`. Each `http(s)://` URL in a JS code line has a host from the permitted list. |
 | 4. Extension API scope | See the table below. No `setInterval` in the worker. Only the `gecko-refresh` alarm and the one-shot `gecko-refresh-retry` alarm. |
 | 5. Tests | The gate runs the Deno tests when `test/` is next to the package. Not with `--zip`. |
-| 6. Vendored userscript | The Twitch file contains `ourTwitchAdSolutionsVersion = 23`, and its body parses. The number is a literal in the gate. `test/vendor-pin.test.js` compares it with `scripts/vendor-pins.json`. |
+| 6. Vendored userscript | The Twitch file contains `ourTwitchAdSolutionsVersion = 123` and two more fixed texts of the script, and its body parses. The number is a literal in the gate. `test/vendor-pin.test.js` compares it with `scripts/vendor-pins.json`. |
 
 Permitted `chrome.*` namespaces for each file (`browser.*` is not permitted):
 
@@ -166,7 +166,7 @@ When you add a shipped file, add its path to `REQUIRED` and to `ALLOWED_RE` in t
 | `src/rules/general-network.json`, `dnr-merge-meta.json`, `meta.json`, `packed-cross.json`, `LICENSES.md`, `README.md` | Downloaded filter lists | `python3 scripts/pack-filter-lists.py` (runs `scripts/merge-dnr-rules.py`) |
 | `src/rules/threat-network.json`, `threat-snapshot.json`, `threat-meta.json` | Threat lists in the packer cache | The packer runs `scripts/build-threat-rules.mjs` at its end |
 | `src/rules/cosmetic-rules.json` | EasyList and EasyPrivacy in the packer cache, extras from `src/cosmetic-hide.css` | The packer runs `scripts/pack-cosmetic.mjs` |
-| `src/vendor/video-swap-new.user.js`, `scripts/vendor-pins.json` | Upstream userscript at a pinned commit | `scripts/update-twitch-vendor.mjs`. `--check` writes nothing. |
+| `src/vendor/vaft.user.js`, `scripts/vendor-pins.json` | Upstream userscript at a pinned commit | `scripts/update-twitch-vendor.mjs`. `--check` writes nothing. |
 | `icons/icon{16,48,128}{,-working,-off}.png` | `icons/source/*.svg` | `node scripts/build-icons.mjs` |
 
 - A generated JS or CSS file names its generator in line 1. Generated metadata JSON has a UTC time field (`*_at_utc`). The vendored Twitch file is an upstream copy with no added header.
@@ -186,7 +186,7 @@ Line ends and encoding:
 
 | File | How it is frozen |
 |---|---|
-| `src/vendor/video-swap-new.user.js` | Gate section 1b (difference from `origin/main`, and the pin in `scripts/frozen-pins.json`). SHA-256 pin in `scripts/vendor-pins.json`, checked by `test/vendor-pin.test.js`. |
+| `src/vendor/vaft.user.js` | Gate section 1b (difference from `origin/main`, and the pin in `scripts/frozen-pins.json`). SHA-256 pin in `scripts/vendor-pins.json`, checked by `test/vendor-pin.test.js`. |
 | `src/kick.js` | Gate section 1b (the same two checks). |
 | `scripts/frozen-pins.json` | A change is an owner decision, because it releases a frozen file. |
 | `scripts/release-gate.sh` | By convention. The update scripts do not edit it. |

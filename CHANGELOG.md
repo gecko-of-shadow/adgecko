@@ -4,6 +4,50 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## 0.3.11 (2026-12-07)
+
+One change: the Twitch stream script is replaced (the owner's request of 2026-12-07). The vendored file was video-swap-new 1.55 of the archived TwitchAdSolutions project. It is now vaft 68.19.1 of a fork that is still kept up. This does not end the stop of the picture in an ad break: on 2026-12-07 Twitch had ads on every backup stream. On one real midroll (117 s; a test browser on the owner's PC, not signed in, the scripts loaded into the page) both scripts had no moving picture for about 100 s. The new script kept the last frame, with a loading circle and a notice that says why. The old script showed a black picture and "Blocking midroll ads (stripping)". UNVERIFIED as an installed build in Chrome, and signed in.
+
+### Changed
+
+- Twitch: the stream script is now TwitchAdSolutions vaft 68.19.1 (`src/vendor/vaft.user.js`, from `Helli24/TwitchAdSolutions` at commit `20a1aad2af3d552ca13733b60367af6d4316a407`, MIT, copied byte for byte, 316,646 bytes). `src/vendor/video-swap-new.user.js` (51,556 bytes) is removed. What is different in use:
+  - More backup streams. In an ad the script asks Twitch for the stream as other player types and platforms (full quality and 360p) and plays the first one without ad markers. The old script knew three.
+  - It keeps a backup session while that session's own ad runs out, instead of a new session for each try (a new session starts with its own ad).
+  - When every backup has ads, it does not reload the player again and again. It keeps the last frame, and the notice in the player says "Twitch has ads on every stream right now".
+  - After the break it reloads the player one time to go back to the main stream (a gap of about 3 s).
+  - It no longer tells the page that a hidden tab is visible.
+  - It stops at once on `clips.twitch.tv`, on a clip editor page, and in a nested frame that is not a Twitch embed player.
+- New file `src/twitch-vendor-prelude.js` (22 lines, this project's code). The manifest runs it right before the stream script, in the page world. It sets the script's own option `twitchAdSolutions_updateCheck` to `false` in the page's `localStorage` and removes the script's update cache key. Without that option the script asks `raw.githubusercontent.com` once a day for a version file. The file makes no global name and sends nothing.
+- The stream script can reload the page (not only the player) in one case: Twitch started its player worker before the script could hook it, and one reload of the player did not help. It does this at most one time in 10 minutes for a tab. A content script at `document_start` runs before the page's code, so this case is not expected in the extension. UNVERIFIED in Chrome.
+- As before, the stream script runs on every Twitch page and no switch turns it off (the master switch and **Allow this site** do not reach it). This release does not change that.
+- Release gate (`scripts/release-gate.sh`, owner decision 44): the file names of the Twitch entry, the two allowed lines of the vendored file (`eval(workerString)` and the notice's `innerHTML`), the conflict version line (`ourTwitchAdSolutionsVersion = 123`) and two marker lines, and the package cap. The cap goes from 8,000,000 to 8,500,000 bytes: the derived package list is now 66 files and 8,116,018 bytes.
+- Pins: `scripts/vendor-pins.json` and `scripts/frozen-pins.json` name the new file and its SHA-256 (`7a92627d1f0d7776e4524a4381652b075498b65ddfc3141c2e54e1e6c281315f`). `scripts/update-twitch-vendor.mjs` now reads the fork by default.
+- Documents: `docs/how-it-works.md`, `docs/permissions-and-privacy.md`, `docs/STORE-REVIEW-NOTES.md`, `docs/UPDATING-DEPENDENCIES.md`, `docs/credits.md`, `LICENSE` and the `.planning/codebase/` set.
+
+### Tests
+
+- `test/twitch-playlist.test.js` is written again for the new file (5 tests): it runs the script's own ad-marker and ad-segment code on the m3u8 fixtures. The upstream gap of 1.55 (the ad tracking-URL rewrite had no effect) is gone: the test checks that the tracking URLs are replaced.
+- New `test/twitch-vendor-prelude.test.js` (5 tests): the prelude sets the option and survives blocked storage; the manifest order; the script's update check sends no request with the option and one request without it; the only hosts outside Twitch in the script are `github.com` (text only) and `raw.githubusercontent.com`.
+- The other tests that read the vendored file or its name follow the new file.
+
+### Live test, 2026-12-07
+
+A visible Chrome 158 on the owner's PC, not signed in, no extension: each script was loaded into the page before the page's own code, with `src/twitch-directory-ads.js` of 0.3.10, in Theatre Mode with chat collapsed, muted. In four of the five windows Adgecko's network blocks were copied (requests to the blocked ad hosts fail). This is not an installed build.
+
+- One real midroll on one channel, 117 s, five windows (two old script, three new script; two of the five were opened a few seconds before the break).
+  - New script: every backup had ads (the script's log: all player types, the 360p ones too). The picture stayed on the last frame with a loading circle and the notice for 98 to 104 s. Then the stream played again, and the script reloaded the player one time (a gap of about 3 s).
+  - Old script: a black picture (the video element had no source) with a loading circle and "Blocking midroll ads (stripping)" for 100 to 101 s. Then the stream played at full quality; the notice stayed about 30 s more.
+- One ad made by the script's own test call (`simulateAds`), which marks the main stream only: the new script found a clean full-quality backup in about 0.25 s and the picture did not stop; after the ad it reloaded the player (a gap of about 4 s). The old script: a gap of 2 s, then 360p with "Blocking ads".
+- One ad at the start of a stream, earlier that day: the new script showed a loading circle for about 70 s, then 360p for 14 s, then full quality. The old script showed a black picture for about 70 s.
+- Outside ad breaks the three long windows played at full quality for about 18 minutes with no stop.
+
+### Known problems
+
+- Twitch: while Twitch has ads on every backup stream, an ad break stops the picture for the length of the break (seen: about 100 s), with a loading circle and a notice. No ad plays. The fork's own status note of 2026-12-03 describes the same (for all viewers on 2026-11-24 and 25, and for some viewers since 2026-12-02). No change of the script in the page is known that gives a picture in that case.
+- The new file is 316,646 bytes and 4,512 lines. A review of every line was not done. Done: a text scan (`eval`, `innerHTML`, hosts, `chrome.`, `sendBeacon`, `new Function`), a read of the request, storage and reload code, and the tests above. The script gives its replacements of `fetch` and `XMLHttpRequest.open` a `toString` that reads as native code, and it asks for backup streams as other Twitch platforms (`docs/permissions-and-privacy.md`).
+- `docs/proposals/gate-cleanup.patch` (owner decision 43) no longer applies to the gate after this change. It must be made again before it can be applied.
+- UNVERIFIED as an installed build in Chrome: all of the above. Not tested signed in.
+
 ## 0.3.10 (2026-12-07)
 
 One Twitch fix, and the changes of PRs 48, 49, 54 and 55 after 0.3.9. The Twitch fix: the ad video beside the stream is stopped and hidden again. Twitch now plays it from a Google ad host, and 0.3.9 knew only the Amazon ad host. The other changes are not visible in use: the service worker can read compressed list payloads (step 1 of 2; it still writes plain ones), and there are two maintainer tools and one proposal. Tested on 2026-12-07 on live channels, in a browser on the owner's PC, not signed in, with the new code loaded into the page (not as an installed build): in Theatre Mode with chat collapsed, an ad video from `gcdn.2mdn.net` was muted and stopped at 0 s, and the stream kept its full width. Without the fix the stream shrank to 454 of 634 px while the ad played. UNVERIFIED as an installed build in Chrome, and signed in. Not fixed in this release: the Twitch stream script (see Known problems).

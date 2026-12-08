@@ -4,7 +4,7 @@ import source from "../src/cosmetic.js" with { type: "text" };
 import css from "../src/cosmetic-hide.css" with { type: "text" };
 import license from "../src/LICENSE-EasyList.txt" with { type: "text" };
 import youtubeSource from "../src/youtube.js" with { type: "text" };
-import vendorSource from "../src/vendor/video-swap-new.user.js" with { type: "text" };
+import vendorSource from "../src/vendor/vaft.user.js" with { type: "text" };
 import manifest from "../manifest.json" with { type: "json" };
 
 function assertEquals(actual, expected, label) {

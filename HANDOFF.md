@@ -1,19 +1,37 @@
 # Handoff
 
-Last update: 2026-12-07, second session (Twitch: the ad video beside the stream from other hosts; release 0.3.10).
+Last update: 2026-12-07, third session (Twitch: the stream script is replaced; release 0.3.11).
 
 ## State
 
+- Release 0.3.11 (2026-12-07): the version on `main` is 0.3.11 after the merge of #58. It replaces the Twitch stream script with vaft 68.19.1 of a fork. The owner approved the switch, the merge and the release on 2026-12-07 (owner decision 44). The `release` workflow makes the tag `v0.3.11`, the zip and the checksum.
 - Release 0.3.10 (2026-12-07): the version on `main` is 0.3.10 after the merge of the release pull request. It has the Twitch fix of this session and #48, #49, #54 and #55. The `release` workflow makes the tag `v0.3.10`, the zip and the checksum (the owner's word of 2026-12-07: release when all checks pass).
 - Release 0.3.9 (2026-12-07): the version before. It has PRs 45 to 47 and 52. The tag `v0.3.9`, the zip and the checksum were made by the `release` workflow on 2026-12-07: [v0.3.9](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.9). The release before: [v0.3.8](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.8), from commit `3e9f2dc`.
 - Merged on 2026-12-02 (owner's word), squashed, in this order: #46, #45, #47. Released in 0.3.9. Each was brought up to date with `main` first and passed the Deno suite, the gate and the privacy check, locally and in CI.
 - Merged on 2026-12-07 after the release (owner's word: merge the finished and checked work), squashed, released in 0.3.10: #54 (rule-matcher probe and corpus test), #55 (list storage, step 1 of 2: the worker reads compressed list payloads and still writes plain ones), #48 (stand-in measurement) and #49 (gate cleanup proposal; the gate itself is unchanged, the patch is not applied). Each was brought up to date with `main` and passed the Deno suite, the gate and the privacy check in CI. They are in `CHANGELOG.md` under 0.3.10.
-- Still open: #51 (vaft, a draft, do not merge: worse than the present script on 2026-12-07). Open drafts for Android: #18, #19, #28, #29.
+- Still open: #51 (vaft 37.0.0, a draft, do not merge: 0.3.11 replaces it; close it only on the owner's word). Open drafts for Android: #18, #19, #28, #29.
 - List storage step 2 (turn `LIST_DATA_PACKED_WRITES` on) must not ship in the same release as step 1. Read the risks in #55 first.
-- UNVERIFIED: every change of 0.3.8, of 0.3.9, of 0.3.10 and of #55 as an installed build in the owner's signed-in Chrome. Seen on 2026-12-07 with 0.3.8 installed: Twitch stream ads were blocked and the player did not freeze.
+- UNVERIFIED: every change of 0.3.8, of 0.3.9, of 0.3.10, of 0.3.11 and of #55 as an installed build in the owner's signed-in Chrome. Seen on 2026-12-07 with 0.3.8 installed: Twitch stream ads were blocked and the player did not freeze.
 - The uBlock Origin YouTube filters on `main` are now from uAssets `1a9e21a` (#45). The weekly drift check should be green again at its next run (not yet seen).
 
-## Last session (2026-12-07, second): the ad video beside the stream from other hosts; release 0.3.10
+## Last session (2026-12-07, third): the Twitch stream script is replaced; release 0.3.11
+
+The owner asked for a fix of problem 2 (a midroll that stays on "Blocking midroll ads (stripping)" with a black picture and a loading spinner). The owner's report names the fix: replace the vendored stream script with the vaft script of a fork that is still kept up.
+
+What this session did:
+
+- **The switch is built and released (#58, version 0.3.11).** `src/vendor/vaft.user.js` (vaft 68.19.1, 316,646 bytes) replaces `src/vendor/video-swap-new.user.js`. New: `src/twitch-vendor-prelude.js` (switches the script's update check off). The gate, the two pin files, the update script, the tests and the documents follow. Details: `CHANGELOG.md`, 0.3.11.
+- **Owner decision 44: yes, on 2026-12-07.** The switch changes a frozen file, the frozen pin and the gate (file names, fixed texts, one allowed link, package cap 8,000,000 to 8,500,000 bytes), and it removes a file. The owner's report asks for the switch. The owner was shown the live record below and approved the switch, the merge and the release.
+- **Gate section 1b does not see this switch.** It compares each frozen file with `origin/main`. The new file has a new name, so that check prints SKIP on the branch. Only the pin check holds it, and the pull request changes the pin. This is why the owner's word was necessary. From now on the check compares `src/vendor/vaft.user.js` with `origin/main` again.
+- **The switch does not end problem 2.** A real midroll was recorded (one channel, 117 s, not signed in, five test windows). Every backup stream had ads, for both scripts. New script: the last frame, a loading circle and a clear notice for 98 to 104 s. Old script: a black picture and "Blocking midroll ads (stripping)" for 100 to 101 s. Both came back by themselves after the break. The fork's own status note says the same for 2026-11-24 and 25, and for some viewers since 2026-12-02.
+- **What the switch does give:** a clean full-quality backup in about 0.25 s when one exists (seen on a test ad; the old script went to 360p after a 2 s gap), no chain of player reloads when every backup has ads, a notice that says why, and an upstream that still changes with Twitch.
+- **The live harness** is a visible Chrome on the owner's PC that a browser tool drives: not signed in, no extension. Each window gets the script under test as a page script before the page's own code, and in four of five windows Adgecko's network blocks as failed requests. This is not an installed build. All test windows are closed.
+
+Checked: the full Deno suite, the release gate and the privacy check, locally and in CI on #58.
+
+Not checked: the installed build; signed in; a clean backup on a real ad break (none was clean on 2026-12-07); a review of every line of the new file (4,512 lines; `CONCERNS.md`, H3).
+
+## Earlier session (2026-12-07, second): the ad video beside the stream from other hosts; release 0.3.10
 
 The owner reported two Twitch problems with 0.3.9, both in Theatre Mode with chat collapsed, signed in: (1) a portrait ad video beside the stream that shrank the stream, and (2) a midroll that stayed on "Blocking midroll ads (stripping)" with a black picture and a loading spinner. The owner gave a research report with a fix plan (not in the repository) and asked for a Twitch fix and a release.
 
@@ -192,8 +210,8 @@ YouTube's server sends a "wait" reply (4,000, 8,800 or 12,000 ms) on a direct wa
 
 ## Next steps
 
-1. The owner: load 0.3.10 and watch Twitch in Theatre Mode with chat collapsed (`TODO.md`, section 0c). Next work: replace the Twitch stream script (`TODO.md`, section 0c).
+1. The owner: load 0.3.11 and watch Twitch through one ad break, signed in, in Theatre Mode with chat collapsed (`TODO.md`, section 0c).
 2. The owner: load 0.3.8 (or `main` after the merges) in the signed-in Chrome. Tick **YouTube start times** in Settings, watch YouTube as usual, then send **Copy as text** (`TODO.md`, section 0). Try the popup on cnn.com.
 3. The owner, optional: the stand-in owner steps of #48 (`node scripts/stand-in-probe.mjs --owner`).
-4. Before the next list repack: decide on the package headroom (about 215 KB left after a repack, as the gate counts; concern H2 and M8).
+4. Before the next list repack: decide on the package headroom (with 0.3.11 the cap is 8,500,000 bytes; the derived package list is 8,116,018 bytes, so about 384 KB are left before a repack; concern H2 and M8).
 5. Open owner decisions: 30 to 43 and the older ones in `TODO.md`, section 2.

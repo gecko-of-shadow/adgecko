@@ -13,7 +13,7 @@ UNVERIFIED: all behaviour in Chrome. No statement here was proven on the owner's
 |---|---|---|
 | H1 | Storage quota headroom is small, and CI does not measure it | High |
 | H2 | Package size is 3.8 % below the release gate cap | High |
-| H3 | The vendored Twitch script has an archived upstream and an `eval` call | High |
+| H3 | The vendored Twitch script is a large file from a fork, with an `eval` call | High |
 | H4 | YouTube response patching depends on upstream shapes | High |
 | H5 | 0.3.6 changes behaviour in many places, and no live test was done | High |
 | M1 | Stream-site host lists exist in many files | Medium |
@@ -47,16 +47,17 @@ Section 5 lists items that were checked and are not a concern now.
 
 - **What.** The gate fails when the package is larger than 8,000,000 bytes. On 2026-11-20 the derived package list has 64 files and 7,732,410 bytes (with `src/LICENSE.txt`). The headroom is 267,590 bytes. Before the removal of `cosmetic-sample.json`, the list had 65 files and 7,905,076 bytes.
 - **Measured again** on 2026-12-02: the derived list has 65 files. `main` at `3e9f2dc` is 7,826,822 bytes (headroom 173,178). A scratch repack of that day (not committed) gave about 7,871,261 bytes (headroom about 128,739).
+- **Measured again** on 2026-12-07, with the vaft stream script (316,646 bytes; the file before it was 51,556 bytes): the derived list has 66 files and 8,116,018 bytes. The cap in the gate is now 8,500,000 bytes (headroom 383,982). This is the third increase of the cap.
 - **Evidence.** `src/rules/general-network.json` is 5,168,730 bytes. `src/rules/threat-snapshot.json` (333,354 bytes) is used only when the feed is configured (M8). The gate comments record that the cap was increased two times.
 - **Impact.** The next list repack can make the gate fail. A cap that moves with each release does not catch a runaway pack.
 - **Action.** RESOLVED on 2026-11-20 (owner decision): `src/rules/cosmetic-sample.json` (172,666 bytes, no reader) is deleted. The packer does not write it, and it is not in the package list or in the gate. OPEN: make a decision about the snapshot. Then set the cap from the measured size plus a fixed margin.
 
-### H3. The vendored Twitch script has an archived upstream and an `eval` call
+### H3. The vendored Twitch script is a large file from a fork, with an `eval` call
 
-- **What.** `src/vendor/video-swap-new.user.js` is TwitchAdSolutions video-swap-new 1.55 (upstream commit of 2026-02-26), copied byte for byte.
-- **Evidence.** `docs/UPDATING-DEPENDENCIES.md` says that the upstream repository is archived. The file contains `eval(workerString)` and one `innerHTML` write. It runs in the MAIN world in all Twitch frames, and the user cannot switch it off (`twitchPlayer`, `apply: "always"`). It copies session headers of the page into its requests to Twitch. `test/twitch-playlist.test.js` records one upstream defect: the ad tracking-URL rewrite has no effect.
-- **Impact.** If Twitch changes its player, no upstream correction will come. The `eval` call is a risk for a store submission (`docs/STORE-REVIEW-NOTES.md`).
-- **Action.** Owner decision: stay on the archived copy, move to a maintained fork (`--repo` option of the update script), or own the code.
+- **What.** `src/vendor/vaft.user.js` is TwitchAdSolutions vaft 68.19.1 of the fork `Helli24/TwitchAdSolutions` (upstream commit of 2026-12-07), copied byte for byte: 316,646 bytes and 4,512 lines. Until 0.3.10 the file was video-swap-new 1.55 of the archived project `pixeltris/TwitchAdSolutions` (51,556 bytes).
+- **Evidence.** The file contains `eval(workerString)` and one `innerHTML` write. It runs in the MAIN world in all Twitch frames, and the user cannot switch it off (`twitchPlayer`, `apply: "always"`). It copies session headers of the page into its requests to Twitch. It asks Twitch for backup streams as other player types and platforms. It gives its replacements of `fetch` and `XMLHttpRequest.open` a `toString` that reads as native code. It can reload the page (once in 10 minutes for a tab, when Twitch's player worker started before the script). It has an update check to `raw.githubusercontent.com`; `src/twitch-vendor-prelude.js` switches that off. The fork changes often (version 68.19.1 is from the day of the switch).
+- **Impact.** Each update of this file needs a code review of a large change. A review of the whole file (4,512 lines) was not done for the switch: the switch has a text scan (`eval`, `innerHTML`, hosts, `chrome.*`, `sendBeacon`, `new Function`), a read of the request, storage and reload code, and tests of the playlist code and of the update check. The `eval` call is a risk for a store submission (`docs/STORE-REVIEW-NOTES.md`).
+- **Action.** DONE (owner request of 2026-12-07): moved from the archived copy to the maintained fork. OPEN: a full code review of the file before a store submission. OPEN: a live comparison on a real midroll (see `HANDOFF.md`).
 
 ### H4. YouTube response patching depends on upstream shapes
 
@@ -139,7 +140,7 @@ Section 5 lists items that were checked and are not a concern now.
 
 | What | Impact |
 |---|---|
-| The Twitch conflict version is a literal (`ourTwitchAdSolutionsVersion = 23`). | The update script does not edit the gate. The owner must change the line by hand. |
+| The Twitch conflict version is a literal (`ourTwitchAdSolutionsVersion = 123`). | The update script does not edit the gate. The owner must change the line by hand. |
 | Three lines print PASS with no real check ("ad-server names permitted inside src/rules/ only", "youtube malformed JSON covered by deno suite", and the Kick video host line in section 2). | The output looks stronger than the checks are. |
 | Old comments ("General-adblock beta (Phase 0)", "YouTube is the beta script", "Manual list Update (popup fetch)"). | They describe an older design. |
 | Fixed file names in the system temp folder (`gate-popup.txt`, `gate-danger.txt` and others). The Deno log of section 5 has its own file for each run since 2026-11-27. | Two gate runs at the same time on one machine can mix their results. |

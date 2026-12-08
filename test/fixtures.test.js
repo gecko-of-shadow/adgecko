@@ -1,4 +1,4 @@
-import vendorSource from "../src/vendor/video-swap-new.user.js" with { type: "text" };
+import vendorSource from "../src/vendor/vaft.user.js" with { type: "text" };
 import youtubeSource from "../src/youtube.js" with { type: "text" };
 import stitchedAd from "./fixtures/twitch-stitched-ad.m3u8" with { type: "text" };
 import midrollCue from "./fixtures/twitch-midroll-cue.m3u8" with { type: "text" };
@@ -11,9 +11,9 @@ function assert(condition, label) {
   if (!condition) throw new Error(label);
 }
 
-Deno.test("stitched-ad fixture matches upstream AD_SIGNIFIER", () => {
+Deno.test("stitched-ad fixture matches the first upstream ad signifier", () => {
   assert(stitchedAd.includes("twitch-stitched-ad") || stitchedAd.includes("stitched-ad"), "fixture has stitched-ad marker");
-  assert(vendorSource.includes("AD_SIGNIFIER = 'stitched-ad'"), "upstream keys off stitched-ad");
+  assert(vendorSource.includes("scope.AdSignifiers = ['stitched-ad'"), "upstream keys off stitched-ad");
   assert(stitchedAd.includes("#EXTM3U"), "fixture is a playlist");
 });
 
@@ -55,9 +55,9 @@ Deno.test("fixture files stay redacted", () => {
   }
 });
 
-Deno.test("maf fixture is all-live; upstream only keys off stitched-ad", () => {
+Deno.test("maf fixture is all-live; the vendored script lists the maf class as an ad signifier", () => {
   assert(mafAd.includes("twitch-maf-ad"), "maf tag present in fixture");
   assert(mafAd.includes(",live"), "segments stay live");
-  assert(vendorSource.includes("AD_SIGNIFIER = 'stitched-ad'"), "upstream does not treat maf as AD_SIGNIFIER");
-  assert(!vendorSource.includes("twitch-maf-ad"), "unmodified upstream has no maf special-case");
+  assert(vendorSource.includes("scope.AdSignifiers = ['stitched-ad'"), "stitched-ad is the first signifier");
+  assert(vendorSource.includes('CLASS="twitch-maf-ad"'), "the vendored script names the maf class");
 });

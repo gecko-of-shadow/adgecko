@@ -35,6 +35,7 @@ The column "Context" uses these words: SW (service worker), CS-n (content script
 | `youtube.js` | CS-4 | YouTube ad removal in the page world and the stuck-start watchdog. |
 | `youtube-ads.css` | CS-3 (CSS) | Hides YouTube feed ad tiles and one toast. |
 | `kick.js` | CS-5 | Kick in-stream ad skip. Frozen. |
+| `twitch-vendor-prelude.js` | CS-1 | Runs right before the vendored Twitch script. Sets the script's option that switches off its update check. |
 | `twitch-directory-ads.js` | CS-6 | Hides the Twitch directory banner and ad cards. On a channel page, stops and hides the separate ad video beside the stream. |
 | `popup.html`, `popup.js`, `popup.css` | POPUP | The toolbar popup. It gets the feature registry from the worker with `siteInfo`. |
 | `settings.html`, `settings.js` | SETTINGS | Feature switches, per-site list, allow-domain box, feed status. The page has its own `<style>` block. |
@@ -96,7 +97,7 @@ Do not read the large JSON files in full. `general-network.json` has 5,168,730 b
 
 | File | Context | Purpose |
 |---|---|---|
-| `video-swap-new.user.js` | CS-1 | Vendored and frozen. TwitchAdSolutions userscript, a byte-for-byte copy. |
+| `vaft.user.js` | CS-1 | Vendored and frozen. TwitchAdSolutions vaft userscript, a byte-for-byte copy. |
 | `ubo-youtube.js` | CS-2 | Generated. uBlock Origin scriptlets for YouTube, MAIN world. |
 | `ubo-youtube-isolated.js`, `ubo-youtube.css` | CS-3 | Generated. The ISOLATED part and plain hide rules of the same sync. |
 | `ubo-youtube-meta.json` | NONE | Generated. Commits used, ported filters and skipped filters. |
@@ -130,7 +131,7 @@ The file list is derived, not kept by hand. `scripts/lib/package_files.py` adds 
 5. `EXTRA_REQUIRED`: the licence and credit files and `src/vendor/README.md`.
 6. `EXTRA_OPTIONAL`, if the file exists: `src/rules/README.md`, `meta.json`, `threat-meta.json`, `src/vendor/ubo-youtube-meta.json`.
 
-At this commit the list has 64 paths (7,732,410 bytes): `manifest.json`, 9 PNG icons and 54 `src/` files. The gate cap is 8,000,000 bytes.
+On 2026-12-07, with the vaft stream script, the list has 66 paths (8,116,018 bytes): `manifest.json`, 9 PNG icons and 56 `src/` files. The gate cap is 8,500,000 bytes.
 The only tracked `src/` file that is not in the list is `src/rules/never-block-captcha.json`.
 After the pack, the script makes sure that the zip holds exactly the derived list, with the same bytes as the checkout.
 The gate has a second, hand-kept control: the `REQUIRED` array and the `ALLOWED_RE` pattern. `test/packaging.test.js` compares them with the derived list.
