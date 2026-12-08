@@ -92,7 +92,10 @@
       const features = await get(raw + "src/settings/features.js");
       const walls = await get(raw + "src/general/adblock-walls.js");
       const shim = "const chrome = { storage: { local: { get: (k, cb) => setTimeout(() => cb({}), 0) }, onChanged: { addListener() {} } }, runtime: {} };";
-      await ctx.addInitScript({ content: `(() => { if (window.top !== window) return; ${shim}\n${features}\n${walls}\n})();` });
+      // The survey reads the script's own list of changes through this hook.
+      const hooked = walls.replace("const guard = api.makeGuard(", "const guard = window.__wallGuard = api.makeGuard(");
+      if (hooked === walls) throw new Error("the hook place in adblock-walls.js is gone");
+      await ctx.addInitScript({ content: `(() => { if (window.top !== window) return; ${shim}\n${features}\n${hooked}\n})();` });
     }
     const scan = () => {
       const RE = /ad[\s-]?block|ads?[\s-]blocker|blocking ads|ads? (are|is|being) blocked|werbeblocker|blocking software|bloqueur|bloqueador/i;
@@ -132,16 +135,12 @@
         }
       };
       walk(document.documentElement);
-      // What the wall script changed: its marks are inline !important styles.
+      // What the wall script changed (its own list; see the hook above).
       const changed = [];
-      for (const e of document.querySelectorAll("[style*='important']")) {
-        const st = e.style;
-        const mine = [];
-        if (st.getPropertyValue("display") === "none" && st.getPropertyPriority("display") === "important") mine.push("hidden");
-        if (st.getPropertyValue("overflow-y") === "visible" && st.getPropertyPriority("overflow-y") === "important") mine.push("scroll");
-        if (st.getPropertyValue("filter") === "none" && st.getPropertyPriority("filter") === "important") mine.push("blur");
-        if (st.getPropertyValue("position") === "static" && st.getPropertyPriority("position") === "important") mine.push("position");
-        if (mine.length && changed.length < 6) changed.push(mine.join("+") + " " + e.localName + "." + String(typeof e.className === "string" ? e.className : "").slice(0, 40) + ": " + (e.textContent || "").replace(/\s+/g, " ").trim().slice(0, 120));
+      const g = window.__wallGuard;
+      for (const c of (g ? g.changes : [])) {
+        const e = c.el;
+        if (changed.length < 8) changed.push(c.prop + " " + e.localName + "." + String(typeof e.className === "string" ? e.className : "").slice(0, 40) + ": " + (e.localName === "html" || e.localName === "body" ? "" : (e.textContent || "").replace(/\s+/g, " ").trim().slice(0, 160)));
       }
       const h = getComputedStyle(document.documentElement);
       const b = document.body ? getComputedStyle(document.body) : {};

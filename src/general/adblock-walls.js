@@ -77,6 +77,8 @@ function installAdblockWalls(target) {
     return TERM_RE.test(t) && ASK_RE.test(t);
   }
 
+  const COVER_CONTENT = "video,audio,iframe,img,picture,canvas,svg,object,embed,input,select,textarea,button,a[href]";
+  const COVER_CONTENT_TAGS = { video: 1, audio: 1, iframe: 1, img: 1, picture: 1, canvas: 1, svg: 1, object: 1, embed: 1, input: 1, select: 1, textarea: 1, button: 1, a: 1 };
   const SKIP_TEXT_TAGS = { script: 1, style: 1, noscript: 1, template: 1, textarea: 1, title: 1, option: 1 };
 
   // env: { window, document, shadowRoot(el) }. All DOM work goes through it,
@@ -291,13 +293,15 @@ function installAdblockWalls(target) {
         }
         if (!cover) break;
         if (textOf(cover, COVER_MAX_TEXT).length > COVER_MAX_TEXT) break;
-        let media = null;
+        // A box with a picture, a player, a frame or a control is not an
+        // empty cover.
+        let content = COVER_CONTENT_TAGS[tagOf(cover)] ? cover : null;
         try {
-          media = cover.querySelector("video,audio,iframe,img,canvas,svg,input,select,textarea,button,a[href]");
+          content = content || cover.querySelector(COVER_CONTENT);
         } catch {
-          media = cover;
+          content = cover;
         }
-        if (media) break;
+        if (content) break;
         if (!setStyle(cover, "display", "none")) break;
         n++;
       }
