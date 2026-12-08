@@ -128,6 +128,7 @@ Deno.test("per-site list: plain words and the right button for each row", async 
       "allowed.example": { enabled: false },
       "fixed.example": { features: { cosmetic: false, guardClipboard: false, guardPopups: false } },
       "other.example": { features: { network: false } },
+      "popups.example": { features: { guardPopups: false } },
     },
   });
   const r = rows(p.el["site-list"]);
@@ -135,8 +136,12 @@ Deno.test("per-site list: plain words and the right button for each row", async 
     "allowed.example: Allowed – not blocking here",
     "fixed.example: Fixed – hidden ad boxes and page guards off",
     "other.example: Block ads and trackers (filter lists) off",
+    "popups.example: Pop-ups allowed",
   ]);
-  assertEquals(r.map((x) => x.button.textContent), ["Block again", "Undo fix", "Reset"]);
+  assertEquals(r.map((x) => x.button.textContent), ["Block again", "Undo fix", "Reset", "Block pop-ups again"]);
+  // "Allow pop-ups on this site" from the popup is undone with one click.
+  await r[3].button.fire("click");
+  assert(!("popups.example" in p.storage.siteOverrides), JSON.stringify(p.storage.siteOverrides));
 });
 
 Deno.test("Undo fix and Block again in the settings list remove only that host's change", async () => {

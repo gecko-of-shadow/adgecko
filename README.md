@@ -16,16 +16,18 @@ Get it: download `adgecko-0.3.16.zip` from the newest release, [Adgecko 0.3.16](
 
 - ✅ Blocks video ads on Twitch, YouTube and Kick (see the limits below).
 - ✅ Blocks ads on other websites with public ad lists, and hides the empty boxes that the ads leave behind.
+- ✅ Blocks the ad pages that pop-unders and forced redirects open (common on adult, streaming and download sites), when the ad lists name the ad host. The tab can still open, but it shows Chrome's "blocked by an extension" page in place of the ad. [Details](docs/how-it-works.md#other-websites)
 - ✅ Blocks sites that public malware lists name as known-bad, on every page, without blocking the servers of Twitch, YouTube and Kick themselves. [Details](docs/threat-tier.md)
 - ✅ Stops pages from putting a shell command into your clipboard (the "paste this into Run to verify you" trick).
 - ✅ Takes away "turn off your ad blocker" walls: it hides the wall, gives the page its scrolling back and clears a blur (since 0.3.14). It leaves walls for subscribers alone.
-- ✅ Optional pop-up guard: blocks pop-ups opened without a click (off by default).
+- ✅ Pop-up guard (on by default since 0.3.15): blocks pop-ups opened without a click. When it blocks one, a magenta dot shows on the Adgecko icon of that tab. Click the icon: the window says that a pop-up was blocked, and **Allow pop-ups on this site** lets pop-ups open on that site (click the link or button on the page again). **Block pop-ups again** takes that back. UNVERIFIED in Chrome as an installed build.
 
 ### Limits
 
 - ❌ Phishing pages are blocked only when a public list names them. Chrome's Safe Browsing stays your main phishing protection.
 - ❌ Subscriber walls stay ("subscribe to read", "you have reached your limit"). Adgecko does not unlock paid content. A "turn off your ad blocker" message that is part of the article text, and not a box over the page, also stays.
 - ❌ Ads that are part of the video itself still play (for example, a sponsor read).
+- ❌ A pop-under tab is not closed for you, and a pop-under that goes to an ad host that no list names still opens. The pop-up guard stops some of these before the tab opens (not a pop-under that a click on a link or a button opens).
 - ❌ On Twitch, an ad break can pause the stream one or two times near its start (seen: 4 to 12 seconds each), and the picture can drop to lower quality for a moment. Then the live stream plays on (since 0.3.16; seen in real ad breaks on 2026-12-08, not signed in). When an ad break starts in about the first minute after you open a channel (about the first five minutes on a channel that starts every stream with an ad), the picture stops on the last frame, with a loading circle, until the ad break ends, and a notice in the player says why. No ad plays. See Known limits of 0.3.16 in the [Changelog](CHANGELOG.md).
 - ❌ On Kick, some ads still play. Adgecko skips an ad only when it can do that safely.
 - ⏳ YouTube Music and YouTube Kids: since 0.3.13 the uBlock Origin YouTube scripts also run on `music.youtube.com` and `www.youtubekids.com` and remove the ads from the player data. UNVERIFIED in Chrome. YouTube Studio and YouTube TV are not covered.
@@ -65,7 +67,7 @@ It works as soon as it is installed. Click the gecko in the toolbar to open the 
 - Purple, with the pixel "ad" lit: blocking on ordinary sites is on.
 - Grey: blocking on ordinary sites is off. If only the list blocking switch is off, the Twitch, YouTube and Kick filters keep running.
 - The master switch on the settings page stops every switchable feature. It also stops the YouTube network rules. The vendored Twitch stream swap, the uBlock Origin YouTube scripts (on YouTube and in embedded YouTube players) and the two YouTube hide sheets keep running until you turn the extension off in `chrome://extensions`.
-- A small magenta dot: a page guard blocked something on that tab. Open the popup to see what. The dot then goes away.
+- A small magenta dot: a page guard blocked something on that tab, for example a pop-up. Hold the mouse over the icon to read what, or open the popup. For a blocked pop-up the popup offers **Allow pop-ups on this site**. The dot then goes away.
 
 How the art was chosen: [docs/design](docs/design/README.md).
 

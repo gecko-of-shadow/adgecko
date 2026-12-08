@@ -126,7 +126,7 @@ Deno.test("privacy check: public IPs, e-mails, home paths and token shapes are f
   assert(r[0].length === 0 && r[1].includes("obvious secret"), JSON.stringify(r));
 });
 
-Deno.test("privacy check: a personal word may sit in a quoted hostname in src/rules/*.json, and nowhere else", async () => {
+Deno.test("privacy check: a personal word may sit in a quoted hostname or a urlFilter value in src/rules/*.json, and nowhere else", async () => {
   const word = "zqword";
   const ip = j("93.184", ".216.34");
   const host = "\"ads." + word + ".example\"";
@@ -137,7 +137,13 @@ Deno.test("privacy check: a personal word may sit in a quoted hostname in src/ru
     ["src/rules/sub/x.json", host, true],
     ["src/rules/x.txt", host, true],
     [null, host, true],
-    [rule, "{\"urlFilter\":\"||" + word + ".example^\"}", true],
+    // A URL pattern of a filter list (owner's word of 2026-12-08), in these files only.
+    [rule, "{\"urlFilter\":\"||" + word + ".example^\"}", false],
+    [rule, "{\"urlFilter\":\"/" + word + "-media/ads.js?x=1\",\"resourceTypes\":[\"script\"]}", false],
+    ["docs/x.md", "{\"urlFilter\":\"||" + word + ".example^\"}", true],
+    [rule, "{\"urlFilter\":\"/ads/\",\"note\":\"" + word + "\"}", true],
+    [rule, "{\"urlFilter\":\"/a b " + word + "\"}", true],
+    [rule, "{\"regexFilter\":\"" + word + "\"}", true],
     [rule, "{\"note\":\"" + word + "\"}", true],
     [rule, j("\"", word, "@", "mail.example\""), true],
     [rule, "\"ADS." + word + ".EXAMPLE\"", true],
