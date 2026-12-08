@@ -90,7 +90,8 @@ class Twitch {
       const u = new URL(url);
       const token = JSON.parse(u.searchParams.get("token"));
       const id = "s" + (this.sessions.size + 1);
-      const s = { id, token, born: this.now, reads: 0, pod: null, main: !!token.viewer, offset: token.viewer ? 0 : this.o.poolOffset };
+      // fast_bread=true asks for low latency: then the playlist hints at the next two segments.
+      const s = { id, token, born: this.now, reads: 0, pod: null, main: !!token.viewer, offset: token.viewer ? 0 : this.o.poolOffset, fast: u.searchParams.get("fast_bread") === "true" };
       this.sessions.set(id, s);
       row.session = s;
       let text = "#EXTM3U\n#EXT-X-TWITCH-INFO:NODE=\"x\"\n";
@@ -160,7 +161,13 @@ class Twitch {
       out += "#EXT-X-PROGRAM-DATE-TIME:" + new Date(T0 + (i - 5000) * 2000).toISOString() + "\n";
       out += adAt(i) ? "#EXTINF:2.000,Amazon|4033124785\n" + EDGE + s.id + "_ad_" + i + ".mp4\n" : "#EXTINF:2.000,live\n" + EDGE + s.id + "_" + key + "_" + i + ".mp4\n";
     }
-    if (this.o.prefetch) out += "#EXT-X-TWITCH-PREFETCH:" + EDGE + s.id + "_" + key + "_" + (edge + 1) + ".mp4\n";
+    // Hints at the next two segments (low latency). A segment file is the same for every
+    // session (only the session's playlist gets ad segments), so a hint in a clean playlist
+    // points at the live segment, also when this read starts the session's pod.
+    if (this.o.prefetch && s.fast) {
+      const running = s.pod && s.pod[0] <= t;
+      for (const i of [edge + 1, edge + 2]) out += "#EXT-X-TWITCH-PREFETCH:" + EDGE + s.id + (running && adAt(i) ? "_ad_" + i : "_" + key + "_" + i) + ".mp4\n";
+    }
     return out;
   }
 }
@@ -188,7 +195,7 @@ async function player(twitch, w, { key = "1080p60" } = {}) {
   const lines = master.split("\n");
   const urls = {};
   for (let i = 0; i < lines.length; i++) if (lines[i].startsWith("#EXT-X-STREAM-INF")) urls[lines[i + 1].slice(lines[i + 1].indexOf("_") + 1, -5)] = lines[i + 1];
-  const p = { masterUrl, urls, key, texts: [], seen: new Map(), lastNew: twitch.now, longestWait: 0, problems: [], last: -1 };
+  const p = { masterUrl, urls, key, texts: [], seen: new Map(), lastNew: twitch.now, longestWait: 0, problems: [], last: -1, hints: [] };
   p.poll = async (seconds = 2) => {
     for (let s = 0; s < seconds; s += 2) {
       twitch.now += 2000;
@@ -200,7 +207,17 @@ async function player(twitch, w, { key = "1080p60" } = {}) {
       let seq = Number(/#EXT-X-MEDIA-SEQUENCE:(\d+)/.exec(text)[1]);
       let title = "";
       let fresh = 0;
+      // A low-latency player fetches the hinted segments as soon as they exist.
+      for (const h of p.hints) {
+        if (h.seq === p.last + 1 && twitch.now >= h.at) { p.seen.set(h.seq, { title: h.url.includes("_ad_") ? "Amazon" : "live", url: h.url }); p.last = h.seq; fresh++; }
+      }
+      p.hints = [];
       for (const l of text.split("\n")) {
+        if (l.startsWith("#EXT-X-TWITCH-PREFETCH:")) {
+          const n = seq + p.hints.length;
+          p.hints.push({ seq: n, url: l.slice(23), at: T0 + (n - 5000) * 2000 });
+          continue;
+        }
         if (l.startsWith("#EXTINF:")) title = l.slice(l.indexOf(",") + 1);
         else if (l && !l.startsWith("#")) {
           if (!p.seen.has(seq)) {
@@ -276,13 +293,17 @@ Deno.test("worker part: requests that are no Twitch stream playlist pass unchang
   void twitch;
 });
 
-Deno.test("pool: nothing is prepared for a stream that is only glanced at; after 20 s of watching 20 sessions are prepared, each read one time", async () => {
+Deno.test("pool: nothing is prepared for a stream that is only glanced at; after 6 s of watching 20 sessions are prepared, each read one time", async () => {
   const twitch = new Twitch();
   const w = worker(twitch);
   const p = await player(twitch, w);
+  await p.poll(4);
+  assert(poolSessions(twitch).length === 0, "no pool for a glance of a few seconds");
   await p.poll(16);
-  assert(poolSessions(twitch).length === 0, "no pool before the stream was watched for a while");
-  await p.poll(120);
+  assert(poolSessions(twitch).length >= 10, "the first sessions come fast, two at a time: " + poolSessions(twitch).length);
+  await p.poll(30);
+  assert(poolSessions(twitch).length === 20, "full after less than a minute: " + poolSessions(twitch).length);
+  await p.poll(70);
   const pool = poolSessions(twitch);
   assert(pool.length === 20, "pool size: " + pool.length);
   assert(pool.every((s) => s.reads === 1), "each prepared session was read exactly one time");
@@ -302,9 +323,10 @@ Deno.test("pool: nothing is prepared for a stream that is only glanced at; after
     assert(q.get("supported_codecs") === "av1,h265,h264" && q.get("allow_source") === "true" && q.get("transcode_mode") === "cbr_v1", "the same renditions as the player");
     assert(r.init === undefined || r.init.credentials === "omit", "no cookies");
   }
-  // One session each 2 s at most: no burst.
+  // Two sessions at the same time at most, and only for the first ten: no burst.
   const times = masters.map((r) => r.t);
-  assert(times.every((t, i) => i === 0 || t - times[i - 1] >= 2000), "prepared one after another");
+  assert(times.every((t, i) => i < 2 || t - times[i - 2] >= 2000), "at most two in one poll");
+  assert(times.slice(10).every((t, i) => i === 0 || t - times[10 + i - 1] >= 2000), "then one after another");
   // The player's own answers were not changed.
   assert(p.problems.length === 0 && adSegments(p) === 0 && p.texts.every((t) => t.includes("s1_1080p60_")), "the player saw its own stream");
 });
@@ -347,11 +369,42 @@ Deno.test("break of 1 minute: reads come at least 6 s apart, and the first comes
   assert(adSegments(p) === 0 && p.problems.length === 0 && p.longestWait <= 6000, "clean, no gap, wait " + p.longestWait / 1000);
 });
 
+Deno.test("low latency: the pool asks for the same hints at the next segments as the player, and keeps them, so the player gets a new segment each 2 s in a break", async () => {
+  const twitch = new Twitch({ pod: 60, window: 75, prefetch: true });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(120);
+  const masters = twitch.requests.filter((r) => r.kind === "master" && !r.session.token.viewer);
+  assert(masters.length && masters.every((r) => new URL(r.url).searchParams.get("fast_bread") === "true"), "the pool asks for low latency as the player does");
+  twitch.startBreak();
+  p.longestWait = 0;
+  p.lastNew = twitch.now;
+  await p.poll(100);
+  assert(adSegments(p) === 0 && p.problems.length === 0, "clean and without gap: " + adSegments(p) + " " + p.problems.join("; "));
+  assert(p.longestWait <= 2000, "longest wait for new video in the break: " + p.longestWait / 1000 + " s");
+  const poolText = p.texts.find((t) => !t.includes("s1_"));
+  assert(poolText.includes("#EXT-X-TWITCH-PREFETCH:"), "the hints of the pool playlist reach the player");
+});
+
+Deno.test("break 25 s after the channel opened: the sessions prepared until then cover it, and sessions made in the last seconds before it are not used", async () => {
+  const twitch = new Twitch({ pod: 60, window: 75, prefetch: true });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(24);
+  twitch.startBreak();
+  await p.poll(110);
+  assert(adSegments(p) === 0 && p.problems.length === 0, "no ad shown, no hole: " + adSegments(p) + " " + p.problems.join("; "));
+  assert(!w.logs.some((l) => /has ads/.test(l)), "no prepared session with ads was read: " + w.logs.join(" | "));
+  const used = twitch.requests.filter((r) => r.kind === "playlist" && !r.session.token.viewer && r.reads === 2 && r.t >= twitch.breakAt && r.t < twitch.breakAt + 90000);
+  assert(used.length >= 4 && used.every((r) => r.session.born < twitch.breakAt - 10000), "only sessions older than the break by 10 s: " + used.map((r) => (twitch.breakAt - r.session.born) / 1000).join());
+  assert(p.longestWait <= 16000, "longest wait for new video: " + p.longestWait / 1000 + " s");
+});
+
 Deno.test("no pool yet (ad right after the channel opened): the ad playlist passes unchanged, so the vendored script handles it as before", async () => {
   const twitch = new Twitch();
   const w = worker(twitch);
   const p = await player(twitch, w);
-  await p.poll(6);
+  await p.poll(4);
   twitch.startBreak();
   await p.poll(4);
   const direct = twitch.playlist(twitch.sessions.get("s1"), "1080p60", twitch.now);
@@ -509,7 +562,7 @@ Deno.test("segment numbers: a pool playlist with other numbers is shifted to the
   assert(adSegments(p) === 0 && p.problems.length === 0, "clean and without gap: " + p.problems.join("; "));
   assert(p.last < 5000 + 300, "the player's numbers go on: " + p.last);
   const poolText = p.texts.find((t) => !t.includes("s1_"));
-  assert(poolText && !poolText.includes("#EXT-X-TWITCH-PREFETCH"), "prefetch hints of a one-time read are left out");
+  assert(poolText && poolText.includes("#EXT-X-TWITCH-PREFETCH"), "the hints at the next segments stay (low latency)");
   assert(/#EXT-X-MEDIA-SEQUENCE:5\d\d\d\n/.test(poolText) && /#EXT-X-TWITCH-LIVE-SEQUENCE:5\d\d\d\n/.test(poolText), "both sequence lines shifted");
 });
 
