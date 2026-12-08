@@ -91,6 +91,7 @@
     let anchor = null;        // numbers and times of the player's last clean playlist
     let ads = null;           // the running break
     let gone = new Set();     // the ids of the ads of the last break
+    let goneEnd = 0;          // the end of the last break's pod, as Twitch told it
     let turn = 0;             // changes with the channel: a late answer for the old one is dropped
 
     // rendition -> playlist address, from a master playlist. A rendition is
@@ -176,6 +177,7 @@
         anchor = null;
         ads = null;
         gone = new Set();
+        goneEnd = 0;
         turn++;
       }
       base = url.origin + url.pathname;
@@ -266,6 +268,7 @@
       if (ads) {
         say("ad break over after " + Math.round((t - ads.at) / 1000) + " s: " + (ads.reads ? "live stream shown from " + ads.reads + " prepared streams" : "no prepared stream was used"));
         gone = ads.ids;
+        goneEnd = ads.end;
         ads = null;
         ready = [];
         told = false;
@@ -335,9 +338,12 @@
       const t = now();
       const ids = adIds(text);
       if (!ads) {
-        // Only ads of the break that just ended (the player's session still lists its
-        // last ad while the vendored script plays a clean backup): no new break.
-        if (ids.length && ids.every((id) => gone.has(id))) return null;
+        // The break that just ended, still listed by the player's session while the vendored
+        // script plays a clean backup: its ads, or a later ad of its pod. No new break.
+        if (ids.length && (t < goneEnd || ids.every((id) => gone.has(id)))) {
+          for (const id of ids) gone.add(id);
+          return null;
+        }
         ads = { at: t, end: t + rest(text), shown: new Map(), waiting: new Map(), reads: 0, bad: 0, off: false, ids: new Set() };
         say("ad break on " + channel + ", about " + Math.round((ads.end - t - TAIL) / 1000) + " s of ads: " + ready.filter(usable()).length + " prepared streams");
       }
