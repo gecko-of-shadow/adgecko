@@ -56,7 +56,7 @@
     // Hides a "turn off your ad blocker" wall and gives the page its
     // scrolling back. Never a subscriber wall (the text must name an ad
     // blocker). "Allow this site" turns it off.
-    { id: "adblockWalls", label: "Remove \"turn off your ad blocker\" walls", layer: "isolated", default: true, apply: "live", perSite: true, sites: ["ordinary"], scripts: ["src/general/adblock-walls.js"] },
+    { id: "adblockWalls", label: "Remove \"turn off your ad blocker\" walls", layer: "isolated", default: true, apply: "live", perSite: true, sites: ["ordinary"], scripts: ["src/cosmetic.js"] },
     { id: "guardMiners", label: "Block crypto-miner scripts", layer: "dnr", default: true, apply: "live", perSite: false, sites: ["ordinary"], available: false },
   ]);
   const IDS = Object.freeze(FEATURES.map((f) => f.id));

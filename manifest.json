@@ -180,8 +180,7 @@
       "js": [
         "src/settings/features.js",
         "src/general/cosmetic-parse.js",
-        "src/cosmetic.js",
-        "src/general/adblock-walls.js"
+        "src/cosmetic.js"
       ],
       "run_at": "document_start",
       "all_frames": true

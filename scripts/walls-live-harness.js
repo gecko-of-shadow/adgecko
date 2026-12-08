@@ -4,7 +4,7 @@
 // calls the function with a Playwright `page` and options.
 //   opts.sites    addresses to open (10 at most for each call is a good size)
 //   opts.ref      git ref of this repository for the files under test
-//   opts.walls    true: run src/general/adblock-walls.js in each page
+//   opts.walls    true: run the wall part of src/cosmetic.js in each page
 //   opts.article  false: do not follow one article link from each page
 //   opts.noBlock  true: no network blocks and no hide rules (a plain browser)
 // It copies the packed network blocks (src/rules/general-network.json, as
@@ -90,11 +90,15 @@
       if (!add()) { const mo = new MutationObserver(() => { if (add()) mo.disconnect(); }); mo.observe(document, { childList: true }); } })();` });
     if (opts.walls) {
       const features = await get(raw + "src/settings/features.js");
-      const walls = await get(raw + "src/general/adblock-walls.js");
+      // The wall part of src/cosmetic.js (from its install function to the end).
+      const cosmetic = await get(raw + "src/cosmetic.js");
+      const at = cosmetic.indexOf("function installAdblockWalls(");
+      if (at < 0) throw new Error("installAdblockWalls is not in src/cosmetic.js");
+      const walls = cosmetic.slice(at);
       const shim = "const chrome = { storage: { local: { get: (k, cb) => setTimeout(() => cb({}), 0) }, onChanged: { addListener() {} } }, runtime: {} };";
       // The survey reads the script's own list of changes through this hook.
       const hooked = walls.replace("const guard = api.makeGuard(", "const guard = window.__wallGuard = api.makeGuard(");
-      if (hooked === walls) throw new Error("the hook place in adblock-walls.js is gone");
+      if (hooked === walls) throw new Error("the hook place in src/cosmetic.js is gone");
       await ctx.addInitScript({ content: `(() => { ${shim}\n${features}\n${hooked}\n})();` });
     }
     const scan = () => {
@@ -138,7 +142,7 @@
       // What the wall script changed (its own list; see the hook above).
       const changed = [];
       const g = window.__wallGuard;
-      for (const c of (g ? g.changes : [])) {
+      for (const c of (g ? g.edits : [])) {
         const e = c.el;
         if (changed.length < 8) changed.push(c.prop + " " + e.localName + "." + String(typeof e.className === "string" ? e.className : "").slice(0, 40) + ": " + (e.localName === "html" || e.localName === "body" ? "" : (e.textContent || "").replace(/\s+/g, " ").trim().slice(0, 160)));
       }
