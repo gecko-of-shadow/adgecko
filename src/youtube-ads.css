@@ -41,5 +41,17 @@ tp-yt-paper-toast#toast:has(a[href*="3037019"]) { display: none !important; poin
 tp-yt-paper-toast#toast:has(a[href*="ad_block"]) { display: none !important; pointer-events: none !important; }
 tp-yt-paper-toast#toast:has(a[href*="blocker"]) { display: none !important; pointer-events: none !important; }
 tp-yt-paper-toast#toast:has(a[href*="check_ad_blockers"]) { display: none !important; pointer-events: none !important; }
+/* Ad nodes that EasyList and AdGuard hide on YouTube and that the rules above did not cover (0.3.12):
+ * the ad card between Shorts, the mobile companion ad, and the shopping and merchandise shelves and stickers.
+ * #player-ads is not hidden: uBlock Origin excepts it (youtube.com#@##player-ads). */
+#shorts-inner-container > .ytd-shorts:has(> .ytd-reel-video-renderer > ytd-ad-slot-renderer) { display: none !important; }
+ytm-companion-slot[data-content-type] > ytm-companion-ad-renderer { display: none !important; }
+#description-inner > ytd-merch-shelf-renderer > #main.ytd-merch-shelf-renderer { display: none !important; }
+.ytd-watch-flexy > ytd-merch-shelf-renderer > #main.ytd-merch-shelf-renderer { display: none !important; }
+#shopping-timely-shelf { display: none !important; }
+.ytShoppingTimelyShelfContentViewModelHost { display: none !important; }
+#sticker-layer { display: none !important; }
+yt-overlay-product-sticker { display: none !important; }
+.ytp-suggested-action > .ytp-suggested-action-badge { display: none !important; }
 /* .ytp-error flash guard (youtube.js createErrorFlashGuard): the attribute is set only for a bounded grace on watch starts. */
 html[data-ta-yterr] #movie_player .ytp-error { visibility: hidden !important; }
