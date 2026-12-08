@@ -1,6 +1,6 @@
 # Handoff
 
-Last update: 2026-12-07, adult-sites session (ad landing pages of pop-unders, release 0.3.14; pop-up guard on by default, release 0.3.15). Other sessions released from this repository on the same day (Twitch, YouTube, general sites, anti-adblock walls): read `CHANGELOG.md` for their versions.
+Last update: 2026-12-07, adult-sites session (ad landing pages of pop-unders and the pop-up guard on by default; release 0.3.15). Other sessions released from this repository on the same day (Twitch, YouTube, general sites, anti-adblock walls): read `CHANGELOG.md` for their versions.
 
 Before that: 2026-12-07, news-sites session (ad-blocker walls; release 0.3.14). Before it on the same day: the YouTube session (embedded players and hide rules, release 0.3.12; YouTube Music and YouTube Kids, release 0.3.13). Other sessions released from this repository on the same day: read `CHANGELOG.md` for their versions.
 
