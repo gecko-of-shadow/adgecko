@@ -4,7 +4,7 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
-## 0.3.18 (2026-12-08)
+## 0.3.19 (2026-12-08)
 
 False positives on popular sites (the owner's request: keep improving the blocking on ordinary websites, with checks on popular sites). Two checks of the 0.3.17 rules on 2026-12-08 (`docs/popular-sites-check-2026-12.md`): a host check of the 10,000 most visited sites (Chrome UX Report top list) and real page loads of 181 popular home pages, with every request decided by the test matcher. They found three sites that a hosts-format list (HaGeZi Pro mini) took their own files away from. Nearly all other blocks of a site's own hosts were its analytics and ad servers, blocked by the same lists as in uBlock Origin.
 
@@ -21,6 +21,40 @@ UNVERIFIED as an installed build in the owner's Chrome: the page loads ran in a 
 - `scripts/adgecko-exceptions.txt`: this project's own exceptions list, read at pack time for URL rules only (`scripts/url-rule-sources.json`, entry `adgecko_exceptions` with a `file`; only `@@` lines). Each exception names the site, what broke and the check that found it, and applies on that site's pages only. 3 exceptions; the `general` ruleset has 19,066 rules (was 19,063).
 - `test/own-exceptions.test.js`: the list stays narrow (exceptions only, each on its own site, priority of the list rules, the host still blocked from another site).
 - `docs/popular-sites-check-2026-12.md`: method, numbers and findings of both checks, and what is open.
+
+## 0.3.18 (2026-12-08)
+
+Twitch, a follow-up to the break pool of 0.3.16: shorter pauses at the start of an ad break, and a pool that is ready sooner after a channel is opened.
+
+### Changed
+
+- Low-latency hints stay in the pool's playlists. Twitch's player asks for its stream in low-latency mode (`fast_bread`). Then each playlist names the next two segments before they are finished (`#EXT-X-TWITCH-PREFETCH`). Since 0.3.16 the pool asked for its sessions without this mode and took such lines out. Now its master requests copy the player's `fast_bread` value, and the lines stay. A segment file has the same address for each session of a channel (only the playlist gets the ads), so the player gets about 4 s more of live video from each pool read. Measured with raw requests on 2026-12-08: with `fast_bread=true` a playlist has two such lines, without it none.
+- The pool starts sooner: after about 6 s of clean playback (was 20 s), and two sessions at a time until it has 10 (then one each 2 s, as before). On a channel that starts each session with an ad, the second step waits for the trial, as before.
+- A prepared session that was read in the 12 s before a break starts is not used in that break. Twitch counts such a session as playing, and it gets ads (`docs/twitch-ad-breaks-2026-12.md`, section 4).
+
+### Tested
+
+- Live, on 2026-12-08 from 06:22 UTC, with the real Twitch player in a test browser on the owner's PC (a visible Chrome, not signed in, no extension; the prelude and the vendored script were loaded into the page before the page's code, and the packed network blocks were copied; this is not an installed build). Three large channels, each in two windows side by side: one with this release's prelude, one with the prelude of 0.3.16. Details: `docs/twitch-ad-breaks-2026-12.md`, section 6, "With 0.3.18".
+  - 3 real ad breaks of 104 to 154 s, each seen in both windows. With 0.3.18 the picture never paused for 3 s or more, with 15 to 20 clean reads from the pool, each with the two hints. With 0.3.16 in the same breaks: one or two pauses of 4 to 6 s in each break.
+  - No notice and no player reload in any window.
+  - The pool was full 34 to 38 s after a channel was opened (0.3.16: 56 to 58 s).
+  - Two more windows opened two channels again each 100 s (about 40 openings). Two breaks came, both 1 s after an opening, as the new viewer's own ad (the windows open longer had no break). No pool can cover that: the picture stopped for 87 and 56 s with the notice, as before. No break began 10 to 60 s after an opening, so that case is shown only by the tests.
+
+### Not changed
+
+- The vendored stream script, the pins, the release gate, the manifest and the permissions. The requests of the pool go to the same Twitch hosts as in 0.3.16.
+- Everything outside Twitch.
+
+### Known limits
+
+- A break that starts in the first seconds after a channel is opened (Twitch can start an ad of the new viewer's own at that moment) cannot be covered: no session exists yet. The picture then stops as in 0.3.11, with the notice.
+- A break 10 to 60 s after a channel is opened was not seen in the live test; the tests show that the pool covers it from about 20 s on, with fewer sessions and so with a longer pause than later in a stream.
+- After a break that the vendored script handled, the console can show many short "ad break on" and "ad break over after 0 s" lines for some seconds, when its clean backup and the ad playlist come in turn. The picture is not changed by it.
+- The other limits of 0.3.16 stay.
+
+### Tests
+
+- `test/twitch-break-pool.test.js` (23 tests): the model of Twitch now gives the two hints to a session that asks for low latency. New tests: the pool asks for low latency and the player gets a new segment each 2 s in a break of one minute, without a wait of more than 2 s; a break 25 s after the channel was opened is covered from sessions that were read at least 10 s before it, without an ad segment. Changed tests: the start after 6 s, two at a time, and the hints in the playlist with shifted segment numbers.
 
 ## 0.3.17 (2026-12-08)
 
