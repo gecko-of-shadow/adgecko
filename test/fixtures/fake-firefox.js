@@ -1,0 +1,270 @@
+// Model of a Firefox background page for the Firefox build (firefox/src/).
+// It runs the real files in the order of the built manifest: the matcher
+// (firefox/src/engine.js), the platform layer (firefox/src/platform.js), the
+// response rewriter (firefox/src/responses.js), then the shared worker
+// (src/general-background.js) with its importScripts files.
+//
+// The model is Firefox-shaped where that matters to the code under test:
+//   - no chrome.declarativeNetRequest (the build does not ask for it);
+//   - webRequest.onBeforeRequest with a blocking listener, onHeadersReceived,
+//     and filterResponseData with a stream filter that the test feeds
+//     (respond() below);
+//   - storage calls answer a callback (with runtime.lastError) or, with no
+//     callback, return a promise;
+//   - alarms.create throws on a key it does not know;
+//   - extension URLs start with moz-extension://<uuid>/.
+// UNVERIFIED: that a real Firefox behaves like this model.
+import "../../firefox/src/engine.js";
+import platformSource from "../../firefox/src/platform.js" with { type: "text" };
+import responsesSource from "../../firefox/src/responses.js" with { type: "text" };
+import scriptsSource from "../../firefox/src/scripts.js" with { type: "text" };
+import backgroundSource from "../../src/general-background.js" with { type: "text" };
+import { rulesetList } from "../../scripts/build-firefox.mjs";
+
+const ROOT = new URL("../../", import.meta.url);
+const SRC = new URL("src/", ROOT);
+export const UUID = "0f0e0d0c-0b0a-4908-8706-050403020100";
+export const ORIGIN = "moz-extension://" + UUID;
+const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+export const settle = (ms = 400) => tick(ms);
+// Waits until the background page has done what a test waits for. A fixed
+// wait was too short on the CI machine, where the rule files load slower.
+export async function until(check, label = "condition", ms = 15000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (check()) return;
+    await tick(20);
+  }
+  throw new Error("waited " + ms + " ms in vain for: " + label);
+}
+function concatBytes(parts) {
+  const size = parts.reduce((n, p) => n + p.byteLength, 0);
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) { all.set(p, at); at += p.byteLength; }
+  return all;
+}
+
+// opts.local / opts.session: the storage areas (objects that the model
+// changes in place, so a second background page can start on the same data).
+// opts.failFetch(path): true makes the fetch of that package file fail.
+// opts.worker === false: only the Firefox files, without the shared worker.
+// opts.hostAccess === false: Firefox withholds the "all websites" permission
+// (setHostAccess(bool) changes it later, as the user would on the Add-ons page).
+export function loadFirefoxBackground(opts = {}) {
+  const local = opts.local || {};
+  const session = opts.session || {};
+  const changeListeners = [];
+  const messageListeners = [];
+  const requestListeners = [];
+  const headerListeners = [];
+  const streams = [];
+  const installListeners = [];
+  const startupListeners = [];
+  const alarmListeners = [];
+  const alarms = new Map();
+  const fetched = [];
+  let hostAccess = opts.hostAccess !== false;
+  const permissionChecks = [];
+  const permissionListeners = { added: [], removed: [] };
+  // The toolbar button: the global badge text and panel, and every badge call.
+  const button = { text: "", popup: null, badge: [] };
+  // The address-bar button (script control): the last icon and title per tab.
+  const pageButton = { icon: {}, title: {} };
+  const tabRemovedListeners = [];
+  let lastError;
+  const later = (fn) => setTimeout(fn, 1);
+  const withErr = (err, cb, ...args) => { lastError = err; try { cb(...args); } finally { lastError = undefined; } };
+  // A callback when the caller gave one, else a promise.
+  const reply = (cb, value) => {
+    if (typeof cb === "function") { later(() => withErr(undefined, cb, value)); return undefined; }
+    return tick(1).then(() => value);
+  };
+  function area(store, name) {
+    return {
+      get(keys, cb) {
+        const snap = {};
+        const list = keys === null || keys === undefined ? Object.keys(store) : [].concat(keys);
+        for (const k of list) if (k in store) snap[k] = structuredClone(store[k]);
+        return reply(cb, snap);
+      },
+      set(items, cb) {
+        const changes = {};
+        for (const [k, v] of Object.entries(items)) { changes[k] = { oldValue: store[k], newValue: v }; store[k] = structuredClone(v); }
+        later(() => { for (const l of changeListeners) l(changes, name); });
+        return reply(cb, undefined);
+      },
+      remove(keys, cb) {
+        for (const k of [].concat(keys)) delete store[k];
+        return reply(cb, undefined);
+      },
+      getBytesInUse(keys, cb) {
+        let n = 0;
+        for (const k of [].concat(keys || [])) if (k in store) n += k.length + JSON.stringify(store[k]).length;
+        return reply(cb, n);
+      },
+    };
+  }
+  const chromeManifest = JSON.parse(Deno.readTextFileSync(new URL("manifest.json", ROOT)));
+  const api = {
+    runtime: {
+      id: "@adgecko.test",
+      get lastError() { return lastError; },
+      getURL: (p) => ORIGIN + "/" + String(p).replace(/^\//, ""),
+      getManifest: () => chromeManifest,
+      onMessage: { addListener(f) { messageListeners.push(f); } },
+      onInstalled: { addListener(f) { installListeners.push(f); } },
+      onStartup: { addListener(f) { startupListeners.push(f); } },
+    },
+    storage: {
+      local: area(local, "local"),
+      session: area(session, "session"),
+      onChanged: { addListener(f) { changeListeners.push(f); } },
+    },
+    webRequest: {
+      onBeforeRequest: { addListener(fn, filter, extra) { requestListeners.push({ fn, filter, extra }); } },
+      onHeadersReceived: { addListener(fn, filter, extra) { headerListeners.push({ fn, filter, extra }); } },
+      // A stream filter as Firefox gives it: the code sets ondata / onstop /
+      // onerror and calls write, close, disconnect. respond() drives it.
+      filterResponseData(requestId) {
+        const f = { requestId, written: [], closed: false, disconnected: false, status: "transferringdata", ondata: null, onstop: null, onerror: null };
+        f.write = (data) => { if (f.closed || f.disconnected) throw new Error("stream is closed"); f.written.push(new Uint8Array(data instanceof ArrayBuffer ? data : data.buffer ? data.slice().buffer : data)); };
+        f.close = () => { f.closed = true; };
+        f.disconnect = () => { f.disconnected = true; };
+        streams.push(f);
+        return f;
+      },
+    },
+    action: {
+      setIcon(_o, cb) { if (cb) cb(); },
+      setTitle(_o, cb) { if (cb) cb(); return cb ? undefined : Promise.resolve(); },
+      setBadgeText(o, cb) { button.badge.push(o); if (o.tabId === undefined) button.text = o.text; if (cb) cb(); return cb ? undefined : Promise.resolve(); },
+      setBadgeBackgroundColor(_o, cb) { if (cb) cb(); return cb ? undefined : Promise.resolve(); },
+      getBadgeText(_o, cb) { if (cb) cb(""); },
+      // null puts the manifest's panel back, as in Firefox.
+      setPopup(o) { button.popup = o.popup === null ? chromeManifest.action.default_popup : o.popup; return Promise.resolve(); },
+    },
+    pageAction: {
+      setIcon(o) { pageButton.icon[o.tabId] = o.path; return Promise.resolve(); },
+      setTitle(o) { pageButton.title[o.tabId] = o.title; return Promise.resolve(); },
+    },
+    tabs: {
+      onRemoved: { addListener(f) { tabRemovedListeners.push(f); } },
+    },
+    permissions: {
+      contains(p) {
+        permissionChecks.push(p);
+        const all = (p.origins || []).includes("<all_urls>");
+        return tick(1).then(() => (all ? hostAccess : true));
+      },
+      onAdded: { addListener(f) { permissionListeners.added.push(f); } },
+      onRemoved: { addListener(f) { permissionListeners.removed.push(f); } },
+    },
+    alarms: {
+      create(name, info, cb) {
+        for (const k of Object.keys(info || {})) {
+          if (!["when", "delayInMinutes", "periodInMinutes"].includes(k)) throw new TypeError("Type error for parameter alarmInfo (Unexpected property \"" + k + "\") for alarms.create.");
+        }
+        alarms.set(name, { name, periodInMinutes: info.periodInMinutes });
+        return reply(cb, undefined);
+      },
+      get(name, cb) { return reply(cb, alarms.get(name)); },
+      clear(name, cb) { return reply(cb, alarms.delete(name)); },
+      onAlarm: { addListener(f) { alarmListeners.push(f); } },
+    },
+  };
+  const fakeFetch = async (url) => {
+    await tick(1);
+    fetched.push(url);
+    if (!String(url).startsWith(ORIGIN + "/")) {
+      if (opts.listFetch) return opts.listFetch(url);
+      throw new TypeError("NetworkError when attempting to fetch resource.");
+    }
+    const p = String(url).slice(ORIGIN.length + 1);
+    if (opts.failFetch && opts.failFetch(p)) throw new TypeError("NetworkError when attempting to fetch resource.");
+    if (p === "fx/rulesets.json" && opts.rulesetList) return new Response(JSON.stringify(opts.rulesetList));
+    if (opts.files && Object.prototype.hasOwnProperty.call(opts.files, p)) return new Response(opts.files[p]);
+    if (p === "fx/rulesets.json") return new Response(JSON.stringify(rulesetList(chromeManifest)));
+    if (p === "fx/rules/youtube-responses.json" && opts.responseRules) return new Response(JSON.stringify(opts.responseRules));
+    if (p.startsWith("fx/rules/")) return new Response(Deno.readTextFileSync(new URL("firefox/rules/" + p.slice(9), ROOT)));
+    return new Response(Deno.readTextFileSync(new URL(p, ROOT)));
+  };
+  const warnings = [];
+  const quietConsole = Object.assign(Object.create(console), { warn: (...a) => { warnings.push(a.map(String).join(" ")); } });
+  // The page's global, as the platform layer sees it.
+  const root = {
+    GeckoFxEngine: globalThis.GeckoFxEngine,
+    get GeckoPublicSuffix() { return globalThis.GeckoPublicSuffix; },
+    get GeckoFeatures() { return globalThis.GeckoFeatures; },
+    chrome: api,
+    browser: api,
+  };
+  const install = new Function("fetch", "console", "setTimeout", platformSource + "\nreturn installGeckoFxPlatform;")(fakeFetch, quietConsole, setTimeout);
+  const platform = install(root, api);
+  platform.start();
+  root.GeckoFxPlatform = platform;
+  const installResponses = new Function("fetch", "console", "setTimeout", responsesSource + "\nreturn installGeckoFxResponses;")(fakeFetch, quietConsole, setTimeout);
+  const responses = installResponses(root, api, platform);
+  root.GeckoFxResponses = responses;
+  responses.start();
+  const installScripts = new Function("fetch", "console", "setTimeout", scriptsSource + "\nreturn installGeckoFxScripts;")(fakeFetch, quietConsole, setTimeout);
+  const scripts = installScripts(root, api, platform);
+  root.GeckoFxScripts = scripts;
+  scripts.start();
+  if (opts.worker !== false) {
+    const importScripts = (...names) => { for (const n of names) (0, eval)(Deno.readTextFileSync(new URL(n, SRC))); };
+    // The worker's fetch is the page's global fetch, which the platform layer
+    // replaced in start() (the parts of a cut ruleset file).
+    const pageFetch = (...a) => (typeof root.fetch === "function" ? root.fetch(...a) : fakeFetch(...a));
+    new Function("chrome", "importScripts", "setTimeout", "fetch", "console", backgroundSource)(api, importScripts, () => 0, pageFetch, quietConsole);
+  }
+  // One request, as Firefox reports it. Returns the listener's answer.
+  const request = async (details) => {
+    let out = {};
+    for (const l of requestListeners) {
+      const r = await l.fn(Object.assign({ method: "GET", tabId: 1, frameId: 0, type: "script" }, details));
+      if (r && r.cancel) out = r;
+    }
+    return out;
+  };
+  // One response, as Firefox reports it: the header listeners run, then the
+  // body goes through the stream filter that they opened (if any), in the
+  // given chunks. Returns { body (text the page gets), filtered, answer }.
+  let nextRequestId = 1;
+  const respond = async (details, chunks) => {
+    const requestId = String(nextRequestId++);
+    const before = streams.length;
+    let answer = {};
+    for (const l of headerListeners) answer = (await l.fn(Object.assign({ requestId, method: "POST", statusCode: 200, type: "xmlhttprequest", tabId: 1, frameId: 0, responseHeaders: [{ name: "Content-Type", value: "application/json; charset=UTF-8" }] }, details))) || answer;
+    const f = streams.slice(before).find((x) => x.requestId === requestId);
+    const enc = new TextEncoder();
+    const parts = (Array.isArray(chunks) ? chunks : [chunks]).map((c) => (typeof c === "string" ? enc.encode(c) : c));
+    if (!f) return { body: new TextDecoder().decode(concatBytes(parts)), filtered: false, answer };
+    for (const c of parts) {
+      if (f.disconnected) { f.written.push(c); continue; }
+      f.ondata({ data: c.slice().buffer });
+    }
+    if (!f.disconnected) {
+      f.status = "finishedtransferringdata";
+      f.onstop({});
+    }
+    return { body: new TextDecoder().decode(concatBytes(f.written)), bytes: concatBytes(f.written), filtered: true, closed: f.closed, disconnected: f.disconnected, answer };
+  };
+  const send = (message, sender) => new Promise((resolve) => {
+    let kept = false;
+    for (const f of messageListeners) {
+      if (f(message, sender || { id: api.runtime.id, url: ORIGIN + "/src/popup.html" }, resolve) === true) kept = true;
+    }
+    if (!kept) resolve(undefined);
+  });
+  return {
+    api, root, platform, responses, scripts, local, session, request, respond, send, fetched, warnings, requestListeners, headerListeners, streams, alarms, button, pageButton, permissionChecks,
+    removeTab: (tabId) => { for (const f of tabRemovedListeners) f(tabId, {}); },
+    setHostAccess: (on) => {
+      hostAccess = on;
+      for (const f of on ? permissionListeners.added : permissionListeners.removed) f({ origins: ["<all_urls>"], permissions: [] });
+    },
+    install: (details = { reason: "install" }) => { for (const f of installListeners) f(details); },
+    startup: () => { for (const f of startupListeners) f(); },
+  };
+}

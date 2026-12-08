@@ -22,6 +22,16 @@ Last update: 2026-12-08, Twitch session (the break pool; release 0.3.16).
 
 ## Next steps
 
+### F. Firefox build (`docs/firefox.md`)
+
+1. Run `scripts/firefox-smoke.mjs --idle` in a real Firefox and record the result in `docs/firefox.md` section 6. Correct what fails. The owner's PC has Firefox 161 since 2026-12-08.
+2. By hand in that Firefox: the popup, the settings page, a list refresh, Twitch, YouTube and Kick playback, and the website permission switched off (the "!" and its panel).
+3. In that Firefox, on YouTube: a video starts with no ad, and the status message counts rewrites (`responses.rewritten`). The response rewriting is built (`firefox/src/responses.js`), checked only on the model.
+4. In that Firefox: script control in its three modes (the smoke script checks them on its own pages), the address-bar panel, and a NoScript import. Then on real sites in balanced mode: a shop checkout, a sign-in with Google or Microsoft, a captcha, an embedded YouTube video.
+5. Script control in Chrome: the owner decided on 2026-12-08 to build it later, after the test in Firefox. The other script-control choices of that day are decided (`docs/firefox.md` sections 9 and 10).
+6. Signing: built (`.github/workflows/firefox-sign.yml`, `scripts/amo-sign.py`, `docs/firefox.md` section 8). Waits for the owner's Mozilla account and the secrets `AMO_JWT_ISSUER` and `AMO_JWT_SECRET`, then for the first release that has the Firefox build. Then: install the signed file on the owner's PC, and check the automatic update with the second signed version. The Chrome `release` workflow and the gate stay as they are.
+7. Later, each on its own: a "blocked" page, Twitch playlists in the background page, more rule types for the matcher (CNAME uncloaking with the `dns` API among them), Firefox for Android (`gecko_android` in the overlay only after a test on Android), `scripts/sync-firefox-youtube.mjs --check` in the weekly drift job.
+
 ### 0. Test 0.3.8 on YouTube, signed in (only the owner can do this)
 
 The automatic test was not signed in. The black screen of 6 to 21 s (`CHANGELOG.md`, section 0.3.7) was seen on a signed-in account; no click in the automatic chain test had it. The suspect that the automatic test could not reach (A) acts only after all recovery steps fail on one video.

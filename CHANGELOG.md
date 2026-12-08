@@ -4,6 +4,25 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## 0.3.22 (2026-12-08)
+
+Firefox build (the owner's requests of 2026-12-08: a Firefox version made for Firefox, not a copy of the Chrome choices, and one add-on in place of uBlock Origin, NoScript and Privacy Badger). The Chrome extension is unchanged apart from the version.
+
+Checked: the Deno suite, the release gate and the privacy check. In a real Firefox 161 on the owner's PC, all 16 checks of `scripts/firefox-smoke.mjs` passed: blocking, element hiding, threat blocks, **Allow this site**, the YouTube response rewrite, script control in its three modes and the master switch. UNVERIFIED: the popup and the settings page by hand, Twitch, YouTube and Kick playback in Firefox, the signed install and its automatic update. The smoke script's idle check failed because of the test setup (the first list refresh failed slowly on Windows and kept the background page busy); the script is corrected, the check not run again yet.
+
+### Added (Firefox only)
+
+- The Firefox add-on, built from the same files as the Chrome extension by `scripts/build-firefox.mjs`. It does not use declarativeNetRequest: its own matcher on Firefox's blocking `webRequest` reads the same rules, so it blocks what Chrome blocks. Firefox 148 or later. `docs/firefox.md`.
+- YouTube: uBlock Origin's Firefox-only filters take the ad entries out of YouTube's player data before the page reads it.
+- Script control (the NoScript part), off by default. Balanced: a site's own scripts, its owner's other sites (Privacy Badger's list) and checked services (captchas, payment, sign-in, code libraries) run; other scripts wait for **Allow** in the address-bar panel, for the site, the tab or everywhere. Strict: no script at all. A NoScript backup can be imported. Stream sites, **Allow this site** and the master switch are never script-controlled.
+- When Firefox's site access for Adgecko is switched off, the toolbar icon shows a red "!" and a panel that asks for it again.
+- Signing: `.github/workflows/firefox-sign.yml` signs each release at addons.mozilla.org (self-distributed: a signed file, no store page) and attaches `adgecko-firefox-<version>.xpi` to the release. It runs once the owner's Mozilla API key is in the repository secrets. Firefox then updates the add-on by itself from the latest release (UNVERIFIED until the second signed version).
+
+### Not changed
+
+- The Chrome package: no file of `src/`, the gate and the Chrome workflows changed; only the version.
+- Not built into the Firefox add-on: Privacy Badger's learning, and its tracker list (measured: it adds little beyond EasyPrivacy). For Global Privacy Control the script settings page points to Firefox's own switch; Adgecko sends nothing.
+
 ## 0.3.21 (2026-12-08)
 
 Scam sites (the owner's request: keep improving the blocking on ordinary websites, with malicious and scam hosts; owner decision 47 of 2026-12-08). The threat tier now also blocks the hosts of HaGeZi Fake: fake shops, fake streaming sites, rip-offs and subscription traps.

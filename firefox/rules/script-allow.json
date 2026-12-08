@@ -1,0 +1,322 @@
+{
+ "_about": "Known services for the script control of the Firefox build (firefox/src/scripts.js). Kept by hand. An entry allows scripts and frames from the host (and its subdomains with subdomains: true), over HTTPS only, under one of its paths when it has paths, on every site, in the modes it names. Strict mode keeps only captcha, payment and sign-in. Rules for a new entry: docs/firefox.md section 9. Never add a host where anyone can put a file, or a whole company domain.",
+ "checked": "2026-12-08",
+ "entries": [
+  {
+   "host": "challenges.cloudflare.com",
+   "group": "captcha",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "www.google.com",
+   "group": "captcha",
+   "modes": [
+    "balanced",
+    "strict"
+   ],
+   "paths": [
+    "/recaptcha/"
+   ]
+  },
+  {
+   "host": "www.gstatic.com",
+   "group": "captcha",
+   "modes": [
+    "balanced",
+    "strict"
+   ],
+   "paths": [
+    "/recaptcha/"
+   ]
+  },
+  {
+   "host": "recaptcha.google.com",
+   "group": "captcha",
+   "modes": [
+    "balanced",
+    "strict"
+   ],
+   "paths": [
+    "/recaptcha/"
+   ]
+  },
+  {
+   "host": "www.recaptcha.net",
+   "group": "captcha",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "hcaptcha.com",
+   "group": "captcha",
+   "modes": [
+    "balanced",
+    "strict"
+   ],
+   "subdomains": true,
+   "note": "hCaptcha asks not to pin single subdomains"
+  },
+  {
+   "host": "arkoselabs.com",
+   "group": "captcha",
+   "modes": [
+    "balanced",
+    "strict"
+   ],
+   "subdomains": true,
+   "note": "one subdomain per customer; the bare domain is not needed"
+  },
+  {
+   "host": "js.stripe.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ],
+   "subdomains": true
+  },
+  {
+   "host": "hooks.stripe.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "www.paypal.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ],
+   "paths": [
+    "/sdk/"
+   ]
+  },
+  {
+   "host": "www.paypalobjects.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "js.braintreegateway.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "assets.braintreegateway.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "web.squarecdn.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "cdn.plaid.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "applepay.cdn-apple.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ],
+   "paths": [
+    "/jsapi/"
+   ]
+  },
+  {
+   "host": "pay.google.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ],
+   "paths": [
+    "/gp/p/"
+   ]
+  },
+  {
+   "host": "accounts.google.com",
+   "group": "sign-in",
+   "modes": [
+    "balanced",
+    "strict"
+   ],
+   "paths": [
+    "/gsi/"
+   ]
+  },
+  {
+   "host": "appleid.cdn-apple.com",
+   "group": "sign-in",
+   "modes": [
+    "balanced",
+    "strict"
+   ],
+   "paths": [
+    "/appleauth/static/jsapi/"
+   ]
+  },
+  {
+   "host": "login.microsoftonline.com",
+   "group": "sign-in",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "aadcdn.msauth.net",
+   "group": "sign-in",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "aadcdn.msftauth.net",
+   "group": "sign-in",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "www.youtube.com",
+   "group": "video",
+   "modes": [
+    "balanced"
+   ],
+   "paths": [
+    "/embed/",
+    "/iframe_api",
+    "/s/player/"
+   ],
+   "note": "/s/player/ (the player scripts of the iframe API) is not confirmed by a vendor page"
+  },
+  {
+   "host": "www.youtube-nocookie.com",
+   "group": "video",
+   "modes": [
+    "balanced"
+   ],
+   "paths": [
+    "/embed/"
+   ]
+  },
+  {
+   "host": "player.vimeo.com",
+   "group": "video",
+   "modes": [
+    "balanced"
+   ]
+  },
+  {
+   "host": "maps.googleapis.com",
+   "group": "maps",
+   "modes": [
+    "balanced"
+   ]
+  },
+  {
+   "host": "maps.gstatic.com",
+   "group": "maps",
+   "modes": [
+    "balanced"
+   ]
+  },
+  {
+   "host": "api.mapbox.com",
+   "group": "maps",
+   "modes": [
+    "balanced"
+   ],
+   "paths": [
+    "/mapbox-gl-js/"
+   ]
+  },
+  {
+   "host": "ajax.googleapis.com",
+   "group": "library",
+   "modes": [
+    "balanced"
+   ],
+   "paths": [
+    "/ajax/libs/"
+   ]
+  },
+  {
+   "host": "code.jquery.com",
+   "group": "library",
+   "modes": [
+    "balanced"
+   ]
+  },
+  {
+   "host": "cdnjs.cloudflare.com",
+   "group": "library",
+   "modes": [
+    "balanced"
+   ],
+   "paths": [
+    "/ajax/libs/"
+   ]
+  },
+  {
+   "host": "stackpath.bootstrapcdn.com",
+   "group": "library",
+   "modes": [
+    "balanced"
+   ]
+  },
+  {
+   "host": "maxcdn.bootstrapcdn.com",
+   "group": "library",
+   "modes": [
+    "balanced"
+   ]
+  },
+  {
+   "host": "cdn.jsdelivr.net",
+   "group": "library",
+   "modes": [
+    "balanced"
+   ],
+   "note": "anyone can publish here: never in strict mode"
+  },
+  {
+   "host": "unpkg.com",
+   "group": "library",
+   "modes": [
+    "balanced"
+   ],
+   "note": "anyone can publish here: never in strict mode"
+  }
+ ]
+}

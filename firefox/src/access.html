@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Adgecko</title>
+  <link rel="stylesheet" href="../src/popup.css">
+</head>
+<body>
+  <!-- The panel of the toolbar button while Firefox does not let Adgecko see
+       the requests of websites (firefox/src/platform.js, checkAccess). It uses
+       the popup's stylesheet, so the two panels look the same. -->
+  <main>
+    <header class="top">
+      <img src="../icons/icon48-working.png" alt="" width="40" height="40">
+      <h1>Adgecko</h1>
+    </header>
+
+    <section class="card" aria-labelledby="access-title">
+      <p id="access-title" class="card-title">Adgecko is not blocking anything</p>
+      <p class="note">Firefox is not letting Adgecko work on websites. Until you allow it, ads and known bad sites are not blocked.</p>
+      <button id="allow" type="button" class="primary">Allow on all websites</button>
+      <p id="done" class="note" role="status" aria-live="polite" hidden>Adgecko is allowed again. You can close this.</p>
+      <p id="refused" class="note" role="status" aria-live="polite" hidden>Firefox did not allow it. You can switch it on yourself: open Add-ons and themes, choose Adgecko, then Permissions, and turn on "Access your data for all websites".</p>
+    </section>
+  </main>
+  <script src="access.js"></script>
+</body>
+</html>

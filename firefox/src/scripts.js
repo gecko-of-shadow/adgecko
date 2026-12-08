@@ -1,0 +1,647 @@
+// Firefox script control: the NoScript part of the all-in-one Firefox build.
+// Loaded in the background page after firefox/src/platform.js
+// (firefox/manifest.overlay.json gives the order). Off until the user picks a
+// mode (docs/firefox.md section 9).
+//
+// Modes, for the site in the address bar ("this site"):
+//   off       every script runs (as before this file).
+//   balanced  the scripts of the document's own site run, and of a site of the
+//             same owner (Privacy Badger's same-owner groups); scripts and
+//             frames of other sites need an allow: the known services
+//             (captcha, payment, sign-in, video and map embeds, library CDNs),
+//             or the user's own click. uBlock Origin calls this "medium mode".
+//   strict    no script runs, also not the site's own and not inline, until
+//             the user allows it; only captcha, payment and sign-in services
+//             are allowed. This is NoScript's default. The inline scripts are
+//             stopped with a Content-Security-Policy header (script-src
+//             'none') on the document; fx/noscript.js then shows the page's
+//             <noscript> content.
+// Order of a decision (the first that matches wins):
+//   1. the filter lists (firefox/src/platform.js asks them first; an allow
+//      here never lifts a list block);
+//   2. the user's block (this site, then everywhere);
+//   3. the user's allow (this site, this tab, everywhere);
+//   4. own site and same owner (balanced only; a frame of the same site
+//      always loads);
+//   5. the known services (firefox/rules/script-allow.json, HTTPS only);
+//   6. blocked.
+// Never controlled: the stream sites (Twitch, YouTube, Kick: their own
+// handlers), a site where the user chose "Allow this site", and everything
+// while the master switch is off. Fail open: until the settings are read
+// (5 seconds at most), and on any error, scripts run.
+// What "site" means: the registrable domain (the public suffix list of
+// src/threat/psl.js). The rules of a page are those of its top site; "own
+// site" is judged against the document that loads the script, so the scripts
+// of an allowed frame (a Vimeo player) are its own.
+//
+// UNVERIFIED in Firefox: all of this file. Tests: test/firefox-scripts.test.js.
+function installGeckoFxScripts(root, api, platform) {
+  const E = root.GeckoFxEngine;
+  const KEY = "fxScripts"; // storage.local: the user's choices (normalize below)
+  const KEY_TEMP = "fxScriptsTemp"; // storage.session: { "<tabId>": ["<top site> <site>", ...] }
+  const ALLOW_FILE = "fx/rules/script-allow.json";
+  const OWNERS_FILE = "fx/rules/script-owners.json";
+  const MODES = ["off", "balanced", "strict"];
+  const CSP_VALUE = "script-src 'none'";
+  const READY_WAIT_MS = 5000;
+  const MAX_SITES = 5000;
+  const MAX_HOSTS = 500;
+  const LOG_MAX = 400; // items per tab for the panel
+  const PANEL = "fx/scripts.html";
+  const ICONS = {
+    off: "fx/icons/scripts-off.svg",
+    clean: "fx/icons/scripts-on.svg",
+    blocked: "fx/icons/scripts-blocked.svg",
+  };
+
+  const state = { ready: false, error: null, blocked: 0, allowed: 0, csp: 0, imported: 0, services: 0, owners: 0 };
+  let config = null; // set below, once normalize is defined
+  let services = []; // [{ host, sub, paths, modes: Set, group }]
+  const ownerOf = new Map(); // site -> group index
+  const gate = { settings: null, overrides: null };
+  const temp = new Map(); // tabId -> Set("<top site> <site>")
+  const tabs = new Map(); // tabId -> { top, items: Map }
+
+  const site = (host) => (platform && typeof platform.site === "function" ? platform.site(host) : String(host || "").split(".").slice(-2).join("."));
+
+  function noteError(where, e) {
+    state.error = where + ": " + (e && e.message ? e.message : String(e));
+  }
+
+  // ---- the user's choices -------------------------------------------------
+
+  const cleanHost = (h) => {
+    if (typeof h !== "string") return "";
+    let s = h.trim().toLowerCase();
+    while (s.endsWith(".")) s = s.slice(0, -1);
+    return /^[a-z0-9.-]+$/.test(s) && s.includes(".") && !s.startsWith(".") && !s.includes("..") ? s : "";
+  };
+  const hostList = (list) => {
+    const out = [];
+    for (const h of Array.isArray(list) ? list : []) {
+      const c = cleanHost(h);
+      if (c && !out.includes(c)) out.push(c);
+      if (out.length >= MAX_HOSTS) break;
+    }
+    return out;
+  };
+
+  // { v: 1, mode, sites: { "<site>": { mode?, allow?: [site], block?: [site] } },
+  //   allowEverywhere: [host], blockEverywhere: [host] }. Anything else is dropped.
+  function normalize(raw) {
+    const r = raw && typeof raw === "object" ? raw : {};
+    const out = { v: 1, mode: MODES.includes(r.mode) ? r.mode : "off", sites: {}, allowEverywhere: hostList(r.allowEverywhere), blockEverywhere: hostList(r.blockEverywhere) };
+    const sites = r.sites && typeof r.sites === "object" ? r.sites : {};
+    let n = 0;
+    for (const [k, v] of Object.entries(sites)) {
+      const key = cleanHost(k);
+      if (!key || !v || typeof v !== "object") continue;
+      const e = {};
+      if (MODES.includes(v.mode)) e.mode = v.mode;
+      const allow = hostList(v.allow);
+      const block = hostList(v.block);
+      if (allow.length) e.allow = allow;
+      if (block.length) e.block = block;
+      if (!Object.keys(e).length) continue;
+      out.sites[key] = e;
+      if (++n >= MAX_SITES) break;
+    }
+    return out;
+  }
+
+  config = normalize(null);
+
+  // The host or one of its parent domains is in the list.
+  function listed(list, host) {
+    if (!list || !list.length || !host) return false;
+    for (const e of list) if (host === e || host.endsWith("." + e)) return true;
+    return false;
+  }
+
+  function modeFor(topSite) {
+    const e = config.sites[topSite];
+    return e && e.mode ? e.mode : config.mode;
+  }
+
+  // ---- master switch, "Allow this site", stream sites -----------------------
+
+  function controlled(topHost, docHost) {
+    const F = root.GeckoFeatures;
+    if (!F || gate.settings === null) return false;
+    if (F.isStreamHost(topHost) || (docHost && F.isStreamHost(docHost))) return false;
+    if (!F.normalizeSettings(gate.settings).enabled) return false;
+    const o = F.overrideFor(F.normalizeOverrides(gate.overrides), topHost);
+    return !(o && o.entry && o.entry.enabled === false);
+  }
+
+  // ---- known services and same owner ----------------------------------------
+
+  function compileServices(file) {
+    const out = [];
+    for (const e of file && Array.isArray(file.entries) ? file.entries : []) {
+      const host = cleanHost(e && e.host);
+      if (!host || !Array.isArray(e.modes)) continue;
+      const modes = new Set(e.modes.filter((m) => m === "balanced" || m === "strict"));
+      if (!modes.size) continue;
+      const paths = Array.isArray(e.paths) ? e.paths.filter((p) => typeof p === "string" && p.startsWith("/")) : [];
+      out.push({ host, sub: e.subdomains === true, paths, modes, group: typeof e.group === "string" ? e.group : "service" });
+    }
+    return out;
+  }
+
+  function service(url, host, mode) {
+    if (typeof url !== "string" || !url.toLowerCase().startsWith("https://")) return null;
+    let path = "/";
+    try { path = new URL(url).pathname; } catch { return null; }
+    for (const s of services) {
+      if (!s.modes.has(mode)) continue;
+      if (!(host === s.host || (s.sub && host.endsWith("." + s.host)))) continue;
+      if (s.paths.length && !s.paths.some((p) => path.startsWith(p))) continue;
+      return s;
+    }
+    return null;
+  }
+
+  function loadOwners(file) {
+    ownerOf.clear();
+    const groups = file && Array.isArray(file.groups) ? file.groups : [];
+    groups.forEach((g, i) => {
+      if (!Array.isArray(g)) return;
+      for (const d of g) { const c = cleanHost(d); if (c && !ownerOf.has(c)) ownerOf.set(c, i); }
+    });
+    return groups.length;
+  }
+
+  function sameOwner(a, b) {
+    const x = ownerOf.get(a);
+    return x !== undefined && x === ownerOf.get(b);
+  }
+
+  // ---- the decision -----------------------------------------------------------
+
+  // q: { url, host, type: "script" | "sub_frame", doc (host of the document
+  // that loads it), top (host of the page), tabId }.
+  // Returns { block, reason, group? }. reason: off, list, your-block, rule,
+  // tab, everywhere, own, owner, service, strict-own, blocked.
+  function judge(q) {
+    if (!q.host || !q.top || !controlled(q.top, q.doc)) return { block: false, reason: "off" };
+    const topSite = site(q.top);
+    const mode = modeFor(topSite);
+    if (mode === "off") return { block: false, reason: "off" };
+    const reqSite = site(q.host);
+    const docSite = site(q.doc || q.top);
+    const rules = config.sites[topSite] || {};
+    if (listed(rules.block, q.host)) return { block: true, reason: "your-block" };
+    if (listed(config.blockEverywhere, q.host)) return { block: true, reason: "your-block" };
+    if (listed(rules.allow, q.host)) return { block: false, reason: "rule" };
+    const t = temp.get(q.tabId);
+    if (t && t.has(topSite + " " + reqSite)) return { block: false, reason: "tab" };
+    if (listed(config.allowEverywhere, q.host)) return { block: false, reason: "everywhere" };
+    const own = reqSite === docSite;
+    if (own && q.type === "sub_frame") return { block: false, reason: "own" };
+    if (mode === "balanced") {
+      if (own) return { block: false, reason: "own" };
+      if (sameOwner(docSite, reqSite)) return { block: false, reason: "owner" };
+    }
+    const s = service(q.url, q.host, mode);
+    if (s) return { block: false, reason: "service", group: s.group };
+    if (own) return { block: true, reason: "strict-own" };
+    return { block: true, reason: "blocked" };
+  }
+
+  // The page and the document of a request, as hosts.
+  function where(details) {
+    const up = Array.isArray(details.frameAncestors) ? details.frameAncestors : [];
+    const topUrl = up.length && up[up.length - 1] && up[up.length - 1].url ? up[up.length - 1].url : details.documentUrl;
+    return { top: E.hostOf(topUrl), doc: E.hostOf(details.documentUrl || details.originUrl) };
+  }
+
+  // ---- the log of each tab, for the panel ----------------------------------
+
+  function tabLog(tabId, top) {
+    let t = tabs.get(tabId);
+    if (!t || t.top !== top) {
+      t = { top, items: new Map() };
+      tabs.set(tabId, t);
+    }
+    return t;
+  }
+
+  function note(tabId, top, item) {
+    if (!Number.isInteger(tabId) || tabId < 0 || !top) return;
+    const t = tabLog(tabId, top);
+    const key = item.type + " " + item.host + " " + item.doc;
+    const had = t.items.get(key);
+    if (had) { had.n++; had.block = item.block; had.reason = item.reason; had.group = item.group; }
+    else if (t.items.size < LOG_MAX) t.items.set(key, Object.assign({ n: 1 }, item));
+    showButton(tabId);
+  }
+
+  function counts(tabId) {
+    const t = tabs.get(tabId);
+    let blocked = 0;
+    let allowed = 0;
+    if (t) for (const it of t.items.values()) { if (it.block) blocked++; else if (it.reason !== "off") allowed++; }
+    return { blocked, allowed };
+  }
+
+  const quiet = (call) => {
+    try {
+      const p = call();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    } catch { /* this Firefox has not the call */ }
+  };
+
+  function showButton(tabId) {
+    const P = api.pageAction;
+    if (!P) return;
+    const t = tabs.get(tabId);
+    const mode = t ? modeFor(site(t.top)) : config.mode;
+    const c = counts(tabId);
+    const off = !t || mode === "off" || !controlled(t.top, t.top);
+    const icon = off ? ICONS.off : c.blocked ? ICONS.blocked : ICONS.clean;
+    const title = off ? "Adgecko scripts: not controlled on this site"
+      : "Adgecko scripts (" + mode + "): " + c.blocked + " blocked, " + c.allowed + " allowed";
+    quiet(() => P.setIcon({ tabId, path: icon }));
+    quiet(() => P.setTitle({ tabId, title }));
+  }
+
+  // ---- the request hooks --------------------------------------------------------
+
+  // Called by firefox/src/platform.js for each request after the filter lists.
+  // info.listBlocked: the lists cancel it already (logged only).
+  function onRequest(details, info) {
+    const type = details.type;
+    if (type === "main_frame") {
+      if (Number.isInteger(details.tabId) && details.tabId >= 0) {
+        tabs.delete(details.tabId);
+        tabLog(details.tabId, E.hostOf(details.url));
+      }
+      return undefined;
+    }
+    if (type !== "script" && type !== "sub_frame") return undefined;
+    const host = E.hostOf(details.url);
+    if (!host) return undefined;
+    const run = () => {
+      try {
+        const w = where(details);
+        if (!w.top) return undefined;
+        if (info && info.listBlocked) {
+          note(details.tabId, w.top, { type, host, doc: w.doc, block: true, reason: "list" });
+          return undefined;
+        }
+        const v = judge({ url: details.url, host, type, doc: w.doc, top: w.top, tabId: details.tabId });
+        note(details.tabId, w.top, { type, host, doc: w.doc, block: v.block, reason: v.reason, group: v.group });
+        if (!v.block) { if (v.reason !== "off") state.allowed++; return undefined; }
+        state.blocked++;
+        return { cancel: true };
+      } catch (e) {
+        noteError("script check", e);
+        return undefined;
+      }
+    };
+    if (state.ready) return run();
+    return Promise.race([
+      ready.then(run),
+      new Promise((resolve) => setTimeout(() => resolve(undefined), READY_WAIT_MS)),
+    ]).catch(() => undefined);
+  }
+
+  // Strict mode: the inline scripts of a document that is not allowed are
+  // stopped by a Content-Security-Policy header. Firefox applies every CSP
+  // header of a response, so the site's own policy stays as it is.
+  function documentBlocked(details) {
+    const host = E.hostOf(details.url);
+    if (!host) return false;
+    let top;
+    let doc;
+    if (details.type === "main_frame") { top = host; doc = host; }
+    else {
+      const w = where(details);
+      top = w.top;
+      doc = w.doc;
+    }
+    if (!top || !controlled(top, host)) return false;
+    if (modeFor(site(top)) !== "strict") return false;
+    // The document's own scripts are judged as one of its scripts.
+    const v = judge({ url: details.url, host, type: "script", doc: host, top, tabId: details.tabId });
+    return v.block;
+  }
+
+  function onHeadersReceived(details) {
+    if (!details || (details.type !== "main_frame" && details.type !== "sub_frame")) return undefined;
+    const go = () => {
+      try {
+        if (!documentBlocked(details)) return undefined;
+        state.csp++;
+        const headers = Array.isArray(details.responseHeaders) ? details.responseHeaders.slice() : [];
+        headers.push({ name: "Content-Security-Policy", value: CSP_VALUE });
+        return { responseHeaders: headers };
+      } catch (e) {
+        noteError("script policy", e);
+        return undefined;
+      }
+    };
+    if (state.ready) return go();
+    return Promise.race([
+      ready.then(go),
+      new Promise((resolve) => setTimeout(() => resolve(undefined), READY_WAIT_MS)),
+    ]).catch(() => undefined);
+  }
+
+  // ---- changes --------------------------------------------------------------
+
+  async function save() {
+    try {
+      await api.storage.local.set({ [KEY]: config });
+    } catch (e) {
+      noteError("save", e);
+    }
+  }
+
+  async function saveTemp() {
+    const S = api.storage && api.storage.session;
+    if (!S) return;
+    const out = {};
+    for (const [id, set] of temp) out[id] = Array.from(set);
+    try { await S.set({ [KEY_TEMP]: out }); } catch (e) { noteError("save tab rules", e); }
+  }
+
+  function siteEntry(topSite) {
+    if (!config.sites[topSite]) config.sites[topSite] = {};
+    return config.sites[topSite];
+  }
+
+  function dropEmpty(topSite) {
+    const e = config.sites[topSite];
+    if (!e) return;
+    for (const k of ["allow", "block"]) if (Array.isArray(e[k]) && !e[k].length) delete e[k];
+    if (!Object.keys(e).length) delete config.sites[topSite];
+  }
+
+  const without = (list, h) => (Array.isArray(list) ? list.filter((x) => x !== h) : []);
+
+  // One change from the panel or the settings page. Returns the new config.
+  async function change(op) {
+    const o = op && typeof op === "object" ? op : {};
+    const topSite = cleanHost(o.site) ? site(cleanHost(o.site)) : "";
+    const target = cleanHost(o.host) ? site(cleanHost(o.host)) : "";
+    switch (o.op) {
+      case "default-mode":
+        if (!MODES.includes(o.mode)) throw new Error("unknown mode");
+        config.mode = o.mode;
+        break;
+      case "site-mode": {
+        if (!topSite) throw new Error("no site");
+        if (o.mode === null || o.mode === "default") { const e = siteEntry(topSite); delete e.mode; dropEmpty(topSite); break; }
+        if (!MODES.includes(o.mode)) throw new Error("unknown mode");
+        siteEntry(topSite).mode = o.mode;
+        break;
+      }
+      case "allow":
+      case "block": {
+        if (!target) throw new Error("no host");
+        if (o.scope === "tab") {
+          if (o.op !== "allow" || !Number.isInteger(o.tabId) || !topSite) throw new Error("tab allow needs a tab and a site");
+          if (!temp.has(o.tabId)) temp.set(o.tabId, new Set());
+          temp.get(o.tabId).add(topSite + " " + target);
+          await saveTemp();
+          return config;
+        }
+        const other = o.op === "allow" ? "block" : "allow";
+        if (o.scope === "everywhere") {
+          const k = o.op === "allow" ? "allowEverywhere" : "blockEverywhere";
+          const ko = o.op === "allow" ? "blockEverywhere" : "allowEverywhere";
+          config[ko] = without(config[ko], target);
+          if (!config[k].includes(target)) config[k] = config[k].concat(target).slice(-MAX_HOSTS);
+          break;
+        }
+        if (!topSite) throw new Error("no site");
+        const e = siteEntry(topSite);
+        e[other] = without(e[other], target);
+        e[o.op] = (Array.isArray(e[o.op]) ? e[o.op] : []).filter((x) => x !== target).concat(target).slice(-MAX_HOSTS);
+        dropEmpty(topSite);
+        break;
+      }
+      case "forget": {
+        // Every entry for the host, its site, a parent or a child of it: an
+        // imported entry can be a host (ajax.googleapis.com) where the panel
+        // names the site (googleapis.com).
+        const h = cleanHost(o.host);
+        if (!h) throw new Error("no host");
+        const keep = (list) => (Array.isArray(list) ? list.filter((e) => !(e === h || e === target || h.endsWith("." + e) || e.endsWith("." + h) || e.endsWith("." + target))) : []);
+        if (topSite && config.sites[topSite]) {
+          const e = config.sites[topSite];
+          e.allow = keep(e.allow);
+          e.block = keep(e.block);
+          dropEmpty(topSite);
+        }
+        if (o.scope === "everywhere") {
+          config.allowEverywhere = keep(config.allowEverywhere);
+          config.blockEverywhere = keep(config.blockEverywhere);
+        }
+        break;
+      }
+      case "forget-site":
+        if (!topSite) throw new Error("no site");
+        delete config.sites[topSite];
+        break;
+      case "forget-tab-rules":
+        temp.clear();
+        await saveTemp();
+        return config;
+      case "import-noscript": {
+        const res = importNoScript(o.text);
+        config = res.config;
+        state.imported += res.added;
+        await save();
+        return Object.assign({}, config, { importResult: res.summary });
+      }
+      default:
+        throw new Error("unknown change");
+    }
+    config = normalize(config);
+    await save();
+    return config;
+  }
+
+  // NoScript's settings export (Options, Backup, Export): policy.sites.trusted
+  // becomes "allow everywhere", policy.sites.untrusted "block everywhere", a
+  // custom site with the "script" capability "allow everywhere". NoScript
+  // trusts a source site on every page, as these lists do. The NoScript forms
+  // "§:example.com", "https://www.example.com" and "example.com" all become
+  // the host and its subdomains (http or https: script control has no
+  // per-scheme rule).
+  function importNoScript(text) {
+    let data;
+    try { data = typeof text === "string" ? JSON.parse(text) : text; } catch { throw new Error("not a NoScript export (no JSON)"); }
+    const sites = data && data.policy && data.policy.sites;
+    if (!sites || typeof sites !== "object") throw new Error("not a NoScript export (no policy.sites)");
+    const hostOfEntry = (k) => {
+      if (typeof k !== "string") return "";
+      let s = k.trim();
+      if (s.startsWith("§:")) s = s.slice(2);
+      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) { try { s = new URL(s).hostname; } catch { return ""; } }
+      return cleanHost(s);
+    };
+    const allow = [];
+    const block = [];
+    let skipped = 0;
+    for (const k of Array.isArray(sites.trusted) ? sites.trusted : []) { const h = hostOfEntry(k); if (h) allow.push(h); else skipped++; }
+    for (const k of Array.isArray(sites.untrusted) ? sites.untrusted : []) { const h = hostOfEntry(k); if (h) block.push(h); else skipped++; }
+    const custom = sites.custom && typeof sites.custom === "object" ? sites.custom : {};
+    for (const [k, v] of Object.entries(custom)) {
+      const h = hostOfEntry(k);
+      const caps = v && Array.isArray(v.capabilities) ? v.capabilities : [];
+      if (h && caps.includes("script")) allow.push(h);
+      else skipped++;
+    }
+    const next = normalize(config);
+    let added = 0;
+    for (const h of allow) {
+      if (next.allowEverywhere.includes(h) || next.blockEverywhere.includes(h)) continue;
+      next.allowEverywhere.push(h);
+      added++;
+    }
+    for (const h of block) {
+      if (next.blockEverywhere.includes(h) || next.allowEverywhere.includes(h)) continue;
+      next.blockEverywhere.push(h);
+      added++;
+    }
+    const out = normalize(next);
+    return { config: out, added, summary: { allow: allow.length, block: block.length, skipped, added } };
+  }
+
+  // ---- the panel's view of a tab ----------------------------------------------
+
+  function view(tabId, url) {
+    const t = tabs.get(tabId);
+    const topHost = E.hostOf(url) || (t && t.top) || "";
+    const topSite = topHost ? site(topHost) : "";
+    const F = root.GeckoFeatures;
+    let why = null;
+    if (!topHost) why = "page";
+    else if (!F || gate.settings === null) why = "starting";
+    else if (F.isStreamHost(topHost)) why = "stream";
+    else if (!F.normalizeSettings(gate.settings).enabled) why = "master";
+    else if (!controlled(topHost, topHost)) why = "allowed";
+    const items = t && t.top === topHost ? Array.from(t.items.values()).map((it) => Object.assign({ site: site(it.host) }, it)) : [];
+    const rules = config.sites[topSite] || {};
+    const tab = temp.get(tabId);
+    return {
+      ready: state.ready,
+      top: topHost,
+      site: topSite,
+      defaultMode: config.mode,
+      siteMode: rules.mode || null,
+      mode: topSite ? modeFor(topSite) : config.mode,
+      why,
+      items,
+      rules: { allow: rules.allow || [], block: rules.block || [], tab: tab ? Array.from(tab).filter((k) => k.startsWith(topSite + " ")).map((k) => k.slice(topSite.length + 1)) : [] },
+    };
+  }
+
+  function status() {
+    return Object.assign({}, state, { mode: config.mode, sites: Object.keys(config.sites).length, allowEverywhere: config.allowEverywhere.length, blockEverywhere: config.blockEverywhere.length });
+  }
+
+  // ---- start --------------------------------------------------------------
+
+  async function fetchJson(path) {
+    const res = await fetch(api.runtime.getURL(path));
+    if (!res.ok) throw new Error(path + ": HTTP " + res.status);
+    return res.json();
+  }
+
+  async function load() {
+    const t0 = Date.now();
+    const got = await api.storage.local.get([KEY, "settings", "siteOverrides"]);
+    config = normalize(got && got[KEY]);
+    gate.settings = got && got.settings ? got.settings : {};
+    gate.overrides = got && got.siteOverrides ? got.siteOverrides : {};
+    const S = api.storage.session;
+    if (S) {
+      try {
+        const t = await S.get([KEY_TEMP]);
+        const map = t && t[KEY_TEMP] && typeof t[KEY_TEMP] === "object" ? t[KEY_TEMP] : {};
+        for (const [id, list] of Object.entries(map)) if (Array.isArray(list)) temp.set(Number(id), new Set(list.filter((x) => typeof x === "string")));
+      } catch (e) { noteError("tab rules", e); }
+    }
+    try { services = compileServices(await fetchJson(ALLOW_FILE)); state.services = services.length; } catch (e) { noteError("known services", e); }
+    try { state.owners = loadOwners(await fetchJson(OWNERS_FILE)); } catch (e) { noteError("same-owner groups", e); }
+    state.ready = true;
+    state.loadMs = Date.now() - t0;
+  }
+
+  const ready = load().catch((e) => { noteError("load", e); state.ready = true; });
+
+  function onStorageChanged(changes, area) {
+    if (area !== "local") return;
+    if (changes[KEY]) config = normalize(changes[KEY].newValue);
+    if (changes.settings) gate.settings = changes.settings.newValue || {};
+    if (changes.siteOverrides) gate.overrides = changes.siteOverrides.newValue || {};
+  }
+
+  function onMessage(msg, sender, sendResponse) {
+    if (!msg || msg.source !== "adgecko-fx" || typeof msg.type !== "string" || !msg.type.startsWith("scripts-")) return undefined;
+    if (sender && sender.id && api.runtime.id && sender.id !== api.runtime.id) return undefined;
+    const fromPage = !!(sender && sender.tab && typeof sender.url === "string" && !sender.url.startsWith("moz-extension:"));
+    if (msg.type === "scripts-noscript") {
+      // fx/noscript.js asks for its own document only.
+      if (!fromPage) return undefined;
+      ready.then(() => {
+        let off = false;
+        try {
+          const top = E.hostOf(sender.tab.url);
+          const host = E.hostOf(sender.url);
+          off = !!(top && host && controlled(top, host) && modeFor(site(top)) === "strict" &&
+            judge({ url: sender.url, host, type: "script", doc: host, top, tabId: sender.tab.id }).block);
+        } catch { off = false; }
+        sendResponse({ scriptsOff: off });
+      });
+      return true;
+    }
+    if (fromPage) return undefined; // the rest is for the pages of this add-on
+    if (msg.type === "scripts-view") {
+      ready.then(() => sendResponse(view(msg.tabId, msg.url)));
+      return true;
+    }
+    if (msg.type === "scripts-change") {
+      ready.then(() => change(msg.change)).then(
+        (cfg) => sendResponse({ ok: true, config: cfg, view: Number.isInteger(msg.tabId) ? view(msg.tabId, msg.url) : null }),
+        (e) => sendResponse({ ok: false, error: e && e.message ? e.message : String(e) }),
+      );
+      return true;
+    }
+    if (msg.type === "scripts-config") {
+      ready.then(() => sendResponse({ config, status: status() }));
+      return true;
+    }
+    return undefined;
+  }
+
+  function onTabRemoved(tabId) {
+    tabs.delete(tabId);
+    if (temp.delete(tabId)) saveTemp();
+  }
+
+  // Only in the background page: listeners are added in the first run, so
+  // that Firefox wakes the page for them.
+  function start() {
+    api.webRequest.onHeadersReceived.addListener(onHeadersReceived, { urls: ["http://*/*", "https://*/*"], types: ["main_frame", "sub_frame"] }, ["blocking", "responseHeaders"]);
+    api.storage.onChanged.addListener(onStorageChanged);
+    api.runtime.onMessage.addListener(onMessage);
+    if (api.tabs && api.tabs.onRemoved) api.tabs.onRemoved.addListener(onTabRemoved);
+    if (platform && typeof platform.addDecider === "function") platform.addDecider(onRequest);
+  }
+
+  return {
+    ready, start, status, judge, onRequest, onHeadersReceived, documentBlocked, change, view, importNoScript, normalize,
+    sameOwner, service, onMessage, onTabRemoved, KEY, KEY_TEMP, CSP_VALUE, PANEL, MODES,
+  };
+}
+
+if (typeof self !== "undefined" && self.GeckoFxEngine && self.GeckoFxPlatform && (self.browser || self.chrome)) {
+  self.GeckoFxScripts = installGeckoFxScripts(self, self.browser || self.chrome, self.GeckoFxPlatform);
+  self.GeckoFxScripts.start();
+}

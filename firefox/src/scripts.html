@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Adgecko scripts</title>
+  <link rel="stylesheet" href="../src/popup.css">
+  <link rel="stylesheet" href="scripts.css">
+</head>
+<body>
+  <!-- The panel of the address-bar button of the Firefox build: script
+       control for the site in the address bar (firefox/src/scripts.js). -->
+  <main>
+    <header class="top">
+      <img src="icons/scripts-on.svg" alt="" width="32" height="32">
+      <h1>Scripts</h1>
+    </header>
+    <p id="host" class="host"></p>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+
+    <fieldset id="modes" class="modes">
+      <legend>On this site</legend>
+      <label><input type="radio" name="mode" value="default"> <span id="default-label">Default</span></label>
+      <label><input type="radio" name="mode" value="off"> Off</label>
+      <label><input type="radio" name="mode" value="balanced"> Balanced</label>
+      <label><input type="radio" name="mode" value="strict"> Strict</label>
+    </fieldset>
+    <p id="mode-note" class="note"></p>
+
+    <section class="card" aria-labelledby="blocked-title">
+      <p id="blocked-title" class="card-title">Blocked</p>
+      <ul id="blocked" class="rows"></ul>
+      <p id="blocked-empty" class="note">Nothing blocked on this page.</p>
+    </section>
+
+    <section class="card" aria-labelledby="allowed-title">
+      <p id="allowed-title" class="card-title">Allowed</p>
+      <ul id="allowed" class="rows"></ul>
+      <p id="allowed-empty" class="note">No script of another site on this page.</p>
+    </section>
+
+    <details>
+      <summary id="lists-title">Blocked by the filter lists</summary>
+      <ul id="lists" class="rows"></ul>
+    </details>
+
+    <button id="reload" type="button" class="primary big" hidden>Reload the page</button>
+    <button id="settings" type="button" class="link">All sites, import from NoScript</button>
+  </main>
+  <script src="scripts-panel.js"></script>
+</body>
+</html>

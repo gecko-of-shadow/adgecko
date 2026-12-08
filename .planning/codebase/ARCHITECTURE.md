@@ -23,6 +23,8 @@ Adgecko is a Chrome Manifest V3 extension with no build step. Chrome loads the f
 
 Permissions and hosts: `STACK.md` and `INTEGRATIONS.md`.
 
+This document describes the Chrome build. The Firefox build uses the same files with a different network layer: a matcher of its own on the blocking `webRequest` API reads the same rule objects, and the worker runs unchanged on a small `chrome.declarativeNetRequest` object (`firefox/src/`). Read `docs/firefox.md` before you change the worker's rule calls, the `importScripts` call or the static rulesets of the manifest: the Firefox build follows all three.
+
 ## 2. Content scripts
 
 The manifest has 14 entries. All run at `document_start`. No `world` key means the ISOLATED world.

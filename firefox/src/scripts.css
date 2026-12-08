@@ -1,0 +1,27 @@
+/* Script control pages of the Firefox build. Uses the variables of
+   src/popup.css, so the pages follow its themes. */
+.modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 10px 0 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.modes legend { padding: 0 4px; color: var(--muted); }
+.modes label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.rows { list-style: none; margin: 6px 0 0; padding: 0; }
+.rows li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.rows li:first-child { border-top: none; }
+.rows .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rows .why { display: block; color: var(--muted); font-size: 0.86em; }
+.rows button { flex: none; padding: 4px 8px; }
+.settings-page main { max-width: 640px; margin: 0 auto; }
+.settings-page textarea { width: 100%; min-height: 6em; box-sizing: border-box; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
