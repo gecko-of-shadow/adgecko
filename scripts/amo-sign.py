@@ -150,10 +150,18 @@ def check_signed(built: Path, signed: Path) -> int:
 
 
 def sign(args) -> int:
-    issuer = os.environ.get("AMO_JWT_ISSUER", "")
-    secret = os.environ.get("AMO_JWT_SECRET", "")
+    # A value pasted into a GitHub secret can end with a line break, which
+    # addons.mozilla.org then reports as an unknown issuer: ignore spaces and
+    # line breaks around the values. Neither value is ever printed.
+    issuer = os.environ.get("AMO_JWT_ISSUER", "").strip()
+    secret = os.environ.get("AMO_JWT_SECRET", "").strip()
     if not issuer or not secret:
         raise Failure("AMO_JWT_ISSUER and AMO_JWT_SECRET must be set")
+    for name, value in (("AMO_JWT_ISSUER", issuer), ("AMO_JWT_SECRET", secret)):
+        if any(c.isspace() for c in value):
+            raise Failure(f"{name} has a space or line break inside it: paste the value alone")
+    if not issuer.startswith("user:"):
+        print("warning: AMO_JWT_ISSUER does not start with \"user:\" (the JWT issuer of the key page does)", file=sys.stderr)
     split = urllib.parse.urlsplit(args.api)
     if split.scheme != "https" and split.hostname not in ("127.0.0.1", "localhost"):
         raise Failure("the API address must use https")
