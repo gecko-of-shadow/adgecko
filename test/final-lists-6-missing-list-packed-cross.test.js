@@ -213,7 +213,7 @@ Deno.test("#6: the shipped packed-cross.json reaches crossListRules as an argume
 Deno.test("#6: the worker's loadBundled fetches src/rules/packed-cross.json", () => {
   const bg = Deno.readTextFileSync(new URL("../src/general-background.js", import.meta.url));
   assert(/getURL\("src\/rules\/packed-cross\.json"\)/.test(bg) && /packedCross/.test(bg), "loadBundled reads packed-cross.json");
-  assert(/crossListRules\(payloads, missing, bundled\.packedCross\)/.test(updateSource), "swap passes it on");
+  assert(/crossListRules\(listPayloads, missing, bundled\.packedCross\)/.test(updateSource), "swap passes it on");
 });
 
 // Review fix (PR 36 follow-up): the packer also writes importantScoped (hosts

@@ -3,7 +3,7 @@
 This directory ships **trimmed / converted** copies of public filter lists
 for Chrome MV3 `declarativeNetRequest`. Full upstream lists are not reproduced.
 
-Packed at: `2026-12-08T04:27:17Z` (UTC).
+Packed at: `2026-12-08T20:45:07Z` (UTC).
 
 ## Required credit
 
@@ -73,6 +73,13 @@ release gate and the tests.
 - Role: `malware_threat`
 - SHA-256 of downloaded bytes: `58791b18e547d4e5bb52577d44800bc4093c8cfce010f0ea9a7497d04735e489`
 - License / terms: Dandelion Sprout's Anti-Malware List - Dandelicence v1.4 (use and redistribution with or without changes and with or without commercial purpose; keep the licence text or a link to it; checked 2026-11-02): https://github.com/DandelionSprout/adfilt/blob/master/LICENSE.md. Credit: Dandelion Sprout.
+
+### hagezi_fake
+
+- URL: `https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/fake.txt`
+- Role: `malware_threat`
+- SHA-256 of downloaded bytes: `2a904f918a879003566b9b4fae785788d318a34028b253a9fe7f6032c23f9112`
+- License / terms: HaGeZi DNS Blocklists (Fake) - GPL-3.0 (repository LICENSE, checked 2026-12-08). Credit: HaGeZi. https://github.com/hagezi/dns-blocklists
 
 ### adguard_base
 

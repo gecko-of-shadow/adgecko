@@ -5,8 +5,8 @@
 <img src="icons/icon128-working.png" width="128" height="128" alt="Adgecko icon: a neon purple gecko head on a dark rounded square, its tongue snapping a cluster of pixel squares (an ad)">
 
 **A Chrome extension (Manifest V3) that blocks ads on Twitch, YouTube, Kick and other websites, blocks known malware sites, and stops pages from copying shell commands into your clipboard.**<br>
-Current version: 0.3.20. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
-Get it: download `adgecko-0.3.20.zip` from the newest release, [Adgecko 0.3.20](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.20). Then load it into Chrome (see [Install](#install)).
+Current version: 0.3.21. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
+Get it: download `adgecko-0.3.21.zip` from the newest release, [Adgecko 0.3.21](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.21). Then load it into Chrome (see [Install](#install)).
 
 [Features](#features) · [Install](#install) · [How to use](#how-to-use) · [Privacy and permissions](#privacy-and-permissions) · [Troubleshooting](#troubleshooting) · [Development](#development) · [License](#license-and-brand)
 
@@ -17,7 +17,7 @@ Get it: download `adgecko-0.3.20.zip` from the newest release, [Adgecko 0.3.20](
 - ✅ Blocks video ads on Twitch, YouTube and Kick (see the limits below).
 - ✅ Blocks ads on other websites with public ad lists, and hides the empty boxes that the ads leave behind. Since 0.3.17 the list filters for one address on a site (not only for a whole domain) block too, and so do the lists' exceptions that keep sites working: about 16,000 more rules from EasyList, uBlock Origin and AdGuard, in the package. Since 0.3.20 a short list of Adgecko's own exceptions keeps a site's own files loading where a hosts list blocked them (found by a check of popular sites). [Details](docs/how-it-works.md#other-websites)
 - ✅ Blocks the ad pages that pop-unders and forced redirects open (common on adult, streaming and download sites), when the ad lists name the ad host. The tab can still open, but it shows Chrome's "blocked by an extension" page in place of the ad. [Details](docs/how-it-works.md#other-websites)
-- ✅ Blocks sites that public malware lists name as known-bad, on every page, without blocking the servers of Twitch, YouTube and Kick themselves. [Details](docs/threat-tier.md)
+- ✅ Blocks sites that public malware lists name as known-bad, on every page, without blocking the servers of Twitch, YouTube and Kick themselves. Since 0.3.21 also about 10,000 scam shops, fake streaming sites and subscription traps (HaGeZi Fake). [Details](docs/threat-tier.md)
 - ✅ Stops pages from putting a shell command into your clipboard (the "paste this into Run to verify you" trick).
 - ✅ Takes away "turn off your ad blocker" walls: it hides the wall, gives the page its scrolling back and clears a blur (since 0.3.14). It leaves walls for subscribers alone.
 - ✅ Pop-up guard (on by default since 0.3.15): blocks pop-ups opened without a click. When it blocks one, a magenta dot shows on the Adgecko icon of that tab. Click the icon: the window says that a pop-up was blocked, and **Allow pop-ups on this site** lets pop-ups open on that site (click the link or button on the page again). **Block pop-ups again** takes that back. UNVERIFIED in Chrome as an installed build.
