@@ -25,7 +25,7 @@ Permissions and hosts: `STACK.md` and `INTEGRATIONS.md`.
 
 ## 2. Content scripts
 
-The manifest has 11 entries. All run at `document_start`. No `world` key means the ISOLATED world.
+The manifest has 13 entries. All run at `document_start`. No `world` key means the ISOLATED world.
 
 | Entry | Sites | World | Frames | Files |
 |---|---|---|---|---|
@@ -33,6 +33,8 @@ The manifest has 11 entries. All run at `document_start`. No `world` key means t
 | CS-2 | YouTube (`www`, `m`, bare domain) | MAIN | top | `src/vendor/ubo-youtube.js` |
 | CS-3 | same YouTube hosts | ISOLATED | top | `src/vendor/ubo-youtube-isolated.js`; CSS `src/vendor/ubo-youtube.css`, `src/youtube-ads.css` |
 | CS-4 | same YouTube hosts | MAIN | top | `src/youtube.js` |
+| CS-4a | Embedded YouTube players: `/embed/` paths of `www.youtube.com` and `www.youtube-nocookie.com` | MAIN | all | `src/vendor/ubo-youtube.js` |
+| CS-4b | same embed paths | ISOLATED | all | `src/vendor/ubo-youtube-isolated.js`; CSS `src/vendor/ubo-youtube.css` |
 | CS-5 | Kick | MAIN | all | `src/kick.js` |
 | CS-6 | Twitch | ISOLATED | top | `src/settings/features.js`, `src/twitch-directory-ads.js` |
 | CS-7 | Ordinary sites | ISOLATED | all | `src/settings/features.js`, `src/general/cosmetic-parse.js`, `src/cosmetic.js` |
@@ -43,6 +45,7 @@ The manifest has 11 entries. All run at `document_start`. No `world` key means t
 
 - "Ordinary sites" means `http://*/*` and `https://*/*` with 34 `exclude_matches` patterns for the stream sites (section 11).
 - CS-10 and CS-11 set `match_about_blank` and `match_origin_as_fallback`.
+- CS-4a and CS-4b (0.3.12) are the only YouTube entries for child frames. A top-level `/embed/` page of `www.youtube.com` matches CS-2 and CS-4a: the bundle installs one time (its marker check at the start). `src/youtube.js` and `src/youtube-ads.css` are not in these entries. The generated bundle has a host block for `www.youtube-nocookie.com` (8 filters); the manifest matches only the `/embed/` paths of that host, so its other pages stay "limited" in the popup (section 13).
 - CS-7 and CS-10 can inject `src/settings/features.js` two times into one frame. The second run keeps the first registry.
 
 ## 3. Service worker modules
@@ -355,7 +358,7 @@ The signed feed design, limits and switches are in `INTEGRATIONS.md`, section 4.
 
 ## 15. YouTube: two layers
 
-`src/vendor/ubo-youtube.js` (generated uBlock Origin scriptlets) and `src/youtube.js` run in the MAIN world on the same three hosts. The manifest lists the uBlock Origin file first.
+`src/vendor/ubo-youtube.js` (generated uBlock Origin scriptlets) and `src/youtube.js` run in the MAIN world on the same three hosts. The manifest lists the uBlock Origin file first. In embedded players (CS-4a, CS-4b) only the uBlock Origin layer runs.
 
 - The uBlock Origin file sets `globalThis[Symbol.for("gk.u")]` to true at its end. It has no flag port.
 - `src/youtube.js` reads the marker in `uboLayerPresent()` at each use. When the marker is present, it stands down:

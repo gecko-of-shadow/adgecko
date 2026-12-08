@@ -1,10 +1,10 @@
 # To do
 
-Last update: 2026-12-07, adult-sites session (ad landing pages of pop-unders; release 0.3.12).
+Last update: 2026-12-07, adult-sites session (ad landing pages of pop-unders; release 0.3.13).
 
 ## Where it stands
 
-- **Release 0.3.12 (2026-12-07):** the ad page of a pop-under or a forced redirect is blocked for about 1,100 ad hosts that the lists name (`CHANGELOG.md`, 0.3.12). The rules come with the downloaded lists. UNVERIFIED in Chrome (section 0e).
+- **Release 0.3.13 (2026-12-07):** the ad page of a pop-under or a forced redirect is blocked for about 1,100 ad hosts that the lists name (`CHANGELOG.md`, 0.3.13). The rules come with the downloaded lists. UNVERIFIED in Chrome (section 0e).
 - **Release 0.3.11 (2026-12-07; the owner approved the switch, the merge and the release, owner decision 44):** the Twitch stream script is now vaft 68.19.1 of a fork (`CHANGELOG.md`, 0.3.11). It does not end the stop of the picture in an ad break while Twitch has ads on every backup stream: on one real midroll both scripts had no moving picture for about 100 s. UNVERIFIED as an installed build, and signed in (section 0c).
 - **Release 0.3.10 (2026-12-07):** the Twitch fix for the ad video beside the stream from other hosts, and PRs 48, 49, 54 and 55. Tested live with the code loaded into the page, not signed in (`HANDOFF.md`); UNVERIFIED as an installed build (section 0c). The Twitch stream script is not changed and has known problems (`CHANGELOG.md`, 0.3.10).
 - **Release 0.3.9 (2026-12-07):** PRs 45 to 47 and 52. Assets: `adgecko-0.3.9.zip` and `adgecko-0.3.9.zip.sha256`. Twitch stream ads were tested in the owner's signed-in Chrome with 0.3.8 (blocked, no freeze); the new code for the ad video beside the stream is UNVERIFIED as an installed build (section 0c).
@@ -36,9 +36,9 @@ The automatic test was not signed in. The black screen of 6 to 21 s (`CHANGELOG.
 - [ ] In your own Chrome, with 0.3.11 installed, signed in: watch a live channel through one ad break. Record what the notice in the player says, how long the picture stops, and if the stream comes back by itself. Also check chat, Auto quality, a clip, a VOD and **Allow this site**.
 - [x] Replace the Twitch stream script (the owner's request of 2026-12-07). Done in 0.3.11: vaft 68.19.1 (`CHANGELOG.md`). The notes of the plan: Candidate: the vaft script of the fork that the owner's report names, version 68.19.1 or newer. Before the switch: compare it with video-swap-new 1.55 on live ad breaks; change the gate (file name, version line, package limit: the file is about 265 KB larger and about 173 KB are left); turn its update check off or block it (it asks `raw.githubusercontent.com`); update the pins, the licence notes and the pin sites that `test/vendor-pin.test.js` reads. #51 shows the files that a switch touches.
 
-### 0e. Ad landing pages of pop-unders (0.3.12): check in Chrome
+### 0e. Ad landing pages of pop-unders (0.3.13): check in Chrome
 
-- [ ] In your own Chrome, with 0.3.12 installed: open the settings page and click **Update lists** one time (or wait a day). Then use a site with pop-unders as usual. A pop-under tab to a known ad host shows "This page has been blocked by an extension" in place of the ad. Record a site where an ad page still opens, with the address of the ad page.
+- [ ] In your own Chrome, with 0.3.13 installed: open the settings page and click **Update lists** one time (or wait a day). Then use a site with pop-unders as usual. A pop-under tab to a known ad host shows "This page has been blocked by an extension" in place of the ad. Record a site where an ad page still opens, with the address of the ad page.
 - [ ] Record each page that is blocked and should open (the address). **Allow this domain** on the settings page opens it at once.
 - [ ] Owner decision: turn the pop-up guard on by default (`guardPopups`, off today because false positives are likely). It stops a pop-under before the tab opens, which the network rules cannot do.
 
@@ -79,7 +79,7 @@ The numbers 1 to 25 are the numbers in `docs/review-2026-11-16/RESULTS.md`, sect
 | 1 | Apply the Kick corrections in `docs/proposals/kick-0.3.5-fixes.patch`? | Done on 2026-11-20 (PR 26). Test on kick.com in real Chrome. |
 | 2 | Accept the content pins in `scripts/frozen-pins.json`. | Done in 0.3.6. Confirm. |
 | 3 | Master switch: must it also stop the `ubo-youtube` ruleset? | Yes (Option A), on 2026-11-27. Done in 0.3.8 (PR 33). Test in real Chrome. |
-| 4 | YouTube players that are embedded in other websites. | Documented as not covered. |
+| 4 | YouTube players that are embedded in other websites. | Covered since 0.3.12 (the owner asked for better YouTube blocking on 2026-12-07): the uBlock Origin layer runs in `/embed/` frames. Test in real Chrome. |
 | 5, 7 | EasyList licence option (CC BY-SA 3.0 or GPL-3.0-or-later). The project `LICENSE` in the zip. | Done on 2026-11-20 (PR 23): GPL-3.0-or-later; `LICENSE` ships as `src/LICENSE.txt`. |
 | 6 | Peter Lowe list terms ("non-commercial"). | Open since 0.3.4. |
 | 8 | Cross-list `@@` exceptions. | Recommendation: keep the same-host rule and add a note to the docs. |
@@ -88,7 +88,7 @@ The numbers 1 to 25 are the numbers in `docs/review-2026-11-16/RESULTS.md`, sect
 | 11, 12 | Release gate tests in parallel. A reproducible zip with Windows `tar.exe`. | The gate stays serial. Only the Info-ZIP path is reproducible. |
 | 13, 14, 15 | Clipboard guard: plain-text copies on ordinary sites, the 500 ms timing limit, the two limits that stay. | In 0.3.6. Accept or change. |
 | 16 | `ubo-youtube-network.json` blocks `ads.youtube.com`, which the stream-host registry lists. | Done on 2026-11-20 (PR 22): a named exception in the test. |
-| 17, 22 | YouTube with the uBlock Origin layer: a toast with plain text is not hidden; CSS rules for more ad nodes. | Open. |
+| 17, 22 | YouTube with the uBlock Origin layer: a toast with plain text is not hidden; CSS rules for more ad nodes. | 22: done in 0.3.12 for the nodes that EasyList and AdGuard hide (Shorts ad card, mobile companion ad, shopping and merchandise shelves). The nodes inside `#player-ads` are left alone. 17: open. |
 | 18 | Feed: no serial reset when a kill is released. | Accept. |
 | 20 | The second, one-shot alarm `gecko-refresh-retry`. The 2026-11-02 decision named one alarm. | In 0.3.6. Confirm. |
 | 21 | The order of `document_start` scripts was measured only in headless Chromium. | Measure in Chrome on the PC. |
@@ -141,7 +141,7 @@ Older decisions that are open:
 ### 5. Later
 
 - [ ] **Chrome Web Store:** nothing was submitted. Read [docs/STORE-REVIEW-NOTES.md](docs/STORE-REVIEW-NOTES.md) first.
-- [ ] Not covered today: YouTube Music, YouTube Kids, YouTube players in other websites, and ads that are part of the video.
+- [ ] Not covered today: YouTube Music, YouTube Kids, and ads that are part of the video. Music and Kids need a gate change (the gate refuses these hosts), so they need the owner's word.
 - [x] Correct the header comment of `src/youtube.js` (lines 4 to 8). The owner let the agent decide on 2026-11-27. Done in PR 32 (comment only).
 - [x] Apply `docs/proposals/gate-deno-log.patch`. The owner approved it on 2026-11-27. Each gate run now has its own Deno log file.
 - [ ] Work through `.planning/codebase/CONCERNS.md`. It is sorted by impact.

@@ -55,7 +55,7 @@ const req = (rules, url, type, initiator, method) =>
   evaluate(rules, { url, type, method: method || "get", initiator: initiator === undefined ? null : initiator }).action;
 
 // Parser version 5 since 0.3.6 (WP-14: $generichide / $elemhide page exceptions).
-// 7 since 0.3.12 (the pop-up data of a list: popupCancel, popupAllow).
+// 7 since 0.3.13 (the pop-up data of a list: popupCancel, popupAllow).
 Deno.test("table version 2 and parser version 7 (stored copies parsed by the old table are refetched)", () => {
   assert(FO.TABLE.version === 2, "table version " + FO.TABLE.version);
   assert(U.PARSER_VERSION === 7, "parser version " + U.PARSER_VERSION);

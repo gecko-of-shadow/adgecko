@@ -4,7 +4,7 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
-## 0.3.12 (2026-12-07)
+## 0.3.13 (2026-12-07)
 
 One change, for sites with heavy ad spam (adult, streaming and download sites): the ad page that a pop-under or a forced redirect opens is now blocked when it is on an ad host that the lists name for pop-ups. Before, only the requests inside a page were blocked for such a host, and the ad page itself opened. The rule is narrow on purpose, so that no site that a person opens on purpose is caught. The new rules come with the downloaded lists (each list is downloaded again one time after the update); the packed lists get them at the next pack. Tested with the offline rule matcher and on the lists of 2026-12-08 (UTC). UNVERIFIED in Chrome.
 
@@ -42,6 +42,31 @@ One change, for sites with heavy ad spam (adult, streaming and download sites): 
 - A typed address of one of these ad hosts is blocked too (Chrome's rule engine cannot tell it from a pop-up). **Allow this domain** on the settings page opens it.
 - The packed rules do not have these rules yet (the pack needs the list hosts, which this session could not reach). After an install or an update, they start with the first list download.
 - Found and not fixed here (it is in the list merge, which other work changes now): a DNS list names some real sites as whole domains, for example `stripchat.com` and `flirt4free.com`. The rule has no first-party or third-party part, so on the site itself its own scripts, styles and pictures are blocked while the page opens. The fix is planned with the next pack.
+## 0.3.12 (2026-12-07)
+
+YouTube (the owner's request of 2026-12-07: better YouTube ad blocking). A comparison with uBlock Origin (uAssets `0453b03`), AdGuard and EasyList of that day found no missing filter on the YouTube site: the uBlock Origin layer of 0.3.9 equals upstream. The gaps were places where the layer did not run, and some hide rules. Nothing in this release was seen in Chrome: the container that built it cannot reach YouTube.
+
+### Added
+
+- YouTube players that other websites embed. Two new manifest entries run the uBlock Origin layer in every `/embed/` frame of `www.youtube.com` and `www.youtube-nocookie.com`: `src/vendor/ubo-youtube.js` in the page world, and `src/vendor/ubo-youtube-isolated.js` with `src/vendor/ubo-youtube.css`. Before, only the network rules applied in these players (owner decision 4, "documented as not covered"). uBlock Origin applies the same filters in these frames. `src/youtube.js` (the start watchdog) and `src/youtube-ads.css` do not run there. UNVERIFIED in Chrome: an ad in an embedded player with the installed build.
+- The generated layer has a host block for `www.youtube-nocookie.com` (8 filters of uAssets: they remove `adPlacements`, `adSlots` and `playerAds` from the player data, and the ad entries of the Shorts sequence). `scripts/sync-ubo-youtube.mjs` has the host in `HOSTS`. The manifest matches only the `/embed/` paths of that host.
+- `src/youtube-ads.css`: 9 hide rules that EasyList and AdGuard have and Adgecko did not (decision 22): the ad card between Shorts, the companion ad of the mobile site, the merchandise shelf under a video, the shopping shelf, and product stickers and the product badge in the player. UNVERIFIED in Chrome.
+
+### Changed
+
+- The uBlock Origin YouTube filters are from uAssets `0453b034abd6ceed7b8541b4851e10772f2fb5fb` (before: `1a9e21a`). The filters for the YouTube site did not change between the two; only the commit line of the generated files and the new host block are different.
+
+### Not changed
+
+- No switch turns the uBlock Origin scripts off, in embedded players the same as on YouTube: the master switch and **Allow this site** (also on the embedding website) do not reach them. The master switch still stops the YouTube network rules. **Allow this site** still releases the list rules, the hide rules and the guards of the embedding website.
+- `#player-ads` is not hidden (uBlock Origin excepts it on YouTube), and no rule hides a control of a playing ad.
+- YouTube Music and YouTube Kids are not covered. The release gate refuses these hosts, so this needs the owner's word.
+- The release gate, the frozen files and the Twitch files.
+
+### Tests
+
+- `test/ubo-youtube.test.js`: 3 new tests. The embed entries of the manifest (two entries, both worlds, only the uBlock Origin files; the watchdog and the feed sheet stay in the top frame). A run of the bundle as `www.youtube-nocookie.com/embed/` and as `www.youtube.com/embed/` (the ad fields are removed; on the nocookie host no timer or `JSON.stringify` hook is installed). The new hide rules, with a check that no rule names `#player-ads` or the skip button.
+- `test/settings.test.js`: on `www.youtube-nocookie.com` the only page-world script is the one for `/embed/` paths. The popup text for that host does not change.
 
 ## 0.3.11 (2026-12-07)
 
