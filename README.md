@@ -5,8 +5,8 @@
 <img src="icons/icon128-working.png" width="128" height="128" alt="Adgecko icon: a neon purple gecko head on a dark rounded square, its tongue snapping a cluster of pixel squares (an ad)">
 
 **A Chrome extension (Manifest V3) that blocks ads on Twitch, YouTube, Kick and other websites, blocks known malware sites, and stops pages from copying shell commands into your clipboard.**<br>
-Current version: 0.3.13. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
-Get it: download `adgecko-0.3.13.zip` from the newest release, [Adgecko 0.3.13](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.13). Then load it into Chrome (see [Install](#install)).
+Current version: 0.3.14. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
+Get it: download `adgecko-0.3.14.zip` from the newest release, [Adgecko 0.3.14](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.14). Then load it into Chrome (see [Install](#install)).
 
 [Features](#features) · [Install](#install) · [How to use](#how-to-use) · [Privacy and permissions](#privacy-and-permissions) · [Troubleshooting](#troubleshooting) · [Development](#development) · [License](#license-and-brand)
 
@@ -18,11 +18,13 @@ Get it: download `adgecko-0.3.13.zip` from the newest release, [Adgecko 0.3.13](
 - ✅ Blocks ads on other websites with public ad lists, and hides the empty boxes that the ads leave behind.
 - ✅ Blocks sites that public malware lists name as known-bad, on every page, without blocking the servers of Twitch, YouTube and Kick themselves. [Details](docs/threat-tier.md)
 - ✅ Stops pages from putting a shell command into your clipboard (the "paste this into Run to verify you" trick).
+- ✅ Takes away "turn off your ad blocker" walls: it hides the wall, gives the page its scrolling back and clears a blur (since 0.3.14). It leaves walls for subscribers alone.
 - ✅ Optional pop-up guard: blocks pop-ups opened without a click (off by default).
 
 ### Limits
 
 - ❌ Phishing pages are blocked only when a public list names them. Chrome's Safe Browsing stays your main phishing protection.
+- ❌ Subscriber walls stay ("subscribe to read", "you have reached your limit"). Adgecko does not unlock paid content. A "turn off your ad blocker" message that is part of the article text, and not a box over the page, also stays.
 - ❌ Ads that are part of the video itself still play (for example, a sponsor read).
 - ❌ On Twitch, the picture can drop to lower quality for a moment during an ad break. When no ad-free copy of the stream is available, the picture stops on the last frame, with a loading circle, for the length of the ad break (seen: about 100 s), and a notice in the player says why. No ad plays. Seen on 2026-12-07; see Known problems of 0.3.11 in the [Changelog](CHANGELOG.md).
 - ❌ On Kick, some ads still play. Adgecko skips an ad only when it can do that safely.
@@ -51,7 +53,7 @@ It works as soon as it is installed. Click the gecko in the toolbar to open the 
 - **Status line:** **✅ Protected**, **Allowed – not blocking here**, or **Protected – some filters off here (Fix this site)**. On YouTube and Twitch, an allowed site shows **Allowed – built-in YouTube ad blocking still runs** (or Twitch). With the ad lists off, it shows **Ad lists off – turned off in settings**.
 - **Something broke?** Click **Fix this site**. It turns off the hidden ad boxes and the page guards for this site only. A line in the popup says what is off on the page and what is still on, for example the ad lists. Frames from addresses outside the tested site (frames under it follow the page) keep their own filters, and the line says so. Click **Reload page**, then answer **Did that fix it?** **Yes** keeps the fix (**Undo fix** removes it). **No** turns the filters back on and offers **Test with the ad lists off**.
 - **Test with the ad lists off** is the second test. It allows this site (the same as **Allow this site**) and asks **Did that fix it?** again. The popup says what stays on, for example malware blocking and the clipboard guard, and that frames from addresses outside the tested site (frames under it follow the page) keep their own filters. **Yes** keeps the allow. **No** blocks again and tells you that these filters are likely not the cause. To rule out Adgecko fully, turn it off in `chrome://extensions` and reload the page. A test that you do not answer ends after 24 hours: Adgecko blocks the site again. Until then the popup shows **Allowed – not blocking here** with **Block again**.
-- **Still broken?** Click **Allow this site**. The ad lists stop blocking what this site loads, ad boxes are no longer hidden, and the pop-up guard is off on this site. The clipboard guard stays on, known malware sites stay blocked, and the built-in Twitch and YouTube ad blocking keeps running. **Block again** undoes it. An allow counts for the whole site address and stays until you undo it. [Details](docs/allow-a-page.md)
+- **Still broken?** Click **Allow this site**. The ad lists stop blocking what this site loads, ad boxes are no longer hidden, and the pop-up guard and the wall remover are off on this site. The clipboard guard stays on, known malware sites stay blocked, and the built-in Twitch and YouTube ad blocking keeps running. **Block again** undoes it. An allow counts for the whole site address and stays until you undo it. [Details](docs/allow-a-page.md)
 - **Chrome says "This page has been blocked by an extension"** for a site you trust? Click the gecko, then **Chrome says the page is blocked? Allow its domain**. It opens the **Allow this domain** box on the settings page. [Details](docs/allow-a-page.md#a-page-chrome-says-is-blocked)
 - **Show more** has the list status and the version. The gear opens the settings page: every switch, the per-site list, the list update button and the popup look (Automatic, Purple or High contrast).
 - The popup never reloads a page by itself. Use **Reload page**.
@@ -88,6 +90,7 @@ Full details: [docs/permissions-and-privacy.md](docs/permissions-and-privacy.md)
   - *Malware blocking only – ad scripts don't run on this site.* Shown on YouTube Studio, YouTube TV and youtube-nocookie pages.
 - **A copy button does not copy a command?** The clipboard guard stops pages from writing commands such as `powershell ...` or `curl ... | sh`. Select the text and press Ctrl+C (Cmd+C on a Mac) yourself. Documentation sites such as GitHub are trusted. Or use **Fix this site** (on an allowed site, click **Block again** first, because Allow leaves the clipboard guard on).
 - **A copy lost its formatting?** Since 0.3.6, the clipboard guard copies plain text only on ordinary sites, because it writes the exact text that it checked. Trusted documentation sites keep the formatting. For formatted copies on a site, use **Fix this site**, or turn off the clipboard guard on the settings page.
+- **A box that you need is gone, or a page still shows a "turn off your ad blocker" wall?** The wall remover hides a box over the page only when its short text names an ad blocker and asks you to switch it off. To turn it off: settings page, **Remove "turn off your ad blocker" walls** (for all sites, or for one site in the per-site list), or click **Allow this site**. The box comes back at once.
 - **Blocked things still missing after you allow a site?** Reload the page.
 - **Loading a new copy?** Remove the old one first, then allow your sites again.
 

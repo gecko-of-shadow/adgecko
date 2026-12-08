@@ -85,12 +85,13 @@ The worker model `loadWorker(opts)`:
 
 ## 4. Test inventory
 
-`test/` has 154 test files, all in one directory, and 27 fixture files.
+`test/` has 156 test files, all in one directory, and 27 fixture files.
 
 | Subject | Test files (each name has the suffix `.test.js`) |
 |---|---|
 | Twitch vendor script | `playlist`, `fixtures`, `twitch-playlist`, `vendor-pin` |
 | Twitch directory, Kick | `twitch-directory-ads`, `stream-hygiene`, `kick` |
+| Ad-blocker walls | `adblock-walls` (the text test, the page work on a small model of a page, the wiring) |
 | YouTube script | `youtube-snackbar`, `youtube`, `youtube-sim`, `youtube-decoy`, `youtube-decoy-nav`, `youtube-error-flash`, `youtube-fallback`, `youtube-layers`, `youtube-watchdog-playability`, `youtube-start-times`, `stall`, `stall-decoy`, `race`, `stealth` |
 | uBlock Origin YouTube port | `ubo-youtube`, `ubo-youtube-edge`, `ubo-rpnt-payload` |
 | Network rules and packer | `dnr`, `filter-options`, `packer-options`, `navigation-scope`, `meta-counts`, `hcaptcha-never-block`, `imasdk-never-block`, `final-dnr-fields`, `final-lists-*` (6 files), `wave2-lists-network-options`, `dnr-probe` (the request corpus against the three packed rulesets, with `fixtures/dnr-matcher.js`; the verdict helper and the exit codes of `scripts/dnr-probe.mjs`) |
@@ -203,6 +204,7 @@ What it scans: the diff between `BASE_SHA` and `HEAD_SHA`, the full content of e
 - No test loads the extension in Chrome or plays a real stream. YouTube, Twitch and Kick tests use synthetic payloads and DOM fakes. A change of the live sites does not make them fail.
 - The DNR matcher follows the documented precedence. It is not the Chrome code. `scripts/dnr-probe.mjs` (section 1) asks the browser's own matcher, by hand.
 - No test downloads a real filter list. The storage budget test reads a local cache, and CI ignores it. `test/dnr-probe.test.js` checks the request corpus against the packed rules only; the rules of the downloaded lists are checked only by a hand run of `scripts/dnr-probe.mjs`.
+- The wall remover (`adblock-walls`) is tested on a model of a page. A live survey is run by hand with `scripts/walls-live-harness.js` in a Playwright session (a visible Chrome with no extension: the packed network blocks, the generic hide rules and the wall part of `src/cosmetic.js` are copied into the pages). It is not an installed build.
 - The one test in section 5 is a known gap.
 - The signed feed is dormant. Its tests use keys made in memory.
 - The 0.3.6 corrections were checked in headless Chromium only in part. No run on the owner's PC or on live sites was done (`HANDOFF.md`).
