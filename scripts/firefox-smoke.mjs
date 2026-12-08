@@ -26,17 +26,20 @@
 //   page-world   the Twitch page script runs in the page (its version marker)
 //   allow-site   with "Allow this site" on the test site, the ad image loads
 //   master       with the master switch off, the ad image loads; on: blocked
-//   response     a YouTube player reply (local server, http://youtube.com,
-//                where no YouTube page script runs) reaches the page without
-//                "adPlacements"; with the master switch off it is unchanged
+//   response     a YouTube player reply (local server, http://youtube.com
+//                through a local proxy so the URL has no port, where no
+//                YouTube page script runs) reaches the page without
+//                "adPlacements", and the add-on counts the rewrite; with the
+//                master switch off it is unchanged
 //   scripts-off / scripts-balanced / scripts-strict
 //                script control (firefox/src/scripts.js) on a test page with
 //                its own script, a script of another site and an inline
 //                script: off runs all three; balanced stops the other site's
 //                script (it never reaches the server); strict stops all
 //                three and shows the page's <noscript> content
-//   --idle       the background page unloads when idle, and the first request
-//                after that is still decided (prints the rule load time)
+//   --idle       with every test tab closed, the background page unloads when
+//                idle, and the first request after that is still decided
+//                (prints the rule load time)
 // Prints one JSON object. Exit 0 when every check passed, 1 when one failed,
 // 2 when the script could not run (no Firefox, no build).
 import { spawn } from "node:child_process";
@@ -109,7 +112,16 @@ for (const id of ["own", "ad"]) {
 }
 </script>`;
   const server = http.createServer((req, res) => {
+    // youtube.com comes through the proxy of the PAC file below (a full URL
+    // in the request line), so that its URLs have no port: the response rules
+    // match "||youtube.com/youtubei/...", and a port would break that.
+    if (/^https?:\/\//i.test(req.url)) { const u = new URL(req.url); req.url = u.pathname + u.search; }
     const host = String(req.headers.host || "").replace(/:\d+$/, "").toLowerCase();
+    if (host === "127.0.0.1" && req.url === "/proxy.pac") {
+      res.writeHead(200, { "Content-Type": "application/x-ns-proxy-autoconfig" });
+      res.end(`function FindProxyForURL(url, host) { return host === "youtube.com" ? "PROXY 127.0.0.1:${port}" : "DIRECT"; }`);
+      return;
+    }
     seen.push({ host, path: req.url });
     if (!known.has(host)) { // a list host: the first list refresh fails fast
       res.writeHead(404, { "Content-Type": "text/plain" });
@@ -137,6 +149,7 @@ for (const id of ["own", "ad"]) {
     if (req.url.startsWith("/scripts")) {
       html();
       res.end(`<!doctype html><meta charset="utf-8"><title>scripts ${n}</title>
+<body><p>scripts</p>
 <script src="/own.js?n=${n}"></script><script src="http://${widgetHost}:${port}/w.js?n=${n}"></script>
 <script>window.__inline = 1;</script><noscript><p id="ns">no script</p></noscript>`);
       return;
@@ -305,7 +318,8 @@ async function main() {
     "extensions.webextensions.uuids": JSON.stringify({ [addonId]: UUID }),
     "network.dns.localDomains": localDomains.join(","),
     "network.dns.disableIPv6": true,
-    "network.proxy.type": 0,
+    "network.proxy.type": 2,
+    "network.proxy.autoconfig_url": `http://127.0.0.1:${port}/proxy.pac`,
     "dom.security.https_first": false,
     "dom.security.https_only_mode": false,
     // youtube.com is on Firefox's built-in HSTS list: without this the test
@@ -336,7 +350,7 @@ async function main() {
   const ffArgs = ["--no-remote", "--profile", profile, "--remote-debugging-port", String(bidiPort), "--remote-allow-system-access"].concat(HEADFUL ? [] : ["--headless"]);
   const child = spawn(firefox, ffArgs, { stdio: ["ignore", "ignore", "pipe"], env: Object.assign({}, process.env, { MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" }) });
   let stderr = "";
-  child.stderr.on("data", (d) => { stderr = (stderr + d).slice(-4000); });
+  child.stderr.on("data", (d) => { stderr = (stderr + d).slice(-20000); });
   const out = { ok: false, firefox: null, addon: manifest.version, adHost, threatHost, checks, status: null, extPage: {} };
   let bidi = null;
   try {
@@ -357,7 +371,7 @@ async function main() {
     // The worker settles (first-install work) before the request checks.
     await sleep(3000);
     let n = 0;
-    const tab = await bidi.open();
+    let tab = await bidi.open();
     const visit = async () => {
       const pos = seen.length;
       n++;
@@ -413,10 +427,11 @@ async function main() {
 
     // The response rewrite (firefox/src/responses.js): a page on youtube.com
     // (no YouTube content script matches that host) fetches a player reply.
-    const yt = await bidi.open(`http://youtube.com:${port}/`);
+    const yt = await bidi.open("http://youtube.com/");
     const playerFetch = `fetch("/youtubei/v1/get_watch?prettyPrint=false", { method: "POST", body: "{}" }).then((r) => r.text())`;
     const rewritten = await bidi.json(yt, playerFetch).catch((e) => "error: " + e.message.slice(0, 100));
-    check("response", typeof rewritten === "string" && !rewritten.includes('"adPlacements"') && !rewritten.includes('"adSlots"') && rewritten.includes('"videoId":"smoke"'), { body: String(rewritten).slice(0, 160), responses: (await status().catch(() => null) || {}).responses });
+    const rs = (await status().catch(() => null) || {}).responses;
+    check("response", typeof rewritten === "string" && !rewritten.includes('"adPlacements"') && !rewritten.includes('"adSlots"') && rewritten.includes('"videoId":"smoke"') && rs && rs.rewritten > 0, { body: String(rewritten).slice(0, 160), responses: rs });
 
     // Script control: off (the default), balanced, strict.
     const scriptVisit = async () => {
@@ -457,16 +472,22 @@ async function main() {
     check("master-on", !v.adReached, v);
 
     if (IDLE) {
-      // The add-on page tab is closed, so nothing of the add-on is in use.
-      await bidi.send("browsingContext.close", { context: ext });
+      // Every tab of the test is closed (their pages have the add-on's content
+      // scripts), only a new blank tab stays: nothing of the add-on is in use.
+      const before = await status().catch(() => null);
+      const blank = await bidi.open();
+      const tree = await bidi.send("browsingContext.getTree", {}).catch(() => ({ contexts: [] }));
+      for (const c of tree.contexts || []) if (c.context !== blank) await bidi.send("browsingContext.close", { context: c.context }).catch(() => null);
+      out.idleBefore = before && { upMs: before.upMs, seen: before.seen };
       const waitMs = 12000;
       await sleep(waitMs);
       const t0 = Date.now();
+      tab = blank;
       v = await visit();
       const firstMs = Date.now() - t0;
       const ext2 = await bidi.openExtensionPage(addonId, "src/settings.html", out.extPage);
       const s2 = await bidi.json(ext2, `browser.runtime.sendMessage({ source: "adgecko-fx", type: "status" })`);
-      check("idle", s2 && s2.upMs < waitMs + firstMs && !v.adReached, { restarted: !!(s2 && s2.upMs < waitMs + firstMs), upMs: s2 && s2.upMs, loadMs: s2 && s2.loadMs, pageLoadMs: firstMs, adReached: v.adReached });
+      check("idle", s2 && s2.upMs < waitMs + firstMs && !v.adReached, { restarted: !!(s2 && s2.upMs < waitMs + firstMs), upMs: s2 && s2.upMs, seenAfter: s2 && s2.seen, loadMs: s2 && s2.loadMs, pageLoadMs: firstMs, adReached: v.adReached });
       out.status = s2;
     } else {
       out.status = await status().catch(() => out.status);
@@ -483,6 +504,9 @@ async function main() {
     await sleep(800);
     try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 400 }); } catch { /* the profile stays in the temp folder */ }
   }
+  // Firefox's own warnings (a script stopped by a timeout, for example) are
+  // useful also when every check passed.
+  out.firefoxWarnings = stderr.split(/\r?\n/).filter((l) => /JavaScript (warning|error)|terminated by timeout|^\S+@/.test(l)).slice(-20);
   console.log(JSON.stringify(out, null, 2));
   process.exit(out.ok ? 0 : out.error ? 2 : 1);
 }
