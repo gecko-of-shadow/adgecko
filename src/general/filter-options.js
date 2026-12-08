@@ -69,7 +69,7 @@
   // redirectors. linksprf.com is the redirect that deal sites send a deal
   // click through; AdGuard Base has an exception for its redirect path.
   // vcommission.com (vCommission) and omgpm.com (Optimise) are affiliate
-  // networks (0.3.14: EasyList blocks both whole and has a `$popup` filter
+  // networks (0.3.15: EasyList blocks both whole and has a `$popup` filter
   // for both, so the ad landing page entries of general/update.js would name
   // them). The threat tier does not read this. The packer reads the JSON
   // between the markers.

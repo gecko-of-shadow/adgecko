@@ -18,8 +18,8 @@ const F = globalThis.GeckoFeatures;
 const SRC = new URL("../src/", import.meta.url);
 const read = (p) => Deno.readTextFileSync(new URL(p, SRC));
 
-Deno.test("registry: the 14 features, each with layer, default, apply mode and per-site flag", () => {
-  assert(eq(F.IDS, ["network", "threatTier", "threatFeed", "cosmetic", "twitchPlayer", "twitchDisplay", "youtubeScriptlets", "youtubeWatchdog", "youtubeCosmetic", "kick", "guardClipboard", "guardPopups", "fakeReplies", "guardMiners"]), F.IDS.join());
+Deno.test("registry: the 15 features, each with layer, default, apply mode and per-site flag", () => {
+  assert(eq(F.IDS, ["network", "threatTier", "threatFeed", "cosmetic", "twitchPlayer", "twitchDisplay", "youtubeScriptlets", "youtubeWatchdog", "youtubeCosmetic", "kick", "guardClipboard", "guardPopups", "fakeReplies", "adblockWalls", "guardMiners"]), F.IDS.join());
   for (const f of F.FEATURES) {
     assert(["dnr", "isolated", "main"].includes(f.layer) && typeof f.default === "boolean" && ["live", "next-load", "always"].includes(f.apply) && typeof f.perSite === "boolean", f.id);
     assert(Array.isArray(f.sites) && f.sites.length && typeof f.label === "string" && f.label, f.id + " sites/label");

@@ -6,33 +6,31 @@ Dates in this file are the owner's local date (UTC-6). The dates stored on packe
 
 ## 0.3.15 (2026-12-07)
 
-The pop-up guard is now on by default (the owner's decision), and the Adgecko icon shows when it blocked a pop-up that you may want. UNVERIFIED in Chrome as an installed build.
+Two changes against pop-ups and pop-unders, for sites with heavy ad spam (adult, streaming and download sites). The first one: the pop-up guard is now on by default (the owner's decision), and the Adgecko icon shows when it blocked a pop-up that you may want. UNVERIFIED in Chrome as an installed build.
 
-### Changed
+### Changed (pop-up guard)
 
 - **Block pop-ups opened without a click** is on by default on ordinary sites (never on Twitch, YouTube and Kick). Before, it was off. If you turned it off yourself after this update, it stays off. An "off" that was stored before this update is not kept, because the settings page stored every switch and the value was only a copy of the old default.
 - What the guard blocks did not change: a window that a page opens without a click, a second window from one click, and a window to another site from a click on plain page content. Sign-in, payment and share windows on its list still open.
 
-### Added
+### Added (pop-up guard)
 
 - When the guard blocks a pop-up, the magenta dot shows on the Adgecko icon of that tab (as before), and the text that shows when you hold the mouse over the icon now says that a pop-up was blocked.
 - The Adgecko window shows a card at the top: "A pop-up was blocked on this page." with the button **Allow pop-ups on this site**. One click turns the guard off for that site only. Then click the link or button on the page again; no reload is necessary. Ad blocking, ad box hiding and the clipboard guard stay on.
 - **Block pop-ups again** in the same card takes it back. The settings page lists the site under the per-site switches as "Pop-ups allowed", with the same button.
 
-### Limits
+### Limits (pop-up guard)
 
-- The guard still lets through the first window that a click on a link or a button opens. Many pop-unders open this way. The page blocks of 0.3.14 stop the ad page of such a pop-under when the lists name its host.
+- The guard still lets through the first window that a click on a link or a button opens. Many pop-unders open this way. The page blocks of this release stop the ad page of such a pop-under when the lists name its host.
 - The offer in the Adgecko window shows one time for each blocked pop-up. The next blocked pop-up on the site brings the dot and the offer back.
 
-### Tests
+### Tests (pop-up guard)
 
 - `test/settings.test.js`: the default, the settings version step. `test/popup-allow-page.test.js`: the card, the button, the way back, where the card does not show. `test/background-message.test.js`: the hover text. `test/wave2-ux-settings.test.js`: the row on the settings page. `test/art-rules.test.js`: the approved popup elements now include the card.
 
-## 0.3.14 (2026-12-07)
+The second change is for sites with heavy ad spam (adult, streaming and download sites): the ad page that a pop-under or a forced redirect opens is now blocked when it is on an ad host that the lists name for pop-ups. Before, only the requests inside a page were blocked for such a host, and the ad page itself opened. The rule is narrow on purpose, so that no site that a person opens on purpose is caught. The new rules come with the downloaded lists (each list is downloaded again one time after the update); the packed lists get them at the next pack. Tested with the offline rule matcher and on the lists of 2026-12-08 (UTC). UNVERIFIED in Chrome.
 
-One change, for sites with heavy ad spam (adult, streaming and download sites): the ad page that a pop-under or a forced redirect opens is now blocked when it is on an ad host that the lists name for pop-ups. Before, only the requests inside a page were blocked for such a host, and the ad page itself opened. The rule is narrow on purpose, so that no site that a person opens on purpose is caught. The new rules come with the downloaded lists (each list is downloaded again one time after the update); the packed lists get them at the next pack. Tested with the offline rule matcher and on the lists of 2026-12-08 (UTC). UNVERIFIED in Chrome.
-
-### Added
+### Added (ad pages of pop-unders)
 
 - Ad landing pages (`popupLandingEntries` in `src/general/update.js`, `popup_landing_entries` in `scripts/pack-filter-lists.py`). The lists name pop-up ad hosts with a popup-only filter (`||host^$popup`). Chrome's rule engine has no pop-up type, so these filters were dropped, and a whole-domain rule never matches the opening of a page. Now such a host gets a rule for the page itself (`main_frame`, priority 1, in the list id series) when all of these hold:
   - The filter is in EasyList or AdGuard Base, and no list withdraws it with `$popup,badfilter`.
@@ -47,19 +45,19 @@ One change, for sites with heavy ad spam (adult, streaming and download sites): 
   - Pop-up filters with a path, and generic ones (about 190 in EasyList). They need URL rules, which is other work.
 - Two affiliate networks join the navigation-exempt list in `src/general/filter-options.js`: `vcommission.com` and `omgpm.com`. EasyList blocks both whole and has a pop-up filter for both, so they would have got a page block, and a person follows an affiliate link on purpose.
 
-### Changed
+### Changed (ad pages of pop-unders)
 
 - `PARSER_VERSION` is 7 (was 6). The stored copy of a list now keeps two more fields: `popupCancel` (the hosts of `$popup,badfilter` lines) and `popupAllow` (the hosts of exceptions that can let a pop-up or a page through). Each install downloads and parses each list again one time; until then the packed rules stand in, as with each bump before.
 - With one of EasyList, EasyPrivacy or AdGuard Base without a parsed copy (a failed download with no saved copy), no ad landing page rule is made in that run, because the exceptions of that list are not known.
 - The user's switches work as for every list rule: the master switch and the ad lists switch remove these rules, **Allow this site** on the site that opens the pop-up lets it through, and **Allow this domain** for the ad host opens it in every case.
 
-### Tests
+### Tests (ad pages of pop-unders)
 
 - New `test/popup-landing.test.js` (8 tests): the parser keeps the pop-up data; only a pop-up host that a browser list blocks whole and that has no exception gets a page block; 14 kinds of host that must never get one (a dating site with a pop-up filter only, a cam site with `$popup,third-party`, a company site with a third-party block, a withdrawn filter, an affiliate click path, a host that only a DNS list blocks, navigation-exempt and stream hosts, a host whose block an exception lifts); each condition alone; nothing with a browser list missing; the cap; **Allow this site** and **Allow this domain**; a full list refresh; the packer gives the same entries as the runtime.
 - `test/fixtures/dnr-corpus.json`: 20 new requests that must stay allowed (87 in total). They are the pages of 12 well-known adult sites that ads also open in pop-ups (typed, and four as a link from a search result), two affiliate click paths, and the company sites of two ad networks. `test/dnr-probe.test.js` checks them against the packed rules, so a later pack that blocks one of these pages fails the suite.
 - One check outside the suite: on the lists of 2026-12-08 the runtime function and the packer function gave the same 1,106 hosts.
 
-### Known problems
+### Known problems (ad pages of pop-unders)
 
 - UNVERIFIED in Chrome: all of the above. The tests use the offline matcher (`test/fixtures/dnr-matcher.js`).
 - The tab of a pop-under still opens. It shows Chrome's "blocked by an extension" page in place of the ad. Adgecko has no permission to close a tab.
@@ -67,6 +65,44 @@ One change, for sites with heavy ad spam (adult, streaming and download sites): 
 - The packed rules do not have these rules yet (the pack needs the list hosts, which this session could not reach). After an install or an update, they start with the first list download.
 - Found and not fixed here (it is in the list merge, which other work changes now): a DNS list names some real sites as whole domains, for example `stripchat.com` and `flirt4free.com`. The rule has no first-party or third-party part, so on the site itself its own scripts, styles and pictures are blocked while the page opens. The fix is planned with the next pack.
 
+## 0.3.14 (2026-12-07)
+
+News sites (the owner's request of 2026-12-07: help with news-site blocks). Scope, agreed with the owner: "turn off your ad blocker" walls and the scroll locks and blur that come with them. Not in scope: walls for subscribers. Adgecko does not unlock paid content.
+
+What the audit found: the packed lists already block the usual detector services by host (Google's message service, Admiral, Blockthrough and others). Adgecko had nothing for the wall that a site shows by its own code after that: no script rules, and the hide rules are plain CSS selectors. uBlock Origin and AdGuard solve this with thousands of script rules for single sites. Adgecko cannot load such rules for a site at page start with the permissions it has (the release gate forbids the `scripting` permission), so 0.3.14 takes the wall away after it shows.
+
+### Added
+
+- Wall remover, feature `adblockWalls`, on by default: **Remove "turn off your ad blocker" walls** on the settings page (for all sites or for one site). The last part of `src/cosmetic.js`, on ordinary sites only (never on Twitch, YouTube or Kick).
+  - A wall is a box over the page (a modal dialog, or a fixed or absolute box in front of the middle of the window) with a text of at most 1,500 characters that names an ad blocker and also asks for something or says that a blocker was found. Both parts must be there. English and the usual forms in German, French, Spanish, Portuguese, Italian, Dutch, Polish, Russian, Turkish, Japanese, Korean and Chinese.
+  - The script hides the wall (and closes a modal `<dialog>`), hides an empty cover over the whole window, gives the page its scrolling back and takes a blur off the content. Inline styles only; the old styles come back when the switch goes off.
+  - A wall in a frame of the page: the frame reports that its whole text is a wall text, and the top frame hides the box of that frame.
+  - Never touched: a wall for subscribers, a consent box, a newsletter box, a login dialog, a box that holds a part of the page (`main`, `article`, `nav`), text in the page flow, a notice smaller than 20 % of the window on a page that still scrolls.
+  - **Allow this site** and the master switch turn it off. It is not part of **Fix this site**.
+- `scripts/walls-live-harness.js`: the live survey used for this release (not in CI, not in the package).
+
+### Tested
+
+- Live, on 2026-12-07, in a test browser on the owner's PC (a visible Chrome, not signed in, no extension; the packed network blocks, the generic hide rules and the wall script were copied into each page; this is not an installed build): 80 news and magazine sites, the home page and one article of each.
+  - A wall showed without the wall script and was gone with it, and the page scrolled again, on 12 sites: howtogeek.com, gamerant.com, cbr.com, screenrant.com, xda-developers.com (one wall script of one publisher, a modal dialog with a blur), nypost.com, thesun.co.uk, news.com.au, weather.com, foxnews.com, livemint.com and techcrunch.com.
+  - No change on the other sites. Consent walls (for example spiegel.de, welt.de, focus.de, chip.de, theguardian.com, accuweather.com) and subscriber walls and meters (for example marketwatch.com, latimes.com, thestar.com, mercurynews.com) stayed as the sites made them. A line in the page that asks to disable the ad blocker (wsj.com, barrons.com) stayed: it is not a box over the page.
+- The same script in headless Chromium on made-up pages: a fixed wall, a modal dialog with a blur, a wall in a shadow tree, a wall in a frame of another host, a subscriber wall in a frame, a subscriber wall over the page, and **Allow this site**.
+
+### Not changed
+
+- The release gate, the frozen files, the network rules (`scripts/merge-dnr-rules.py`, ids, priorities and limits), the manifest entries (only the version).
+- No detector is stopped before it runs. A site that removes the article itself when it finds a blocker still does that.
+
+### Known limits
+
+- UNVERIFIED as an installed build in Chrome, and signed in.
+- At most 6 walls for each page load. A wall in a closed shadow tree is not read. A wall in a frame deeper than one level is not read.
+- The wall in a frame was tested only on made-up pages: no live site of the survey showed one.
+
+### Tests
+
+- `test/adblock-walls.test.js`: 18 tests. The wall texts seen live match; subscriber, consent, newsletter and login texts do not. On a model of a page: a wall, its cover, the scroll lock and the blur; a modal dialog; a subscriber wall with a lock and a blur stays untouched; a page shell around a wall is never hidden; a small notice; the limit of 6; a wall in a frame. The wiring: the feature entry, the switches, and that the script adds no element, class or attribute.
+- `test/settings.test.js`: the registry has 15 features.
 ## 0.3.13 (2026-12-07)
 
 YouTube Music and YouTube Kids (the owner's choice of 2026-12-07). Nothing in this release was seen in Chrome: the container that built it cannot reach these sites.

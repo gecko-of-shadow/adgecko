@@ -1,4 +1,4 @@
-// Page guard "guardPopups" (default ON since 0.3.14, owner decision; a block
+// Page guard "guardPopups" (default ON since 0.3.15, owner decision; a block
 // shows the toolbar dot and the popup offers "Allow pop-ups on this site";
 // never on Twitch/YouTube/Kick). MAIN world, document_start, all frames, plus
 // about:blank / srcdoc / blob: frames of ordinary sites.

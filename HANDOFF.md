@@ -2,7 +2,18 @@
 
 Last update: 2026-12-07, adult-sites session (ad landing pages of pop-unders, release 0.3.14; pop-up guard on by default, release 0.3.15). Other sessions released from this repository on the same day (Twitch, YouTube, general sites, anti-adblock walls): read `CHANGELOG.md` for their versions.
 
-Before that: 2026-12-07, YouTube session (embedded players and hide rules, release 0.3.12; YouTube Music and YouTube Kids, release 0.3.13). Other sessions released from this repository on the same day: read `CHANGELOG.md` for their versions.
+Before that: 2026-12-07, news-sites session (ad-blocker walls; release 0.3.14). Before it on the same day: the YouTube session (embedded players and hide rules, release 0.3.12; YouTube Music and YouTube Kids, release 0.3.13). Other sessions released from this repository on the same day: read `CHANGELOG.md` for their versions.
+
+## News-sites session (2026-12-07): "turn off your ad blocker" walls; release 0.3.14
+
+The owner asked for help with news-site blocks. Scope, agreed: ad-blocker walls, detector effects, scroll locks and blur. Not subscriber walls.
+
+- **Audit.** The packed lists block the usual detector hosts already. Nothing handled the wall that a site builds by its own code. uBlock Origin and AdGuard do this with script rules for single sites; the gate forbids the `scripting` permission, and a page-world script cannot read a switch before the page's code runs, so a port of those rules is not possible with a working **Allow this site**.
+- **Built (0.3.14).** The wall remover, feature `adblockWalls`, the last part of `src/cosmetic.js` (`CHANGELOG.md`, 0.3.14; `docs/how-it-works.md`). It is in that file, and not in a file of its own, because the gate's file lists name each shipped file: the owner approved the two list lines on 2026-12-07, but the session's own safety check refused every edit of the gate, so the gate is unchanged.
+- **Live survey.** `scripts/walls-live-harness.js`, run through the Playwright tool on the owner's PC (a visible Chrome, not signed in, no extension). 80 sites: walls gone on 12, no false positive seen. The browser of that tool is shared with other sessions: make an own context, close only that context, never call the tool's browser close, and keep each call under 140 s.
+- **Checked:** the Deno suite, the release gate and the privacy check; the made-up pages in headless Chromium.
+- **Not checked:** an installed build in Chrome; signed in; a live wall in a frame.
+- **Next steps, not started.** (1) The detector libraries by name (FuckAdBlock, BlockAdBlock): a page-world stand-in needs a new file in the guards entry, thus a gate edit by the owner's own hand. No site of the survey used them. (2) A wall remover entry in **Fix this site** (now only **Allow this site** and the settings switch turn it off). (3) The whole-host block of `npttech.com` in the packed rules can touch a login and subscription service of news sites; not examined.
 
 ## YouTube session (2026-12-07): embedded players, hide rules; release 0.3.12
 
@@ -17,7 +28,7 @@ The owner asked for better YouTube ad blocking.
 
 ## State
 
-- Release 0.3.14 (2026-12-07): the ad page that a pop-under or a forced redirect opens is blocked when the lists name the ad host for pop-ups and a browser list blocks it whole (`CHANGELOG.md`, 0.3.14). The rules come with the downloaded lists (`PARSER_VERSION` 7). The packed lists do not have them yet. UNVERIFIED in Chrome.
+- Release 0.3.15 (2026-12-07): the ad page that a pop-under or a forced redirect opens is blocked when the lists name the ad host for pop-ups and a browser list blocks it whole (`CHANGELOG.md`, 0.3.15). The rules come with the downloaded lists (`PARSER_VERSION` 7). The packed lists do not have them yet. UNVERIFIED in Chrome.
 - Release 0.3.11 (2026-12-07): the version on `main` is 0.3.11 after the merge of #58. It replaces the Twitch stream script with vaft 68.19.1 of a fork. The owner approved the switch, the merge and the release on 2026-12-07 (owner decision 44). The `release` workflow makes the tag `v0.3.11`, the zip and the checksum.
 - Release 0.3.10 (2026-12-07): the version on `main` is 0.3.10 after the merge of the release pull request. It has the Twitch fix of this session and #48, #49, #54 and #55. The `release` workflow makes the tag `v0.3.10`, the zip and the checksum (the owner's word of 2026-12-07: release when all checks pass).
 - Release 0.3.9 (2026-12-07): the version before. It has PRs 45 to 47 and 52. The tag `v0.3.9`, the zip and the checksum were made by the `release` workflow on 2026-12-07: [v0.3.9](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.9). The release before: [v0.3.8](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.8), from commit `3e9f2dc`.
@@ -28,7 +39,7 @@ The owner asked for better YouTube ad blocking.
 - UNVERIFIED: every change of 0.3.8, of 0.3.9, of 0.3.10, of 0.3.11 and of #55 as an installed build in the owner's signed-in Chrome. Seen on 2026-12-07 with 0.3.8 installed: Twitch stream ads were blocked and the player did not freeze.
 - The uBlock Origin YouTube filters on `main` are now from uAssets `1a9e21a` (#45). The weekly drift check should be green again at its next run (not yet seen).
 
-## Adult-sites session (2026-12-07): ad landing pages; release 0.3.14
+## Adult-sites session (2026-12-07): ad landing pages; release 0.3.15
 
 **Added after it, release 0.3.15 (the owner's decision of 2026-12-08, UTC): the pop-up guard is on by default.**
 
@@ -37,7 +48,7 @@ The owner asked for better YouTube ad blocking.
 - Popup: `#popup-card` with **Allow pop-ups on this site** and **Block pop-ups again** (`src/popup.js`, `popupsAllowedHere`). It writes only `siteOverrides[host].features.guardPopups`. Such an entry is not a Fix (`fixedHere`). The settings page lists it as "Pop-ups allowed".
 - Checked: the Deno tests (`settings`, `popup-allow-page`, `background-message`, `wave2-ux-settings`, `art-rules`, `guards`), the gate, the privacy check.
 - Not checked: all of it in Chrome (the dot, the hover text, that Chrome drops the per-tab hover text on navigation, the card, wanted windows that the guard blocks on real sites).
-- The guard's own decision code (`src/guards/popups.js`) is not changed. It still lets through the first window of a click on a link or a button, which is how many pop-unders open (`TODO.md` section 0e).
+- The guard's own decision code (`src/guards/popups.js`) is not changed. It still lets through the first window of a click on a link or a button, which is how many pop-unders open (`TODO.md` section 0f).
 
 The owner asked for help with the heavy ad spam on adult sites. This session had Deno, Python and a container that reaches only GitHub (not the list hosts, not any site). It worked from the filter lists; it opened no adult site.
 
@@ -45,7 +56,7 @@ What it found:
 
 - **The hosts are covered.** The packed rules block all 354 hosts of EasyList's adult ad-server section, and each large adult ad network that was looked up. No host was added.
 - **The gap was the page that a pop-under opens.** A whole-domain rule never matches `main_frame`, and popup-only filters (`||host^$popup`, 2,478 in EasyList) were dropped. A pop-under script that the site serves itself could open the ad page of a blocked ad host.
-- **Fixed in 0.3.14** for the hosts where the lists leave no doubt (`popupLandingEntries` in `src/general/update.js`; the conditions are in its comment and in `docs/how-it-works.md`). 1,106 hosts with the lists of 2026-12-08 (UTC).
+- **Fixed in 0.3.15** for the hosts where the lists leave no doubt (`popupLandingEntries` in `src/general/update.js`; the conditions are in its comment and in `docs/how-it-works.md`). 1,106 hosts with the lists of 2026-12-08 (UTC).
 - **A false positive, handed to the general-sites session:** `hagezi_pro_mini` names real sites as whole domains (`stripchat.com`, `flirt4free.com`, `adultfriendfinder.com`, also `scoop.it`, `bonanza.com`). On the site itself its own scripts and pictures are blocked. The fix (a registrable domain that only a hosts-format list names gets a third-party scope) is in the list merge and needs a pack.
 
 Checked: the full Deno suite, the release gate and the privacy check, locally and in CI. The runtime function and the packer function gave the same hosts on the real lists.
@@ -54,7 +65,7 @@ Not checked: anything in Chrome. No pack was made (the container cannot reach `e
 
 Next steps:
 
-- The owner's check in Chrome (`TODO.md`, section 0e).
+- The owner's check in Chrome (`TODO.md`, section 0f).
 - After the next pack: `meta.json` gets `popup_landing_entries`, and block cases for some of these hosts can join `test/fixtures/dnr-corpus.json`.
 - Not done, possible later: close the blocked pop-under tab (needs a new permission); pop-up filters with a path (the general-sites session converts them to URL rules); a subdomain exception as `excludedRequestDomains` in place of dropping the host (`exosrv.com`); the pop-up guard is still off by default (`guardPopups`, an owner decision).
 
