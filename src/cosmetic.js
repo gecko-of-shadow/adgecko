@@ -1063,12 +1063,13 @@ function startAdblockWalls() {
     started = false;
     while (timers.length) clearTimeout(timers.pop());
     document.removeEventListener("scroll", schedule, true);
+    document.removeEventListener("visibilitychange", schedule, true);
     window.removeEventListener("message", onFrameMessage, true);
   }
 
   function run() {
     pending = false;
-    if (!on || !document.body) return;
+    if (!on || !document.body || document.visibilityState === "hidden") return;
     last = Date.now();
     try {
       guard.sweep();
@@ -1078,10 +1079,18 @@ function startAdblockWalls() {
     if (guard.done()) stop();
   }
 
+  // The gap between two passes grows with the age of the page: a wall comes
+  // in the first seconds as a rule, and a busy page changes all the time.
+  const born = Date.now();
+  function gap() {
+    const age = Date.now() - born;
+    return age < 20000 ? api.MIN_SCAN_GAP_MS : age < 120000 ? 2500 : 6000;
+  }
+
   function schedule() {
     if (!on || pending) return;
     pending = true;
-    const wait = Math.max(0, api.MIN_SCAN_GAP_MS - (Date.now() - last));
+    const wait = Math.max(0, gap() - (Date.now() - last));
     setTimeout(run, wait);
   }
 
@@ -1103,6 +1112,7 @@ function startAdblockWalls() {
       document.addEventListener("DOMContentLoaded", watchRoot, { once: true });
     }
     document.addEventListener("scroll", schedule, { capture: true, passive: true });
+    document.addEventListener("visibilitychange", schedule, true);
     window.addEventListener("message", onFrameMessage, true);
     for (const ms of [1500, 4000, 8000, 15000, 30000, 60000]) timers.push(setTimeout(schedule, ms));
     schedule();
