@@ -5,8 +5,8 @@
 <img src="icons/icon128-working.png" width="128" height="128" alt="Adgecko icon: a neon purple gecko head on a dark rounded square, its tongue snapping a cluster of pixel squares (an ad)">
 
 **A Chrome extension (Manifest V3) that blocks ads on Twitch, YouTube, Kick and other websites, blocks known malware sites, and stops pages from copying shell commands into your clipboard.**<br>
-Current version: 0.3.13. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
-Get it: download `adgecko-0.3.13.zip` from the newest release, [Adgecko 0.3.13](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.13). Then load it into Chrome (see [Install](#install)).
+Current version: 0.3.14. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
+Get it: download `adgecko-0.3.14.zip` from the newest release, [Adgecko 0.3.14](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.14). Then load it into Chrome (see [Install](#install)).
 
 [Features](#features) · [Install](#install) · [How to use](#how-to-use) · [Privacy and permissions](#privacy-and-permissions) · [Troubleshooting](#troubleshooting) · [Development](#development) · [License](#license-and-brand)
 
@@ -15,7 +15,7 @@ Get it: download `adgecko-0.3.13.zip` from the newest release, [Adgecko 0.3.13](
 ## Features
 
 - ✅ Blocks video ads on Twitch, YouTube and Kick (see the limits below).
-- ✅ Blocks ads on other websites with public ad lists, and hides the empty boxes that the ads leave behind. Since 0.3.13 the list filters for one address on a site (not only for a whole domain) block too, and so do the lists' exceptions that keep sites working: about 16,000 more rules from EasyList, uBlock Origin and AdGuard, in the package. [Details](docs/how-it-works.md#other-websites)
+- ✅ Blocks ads on other websites with public ad lists, and hides the empty boxes that the ads leave behind. Since 0.3.14 the list filters for one address on a site (not only for a whole domain) block too, and so do the lists' exceptions that keep sites working: about 16,000 more rules from EasyList, uBlock Origin and AdGuard, in the package. [Details](docs/how-it-works.md#other-websites)
 - ✅ Blocks sites that public malware lists name as known-bad, on every page, without blocking the servers of Twitch, YouTube and Kick themselves. [Details](docs/threat-tier.md)
 - ✅ Stops pages from putting a shell command into your clipboard (the "paste this into Run to verify you" trick).
 - ✅ Optional pop-up guard: blocks pop-ups opened without a click (off by default).
@@ -26,7 +26,7 @@ Get it: download `adgecko-0.3.13.zip` from the newest release, [Adgecko 0.3.13](
 - ❌ Ads that are part of the video itself still play (for example, a sponsor read).
 - ❌ On Twitch, the picture can drop to lower quality for a moment during an ad break. When no ad-free copy of the stream is available, the picture stops on the last frame, with a loading circle, for the length of the ad break (seen: about 100 s), and a notice in the player says why. No ad plays. Seen on 2026-12-07; see Known problems of 0.3.11 in the [Changelog](CHANGELOG.md).
 - ❌ On Kick, some ads still play. Adgecko skips an ad only when it can do that safely.
-- ❌ YouTube Music and YouTube Kids are not covered.
+- ⏳ YouTube Music and YouTube Kids: since 0.3.13 the uBlock Origin YouTube scripts also run on `music.youtube.com` and `www.youtubekids.com` and remove the ads from the player data. UNVERIFIED in Chrome. YouTube Studio and YouTube TV are not covered.
 - ⏳ On YouTube, a video can show a loading spinner for 4 to 12 seconds before it plays. YouTube sets this wait when the ad is removed. [Details](docs/youtube-slow-start.md)
 - ⏳ YouTube videos embedded in other websites: since 0.3.12 the uBlock Origin YouTube scripts also run in these players (`/embed/` frames of `www.youtube.com` and `www.youtube-nocookie.com`). No switch turns them off there, the same as on YouTube itself. UNVERIFIED in Chrome: an ad in an embedded player with the installed build.
 
@@ -85,7 +85,7 @@ Full details: [docs/permissions-and-privacy.md](docs/permissions-and-privacy.md)
 - **"Allow this site" is grey?** The popup says why:
   - *Off – turned off in settings.* The master switch on the settings page is off (see "Toolbar icon" above for what keeps running).
   - *Open a normal http(s) page to allow it. Already on one? Reload it.* Chrome's own pages cannot be allowed. A normal page that was open before you installed or reloaded the extension must be reloaded.
-  - *Malware blocking only – ad scripts don't run on this site.* Shown on YouTube Music, YouTube Studio, YouTube TV, YouTube Kids and youtube-nocookie pages.
+  - *Malware blocking only – ad scripts don't run on this site.* Shown on YouTube Studio, YouTube TV and youtube-nocookie pages.
 - **A copy button does not copy a command?** The clipboard guard stops pages from writing commands such as `powershell ...` or `curl ... | sh`. Select the text and press Ctrl+C (Cmd+C on a Mac) yourself. Documentation sites such as GitHub are trusted. Or use **Fix this site** (on an allowed site, click **Block again** first, because Allow leaves the clipboard guard on).
 - **A copy lost its formatting?** Since 0.3.6, the clipboard guard copies plain text only on ordinary sites, because it writes the exact text that it checked. Trusted documentation sites keep the formatting. For formatted copies on a site, use **Fix this site**, or turn off the clipboard guard on the settings page.
 - **Blocked things still missing after you allow a site?** Reload the page.

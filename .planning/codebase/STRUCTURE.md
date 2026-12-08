@@ -98,7 +98,7 @@ Do not read the large JSON files in full. `general-network.json` has 5,168,730 b
 | File | Context | Purpose |
 |---|---|---|
 | `vaft.user.js` | CS-1 | Vendored and frozen. TwitchAdSolutions vaft userscript, a byte-for-byte copy. |
-| `ubo-youtube.js` | CS-2, CS-4a | Generated. uBlock Origin scriptlets for YouTube, MAIN world. |
+| `ubo-youtube.js` | CS-2, CS-4a, CS-4c | Generated. uBlock Origin scriptlets for YouTube, MAIN world. |
 | `ubo-youtube-isolated.js`, `ubo-youtube.css` | CS-3, CS-4b | Generated. The ISOLATED part and plain hide rules of the same sync. |
 | `ubo-youtube-meta.json` | NONE | Generated. Commits used, ported filters and skipped filters. |
 | `README.md` | NONE | Source and rule for the Twitch userscript. The update script and two tests read it. |
@@ -131,7 +131,7 @@ The file list is derived, not kept by hand. `scripts/lib/package_files.py` adds 
 5. `EXTRA_REQUIRED`: the licence and credit files and `src/vendor/README.md`.
 6. `EXTRA_OPTIONAL`, if the file exists: `src/rules/README.md`, `meta.json`, `threat-meta.json`, `src/vendor/ubo-youtube-meta.json`.
 
-On 2026-12-07, with the vaft stream script, the list had 66 paths (8,116,018 bytes): `manifest.json`, 9 PNG icons and 56 `src/` files. With the URL rules of 0.3.13 it has 10,250,103 bytes. The gate cap is 11,000,000 bytes (owner decision 45).
+On 2026-12-07, with the vaft stream script, the list had 66 paths (8,116,018 bytes): `manifest.json`, 9 PNG icons and 56 `src/` files. With the URL rules of 0.3.14 it has 10,251,823 bytes. The gate cap is 11,000,000 bytes (owner decision 45).
 The only tracked `src/` file that is not in the list is `src/rules/never-block-captcha.json`.
 After the pack, the script makes sure that the zip holds exactly the derived list, with the same bytes as the checkout.
 The gate has a second, hand-kept control: the `REQUIRED` array and the `ALLOWED_RE` pattern. `test/packaging.test.js` compares them with the derived list.

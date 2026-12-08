@@ -4,7 +4,7 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
-## 0.3.13 (2026-12-07)
+## 0.3.14 (2026-12-07)
 
 Ads and spam on ordinary websites (the owner's request of 2026-12-07). An audit against the default lists of uBlock Origin and AdGuard found the largest gap: Adgecko used only the list lines that name a whole domain. A list line with a URL pattern (`||site.example/ads/`, `/adframe.`) blocked nothing, and a list exception with a path or with options lifted nothing, so some blocks were wider than the lists mean them. Both are now in the package as URL rules. The second finding was a false positive: a hosts-format list that names a site's own domain took the site's own files away from the site.
 
@@ -45,6 +45,27 @@ UNVERIFIED as an installed build in the owner's signed-in Chrome. Checked in Chr
 ### Not in this release
 
 - Hide rules and scriptlets of the added lists (the storage limit, concern H1), filters that need a redirect, and the phishing lists (owner decisions 13 and 18b).
+
+## 0.3.13 (2026-12-07)
+
+YouTube Music and YouTube Kids (the owner's choice of 2026-12-07). Nothing in this release was seen in Chrome: the container that built it cannot reach these sites.
+
+### Added
+
+- One new manifest entry runs the uBlock Origin page-world bundle (`src/vendor/ubo-youtube.js`) in the top frame of `music.youtube.com` and `www.youtubekids.com`. The bundle has a block for these two hosts with the 7 filters that uBlock Origin has for them (uAssets `0453b034`): they remove `adPlacements`, `adSlots` and `playerAds` from the player data. UNVERIFIED in Chrome: an ad on YouTube Music or YouTube Kids with the installed build.
+- The popup on these two sites no longer says "Malware blocking only". It shows the normal status, the same as on YouTube.
+
+### Not changed
+
+- `src/youtube.js` (the start watchdog), the isolated script and the two hide sheets do not run on these sites.
+- No switch turns the bundle off there, the same as on YouTube. The master switch still stops the YouTube network rules.
+- YouTube Studio and YouTube TV are not covered.
+- The release gate. Its host check reads the `src/youtube.js` entry, and that entry did not change.
+
+### Tests
+
+- `test/ubo-youtube.test.js`: a run of the bundle as each of the two hosts (the ad fields are removed, no hook of the YouTube site is installed) and the shape of the manifest entry.
+- `test/settings.test.js`: the worker's answer to the popup for the two hosts (not limited; the threat tiers and the vendored scriptlets).
 
 ## 0.3.12 (2026-12-07)
 

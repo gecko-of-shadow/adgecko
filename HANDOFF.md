@@ -1,18 +1,18 @@
 # Handoff
 
-Last update: 2026-12-07, general-sites session (URL rules, hosts-list sites, new list pack; release 0.3.13). Other sessions released from this repository on the same day: read `CHANGELOG.md` for their versions.
+Last update: 2026-12-07, general-sites session (URL rules, hosts-list sites, new list pack; release 0.3.14). Before it on the same day: the YouTube session (embedded players and hide rules, release 0.3.12; YouTube Music and YouTube Kids, release 0.3.13). Read `CHANGELOG.md` for the versions of the other sessions.
 
-## General-sites session (2026-12-07): URL rules, hosts-list sites, new list pack; release 0.3.13
+## General-sites session (2026-12-07): URL rules, hosts-list sites, new list pack; release 0.3.14
 
 The owner asked for better blocking of ads and spam on ordinary websites.
 
 - **Audit.** Adgecko used only the list lines that name a whole domain. Left out were every filter with a URL pattern and every exception with a path or options (about 18,000 to 25,000 lines of the lists in use). A left-out exception is also a false positive. Second finding: a hosts-format list that names a site's own domain blocked that site's own files on the site.
-- **Built (0.3.13).** URL rules in the static `general` ruleset (`scripts/lib/url-rules.mjs`, `scripts/pack-url-rules.mjs`, `scripts/url-rule-sources.json`; the merger numbers them). Hosts-list sites as third-party blocks, at run time and in the packer. A new list pack. Details and numbers: `CHANGELOG.md`, 0.3.13; `docs/how-it-works.md`, "Other websites".
+- **Built (0.3.14).** URL rules in the static `general` ruleset (`scripts/lib/url-rules.mjs`, `scripts/pack-url-rules.mjs`, `scripts/url-rule-sources.json`; the merger numbers them). Hosts-list sites as third-party blocks, at run time and in the packer. A new list pack. Details and numbers: `CHANGELOG.md`, 0.3.14; `docs/how-it-works.md`, "Other websites".
 - **Owner decision 45: yes, on 2026-12-08** (decision card: "Add lists, raise limit to 11 MB"). It covers the four lists read for URL rules only and the gate's package cap (8,500,000 to 11,000,000 bytes). No other line of the gate changed, no frozen file, no pin.
 - **How the lists were read.** The cloud machine reaches only GitHub's raw file host. The pack ran with `--lists-from` on copies from the publishers' own GitHub mirrors, and Peter Lowe's list came from its own address through the test browser on the owner's PC (hash checked). The next pack on a machine with free network access needs no option.
 - **Checked:** the Deno suite, the release gate, the privacy check. In Chrome for Testing 158 (unpacked, no network): all 19,063 rules loaded, `scripts/dnr-probe.mjs --wait-dynamic-ms 0` passed 196 of 196 asserted requests, `scripts/chrome-smoke.mjs` passed 7 of 7, and 405 sampled URL rules each decided their request.
 - **Not checked:** the installed build in the owner's signed-in Chrome (UNVERIFIED). Real pages with the downloaded lists next to the URL rules. The storage budget did not change (the four new lists are not stored at run time).
-- **Watch for:** a site that breaks after 0.3.13. **Allow this site** turns the URL rules off for it. The rule that decides a request: `scripts/dnr-probe.mjs` with the request in a corpus file. A wrong block is fixed upstream or with a guard in `scripts/lib/url-rules.mjs`, then a new pack.
+- **Watch for:** a site that breaks after 0.3.14. **Allow this site** turns the URL rules off for it. The rule that decides a request: `scripts/dnr-probe.mjs` with the request in a corpus file. A wrong block is fixed upstream or with a guard in `scripts/lib/url-rules.mjs`, then a new pack.
 - **Next:** the URL rules are as old as the release, so a list pack every few weeks keeps them useful. Possible later: `$redirect` filters (owner decisions 39 to 42), hide rules of the added lists (needs the storage decision, concern H1).
 
 ## YouTube session (2026-12-07): embedded players, hide rules; release 0.3.12
@@ -21,9 +21,10 @@ The owner asked for better YouTube ad blocking.
 
 - **Audit.** A sync against uAssets master (`0453b03`) gave no drift: the uBlock Origin layer on the YouTube site equals upstream (37 scriptlet filters, 4 network rules, 1 hide rule). AdGuard and EasyList of the same day were read too. Missing were: the layer in embedded players, a block for `www.youtube-nocookie.com`, and 9 hide rules.
 - **Built (0.3.12).** Two manifest entries for `/embed/` frames of `www.youtube.com` and `www.youtube-nocookie.com` (all frames, uBlock Origin files only); the nocookie host in `scripts/sync-ubo-youtube.mjs`; 9 rules in `src/youtube-ads.css`. Details: `CHANGELOG.md`, 0.3.12. No gate edit, no frozen file.
-- **Checked:** the Deno suite, the release gate and the privacy check.
+- **Built (0.3.13), the owner's choice of 2026-12-07:** YouTube Music and YouTube Kids. One manifest entry runs `src/vendor/ubo-youtube.js` in the top frame of `music.youtube.com` and `www.youtubekids.com` (7 filters each). `youtubeScriptlets` in `src/settings/features.js` names `youtubekids.com` too, so the popup is not "limited" there. No gate edit: the gate's host check reads only the `src/youtube.js` entry.
+- **Checked:** the Deno suite, the release gate and the privacy check, for each of the two releases.
 - **Not checked:** anything in Chrome. The container cannot reach YouTube, and the test browser on the owner's PC was in use by the Twitch session. UNVERIFIED: an ad in an embedded player, the 9 hide rules on the live site.
-- **Next:** a live test of an embedded player with a monetised video (a page with a `youtube.com/embed/` frame and one with `youtube-nocookie.com/embed/`). YouTube Music and YouTube Kids need the owner's word, because the gate refuses these hosts. uBlock Origin 1.75.0 is the pinned scriptlet code; newer tags exist (1.77 betas), a move needs a review of that commit (`docs/UPDATING-DEPENDENCIES.md`).
+- **Next:** a live test of an embedded player with a monetised video (a page with a `youtube.com/embed/` frame and one with `youtube-nocookie.com/embed/`). A live test of YouTube Music and YouTube Kids (signed out shows ads on Music). uBlock Origin 1.75.0 is the pinned scriptlet code; newer tags exist (1.77 betas), a move needs a review of that commit (`docs/UPDATING-DEPENDENCIES.md`).
 
 ## State
 
