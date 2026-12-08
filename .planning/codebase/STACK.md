@@ -2,7 +2,7 @@
 
 Analysis date: 2026-11-16
 Commit: 5cd4ab6 (version 0.3.6)
-Version 0.3.10 (2026-12-07) changes no row of the vendored-code table. Version 0.3.9 (2026-12-07) changes no row of the vendored-code table after the update of 2026-12-02. Updated 2026-12-02 (after 0.3.8, in 0.3.9): only the uAssets YouTube filters row in the vendored-code table. Version 0.3.8 (2026-12-01) changes no row of the vendored-code table. Updated 2026-11-20 for version 0.3.7: only the uAssets YouTube filters row in the vendored-code table. All other rows describe commit 5cd4ab6. Changes of 2026-11-27 (in 0.3.8): the `.gitignore`, Node script and hide-sheet rows were updated. Changes of 2026-12-07: the Node.js rows, and three script rows (`chrome-smoke.mjs`, `chrome-live.mjs`, `dnr-probe.mjs`).
+Version 0.3.11 (2026-12-07) changes the TwitchAdSolutions row of the vendored-code table (the stream script is now vaft 68.19.1 of a fork). Version 0.3.10 (2026-12-07) changes no row of the vendored-code table. Version 0.3.9 (2026-12-07) changes no row of the vendored-code table after the update of 2026-12-02. Updated 2026-12-02 (after 0.3.8, in 0.3.9): only the uAssets YouTube filters row in the vendored-code table. Version 0.3.8 (2026-12-01) changes no row of the vendored-code table. Updated 2026-11-20 for version 0.3.7: only the uAssets YouTube filters row in the vendored-code table. All other rows describe commit 5cd4ab6. Changes of 2026-11-27 (in 0.3.8): the `.gitignore`, Node script and hide-sheet rows were updated. Changes of 2026-12-07: the Node.js rows, and three script rows (`chrome-smoke.mjs`, `chrome-live.mjs`, `dnr-probe.mjs`).
 
 This document lists the languages, runtimes, browser APIs, tools and vendored code of Adgecko.
 UNVERIFIED: all behaviour in Chrome and on Windows. No script that downloads was run for this document.
@@ -111,7 +111,7 @@ Each script starts with a header that gives its purpose and its command line. Re
 
 | Dependency | Files | Version and pin | Pin record |
 |---|---|---|---|
-| TwitchAdSolutions `video-swap-new` (MIT) | `src/vendor/video-swap-new.user.js` | Userscript 1.55, conflict version 23, upstream commit `cebf3d73f0743f99708812dfeb946be701f1a97f`, 51,556 bytes, SHA-256 `ef804d16e4d7623554aec59b1608097b5059ac7a337ee4e22120efb955c3b6f4` | `scripts/vendor-pins.json` and `scripts/frozen-pins.json`; `test/vendor-pin.test.js`, `test/release-tooling.test.js` |
+| TwitchAdSolutions `vaft` (MIT) | `src/vendor/vaft.user.js` | Userscript 68.19.1, conflict version 123, upstream `Helli24/TwitchAdSolutions` commit `20a1aad2af3d552ca13733b60367af6d4316a407`, 316,646 bytes, SHA-256 `7a92627d1f0d7776e4524a4381652b075498b65ddfc3141c2e54e1e6c281315f` | `scripts/vendor-pins.json` and `scripts/frozen-pins.json`; `test/vendor-pin.test.js`, `test/release-tooling.test.js` |
 | `src/kick.js` (frozen project file) | `src/kick.js` | 29,743 bytes, SHA-256 `b4230d325f4f4a3fda1aa73fe621d5b615c44fa6fa16e4e063896a198399d5fe` | `scripts/frozen-pins.json` |
 | uBlock Origin scriptlets (GPLv3) | `src/vendor/ubo-youtube.js`, `ubo-youtube-isolated.js` | Tag 1.75.0, commit `21f0e686506bb21b514b451c8c6cb9bf8c82d232` | `src/vendor/ubo-youtube-meta.json`; the default tag in `scripts/sync-ubo-youtube.mjs` |
 | uAssets YouTube filters (GPLv3) | The two files above, `src/vendor/ubo-youtube.css`, `src/rules/ubo-youtube-network.json` | uAssets commit `1a9e21a6373694c338ffa34e66ec9d41ca0c5939`, generated 2026-12-02 | `src/vendor/ubo-youtube-meta.json` |

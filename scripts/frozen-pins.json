@@ -5,9 +5,9 @@
       "sha256": "b4230d325f4f4a3fda1aa73fe621d5b615c44fa6fa16e4e063896a198399d5fe",
       "bytes": 29743
     },
-    "src/vendor/video-swap-new.user.js": {
-      "sha256": "ef804d16e4d7623554aec59b1608097b5059ac7a337ee4e22120efb955c3b6f4",
-      "bytes": 51556
+    "src/vendor/vaft.user.js": {
+      "sha256": "7a92627d1f0d7776e4524a4381652b075498b65ddfc3141c2e54e1e6c281315f",
+      "bytes": 316646
     }
   }
 }

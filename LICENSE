@@ -10,7 +10,7 @@ ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
 FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
 
 Parts made by others keep their own licences and notices:
-  - TwitchAdSolutions video-swap-new (src/vendor/video-swap-new.user.js):
+  - TwitchAdSolutions vaft (src/vendor/vaft.user.js):
     MIT, see src/vendor/LICENSE-TwitchAdSolutions.
   - uBlock Origin / uAssets YouTube scriptlets and filters (src/vendor/ubo-*):
     GPLv3, see src/vendor/LICENSE-uBlock.md and src/vendor/LICENSE-uBlock-GPLv3.txt.

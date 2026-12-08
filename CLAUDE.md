@@ -20,7 +20,7 @@ If the code and the map disagree, the code is correct. Then correct the map in t
 ## Rules of this repository
 
 - There is no build step. Chrome loads the repository root.
-- Do not edit the frozen files `src/vendor/video-swap-new.user.js` and `src/kick.js`, the pins in `scripts/frozen-pins.json` or the release gate without the owner's approval.
+- Do not edit the frozen files `src/vendor/vaft.user.js` and `src/kick.js`, the pins in `scripts/frozen-pins.json` or the release gate without the owner's approval.
 - Do not edit generated files by hand. `CONVENTIONS.md` section 8 names each generator.
 - Do not write absolute paths, e-mail addresses, real IP addresses, tokens or names of persons in a file or a commit message. `scripts/privacy-check.py` scans each change, and a commit message cannot be corrected after a push.
 - Tests read some sentences in `README.md` and `docs/`. Read `TESTING.md` section 7 before you edit a document.

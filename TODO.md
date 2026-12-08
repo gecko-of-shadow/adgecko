@@ -4,6 +4,7 @@ Last update: 2026-12-07, second session (Twitch: the ad video beside the stream 
 
 ## Where it stands
 
+- **Version 0.3.11 (2026-12-07; the merge and the release need the owner's word, owner decision 44):** the Twitch stream script is now vaft 68.19.1 of a fork (`CHANGELOG.md`, 0.3.11). It does not end the stop of the picture in an ad break while Twitch has ads on every backup stream: on one real midroll both scripts had no moving picture for about 100 s. UNVERIFIED as an installed build, and signed in (section 0c).
 - **Release 0.3.10 (2026-12-07):** the Twitch fix for the ad video beside the stream from other hosts, and PRs 48, 49, 54 and 55. Tested live with the code loaded into the page, not signed in (`HANDOFF.md`); UNVERIFIED as an installed build (section 0c). The Twitch stream script is not changed and has known problems (`CHANGELOG.md`, 0.3.10).
 - **Release 0.3.9 (2026-12-07):** PRs 45 to 47 and 52. Assets: `adgecko-0.3.9.zip` and `adgecko-0.3.9.zip.sha256`. Twitch stream ads were tested in the owner's signed-in Chrome with 0.3.8 (blocked, no freeze); the new code for the ad video beside the stream is UNVERIFIED as an installed build (section 0c).
 - **Merged on 2026-12-02, in 0.3.9:** #46, #45, #47. **Merged on 2026-12-07 after that release, in 0.3.10:** #54, #55, #48, #49 (the gate patch of #49 is not applied; applying it is owner decision 43). **Open:** #51 (vaft draft, do not merge). The report and the decision list: `docs/overnight-2026-12-02.md`. #45 fixes the red uBlock Origin YouTube drift check; #46 fixes five bugs found in a review of 0.3.8; #47 refreshes the public-suffix data; #48 is the stand-in measurement (plan PR 5); #49 is the gate cleanup proposal (decision 43).
@@ -31,7 +32,8 @@ The automatic test was not signed in. The black screen of 6 to 21 s (`CHANGELOG.
 
 - [ ] In your own Chrome, with 0.3.10 installed: watch a live channel that shows ads for 15 minutes, in Theatre Mode with chat collapsed. No second video plays beside the stream, the stream does not shrink, and no ad sound plays. If an ad video shows, open DevTools, select the ad video, and record the host of its `src`. (0.3.9 failed this check on 2026-12-07: the ad file came from `gcdn.2mdn.net`.)
 - [x] If Twitch ads show a still picture for the length of an ad: the `picture-by-picture` backup stream stopped being clean (see `HANDOFF.md`, session of 2026-12-07). Record the date here. Do not switch to vaft 37.0.0 (#51): it has no `picture-by-picture` and was worse on 2026-12-07. **Recorded: 2026-12-07.** The owner saw "Blocking midroll ads (stripping)" with a black picture, signed in, with 0.3.9. Not signed in, a new playlist of every player type had ad segments (`HANDOFF.md`, second session of 2026-12-07).
-- [ ] Replace the Twitch stream script (the owner's request of 2026-12-07). Candidate: the vaft script of the fork that the owner's report names, version 68.19.1 or newer. Before the switch: compare it with video-swap-new 1.55 on live ad breaks; change the gate (file name, version line, package limit: the file is about 265 KB larger and about 173 KB are left); turn its update check off or block it (it asks `raw.githubusercontent.com`); update the pins, the licence notes and the pin sites that `test/vendor-pin.test.js` reads. #51 shows the files that a switch touches.
+- [ ] In your own Chrome, with 0.3.11 installed, signed in: watch a live channel through one ad break. Record what the notice in the player says, how long the picture stops, and if the stream comes back by itself. Also check chat, Auto quality, a clip, a VOD and **Allow this site**.
+- [x] Replace the Twitch stream script (the owner's request of 2026-12-07). Done in 0.3.11: vaft 68.19.1 (`CHANGELOG.md`). The notes of the plan: Candidate: the vaft script of the fork that the owner's report names, version 68.19.1 or newer. Before the switch: compare it with video-swap-new 1.55 on live ad breaks; change the gate (file name, version line, package limit: the file is about 265 KB larger and about 173 KB are left); turn its update check off or block it (it asks `raw.githubusercontent.com`); update the pins, the licence notes and the pin sites that `test/vendor-pin.test.js` reads. #51 shows the files that a switch touches.
 
 ### 0d. Research commits of 2026-12-06 (branch `research/2026-12-06`, seven commits on top of the held Spotify port)
 
@@ -84,7 +86,7 @@ The numbers 1 to 25 are the numbers in `docs/review-2026-11-16/RESULTS.md`, sect
 | 20 | The second, one-shot alarm `gecko-refresh-retry`. The 2026-11-02 decision named one alarm. | In 0.3.6. Confirm. |
 | 21 | The order of `document_start` scripts was measured only in headless Chromium. | Measure in Chrome on the PC. |
 | 23 | The list `REGIONAL_WILDCARD_BASES` (12 entries) in `scripts/build-psl-subset.mjs`. | Check. |
-| 24 | Upstream defect in TwitchAdSolutions 1.55: the ad tracking-URL rewrite has no effect. | Recorded by a test. No action is possible in the frozen file. |
+| 24 | Upstream defect in TwitchAdSolutions 1.55: the ad tracking-URL rewrite has no effect. | Gone in 0.3.11: the vaft file replaces the tracking URLs, and `test/twitch-playlist.test.js` checks it. |
 | 25 | `src/vendor/LICENSE-uBlock.md` shows `deno run -A` for the sync. | Not changed, because the file ships in the zip. |
 | 26 | Change the frozen `scripts/release-gate.sh` for Part A (fake replies): `docs/proposals/gate-fake-replies.patch`. | Yes, on 2026-12-01. The patch is applied. |
 | 27 | Fake replies on by default, with the stage A1 table only (3 brightline hosts on cnn.com, discoveryplus.com, hbomax.com). | Yes, on 2026-12-01. On by default. |
@@ -103,12 +105,13 @@ The numbers 1 to 25 are the numbers in `docs/review-2026-11-16/RESULTS.md`, sect
 | 40 | Exclude the stream-site pages from every stand-in rule. | Open. Recommended: yes. |
 | 41 | `google-ima.js` on `imasdk.googleapis.com` (116 filters). | Open. Stage 3 only. |
 | 42 | Hold the stand-in rules as session rules that the worker adds from a packed file. | Open. |
-| 43 | Change the frozen `scripts/release-gate.sh` for concern M6: `docs/proposals/gate-cleanup.patch` (the Twitch conflict version from `scripts/vendor-pins.json`, one `mktemp` folder for the scratch files, four PASS lines with no check removed or made SKIP, old comments). Notes: `docs/proposals/gate-cleanup.md`. | Open. Recommended: yes. Then change the texts in section 5 of the note, and run the full gate once. |
+| 43 | Change the frozen `scripts/release-gate.sh` for concern M6: `docs/proposals/gate-cleanup.patch` (the Twitch conflict version from `scripts/vendor-pins.json`, one `mktemp` folder for the scratch files, four PASS lines with no check removed or made SKIP, old comments). Notes: `docs/proposals/gate-cleanup.md`. | Open. Recommended: yes. Then change the texts in section 5 of the note, and run the full gate once. After 0.3.11 the patch no longer applies (the gate names the vaft file); make it again first. |
+| 44 | Replace the frozen Twitch stream script: `src/vendor/vaft.user.js` (vaft 68.19.1 of the fork `Helli24/TwitchAdSolutions`) for `src/vendor/video-swap-new.user.js`, which is removed. With it: the new frozen pin, the file names and fixed texts of the gate, and the package cap of the gate from 8,000,000 to 8,500,000 bytes. | The owner's report of 2026-12-07 asks for the switch. Asked on 2026-12-07 with the pull request; open until the owner approves it. |
 
 Older decisions that are open:
 
 - [x] Block the Twitch ad host `ads.twitch.tv`. Done on 2026-11-20 (PR 24). Test Twitch in real Chrome.
-- [ ] The vendored Twitch script has an archived upstream: stay, move to a maintained fork, or own the code (`CONCERNS.md`, H3).
+- [x] The vendored Twitch script has an archived upstream: stay, move to a maintained fork, or own the code (`CONCERNS.md`, H3). Moved to a maintained fork in 0.3.11 (the owner's request of 2026-12-07, owner decision 44).
 - [ ] The signed threat feed: the feed host (D-1) and the signer (D-7), or a record that the feed stays off.
 - [ ] Ideas that are not built: **Allow this site** also allows third-party frames on that page; a default allow list for checkout and login helpers; path filters and generic URL filters.
 - [x] Remove `src/rules/cosmetic-sample.json` (172,666 bytes, no reader) from the zip (`CONCERNS.md`, H2). Done on 2026-11-20 (PR 25).

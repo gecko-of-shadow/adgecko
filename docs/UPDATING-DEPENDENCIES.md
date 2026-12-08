@@ -6,7 +6,7 @@ All commands are for PowerShell 5.1 on Windows 11. Run them from the repository 
 
 | Dependency | Files | Upstream | Command |
 |---|---|---|---|
-| TwitchAdSolutions video-swap-new | `src/vendor/video-swap-new.user.js` | `pixeltris/TwitchAdSolutions` (archived, read-only) | `scripts/update-twitch-vendor.mjs` |
+| TwitchAdSolutions vaft | `src/vendor/vaft.user.js` | `Helli24/TwitchAdSolutions` (a fork of the archived `pixeltris/TwitchAdSolutions`) | `scripts/update-twitch-vendor.mjs` |
 | uBlock Origin YouTube filters | `src/vendor/ubo-youtube*.{js,css,json}`, `src/rules/ubo-youtube-network.json` | `uBlockOrigin/uAssets` and `gorhill/uBlock` | `scripts/sync-ubo-youtube.mjs` |
 
 ## After each update
@@ -47,8 +47,8 @@ The script does these steps:
 
 1. It finds the newest upstream commit that changed the userscript.
 2. It downloads the file at that commit. It reads the file as text. It does not run the file.
-3. It stops if the file is not the video-swap-new userscript, is not UTF-8, or contains CR bytes.
-4. It writes the file byte for byte to `src/vendor/video-swap-new.user.js`.
+3. It stops if the file is not the vaft userscript, is not UTF-8, or contains CR bytes.
+4. It writes the file byte for byte to `src/vendor/vaft.user.js`.
 5. It records the commit, the version and the SHA-256 in `scripts/vendor-pins.json`.
 6. It updates the version text in the tests and docs listed below.
 7. It prints the old and new version, the upstream commits between them, and a text scan (`eval`, `innerHTML`, hosts).
@@ -57,7 +57,7 @@ The script does these steps:
 
 Since 0.3.6, the release gate also checks the vendored file against a second pin in `scripts/frozen-pins.json` (section 1b, on every branch and in the release job). The script does not update that file. After an update, do these steps by hand:
 
-1. Copy the new `sha256` from `scripts/vendor-pins.json` to the `src/vendor/video-swap-new.user.js` entry in `scripts/frozen-pins.json`.
+1. Copy the new `sha256` from `scripts/vendor-pins.json` to the `src/vendor/vaft.user.js` entry in `scripts/frozen-pins.json`.
 2. Set `bytes` in the same entry to the new file size.
 3. Run the tests. `test/release-tooling.test.js` fails while the two pins do not agree.
 

@@ -85,7 +85,8 @@ REQUIRED=(
   src/popup.css
   src/general-settings.js
   src/general-background.js
-  src/vendor/video-swap-new.user.js
+  src/twitch-vendor-prelude.js
+  src/vendor/vaft.user.js
   src/vendor/LICENSE-TwitchAdSolutions
   src/youtube.js
   src/kick.js
@@ -142,11 +143,11 @@ REQUIRED=(
 # Shippable paths. Cosmetic hide, popup worker, list rules, and stream exclusion module.
 # Must cover every path scripts/lib/package_files.py derives (test/packaging.test.js
 # checks that); settings page, guards, threat tier and signed-feed client added 2026-11-02.
-ALLOWED_RE='^(manifest\.json|src/popup\.html|src/popup\.js|src/popup\.css|src/settings\.html|src/settings\.js|src/settings/(features|flags)\.js|src/guards/(clipboard|popups|fake-replies)\.js|src/threat/(psl|protected-hosts|compile)\.js|src/feed/(config|keys|canonical|schema|verify|compile|client)\.js|src/rules/threat-(network|snapshot|meta)\.json|src/general-settings\.js|src/general-background\.js|src/general/(cosmetic-parse|filter-options|never-block-captcha|update)\.js|src/vendor/video-swap-new\.user\.js|src/vendor/LICENSE-TwitchAdSolutions|src/vendor/README\.md|src/vendor/ubo-youtube(-isolated)?\.js|src/vendor/ubo-youtube\.css|src/vendor/ubo-youtube-meta\.json|src/vendor/LICENSE-uBlock\.md|src/vendor/LICENSE-uBlock-GPLv3\.txt|src/rules/ubo-youtube-network\.json|src/youtube\.js|src/kick\.js|src/rules/general-network\.json|src/rules/CREDIT-EasyList\.txt|src/rules/LICENSES\.md|src/rules/README\.md|src/rules/meta\.json|src/rules/dnr-merge-meta\.json|src/rules/packed-cross\.json|src/rules/cosmetic-rules\.json|src/cosmetic\.js|src/cosmetic\.css|src/cosmetic-hide\.css|src/youtube-ads\.css|src/twitch-directory-ads\.js|src/LICENSE-EasyList\.txt|src/LICENSE\.txt|icons/icon(16|48|128)(-working|-off)?\.png)$'
+ALLOWED_RE='^(manifest\.json|src/popup\.html|src/popup\.js|src/popup\.css|src/settings\.html|src/settings\.js|src/settings/(features|flags)\.js|src/guards/(clipboard|popups|fake-replies)\.js|src/threat/(psl|protected-hosts|compile)\.js|src/feed/(config|keys|canonical|schema|verify|compile|client)\.js|src/rules/threat-(network|snapshot|meta)\.json|src/general-settings\.js|src/general-background\.js|src/general/(cosmetic-parse|filter-options|never-block-captcha|update)\.js|src/vendor/vaft\.user\.js|src/twitch-vendor-prelude\.js|src/vendor/LICENSE-TwitchAdSolutions|src/vendor/README\.md|src/vendor/ubo-youtube(-isolated)?\.js|src/vendor/ubo-youtube\.css|src/vendor/ubo-youtube-meta\.json|src/vendor/LICENSE-uBlock\.md|src/vendor/LICENSE-uBlock-GPLv3\.txt|src/rules/ubo-youtube-network\.json|src/youtube\.js|src/kick\.js|src/rules/general-network\.json|src/rules/CREDIT-EasyList\.txt|src/rules/LICENSES\.md|src/rules/README\.md|src/rules/meta\.json|src/rules/dnr-merge-meta\.json|src/rules/packed-cross\.json|src/rules/cosmetic-rules\.json|src/cosmetic\.js|src/cosmetic\.css|src/cosmetic-hide\.css|src/youtube-ads\.css|src/twitch-directory-ads\.js|src/LICENSE-EasyList\.txt|src/LICENSE\.txt|icons/icon(16|48|128)(-working|-off)?\.png)$'
 
 # YouTube is the beta script (spinner + search cards). The Twitch vendor stays at main.
 PLAYBACK_FILES=(
-  src/vendor/video-swap-new.user.js
+  src/vendor/vaft.user.js
   src/kick.js
 )
 
@@ -258,7 +259,9 @@ echo "  package bytes: $SIZE"
 # fuller PSL subset (+31KB) bring it to ~7.55MB; 8MB keeps the runaway-pack check.
 # src/rules/packed-cross.json (~60KB; alldoc kept only for allowed hosts, the full
 # set was 332KB and broke this cap) brings it to ~7.82MB.
-if [[ "$SIZE" -gt 8000000 ]]; then fail "package unexpectedly large (>8MB)"; else pass "package size sane"; fi
+# 2026-12-07: the Twitch stream script is now TwitchAdSolutions vaft (317KB; the
+# file before it was 52KB), so the package list is ~8.12MB; 8.5MB keeps the runaway-pack check.
+if [[ "$SIZE" -gt 8500000 ]]; then fail "package unexpectedly large (>8.5MB)"; else pass "package size sane"; fi
 
 section "1b. Playback files untouched"
 PLAYBACK_OK=1
@@ -445,7 +448,7 @@ if bad:
 print("PASS  permissions are storage + declarativeNetRequest + alarms; UI worker only; list hosts (+ configured feed host) only")
 
 scripts = m.get("content_scripts") or []
-twitch = next((s for s in scripts if "src/vendor/video-swap-new.user.js" in (s.get("js") or [])), None)
+twitch = next((s for s in scripts if "src/vendor/vaft.user.js" in (s.get("js") or [])), None)
 youtube = next((s for s in scripts if "src/youtube.js" in (s.get("js") or [])), None)
 kick = next((s for s in scripts if "src/kick.js" in (s.get("js") or [])), None)
 if not twitch:
@@ -454,7 +457,7 @@ need_t = {"*://twitch.tv/*", "*://*.twitch.tv/*"}
 got_t = set(twitch.get("matches") or [])
 if not need_t <= got_t:
     print("FAIL  Twitch matches missing", need_t - got_t); sys.exit(1)
-if twitch.get("js") != ["src/vendor/video-swap-new.user.js"]:
+if twitch.get("js") != ["src/twitch-vendor-prelude.js", "src/vendor/vaft.user.js"]:
     print("FAIL  Twitch js order", twitch.get("js")); sys.exit(1)
 if twitch.get("world") != "MAIN":
     print("FAIL  Twitch world", twitch.get("world")); sys.exit(1)
@@ -616,7 +619,7 @@ fi
 
 section "3. Dangerous APIs + identity / phone-home"
 SCAN_ROOT="$PKG/src"
-# video-swap-new (pixeltris) needs eval(workerString) to boot the player worker
+# vaft (TwitchAdSolutions) needs eval(workerString) to boot the player worker
 # blob and one innerHTML write for the in-player "Blocking ads" banner. Allow only
 # those two known lines in the vendored userscript; everything else still fails.
 # importScripts is allowed only in the service worker, only on a line that
@@ -628,8 +631,8 @@ DANGER_PAT='\beval\s*\(|\.innerHTML\s*=|document\.write\s*\(|importScripts\s*\(|
 # Scan JS under src/ but skip rules JSON (not JS). Cosmetic may use style injection.
 if rg -n --pcre2 "$DANGER_PAT" "$SCAN_ROOT" --glob '*.js' >/tmp/gate-danger-raw.txt 2>/dev/null; then
   set +e
-  rg -v 'video-swap-new\.user\.js:[0-9]+:.*eval\(workerString\)' /tmp/gate-danger-raw.txt \
-    | rg -v 'video-swap-new\.user\.js:[0-9]+:.*adBlockDiv\.innerHTML = ' \
+  rg -v 'vaft\.user\.js:[0-9]+:.*eval\(workerString\)' /tmp/gate-danger-raw.txt \
+    | rg -v 'vaft\.user\.js:[0-9]+:.*adBlockDiv\.innerHTML = ' \
     | rg -v --pcre2 'general-background\.js:[0-9]+:importScripts\((\s*"[^"\\]*"\s*,?)+\s*(\);)?\s*\r?$' \
     >/tmp/gate-danger.txt
   set -e
@@ -637,7 +640,7 @@ if rg -n --pcre2 "$DANGER_PAT" "$SCAN_ROOT" --glob '*.js' >/tmp/gate-danger-raw.
     cat /tmp/gate-danger.txt
     fail "dangerous API hits in packaged src"
   else
-    pass "no unexpected eval/innerHTML/identity/beacon/RTC (video-swap-new worker eval + banner allowed)"
+    pass "no unexpected eval/innerHTML/identity/beacon/RTC (vaft worker eval + banner allowed)"
   fi
 else
   pass "no eval/innerHTML/identity/beacon/RTC in packaged src"
@@ -702,6 +705,10 @@ for path, url in urls:
     host = re.sub(r"^https?://", "", url).split("/")[0].lower()
     if host == "example.invalid":
         continue  # relative-URL base in the exclusion helper, not a request
+    # 2026-12-07: the vaft update notice names its repository page in a console
+    # text (no request). Only that page, and only in the vendored Twitch file.
+    if path.replace("\\", "/").endswith("/src/vendor/vaft.user.js") and re.match(r"https://github\.com/Helli24/TwitchAdSolutions(?:[/#?]|$)", url):
+        continue
     if ("malware-filter" in host or "curben" in host) and url != CURBEN_URL:
         bad.append(f"{path}: {url} (only the urlhaus-filter list may come from Curben's project)")
         continue
@@ -730,7 +737,7 @@ python3 - "$PKG" <<'PY' || FAILS=$((FAILS + 1))
 import pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
 bad = []
-playback = ["src/vendor/video-swap-new.user.js", "src/youtube.js", "src/vendor/ubo-youtube.js", "src/vendor/ubo-youtube-isolated.js"]
+playback = ["src/vendor/vaft.user.js", "src/youtube.js", "src/vendor/ubo-youtube.js", "src/vendor/ubo-youtube-isolated.js"]
 for rel in playback:
     text = (root / rel).read_text(errors="replace")
     if re.search(r"\bchrome\.|\bbrowser\.", text):
@@ -813,7 +820,7 @@ else
 fi
 
 section "6. Fuzz smoke (vendor userscript parse)"
-VENDOR_JS="$PKG/src/vendor/video-swap-new.user.js"
+VENDOR_JS="$PKG/src/vendor/vaft.user.js"
 if [[ -f "$VENDOR_JS" ]]; then
   set +e
   VENDOR_ABS="$(cd "$(dirname "$VENDOR_JS")" && pwd)/$(basename "$VENDOR_JS")"
@@ -829,9 +836,9 @@ if [[ -f "$VENDOR_JS" ]]; then
   FUZZ_JS="$(mktemp /tmp/adblock-vendor-fuzz.XXXXXX.js)"
   cat > "$FUZZ_JS" <<EOF
 import source from "$VENDOR_URI" with { type: "text" };
-if (!source.includes("ourTwitchAdSolutionsVersion = 23")) throw new Error("missing version gate");
-if (!source.includes("AD_SIGNIFIER = 'stitched-ad'")) throw new Error("missing AD_SIGNIFIER");
-if (!source.includes("function reloadTwitchPlayer")) throw new Error("missing reloadTwitchPlayer");
+if (!source.includes("ourTwitchAdSolutionsVersion = 123")) throw new Error("missing version gate");
+if (!source.includes("scope.AdSignifiers = ['stitched-ad'")) throw new Error("missing AdSignifiers");
+if (!source.includes("window.reloadTwitchPlayer = ")) throw new Error("missing reloadTwitchPlayer");
 const body = source.replace(/^\\/\\/ ==UserScript==[\\s\\S]*?\\/\\/ ==\\/UserScript==\\s*/, "");
 new Function(body);
 console.log("vendor userscript parse ok");

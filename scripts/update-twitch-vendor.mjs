@@ -1,5 +1,5 @@
 #!/usr/bin/env -S deno run --allow-net=api.github.com,raw.githubusercontent.com --allow-read=. --allow-write=.
-// Replace src/vendor/video-swap-new.user.js with a copy from upstream.
+// Replace src/vendor/vaft.user.js with a copy from upstream.
 //
 //   deno run --allow-net=api.github.com,raw.githubusercontent.com --allow-read=. --allow-write=. scripts/update-twitch-vendor.mjs [options]
 //

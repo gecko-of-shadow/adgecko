@@ -20,7 +20,7 @@ Deno.test("display ads: the sheet targets the banner slot and grid Ad cards, and
   assert(api.CSS.includes('[data-a-target="browse-banner-ad-slot"]'), "top banner slot");
   assert(api.CSS.includes("display:none!important") || api.CSS.includes("display: none !important"), "slot is hidden");
   assert(source.includes('Leave feedback for this Ad'), "grid Ad feedback control");
-  assert(!source.includes("video-swap-new"), "does not edit the player script");
+  assert(!source.includes("vaft.user") && !source.includes("twitchAdSolutions"), "does not edit the player script");
   assert(!source.includes("gql.twitch.tv"), "does not rewrite gql");
   // The one pause in the file stops a separate ad video (quietAdVideo). The
   // stream player is never paused, sought or reloaded.

@@ -58,15 +58,15 @@ Deno.test("diagnostic logging is off by default in the page", () => {
 });
 
 Deno.test("the vendored Twitch file is untouched (its AuthorizationHeader switch is listed for the owner)", () => {
-  const v = read("src/vendor/video-swap-new.user.js");
-  assert(v.includes("ourTwitchAdSolutionsVersion = 23") && v.includes("scope.AuthorizationHeader = undefined;"), "vendored file unchanged");
+  const v = read("src/vendor/vaft.user.js");
+  assert(v.includes("ourTwitchAdSolutionsVersion = 123") && v.includes("scope.AuthorizationHeader = undefined;"), "vendored file unchanged");
 });
 
 // Security review L-18: the extension's own MAIN-world files add no globals
 // to the page (each is one `(() => { ... })();`).
 Deno.test("own MAIN-world scripts add no page globals (one IIFE each)", () => {
   const mainOwned = [...new Set(manifest.content_scripts.filter((c) => c.world === "MAIN").flatMap((c) => c.js).filter((f) => !f.startsWith("src/vendor/")))];
-  assert(mainOwned.sort().join() === ["src/guards/clipboard.js", "src/guards/fake-replies.js", "src/guards/popups.js", "src/kick.js", "src/youtube.js"].join(), mainOwned.join());
+  assert(mainOwned.sort().join() === ["src/guards/clipboard.js", "src/guards/fake-replies.js", "src/guards/popups.js", "src/kick.js", "src/twitch-vendor-prelude.js", "src/youtube.js"].join(), mainOwned.join());
   for (const f of mainOwned) {
     const src = read(f);
     const lines = src.split(/\r?\n/).filter((l) => l.trim() && !/^\s*\/\//.test(l));

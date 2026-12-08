@@ -57,8 +57,8 @@ Deno.test("pin sites: a new version rewrites every site; a lost anchor stops the
     assert(out[f].includes("ourTwitchAdSolutionsVersion = 31") && !out[f].includes("ourTwitchAdSolutionsVersion = " + pin.conflict_version), f);
   }
   assert(out["src/vendor/README.md"].includes("https://github.com/someone/Fork/blob/" + "a".repeat(40) + "/a/b.user.js") && out["src/vendor/README.md"].includes("(userscript v2.0, ourTwitchAdSolutionsVersion 31)"), "vendor README");
-  assert(out["docs/STORE-REVIEW-NOTES.md"].includes("video-swap-new 2.0, vendored unchanged") && out["docs/STORE-REVIEW-NOTES.md"].includes("at line 180") && out["docs/STORE-REVIEW-NOTES.md"].includes("(line 222)"), "store notes");
-  assert(out["docs/credits.md"].includes("video-swap-new v2.0, MIT") && out["docs/how-it-works.md"].includes(") v2.0, copied unmodified"), "docs");
+  assert(out["docs/STORE-REVIEW-NOTES.md"].includes("vaft 2.0, vendored unchanged") && out["docs/STORE-REVIEW-NOTES.md"].includes("at line 180") && out["docs/STORE-REVIEW-NOTES.md"].includes("(line 222)"), "store notes");
+  assert(out["docs/credits.md"].includes("vaft v2.0, MIT") && out["docs/how-it-works.md"].includes(") v2.0, copied unmodified"), "docs");
   throws(() => applyRules("x.md", "no anchor here", sites[0].rules), "pin anchor not found in x.md");
   // A second eval call: the store notes are left for a human.
   const two = pinSites(next, { evalCalls: 2, evalWorkerLine: [1], getWasmWorkerJsLine: [2] });
@@ -66,19 +66,19 @@ Deno.test("pin sites: a new version rewrites every site; a lost anchor stops the
   assert(two.sites.at(-1).rules.length === 1, "line numbers not rewritten");
 });
 
-Deno.test("inspectUserscript: only a real video-swap-new userscript passes, as text", () => {
-  const good = "// ==UserScript==\n// @name         TwitchAdSolutions (video-swap-new)\n// @namespace    https://github.com/pixeltris/TwitchAdSolutions\n// @version      9.1\n// ==/UserScript==\n(function() {\n    const ourTwitchAdSolutionsVersion = 40;\n})();\n";
+Deno.test("inspectUserscript: only a real vaft userscript passes, as text", () => {
+  const good = "// ==UserScript==\n// @name         TwitchAdSolutions (vaft)\n// @namespace    https://github.com/Helli24/TwitchAdSolutions\n// @version      9.1\n// ==/UserScript==\n(function() {\n    const ourTwitchAdSolutionsVersion = 40;\n})();\n";
   const info = inspectUserscript(enc(good));
   assert(info.version === "9.1" && info.conflictVersion === 40 && info.warnings.length === 0, "parsed");
   throws(() => inspectUserscript(enc(good.replace(/\n/g, "\r\n"))), "CR bytes");
   throws(() => inspectUserscript(enc("<html>404</html>")), "==UserScript== header");
-  throws(() => inspectUserscript(enc(good.replace("(video-swap-new)", "(vaft)"))), "unexpected @name");
+  throws(() => inspectUserscript(enc(good.replace("(vaft)", "(video-swap-new)"))), "unexpected @name");
   throws(() => inspectUserscript(enc(good.replace("9.1", "9.1; evil"))), "unexpected @version");
   throws(() => inspectUserscript(enc(good.replace("ourTwitchAdSolutionsVersion = 40", "x = 1"))), "ourTwitchAdSolutionsVersion not found");
   throws(() => inspectUserscript(new Uint8Array([0x2f, 0x2f, 0xff, 0xfe])), "not valid UTF-8");
   throws(() => inspectUserscript(new Uint8Array(0)), "empty");
   assert(inspectUserscript(enc(good), { repo: "someone/Fork" }).warnings.length === 1, "other upstream is a warning");
-  assert(inspectUserscript(enc(good.replace("pixeltris", "someone"))).warnings.length === 1, "other namespace is a warning");
+  assert(inspectUserscript(enc(good.replace("Helli24", "someone"))).warnings.length === 1, "other namespace is a warning");
   throws(() => makePin({ repo: "a/b", path: "p", commit: "master", commitDate: "", version: "1", conflictVersion: 1, sha256: "", bytes: 0 }), "40-hex");
 });
 
@@ -88,7 +88,11 @@ Deno.test("scanUserscript: the shipped file has exactly the two shapes the gate 
   assert(scan.innerHtmlWrites === 1 && scan.innerHtmlNotAllowed.length === 0, "one allowed innerHTML write");
   assert(scan.newFunction === 0 && scan.documentWrite === 0 && scan.importScripts === 0 && scan.extensionApi === 0 && scan.beaconRtcGeo === 0, "no other gated API");
   assert(scan.gateMarkersMissing.length === 0, "gate markers present");
-  assert(scan.hosts.every((h) => /(^|\.)(twitch\.tv|ttvnw\.net)$/.test(h)), "hosts: " + scan.hosts.join(","));
+  // Hosts outside Twitch: the script's repository page (a console text) and
+  // its update check, which src/twitch-vendor-prelude.js switches off
+  // (test/twitch-vendor-prelude.test.js). Nothing else.
+  const offTwitch = scan.hosts.filter((h) => !/(^|\.)(twitch\.tv|ttvnw\.net)$/.test(h));
+  assert(offTwitch.sort().join() === "github.com,raw.githubusercontent.com", "hosts: " + scan.hosts.join(","));
   const bad = scanUserscript("eval(x);\nel.innerHTML = y;\nnew Function(z);\n// eval(workerString) in a comment still counts\nfetch('https://evil.example/a');\n");
   assert(bad.evalNotAllowed.join() === "1" && bad.innerHtmlNotAllowed.join() === "2" && bad.newFunction === 1, "flagged lines");
   assert(bad.hosts.join() === "evil.example" && bad.gateMarkersMissing.length === 2, "hosts and markers");

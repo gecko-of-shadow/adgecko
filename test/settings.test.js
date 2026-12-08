@@ -492,13 +492,20 @@ Deno.test({
     assert(!/window\.postMessage\(|addEventListener\("message"/.test(src), "flags.js window channel");
     const yt = read("youtube.js");
     assert(/FLAGS\[id\] !== false/.test(yt), "youtube.js fails open");
-    for (const v of ["src/vendor/video-swap-new.user.js", "src/vendor/ubo-youtube.js", "src/vendor/ubo-youtube-isolated.js"]) {
+    for (const v of ["src/vendor/vaft.user.js", "src/vendor/ubo-youtube.js", "src/vendor/ubo-youtube-isolated.js"]) {
       const t = Deno.readTextFileSync(new URL("../" + v, import.meta.url));
       assert(!t.includes("gk-p1") && !t.includes("gk-f1"), "no flag checks in vendored " + v);
     }
     // Every frame a page-world consumer runs in also gets flags.js.
+    // src/twitch-vendor-prelude.js is no consumer: it sets one option of the
+    // vendored Twitch script and must run whenever that script runs. The
+    // vendored script has no switch (twitchPlayer, apply "always"), so the
+    // prelude takes no flag either (test/twitch-vendor-prelude.test.js).
+    const noFlagFile = (j) => j.startsWith("src/vendor/") || j === "src/twitch-vendor-prelude.js";
+    const prelude = read("twitch-vendor-prelude.js");
+    assert(!prelude.includes("gk-p1") && !prelude.includes("gk-f1") && !/window\.postMessage\(|addEventListener\(/.test(prelude), "the Twitch prelude takes no flag and listens to nothing");
     const flagFrames = manifest.content_scripts.filter((c) => c.js.includes("src/settings/flags.js"));
-    for (const cs of manifest.content_scripts.filter((c) => c.world === "MAIN" && c.js.some((j) => !j.startsWith("src/vendor/")))) {
+    for (const cs of manifest.content_scripts.filter((c) => c.world === "MAIN" && c.js.some((j) => !noFlagFile(j)))) {
       const covering = flagFrames.filter((fl) => cs.matches.every((m) => fl.matches.includes(m)));
       assert(covering.length && covering.every((fl) => (!cs.all_frames || fl.all_frames) && (!cs.match_about_blank || fl.match_about_blank) && (!cs.match_origin_as_fallback || fl.match_origin_as_fallback)) &&
         covering.every((fl) => JSON.stringify((fl.exclude_matches || []).slice().sort()) === JSON.stringify((cs.exclude_matches || []).slice().sort())),

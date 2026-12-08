@@ -5,8 +5,8 @@
 <img src="icons/icon128-working.png" width="128" height="128" alt="Adgecko icon: a neon purple gecko head on a dark rounded square, its tongue snapping a cluster of pixel squares (an ad)">
 
 **A Chrome extension (Manifest V3) that blocks ads on Twitch, YouTube, Kick and other websites, blocks known malware sites, and stops pages from copying shell commands into your clipboard.**<br>
-Current version: 0.3.10. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
-Get it: download `adgecko-0.3.10.zip` from the newest release, [Adgecko 0.3.10](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.10). Then load it into Chrome (see [Install](#install)).
+Current version: 0.3.11. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
+Get it: download `adgecko-0.3.11.zip` from the newest release, [Adgecko 0.3.11](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.11). Then load it into Chrome (see [Install](#install)).
 
 [Features](#features) · [Install](#install) · [How to use](#how-to-use) · [Privacy and permissions](#privacy-and-permissions) · [Troubleshooting](#troubleshooting) · [Development](#development) · [License](#license-and-brand)
 
@@ -24,7 +24,7 @@ Get it: download `adgecko-0.3.10.zip` from the newest release, [Adgecko 0.3.10](
 
 - ❌ Phishing pages are blocked only when a public list names them. Chrome's Safe Browsing stays your main phishing protection.
 - ❌ Ads that are part of the video itself still play (for example, a sponsor read).
-- ❌ On Twitch, the picture can drop to lower quality for a moment during an ad break. When no ad-free copy of the stream is available, the picture can go black for the length of the ad break, and the player can reload more than one time. Seen on 2026-12-07; see Known problems of 0.3.10 in the [Changelog](CHANGELOG.md).
+- ❌ On Twitch, the picture can drop to lower quality for a moment during an ad break. When no ad-free copy of the stream is available, the picture stops on the last frame, with a loading circle, for the length of the ad break (seen: about 100 s), and a notice in the player says why. No ad plays. Seen on 2026-12-07; see Known problems of 0.3.11 in the [Changelog](CHANGELOG.md).
 - ❌ On Kick, some ads still play. Adgecko skips an ad only when it can do that safely.
 - ❌ YouTube Music and YouTube Kids are not covered.
 - ⏳ On YouTube, a video can show a loading spinner for 4 to 12 seconds before it plays. YouTube sets this wait when the ad is removed. [Details](docs/youtube-slow-start.md)

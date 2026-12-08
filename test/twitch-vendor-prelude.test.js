@@ -1,0 +1,89 @@
+// The Twitch prelude (src/twitch-vendor-prelude.js) and the reason it exists:
+// the vendored stream script asks raw.githubusercontent.com for a version file
+// unless the page's localStorage holds twitchAdSolutions_updateCheck=false.
+// The vendored file is frozen and is not changed, so the option is set by a
+// file that runs right before it.
+import manifest from "../manifest.json" with { type: "json" };
+import prelude from "../src/twitch-vendor-prelude.js" with { type: "text" };
+import vendor from "../src/vendor/vaft.user.js" with { type: "text" };
+
+function assert(c, l) { if (!c) throw new Error(l || "assertion failed"); }
+
+const KEY = "twitchAdSolutions_updateCheck";
+const CACHE = "twitchAdSolutions_updateCheckCache";
+
+function storage(initial = {}) {
+  const map = new Map(Object.entries(initial));
+  return {
+    map,
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => { map.set(k, String(v)); },
+    removeItem: (k) => { map.delete(k); },
+  };
+}
+const broken = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); }, removeItem() { throw new Error("blocked"); } };
+
+Deno.test("prelude: it turns the update check of the vendored script off and removes an old answer", () => {
+  const ls = storage({ [CACHE]: '{"checkedAt":1,"internal":999,"version":"x"}', other: "kept" });
+  new Function("localStorage", prelude)(ls);
+  assert(ls.map.get(KEY) === "false", "option set");
+  assert(!ls.map.has(CACHE), "old answer removed");
+  assert(ls.map.get("other") === "kept" && ls.map.size === 2, "no other key is touched");
+  // A second run changes nothing.
+  let writes = 0;
+  const again = { ...ls, setItem: (k, v) => { writes++; ls.setItem(k, v); } };
+  new Function("localStorage", prelude)(again);
+  assert(writes === 0 && ls.map.get(KEY) === "false", "no second write");
+});
+
+Deno.test("prelude: a page without storage gives no error, and the file adds no global and sends no request", () => {
+  new Function("localStorage", prelude)(broken);
+  const code = prelude.split("\n").filter((l) => !l.trimStart().startsWith("//")).join("\n");
+  assert(!/\bwindow\.|\bglobalThis\.|\bself\./.test(code), "no global");
+  assert(!/\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|\bchrome\.|\bbrowser\./.test(code), "no request and no extension API");
+  assert(!/\beval\s*\(|new Function|innerHTML|document\./.test(code), "no eval and no DOM use");
+});
+
+Deno.test("manifest: the prelude is listed right before the vendored script, in the same entry", () => {
+  const entry = manifest.content_scripts.find((c) => (c.js || []).includes("src/vendor/vaft.user.js"));
+  assert(entry, "Twitch entry");
+  assert(JSON.stringify(entry.js) === JSON.stringify(["src/twitch-vendor-prelude.js", "src/vendor/vaft.user.js"]), "order: " + entry.js);
+  assert(entry.world === "MAIN" && entry.run_at === "document_start" && entry.all_frames === true, "same world, time and frames as the vendored script");
+  const others = manifest.content_scripts.filter((c) => c !== entry && (c.js || []).includes("src/twitch-vendor-prelude.js"));
+  assert(others.length === 0, "listed one time");
+});
+
+// checkForUpdate is cut out of the vendored text and run with stubs.
+function updateCheck(localStorage) {
+  const start = vendor.indexOf("    const UpdateCheckUrl = ");
+  const end = vendor.indexOf("    checkForUpdate();", start);
+  assert(start !== -1 && end > start, "vendor slice for the update check");
+  const calls = [];
+  const fetch = (url, init) => { calls.push({ url, init }); return Promise.resolve({ status: 200, json: () => Promise.resolve({ internal: 1, version: "1" }) }); };
+  const quiet = { log() {} };
+  const run = new Function("localStorage", "window", "fetch", "console", "ourTwitchAdSolutionsVersion", vendor.slice(start, end) + "\nreturn checkForUpdate();");
+  return run(localStorage, {}, fetch, quiet, 123).then(() => calls);
+}
+
+Deno.test("vendored update check: with the option of the prelude no request is sent; without it one request goes to raw.githubusercontent.com", async () => {
+  const off = storage();
+  new Function("localStorage", prelude)(off);
+  assert((await updateCheck(off)).length === 0, "option set: no request");
+  assert((await updateCheck(broken)).length === 0, "no storage: no request");
+  const on = await updateCheck(storage());
+  assert(on.length === 1 && on[0].url === "https://raw.githubusercontent.com/Helli24/TwitchAdSolutions/master/vaft/version.json", "without the option the vendored script asks for the version file");
+  assert(on[0].init && on[0].init.credentials === "omit", "that request carries no credentials");
+});
+
+Deno.test("vendored script: the update check is its only address outside Twitch", () => {
+  const code = vendor.split("\n").filter((l) => !l.trimStart().startsWith("//"));
+  const hosts = new Set();
+  for (const l of code) for (const m of l.matchAll(/https?:\/\/([^\s"'`/]+)/g)) hosts.add(m[1].toLowerCase());
+  const outside = [...hosts].filter((h) => !/(^|\.)(twitch\.tv|ttvnw\.net)$/.test(h)).sort();
+  // github.com is in the text of the update notice only (a console line).
+  assert(JSON.stringify(outside) === JSON.stringify(["github.com", "raw.githubusercontent.com"]), "hosts outside Twitch: " + outside.join(", "));
+  assert(code.filter((l) => l.includes("raw.githubusercontent.com")).length === 1, "one line names raw.githubusercontent.com");
+  const fetchLines = code.filter((l) => /UpdateCheckUrl/.test(l));
+  assert(fetchLines.length === 2 && fetchLines.some((l) => l.includes("fetch)(UpdateCheckUrl")), "the address is used by the update check only");
+  assert(vendor.includes("if (localStorage.getItem('" + KEY + "') === 'false') {"), "the option name is the one the prelude sets");
+});

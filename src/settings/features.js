@@ -41,7 +41,7 @@
     { id: "threatTier", label: "Block known malware hosts (threat lists)", layer: "dnr", default: true, apply: "live", perSite: false, sites: ["all"] },
     { id: "threatFeed", label: "Signed threat feed (off = Pause threat feed)", layer: "dnr", default: true, apply: "live", perSite: false, sites: ["all"] },
     { id: "cosmetic", label: "Hide leftover ad boxes", layer: "isolated", default: true, apply: "live", perSite: true, sites: ["ordinary"], scripts: ["src/cosmetic.js"] },
-    { id: "twitchPlayer", label: "Twitch: ad-free stream swap (vendored)", layer: "main", default: true, apply: "always", perSite: false, sites: ["twitch.tv"], scripts: ["src/vendor/video-swap-new.user.js"] },
+    { id: "twitchPlayer", label: "Twitch: ad-free stream swap (vendored)", layer: "main", default: true, apply: "always", perSite: false, sites: ["twitch.tv"], scripts: ["src/twitch-vendor-prelude.js", "src/vendor/vaft.user.js"] },
     { id: "twitchDisplay", label: "Twitch: hide display ads (browse banners, ad video beside the stream)", layer: "isolated", default: true, apply: "live", perSite: true, sites: ["twitch.tv"], scripts: ["src/twitch-directory-ads.js"] },
     { id: "youtubeScriptlets", label: "YouTube: uBlock Origin scriptlets (vendored)", layer: "main", default: true, apply: "always", perSite: false, sites: ["youtube.com"], scripts: ["src/vendor/ubo-youtube.js", "src/vendor/ubo-youtube-isolated.js"] },
     { id: "youtubeWatchdog", label: "YouTube: reload a stuck video start", layer: "main", default: true, apply: "live", perSite: true, sites: ["youtube.com"], scripts: ["src/youtube.js"] },
