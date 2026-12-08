@@ -99,7 +99,7 @@ export function loadFirefoxBackground(opts = {}) {
     },
     action: {
       setIcon(_o, cb) { if (cb) cb(); },
-      setTitle() {},
+      setTitle(_o, cb) { if (cb) cb(); return cb ? undefined : Promise.resolve(); },
       setBadgeText(o, cb) { button.badge.push(o); if (o.tabId === undefined) button.text = o.text; if (cb) cb(); return cb ? undefined : Promise.resolve(); },
       setBadgeBackgroundColor(_o, cb) { if (cb) cb(); return cb ? undefined : Promise.resolve(); },
       getBadgeText(_o, cb) { if (cb) cb(""); },
