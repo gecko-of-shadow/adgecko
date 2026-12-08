@@ -5,8 +5,8 @@
 <img src="icons/icon128-working.png" width="128" height="128" alt="Adgecko icon: a neon purple gecko head on a dark rounded square, its tongue snapping a cluster of pixel squares (an ad)">
 
 **A Chrome extension (Manifest V3) that blocks ads on Twitch, YouTube, Kick and other websites, blocks known malware sites, and stops pages from copying shell commands into your clipboard.**<br>
-Current version: 0.3.17. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
-Get it: download `adgecko-0.3.17.zip` from the newest release, [Adgecko 0.3.17](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.17). Then load it into Chrome (see [Install](#install)).
+Current version: 0.3.20. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
+Get it: download `adgecko-0.3.20.zip` from the newest release, [Adgecko 0.3.20](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.20). Then load it into Chrome (see [Install](#install)).
 
 [Features](#features) · [Install](#install) · [How to use](#how-to-use) · [Privacy and permissions](#privacy-and-permissions) · [Troubleshooting](#troubleshooting) · [Development](#development) · [License](#license-and-brand)
 
@@ -15,7 +15,7 @@ Get it: download `adgecko-0.3.17.zip` from the newest release, [Adgecko 0.3.17](
 ## Features
 
 - ✅ Blocks video ads on Twitch, YouTube and Kick (see the limits below).
-- ✅ Blocks ads on other websites with public ad lists, and hides the empty boxes that the ads leave behind. Since 0.3.17 the list filters for one address on a site (not only for a whole domain) block too, and so do the lists' exceptions that keep sites working: about 16,000 more rules from EasyList, uBlock Origin and AdGuard, in the package. [Details](docs/how-it-works.md#other-websites)
+- ✅ Blocks ads on other websites with public ad lists, and hides the empty boxes that the ads leave behind. Since 0.3.17 the list filters for one address on a site (not only for a whole domain) block too, and so do the lists' exceptions that keep sites working: about 16,000 more rules from EasyList, uBlock Origin and AdGuard, in the package. Since 0.3.20 a short list of Adgecko's own exceptions keeps a site's own files loading where a hosts list blocked them (found by a check of popular sites). [Details](docs/how-it-works.md#other-websites)
 - ✅ Blocks the ad pages that pop-unders and forced redirects open (common on adult, streaming and download sites), when the ad lists name the ad host. The tab can still open, but it shows Chrome's "blocked by an extension" page in place of the ad. [Details](docs/how-it-works.md#other-websites)
 - ✅ Blocks sites that public malware lists name as known-bad, on every page, without blocking the servers of Twitch, YouTube and Kick themselves. [Details](docs/threat-tier.md)
 - ✅ Stops pages from putting a shell command into your clipboard (the "paste this into Run to verify you" trick).
@@ -28,7 +28,7 @@ Get it: download `adgecko-0.3.17.zip` from the newest release, [Adgecko 0.3.17](
 - ❌ Subscriber walls stay ("subscribe to read", "you have reached your limit"). Adgecko does not unlock paid content. A "turn off your ad blocker" message that is part of the article text, and not a box over the page, also stays.
 - ❌ Ads that are part of the video itself still play (for example, a sponsor read).
 - ❌ A pop-under tab is not closed for you, and a pop-under that goes to an ad host that no list names still opens. The pop-up guard stops some of these before the tab opens (not a pop-under that a click on a link or a button opens).
-- ❌ On Twitch, an ad break can pause the stream one or two times near its start (seen: 4 to 12 seconds each), and the picture can drop to lower quality for a moment. Then the live stream plays on (since 0.3.16; seen in real ad breaks on 2026-12-08, not signed in). When an ad break starts in about the first minute after you open a channel (about the first five minutes on a channel that starts every stream with an ad), the picture stops on the last frame, with a loading circle, until the ad break ends, and a notice in the player says why. No ad plays. See Known limits of 0.3.16 in the [Changelog](CHANGELOG.md).
+- ❌ On Twitch, an ad break can still pause the stream for a few seconds near its start, and the picture can drop to lower quality for a moment. Then the live stream plays on (since 0.3.16; since 0.3.18 with fewer pauses: none in 3 real ad breaks on 2026-12-08, not signed in, where 0.3.16 paused 4 to 6 seconds). When you open a channel while its ad break is running, or a break starts in about the first 20 seconds (about the first five minutes on a channel that starts every stream with an ad), the picture stops on the last frame, with a loading circle, until the ad break ends, and a notice in the player says why. No ad plays. See Known limits of 0.3.16, 0.3.18 and 0.3.19 in the [Changelog](CHANGELOG.md).
 - ❌ On Kick, some ads still play. Adgecko skips an ad only when it can do that safely.
 - ⏳ YouTube Music and YouTube Kids: since 0.3.13 the uBlock Origin YouTube scripts also run on `music.youtube.com` and `www.youtubekids.com` and remove the ads from the player data. UNVERIFIED in Chrome. YouTube Studio and YouTube TV are not covered.
 - ⏳ On YouTube, a video can show a loading spinner for 4 to 12 seconds before it plays. YouTube sets this wait when the ad is removed. [Details](docs/youtube-slow-start.md)

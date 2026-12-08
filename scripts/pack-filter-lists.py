@@ -129,6 +129,12 @@ def load_url_rule_sources() -> OrderedDict:
             if "url" in entry:
                 raise ValueError(f"{name} is a list of the list tier; it takes its url from SOURCES")
             continue
+        if entry.get("file"):
+            # This project's own exceptions list: read from the repository by
+            # scripts/pack-url-rules.mjs; nothing is downloaded.
+            if "url" in entry:
+                raise ValueError(f"URL-rule list {name} has both a file and a url")
+            continue
         missing = [k for k in ("url", "role", "license") if not entry.get(k)]
         if missing:
             raise ValueError(f"URL-rule list {name} has no {', '.join(missing)} in {URL_RULE_TABLE.name}")

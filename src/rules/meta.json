@@ -178,10 +178,10 @@
   },
   "list_input": "local copies of the list addresses (--lists-from)",
   "url_rules": {
-    "rules": 16294,
+    "rules": 16297,
     "block": 11444,
-    "allow": 4850,
-    "bytes": 2232066,
+    "allow": 4853,
+    "bytes": 2232465,
     "lists": {
       "easylist": {
         "rules": "all",
@@ -245,9 +245,16 @@
         "allow": 472,
         "covered_by_domain_block": 0,
         "dropped_by_guard": 0
+      },
+      "adgecko_exceptions": {
+        "rules": "exceptions",
+        "block": 0,
+        "allow": 3,
+        "covered_by_domain_block": 0,
+        "dropped_by_guard": 0
       }
     }
   },
-  "general_network_rules_total": 19063,
-  "general_network_merged_at_utc": "2026-12-08T04:27:19Z"
+  "general_network_rules_total": 19066,
+  "general_network_merged_at_utc": "2026-12-08T07:42:52Z"
 }

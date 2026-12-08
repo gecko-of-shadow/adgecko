@@ -91,10 +91,32 @@ Breaks that the pool did not cover:
 
 Channels with prerolls, with the code of this release, 4 channels: the trial session was clean at its second read on each channel, and so were the 19 others (80 of 80). The pool was full 4.5 to 5 minutes after the channel was opened. Break H is the one midroll that was seen on such a channel with the real player.
 
+### With 0.3.18: low-latency hints, an earlier start
+
+What changed, and why. (1) Twitch's player asks for its master playlist with `fast_bread=true` (low latency). Then each media playlist ends with two `#EXT-X-TWITCH-PREFETCH` lines: the addresses of the next two segments, before they are finished. Raw requests on 2026-12-08: with `fast_bread=true` two such lines, without it none. The address of a segment (without its query) was the same in each session of a channel for the same segment number; only the playlists get the ads. In 0.3.16 the pool asked without `fast_bread` and took such lines out. Since 0.3.18 it copies the player's value and keeps them, so each pool read gives the player about 4 s more of live video. (2) The pool starts after 3 clean playlist requests of the player (about 6 s) instead of 10, and prepares two sessions at a time until it has 10. (3) A session read in the 12 s before a break is not used in that break.
+
+Test, 2026-12-08 from 06:22 UTC, same method as above: three channels, each in two windows side by side, one with the 0.3.18 prelude and one with the 0.3.16 prelude. Two more windows opened two of the channels again each 100 s with 0.3.18, to catch breaks in the first minute.
+
+| Break | Length with marker tail | 0.3.18: clean reads, pauses of 3 s or more | 0.3.16 in the same break |
+|---|---|---|---|
+| I | 154 s | 20, none | 20 reads, one pause of 6 s at the start |
+| J | 108 s | 17, none | 19 reads, two pauses: 4 s at the start, 6 s at +63 s |
+| K | 104 s | 15, none | 16 reads, one pause of 4 s at the start |
+
+- Each pool read of 0.3.18 had the two hints. No notice and no player reload in any window.
+- The pool was full 34 to 38 s after a channel was opened (0.3.16: 56 to 58 s).
+- The first minute: the two extra windows opened their channels again about 40 times in 40 minutes. Two breaks came, both 1 s after an opening, on the same channel, while the windows that had been open longer on that channel had no break: Twitch gave the new viewer an ad pod of its own (labelled midroll, 4 ads). The pool had no session yet; the picture stopped for 87 and 56 s with the notice, as before. No break began 10 to 60 s after an opening, so the earlier start is shown by the model (`test/twitch-break-pool.test.js`) and by the time to a full pool, not yet in a real break.
+- After the second of these breaks the console showed many short "ad break on" and "ad break over after 0 s" lines for about 15 s: the vendored script had found a clean backup, so clean and ad playlists came in turn. The picture was not changed by it. Fixed in 0.3.19: an ad playlist that lists only ads of the break that just ended, or a later ad of its pod (before the pod's end that Twitch told), starts no new break. The ids of the ads (`#EXT-X-DATERANGE:ID="stitched-ad-..."`) were the same in each session of the channel, also in sessions made with raw requests, so a pod has the same ids for every viewer.
+- Later the same morning (from 08:02 UTC), four windows opened two channels again each 100 s, two as the same viewer each time and two as a new viewer (a new browser profile) each time:
+  - A break began 23 s after an opening, in both windows of that channel. 0.3.18 had 7 sessions then and gave 7 clean reads through the break of 108 s; the picture paused one time, for 8 and 10 s, at +30 s. With 0.3.16 there was no pool at 23 s, so the picture would have stopped for the break (as in the 8 earlier cases of section 6).
+  - A break 86 s after an opening (both windows of the other channel): 18 clean reads through 120 s, no pause.
+  - With the code of 0.3.19, from 08:35 UTC: breaks 40 s and 81 s after an opening were covered (17 to 20 sessions; no pause, and one of 4 s). A break 24 s after an opening was covered from 13 sessions without a pause; one 19 s after an opening found only 3 sessions, and the picture stopped for 18 s and later 30 s. In two windows opened during a channel's break window, the vendored script handled the break, and more than 70 ad playlists of that pod afterwards started no new break (the fix of 0.3.19).
+  - Two windows opened their channel 110 s after a break of that channel began (the break had just ended for the windows that played it). Both got an ad pod at once, as the same viewer and as a new viewer. At that moment 3 new sessions made by raw requests without any identity had ads too, in each read for 37 s (6 of 6 sessions in two probes). So an ad at the moment of opening is the break window of the channel, not an ad for one viewer, and no session made at that moment is clean. Nothing on the client side can cover it.
+
 ## 7. Limits
 
 - Each measurement is from one day, one connection, and a browser that was not signed in. Twitch can change these rules at any time. If a prepared session has ads on its first read two times in a row, the pool stops for that break, and the vendored script handles the break as before.
-- A break that starts in the first minute after a channel is opened finds no pool, or a small one. The vendored script handles it as before. On a channel with prerolls this time is about five minutes.
+- A break that starts in the first minute after a channel is opened finds no pool, or a small one. The vendored script handles it as before. On a channel with prerolls this time is about five minutes. Since 0.3.18 the pool starts after about 6 s, has about 10 sessions 15 to 20 s after the channel is opened and 20 after about 36 s; a break that starts at the moment a viewer joins cannot be covered.
 - The pool asks Twitch for 20 sessions in 40 s (three requests each), and again each 8 minutes. In the tests, 8 windows did this at the same time from one connection, in several runs, and Twitch refused no request. A limit of Twitch for token requests is not known. After a failed request the pool waits 30 s, then twice as long after each further failure, up to 8 minutes.
 - UNVERIFIED in Chrome: the installed build, and a signed-in viewer.
 

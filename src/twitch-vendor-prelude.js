@@ -57,9 +57,11 @@
     const MARKS = ["stitched-ad", "EXT-X-CUE-OUT", "twitch-stitched", 'EXT-X-DATERANGE:CLASS="twitch-maf-ad"', 'EXT-X-DATERANGE:CLASS="twitch-trigger"'];
     // Stream parameters of the player's own request that say which renditions
     // it wants. Nothing that names the viewer or the viewer's session is copied.
-    const KEEP = ["platform", "allow_source", "allow_audio_only", "playlist_include_framerate", "supported_codecs", "transcode_mode", "multigroup_video", "cdm", "player_backend", "reassignments_supported"];
+    const KEEP = ["platform", "allow_source", "allow_audio_only", "playlist_include_framerate", "supported_codecs", "transcode_mode", "multigroup_video", "cdm", "player_backend", "reassignments_supported", "fast_bread"];
     const SIZE = 20;          // prepared sessions
-    const WATCH = 10;         // clean playlist requests (about 20 s) before the first session is prepared
+    const WATCH = 3;          // clean playlist requests (about 6 s) before the first session is prepared
+    const EARLY = 10;         // up to this many sessions, two are prepared at the same time
+    const RECENT = 12000;     // a session read this short a time before the break counts as playing: not used
     const TTL = 480000;       // a prepared session is replaced after 8 minutes
     const TAIL = 32000;       // Twitch lists the ad markers about 30 s longer than the ads
     const GAP_MIN = 6000;     // shortest time between two reads from the pool
@@ -81,13 +83,15 @@
     let known = new Map();    // playlist address of the player -> rendition
     let ready = [];           // prepared sessions: { born, urls: rendition -> address, used, again }
     let clean = 0;            // clean playlist requests of the player
-    let busy = false;         // a session is being prepared
+    let busy = 0;             // sessions being prepared or read a second time now
     let told = false;         // the console line for a full pool was written
     let proven = false;       // on this channel a session that started with an ad was clean at its second read
     let hold = 0;             // no session is prepared before this time
     let fails = 0;            // failed tries in a row
     let anchor = null;        // numbers and times of the player's last clean playlist
     let ads = null;           // the running break
+    let gone = new Set();     // the ids of the ads of the last break
+    let goneEnd = 0;          // the end of the last break's pod, as Twitch told it
     let turn = 0;             // changes with the channel: a late answer for the old one is dropped
 
     // rendition -> playlist address, from a master playlist. A rendition is
@@ -118,6 +122,14 @@
       return { seq: Number(seq[1]), first, last, step };
     }
 
+    // The ids of the ads that a playlist lists.
+    function adIds(text) {
+      return text.split("\n")
+        .filter((l) => l.startsWith("#EXT-X-DATERANGE") && l.includes("stitched-ad"))
+        .map((l) => (/DATERANGE:ID="([^"]+)"/.exec(l) || [])[1])
+        .filter(Boolean);
+    }
+
     // Time from this playlist's newest segment to the end of the break, from
     // the first ad the playlist lists. Twitch tells the length of the pod.
     function rest(text) {
@@ -134,11 +146,12 @@
       return 180000 + TAIL;
     }
 
-    // A playlist of a prepared session, made to follow the player's own one:
-    // no hints for segments to come (they are old at the next request), and
-    // the player's segment numbers if this session counts in another way.
+    // A playlist of a prepared session, made to follow the player's own one: the
+    // player's segment numbers if this session counts in another way. Its hints at
+    // the next two segments stay (low latency): a segment file is the same for each
+    // session, so they bring the player 4 s of live video more before the next read.
     function fit(text) {
-      let out = text.split("\n").filter((l) => !l.startsWith("#EXT-X-TWITCH-PREFETCH")).join("\n");
+      let out = text;
       const mine = shape(out);
       if (anchor && mine) {
         const shift = anchor.seq + Math.round((mine.first - anchor.first) / anchor.step) - mine.seq;
@@ -163,6 +176,8 @@
         fails = 0;
         anchor = null;
         ads = null;
+        gone = new Set();
+        goneEnd = 0;
         turn++;
       }
       base = url.origin + url.pathname;
@@ -184,7 +199,7 @@
 
     // One new session: token without account, master playlist, one read.
     async function prepare() {
-      busy = true;
+      busy++;
       const mine = turn;
       try {
         const body = {
@@ -213,13 +228,13 @@
       } catch {
         if (mine === turn) hold = afterFail();
       } finally {
-        busy = false;
+        busy--;
       }
     }
 
     // The second read of a session that started with an ad.
     async function reread(session) {
-      busy = true;
+      busy++;
       const mine = turn;
       const drop = () => { ready = ready.filter((s) => s !== session); };
       try {
@@ -243,7 +258,7 @@
           hold = afterFail();
         }
       } finally {
-        busy = false;
+        busy--;
       }
     }
 
@@ -252,6 +267,8 @@
       const t = now();
       if (ads) {
         say("ad break over after " + Math.round((t - ads.at) / 1000) + " s: " + (ads.reads ? "live stream shown from " + ads.reads + " prepared streams" : "no prepared stream was used"));
+        gone = ads.ids;
+        goneEnd = ads.end;
         ads = null;
         ready = [];
         told = false;
@@ -262,13 +279,23 @@
       ready = ready.filter((s) => t - s.born < TTL);
       if (clean < WATCH || busy) return;
       const due = ready.find((s) => s.again && t >= s.again);
-      if (due) reread(due);
-      else if (t >= hold && ready.length < SIZE) prepare();
+      if (due) {
+        reread(due);
+        return;
+      }
+      if (t < hold || ready.length >= SIZE) return;
+      // Two at a time while the pool is small, once a session of this channel was clean at once.
+      const two = ready.length + 2 <= EARLY && ready.some((s) => !s.again);
+      prepare();
+      if (two) prepare();
     }
+
+    // A session for this break: not spent, and not read in the last seconds before it.
+    const usable = (rendition) => (s) => free(rendition)(s) && s.born < ads.at - RECENT;
 
     // Time to wait between two reads, so that the unused sessions last to the end.
     function gap(t, rendition) {
-      const left = ready.filter(free(rendition)).length;
+      const left = ready.filter(usable(rendition)).length;
       if (!left || t >= ads.end) return GAP_MAX;
       return Math.min(GAP_MAX, Math.max(GAP_MIN, (ads.end - t) / left));
     }
@@ -276,7 +303,7 @@
     // The next unused session, read one time. Null: nothing to show from the pool.
     async function take(rendition) {
       for (let tries = 0; tries < 2; tries++) {
-        const session = ready.find(free(rendition));
+        const session = ready.find(usable(rendition));
         if (!session) return null;
         session.used = true;
         let text;
@@ -309,11 +336,19 @@
     // An ad playlist of the player. Answer: the text to show, or null for the player's own.
     async function onAds(rendition, text) {
       const t = now();
+      const ids = adIds(text);
       if (!ads) {
-        ads = { at: t, end: t + rest(text), shown: new Map(), waiting: new Map(), reads: 0, bad: 0, off: false };
-        say("ad break on " + channel + ", about " + Math.round((ads.end - t - TAIL) / 1000) + " s of ads: " + ready.filter(free()).length + " prepared streams");
+        // The break that just ended, still listed by the player's session while the vendored
+        // script plays a clean backup: its ads, or a later ad of its pod. No new break.
+        if (ids.length && (t < goneEnd || ids.every((id) => gone.has(id)))) {
+          for (const id of ids) gone.add(id);
+          return null;
+        }
+        ads = { at: t, end: t + rest(text), shown: new Map(), waiting: new Map(), reads: 0, bad: 0, off: false, ids: new Set() };
+        say("ad break on " + channel + ", about " + Math.round((ads.end - t - TAIL) / 1000) + " s of ads: " + ready.filter(usable()).length + " prepared streams");
       }
       const mine = ads;
+      for (const id of ids) mine.ids.add(id);
       if (mine.off) return null;
       const shown = mine.shown.get(rendition);
       if (shown && t - shown.at < gap(t, rendition)) return shown.text;
