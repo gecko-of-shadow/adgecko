@@ -24,7 +24,7 @@ Last update: 2026-12-08, Twitch session (the break pool; release 0.3.16).
 
 ### F. Firefox build (`docs/firefox.md`)
 
-1. Run `scripts/firefox-smoke.mjs --idle` in a real Firefox and record the result in `docs/firefox.md` section 6. Correct what fails. The owner's PC has Firefox 161 since 2026-12-08.
+1. Done 2026-12-08: `scripts/firefox-smoke.mjs --idle`, 17 of 17 in Firefox 161 on the owner's PC (`docs/firefox.md` section 6). Open: run it once more to confirm that no request of the test Firefox leaves the machine (`network.proxy.failover_direct` off since then).
 2. By hand in that Firefox: the popup, the settings page, a list refresh, Twitch, YouTube and Kick playback, and the website permission switched off (the "!" and its panel).
 3. In that Firefox, on YouTube: a video starts with no ad, and the status message counts rewrites (`responses.rewritten`). The response rewriting is built (`firefox/src/responses.js`), checked only on the model.
 4. In that Firefox: script control in its three modes (the smoke script checks them on its own pages), the address-bar panel, and a NoScript import. Then on real sites in balanced mode: a shop checkout, a sign-in with Google or Microsoft, a captcha, an embedded YouTube video.
