@@ -217,7 +217,7 @@ Deno.test("stream display ad: a file video outside the stream box is an ad video
   assert(api.adSlotVideoHost(fakeVideo(OTHER, { container: shown, inStreamBox: true })) === "", "a video in the box of the stream is never an ad");
   assert(api.adSlotVideoHost(fakeVideo(STREAM_SRC, { container: shown })) === "", "a blob: video (MediaSource) is never an ad");
   assert(api.adSlotVideoHost(fakeVideo("", { container: shown })) === "", "no file address");
-  for (const src of ["https://clips.twitch.tv/a.mp4", "https://production.assets.clips.twitchcdn.net/a.mp4", "https://video-weaver.fra02.hls.ttvnw.net/a.ts", "https://static-cdn.jtvnw.net/a.mp4"]) {
+  for (const src of ["https://clips.twitch.tv/a.mp4", "https://twitchcdn.net/a.mp4", "https://video-edge-o2q4s6.pop01.abs.hls.ttvnw.net/a.ts", "https://static-cdn.jtvnw.net/a.mp4"]) {
     assert(api.adSlotVideoHost(fakeVideo(src, { container: shown })) === "", "a file from a stream-site host is never an ad: " + src);
     assert(api.isAdVideo(fakeVideo(src, { container: shown })) === false, "not an ad video: " + src);
   }
