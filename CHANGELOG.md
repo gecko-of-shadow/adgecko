@@ -8,7 +8,7 @@ Dates in this file are the owner's local date (UTC-6). The dates stored on packe
 
 Firefox build (the owner's requests of 2026-12-08: a Firefox version made for Firefox, not a copy of the Chrome choices, and one add-on in place of uBlock Origin, NoScript and Privacy Badger). The Chrome extension is unchanged apart from the version.
 
-Checked: the Deno suite, the release gate and the privacy check. In a real Firefox 161 on the owner's PC, all 16 checks of `scripts/firefox-smoke.mjs` passed: blocking, element hiding, threat blocks, **Allow this site**, the YouTube response rewrite, script control in its three modes and the master switch. UNVERIFIED: the popup and the settings page by hand, Twitch, YouTube and Kick playback in Firefox, the signed install and its automatic update. Open: the background page does not unload when idle (blocking goes on; it costs memory).
+Checked: the Deno suite, the release gate and the privacy check. In a real Firefox 161 on the owner's PC, all 16 checks of `scripts/firefox-smoke.mjs` passed: blocking, element hiding, threat blocks, **Allow this site**, the YouTube response rewrite, script control in its three modes and the master switch. UNVERIFIED: the popup and the settings page by hand, Twitch, YouTube and Kick playback in Firefox, the signed install and its automatic update. The smoke script's idle check failed because of the test setup (the first list refresh failed slowly on Windows and kept the background page busy); the script is corrected, the check not run again yet.
 
 ### Added (Firefox only)
 

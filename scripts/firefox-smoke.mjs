@@ -7,9 +7,13 @@
 //   node scripts/build-firefox.mjs
 //   FIREFOX_PATH=<firefox binary> node scripts/firefox-smoke.mjs [--dir dist/firefox] [--headful] [--idle]
 //
-// No internet is used: a new profile sends the test host names (and the list
-// hosts, so the first list refresh fails fast and the packed rules stay) to a
-// local server on this machine. The profile is deleted at the end.
+// No internet is used: a new profile sends the test host names to a local
+// server on this machine, and every other host (the list hosts, Firefox's own
+// update and settings servers) to a local proxy that refuses it at once, so
+// the first list refresh fails fast and the packed rules stay. (A refused
+// https connection to port 443 of this machine took about 2 s on Windows, one
+// list after the other; the busy refresh kept the background page from going
+// idle.) The profile is deleted at the end.
 //
 // The script drives Firefox with WebDriver BiDi: it installs the build as a
 // temporary add-on, opens a test page and an add-on page, and asks the
@@ -96,6 +100,7 @@ function freePort() {
 
 // ---- the local server: every test host name ends here -----------------------
 const seen = []; // { host, path }
+const refused = []; // hosts of refused https connections (CONNECT)
 function startServer(port, pageHost, adHost, known, frameHost, widgetHost) {
   const page = (n) => `<!doctype html><meta charset="utf-8"><title>smoke ${n}</title>
 <div id="AD_300" style="width:30px;height:30px">box</div>
@@ -119,11 +124,14 @@ for (const id of ["own", "ad"]) {
     const host = String(req.headers.host || "").replace(/:\d+$/, "").toLowerCase();
     if (host === "127.0.0.1" && req.url === "/proxy.pac") {
       res.writeHead(200, { "Content-Type": "application/x-ns-proxy-autoconfig" });
-      res.end(`function FindProxyForURL(url, host) { return host === "youtube.com" ? "PROXY 127.0.0.1:${port}" : "DIRECT"; }`);
+      // Direct: this server and the test hosts (their URLs carry the port).
+      // Through the proxy: youtube.com (no port) and every other host.
+      const direct = JSON.stringify(["127.0.0.1", "localhost"].concat([...known].filter((h) => h !== "youtube.com")));
+      res.end(`function FindProxyForURL(url, host) { return ${direct}.indexOf(host) >= 0 ? "DIRECT" : "PROXY 127.0.0.1:${port}"; }`);
       return;
     }
     seen.push({ host, path: req.url });
-    if (!known.has(host)) { // a list host: the first list refresh fails fast
+    if (!known.has(host)) { // a list host or a Firefox server over http: fails fast
       res.writeHead(404, { "Content-Type": "text/plain" });
       res.end("not here");
       return;
@@ -161,6 +169,11 @@ for (const id of ["own", "ad"]) {
     }
     html();
     res.end(page(n));
+  });
+  // https through the proxy (a CONNECT): refused at once, never tunnelled.
+  server.on("connect", (req, socket) => {
+    refused.push(String(req.url).replace(/:443$/, ""));
+    socket.end("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n");
   });
   return new Promise((resolve) => server.listen(port, "127.0.0.1", () => resolve(server)));
 }
@@ -503,6 +516,7 @@ async function main() {
         return { state: ext.backgroundState, timeoutPref: Services.prefs.getIntPref("extensions.background.idle.timeout", -1), temporary: !!(ext.addonData && ext.addonData.temporarilyInstalled) };
       })()`).catch((e) => "error: " + e.message.slice(0, 200)), states: [] };
       const seenAtWait = seen.length;
+      const refusedAtWait = refused.length;
       const waitMs = 12000;
       for (let i = 0; i < waitMs / 1000; i++) {
         await sleep(1000);
@@ -511,6 +525,7 @@ async function main() {
       out.idleWatch.events = await bidi.chromeEval(`JSON.stringify((globalThis.__adgeckoIdleLog || []).slice(0, 60))`).then((t) => JSON.parse(t)).catch((e) => "error: " + e.message.slice(0, 200));
       out.idleWatch.requests = await bidi.chromeEval(`(() => { try { Services.obs.removeObserver(globalThis.__adgeckoReqObs, "http-on-modify-request"); } catch (e) {} return JSON.stringify((globalThis.__adgeckoReqLog || []).slice(0, 60)); })()`).then((t) => JSON.parse(t)).catch((e) => "error: " + e.message.slice(0, 200));
       out.idleWatch.server = seen.slice(seenAtWait).slice(0, 40);
+      out.idleWatch.refused = refused.slice(refusedAtWait).slice(0, 40);
       const t0 = Date.now();
       tab = blank;
       v = await visit();
@@ -523,6 +538,7 @@ async function main() {
       out.status = await status().catch(() => out.status);
     }
     out.ok = checks.every((c) => c.pass);
+    out.refusedHosts = [...new Set(refused)].slice(0, 40);
   } catch (e) {
     out.error = String(e && e.message || e);
     out.stderr = stderr.slice(-1500);
