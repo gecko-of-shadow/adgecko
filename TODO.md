@@ -134,7 +134,7 @@ Older decisions that are open:
 ### 5. Later
 
 - [ ] **Chrome Web Store:** nothing was submitted. Read [docs/STORE-REVIEW-NOTES.md](docs/STORE-REVIEW-NOTES.md) first.
-- [ ] Not covered today: YouTube Music, YouTube Kids, and ads that are part of the video. Music and Kids need a gate change (the gate refuses these hosts), so they need the owner's word.
+- [ ] Not covered today: YouTube Studio, YouTube TV, and ads that are part of the video. YouTube Music and YouTube Kids are covered since 0.3.13 (the owner's choice of 2026-12-07); test them in real Chrome.
 - [x] Correct the header comment of `src/youtube.js` (lines 4 to 8). The owner let the agent decide on 2026-11-27. Done in PR 32 (comment only).
 - [x] Apply `docs/proposals/gate-deno-log.patch`. The owner approved it on 2026-11-27. Each gate run now has its own Deno log file.
 - [ ] Work through `.planning/codebase/CONCERNS.md`. It is sorted by impact.
