@@ -412,6 +412,37 @@ Deno.test("no pool yet (ad right after the channel opened): the ad playlist pass
   assert(poolSessions(twitch).length === 0, "nothing is prepared during a break");
 });
 
+Deno.test("after a break that the vendored script handled: its clean backup and the ad tail of the player's session in turn start no new break", async () => {
+  // Seen on 2026-12-08: a break right after the channel opened (no pool), the vendored script
+  // then plays a clean backup while the player's own session still lists the last ad. Each
+  // change from one to the other ended and started a "break" (console lines each second,
+  // the pool dropped each time).
+  const twitch = new Twitch({ pod: 60, window: 60 });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(4);
+  twitch.startBreak();
+  await p.poll(62);
+  // The vendored script asks for a backup with the viewer's token: a new session after the window, clean.
+  const token = JSON.stringify({ channel: twitch.o.channel, n: 0, viewer: true });
+  const backupMaster = await (await w.self.fetch(USHER + twitch.o.channel + ".m3u8?allow_source=true&fast_bread=true&p=2718281&sig=viewersig&token=" + encodeURIComponent(token))).text();
+  const backup = backupMaster.split("\n").find((l) => l.startsWith(WEAVER) && l.includes("_1080p60"));
+  const main = p.urls["1080p60"];
+  for (let i = 0; i < 10; i++) {
+    twitch.now += 1000;
+    const b = await (await w.self.fetch(backup)).text();
+    assert(!MARKS.test(b), "the backup is clean");
+    await flush();
+    twitch.now += 1000;
+    const m = await (await w.self.fetch(main)).text();
+    assert(MARKS.test(m), "the player's own session still lists its last ad");
+    await flush();
+  }
+  const on = w.logs.filter((l) => /ad break on/.test(l)).length;
+  const over = w.logs.filter((l) => /ad break over/.test(l)).length;
+  assert(on === 1 && over === 1, "one break, told one time: " + on + " on, " + over + " over");
+});
+
 Deno.test("Twitch closes the gap (a prepared session has ads on its first read): two bad reads end the attempt, the rest of the pool is not spent", async () => {
   const twitch = new Twitch({ oneShot: false });
   const w = worker(twitch);

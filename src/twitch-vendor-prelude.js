@@ -90,6 +90,7 @@
     let fails = 0;            // failed tries in a row
     let anchor = null;        // numbers and times of the player's last clean playlist
     let ads = null;           // the running break
+    let gone = new Set();     // the ids of the ads of the last break
     let turn = 0;             // changes with the channel: a late answer for the old one is dropped
 
     // rendition -> playlist address, from a master playlist. A rendition is
@@ -118,6 +119,14 @@
       const step = (last - first) / (times.length - 1);
       if (!(step > 0)) return null;
       return { seq: Number(seq[1]), first, last, step };
+    }
+
+    // The ids of the ads that a playlist lists.
+    function adIds(text) {
+      return text.split("\n")
+        .filter((l) => l.startsWith("#EXT-X-DATERANGE") && l.includes("stitched-ad"))
+        .map((l) => (/DATERANGE:ID="([^"]+)"/.exec(l) || [])[1])
+        .filter(Boolean);
     }
 
     // Time from this playlist's newest segment to the end of the break, from
@@ -166,6 +175,7 @@
         fails = 0;
         anchor = null;
         ads = null;
+        gone = new Set();
         turn++;
       }
       base = url.origin + url.pathname;
@@ -255,6 +265,7 @@
       const t = now();
       if (ads) {
         say("ad break over after " + Math.round((t - ads.at) / 1000) + " s: " + (ads.reads ? "live stream shown from " + ads.reads + " prepared streams" : "no prepared stream was used"));
+        gone = ads.ids;
         ads = null;
         ready = [];
         told = false;
@@ -322,11 +333,16 @@
     // An ad playlist of the player. Answer: the text to show, or null for the player's own.
     async function onAds(rendition, text) {
       const t = now();
+      const ids = adIds(text);
       if (!ads) {
-        ads = { at: t, end: t + rest(text), shown: new Map(), waiting: new Map(), reads: 0, bad: 0, off: false };
+        // Only ads of the break that just ended (the player's session still lists its
+        // last ad while the vendored script plays a clean backup): no new break.
+        if (ids.length && ids.every((id) => gone.has(id))) return null;
+        ads = { at: t, end: t + rest(text), shown: new Map(), waiting: new Map(), reads: 0, bad: 0, off: false, ids: new Set() };
         say("ad break on " + channel + ", about " + Math.round((ads.end - t - TAIL) / 1000) + " s of ads: " + ready.filter(usable()).length + " prepared streams");
       }
       const mine = ads;
+      for (const id of ids) mine.ids.add(id);
       if (mine.off) return null;
       const shown = mine.shown.get(rendition);
       if (shown && t - shown.at < gap(t, rendition)) return shown.text;
