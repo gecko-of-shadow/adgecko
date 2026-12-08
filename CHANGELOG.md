@@ -21,6 +21,7 @@ Not in a release yet. Move this section into the section of the next version.
 ### Tests
 
 - New `test/essential-never-block.test.js` (7 tests): the form of each entry; no public suffix, no overlap, no whole company domain without a reason; the same list in the packer, the generated file, the list refresh and the threat tier; lookalikes and the tracker hosts stay blockable; no shipped block rule names an entry; a bad entry stops the packer.
+
 ## 0.3.12 (2026-12-07)
 
 YouTube (the owner's request of 2026-12-07: better YouTube ad blocking). A comparison with uBlock Origin (uAssets `0453b03`), AdGuard and EasyList of that day found no missing filter on the YouTube site: the uBlock Origin layer of 0.3.9 equals upstream. The gaps were places where the layer did not run, and some hide rules. Nothing in this release was seen in Chrome: the container that built it cannot reach YouTube.
