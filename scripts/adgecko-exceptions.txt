@@ -1,0 +1,18 @@
+! Title: Adgecko exceptions
+! This project's own list, read at pack time by scripts/pack-url-rules.mjs
+! (scripts/url-rule-sources.json, entry "adgecko_exceptions"). Only exceptions
+! (@@ lines) are read. Each one lifts a block of a hosts-format list (HaGeZi
+! Pro mini, Peter Lowe) where that list blocks a site's own files that the
+! site needs, and only on that site's own pages. Each exception names the site,
+! what broke and the check that found it (docs/popular-sites-check-2026-12.md).
+!
+! bleacherreport.com: the site's own API (sign-in state, consent, feature
+! flags, video playback info) on prd.api.bleacherreport.com. Page-load check of
+! 2026-12-08.
+@@||prd.api.bleacherreport.com^$domain=bleacherreport.com
+!
+! The publisher and advertiser dashboards of two ad networks. A user who opens
+! them is their customer. Host check of the 10,000 most visited sites,
+! 2026-12-08. The hosts stay blocked on every other site.
+@@||adsense.google.com^$domain=adsense.google.com
+@@||ads.tiktok.com^$domain=ads.tiktok.com
