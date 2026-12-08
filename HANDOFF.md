@@ -1,6 +1,16 @@
 # Handoff
 
-Last update: 2026-12-08, general-sites session (URL rules, hosts-list sites, new list pack; release 0.3.17). Before it: 2026-12-08, Twitch session (the break pool; release 0.3.16). Before it: 2026-12-07, adult-sites session (ad landing pages of pop-unders and the pop-up guard on by default; release 0.3.15). Other sessions released from this repository on the same day (Twitch, YouTube, general sites, anti-adblock walls): read `CHANGELOG.md` for their versions.
+Last update: 2026-12-08, Twitch session 2 (low-latency hints and an earlier start for the break pool; release 0.3.18). Before it: 2026-12-08, general-sites session (URL rules, hosts-list sites, new list pack; release 0.3.17). Before it: 2026-12-08, Twitch session (the break pool; release 0.3.16). Other sessions released from this repository on the same day (Twitch, YouTube, general sites, anti-adblock walls, adult sites): read `CHANGELOG.md` for their versions.
+
+## Twitch session 2 (2026-12-08): shorter pauses and an earlier pool; release 0.3.18
+
+The owner's day plan: shorten the pauses at the start of a break, and tackle the freeze in the first minute after a channel is opened.
+
+- **Found.** Twitch's player asks for low latency (`fast_bread=true`); then each playlist names the next two segments early (`#EXT-X-TWITCH-PREFETCH`), and a segment address is the same in each session. The pool of 0.3.16 asked without it and removed those lines, so the player's buffer ran empty between two pool reads. Record: `docs/twitch-ad-breaks-2026-12.md`, section 6, "With 0.3.18".
+- **Built (0.3.18), only in `src/twitch-vendor-prelude.js`.** The pool copies `fast_bread` and keeps the hints; starts after about 6 s, two sessions at a time up to 10; skips a session read in the 12 s before a break. Tests: `test/twitch-break-pool.test.js` (23 tests).
+- **Checked:** real breaks with the real player in a test browser on the owner's PC, 0.3.18 and 0.3.16 side by side (`CHANGELOG.md`, 0.3.18, Tested). Full suite, gate and privacy check.
+- **Not checked:** the installed build; a signed-in viewer; a break 10 to 60 s after opening a channel (none came in about 40 openings; two came at the moment of opening, which no pool can cover). Open lead: such an ad at opening was the new viewer's own (the other windows on the channel had no break), so a session made without the viewer's identity at that moment might be clean. Not measured yet.
+- **Next steps.** The owner's check of the installed build (`TODO.md`, section 0c). If a break in the first seconds after opening still bothers the owner: nothing client-side can cover it (no session exists yet).
 
 ## General-sites session (2026-12-07 and 08): URL rules, hosts-list sites, new list pack; release 0.3.17
 
@@ -54,7 +64,8 @@ The owner asked for better YouTube ad blocking.
 
 ## State
 
-- Release 0.3.16 (2026-12-08): the Twitch break pool (this session). UNVERIFIED as an installed build and signed in.
+- Release 0.3.18 (2026-12-08): the break pool keeps the low-latency hints and starts sooner (Twitch session 2). UNVERIFIED as an installed build and signed in.
+- Release 0.3.16 (2026-12-08): the Twitch break pool. UNVERIFIED as an installed build and signed in.
 - Release 0.3.15 (2026-12-07): the ad page that a pop-under or a forced redirect opens is blocked when the lists name the ad host for pop-ups and a browser list blocks it whole (`CHANGELOG.md`, 0.3.15). The rules come with the downloaded lists (`PARSER_VERSION` 7). The packed lists do not have them yet. UNVERIFIED in Chrome.
 - Release 0.3.11 (2026-12-07): the version on `main` is 0.3.11 after the merge of #58. It replaces the Twitch stream script with vaft 68.19.1 of a fork. The owner approved the switch, the merge and the release on 2026-12-07 (owner decision 44). The `release` workflow makes the tag `v0.3.11`, the zip and the checksum.
 - Release 0.3.10 (2026-12-07): the version on `main` is 0.3.10 after the merge of the release pull request. It has the Twitch fix of this session and #48, #49, #54 and #55. The `release` workflow makes the tag `v0.3.10`, the zip and the checksum (the owner's word of 2026-12-07: release when all checks pass).
