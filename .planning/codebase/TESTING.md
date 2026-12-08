@@ -186,7 +186,7 @@ What it scans: the diff between `BASE_SHA` and `HEAD_SHA`, the full content of e
 
 | Kind | Needs the secret | Detail |
 |---|---|---|
-| Forbidden personal strings | Yes | One regular expression for each line of `PRIVACY_PATTERNS`. Joined words (camelCase, underscore, hyphen, letter-digit) are split first. |
+| Forbidden personal strings | Yes | One regular expression for each line of `PRIVACY_PATTERNS`. Joined words (camelCase, underscore, hyphen, letter-digit) are split first. In `src/rules/*.json`, quoted hostnames and `urlFilter` values (text of the public filter lists) are not checked. |
 | Obvious secrets | No | Private-key blocks, common API token shapes, JSON web tokens. |
 | IP addresses | No | Public IPv4 and IPv6 literals outside the documentation ranges. Private and loopback addresses are not reported. `src/rules/*.json` files skip this check. |
 | E-mail addresses | No | All addresses but noreply addresses and example, test and invalid domains. |
