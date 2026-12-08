@@ -12,7 +12,7 @@ new Function(`${updateSource}\nreturn installGeneralAdblockUpdate;`)()(U);
 const threatRules = (w) => w.dnr.dynamic.filter((r) => U.isThreatRule(r.id));
 const set = (w, items) => new Promise((r) => w.chrome.storage.local.set(items, r));
 const packedThreatHosts = packedThreat.flatMap((r) => r.condition.requestDomains || []);
-const THREAT_BODY = { urlhaus_hosts: packedThreatHosts.slice(0, 600), ublock_badware: packedThreatHosts.slice(600, 1800), dandelion_antimalware: packedThreatHosts.slice(1800, 3800) };
+const THREAT_BODY = { urlhaus_hosts: packedThreatHosts.slice(0, 600), ublock_badware: packedThreatHosts.slice(600, 1800), dandelion_antimalware: packedThreatHosts.slice(1800, 3800), hagezi_fake: packedThreatHosts.slice(3800, 4800) };
 function bodyFor(url) {
   const src = U.SOURCES.find((s) => s.url === url || (s.mirrors || []).includes(url));
   const hosts = src && THREAT_BODY[src.name];

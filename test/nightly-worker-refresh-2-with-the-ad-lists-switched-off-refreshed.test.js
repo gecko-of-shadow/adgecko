@@ -25,6 +25,7 @@ const THREAT_BODY = {
   urlhaus_hosts: packedThreatHosts.slice(0, 600),
   ublock_badware: packedThreatHosts.slice(600, 1800),
   dandelion_antimalware: packedThreatHosts.slice(1800, 3800),
+  hagezi_fake: packedThreatHosts.slice(3800, 4800),
 };
 function bodyFor(url) {
   const src = U.SOURCES.find((s) => s.url === url || (s.mirrors || []).includes(url));

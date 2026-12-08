@@ -12,15 +12,15 @@ UNVERIFIED: the behaviour in Chrome. The tests use a model of the documented rul
 - **Refreshed:** the list refresh builds the same set again as dynamic rules (ids 600000 to 609999) from the refreshed lists.
 - **Signed feed:** see [feed-setup.md](feed-setup.md). It is dormant until a key and a feed host are configured.
 
-The current pack (`src/rules/threat-meta.json`, lists of 2026-11-14 22:00 UTC) has 15,865 hosts in 199 rules.
+The current pack (`src/rules/threat-meta.json`, packed 2026-12-08 20:45 UTC) has 26,062 hosts in 326 rules.
 
-Lists used (role `malware_threat`): URLhaus (curbengh's urlhaus-filter), uBlock Origin badware, and Dandelion Sprout's Anti-Malware List. From each list, only whole-domain filters and `$doc` (navigation) filters count as "this host is bad". Filters with a party or type limit stay in the ordinary list tier with their own scope.
+Lists used (role `malware_threat`): URLhaus (curbengh's urlhaus-filter), uBlock Origin badware, Dandelion Sprout's Anti-Malware List, and since 0.3.21 HaGeZi Fake (scam shops, fake streaming sites, subscription traps; owner decision 47). HaGeZi Fake feeds only this tier (`threatOnly` in `src/general/update.js`, `threat_only` in the packer): its hosts are not in the ordinary list rules too. From each list, only whole-domain filters and `$doc` (navigation) filters count as "this host is bad". Filters with a party or type limit stay in the ordinary list tier with their own scope.
 
 Owner decisions about the sources:
 
 - **One Curben list, URLhaus data, no OpenPhish (#18b, 2026-11-02).** `urlhaus_hosts` is curbengh's urlhaus-filter: abuse.ch URLhaus malware hosts (data CC0 1.0; the repository is CC0 1.0 and MIT). It is the only list from Curben's malware-filter project, and it comes only from `https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-hosts-online.txt`. It adds malware hosts that the other lists do not have (546 of 548 on 2026-11-02), and direct abuse.ch exports need an Auth-Key. `scripts/lib/curben_check.py` enforces the rule: the release gate and `test/no-openphish.test.js` fail on any other Curben list or mirror, Curben's phishing list, or any OpenPhish source.
 - **The OpenPhish section of uBO badware is dropped (2026-11-04).** The packer and the list refresh skip the section of `badware.txt` that has the heading `! openphish`.
-- **Smaller phishing coverage (#13, 2026-11-02).** Curben's phishing-filter is not used, because it comes from OpenPhish. Phishing pages are blocked only when uBO badware, the Dandelion Sprout list or the EasyList-family lists name them. Chrome Safe Browsing stays the main protection against phishing pages. The repository ships HaGeZi **Pro mini** (an ads and trackers list), not the HaGeZi threat list.
+- **Smaller phishing coverage (#13, 2026-11-02).** Curben's phishing-filter is not used, because it comes from OpenPhish. Phishing pages are blocked only when uBO badware, the Dandelion Sprout list or the EasyList-family lists name them. Chrome Safe Browsing stays the main protection against phishing pages. The repository ships HaGeZi **Pro mini** (an ads and trackers list) and, since 0.3.21, HaGeZi **Fake** (scam shops; owner decision 47, 2026-12-08), not the HaGeZi threat intelligence lists (TIF), which aggregate many feeds.
 
 ## Rule shape and priority
 

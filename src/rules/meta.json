@@ -1,10 +1,11 @@
 {
-  "packed_at_utc": "2026-12-08T04:27:17Z",
+  "packed_at_utc": "2026-12-08T20:45:07Z",
   "format": "chrome_declarativeNetRequest_rules_array",
   "domains_total": 154291,
   "domains_covered_by_parent": 12311,
-  "scoped_entries_total": 50090,
-  "dnr_rules_total": 2764,
+  "scoped_entries_total": 51196,
+  "popup_landing_entries": 1106,
+  "dnr_rules_total": 2778,
   "domains_per_rule": 80,
   "max_dnr_rules_budget": 28000,
   "headroom_note": "Reserve remaining static rule quota for stream-site allow rules (DNR agent).",
@@ -87,6 +88,18 @@
       "skipped_never": 0,
       "scoped_raw": 12081,
       "scoped_kept": 12040
+    },
+    "hagezi_fake": {
+      "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/fake.txt",
+      "sha256": "2a904f918a879003566b9b4fae785788d318a34028b253a9fe7f6032c23f9112",
+      "role": "malware_threat",
+      "priority": 25,
+      "raw": 10106,
+      "kept": 0,
+      "skipped_never": 0,
+      "scoped_raw": 0,
+      "scoped_kept": 0,
+      "threat_only": true
     },
     "adguard_base": {
       "url": "https://filters.adtidy.org/extension/ublock/filters/2_without_easylist.txt",
@@ -255,6 +268,6 @@
       }
     }
   },
-  "general_network_rules_total": 19066,
-  "general_network_merged_at_utc": "2026-12-08T07:42:52Z"
+  "general_network_rules_total": 19080,
+  "general_network_merged_at_utc": "2026-12-08T20:45:11Z"
 }

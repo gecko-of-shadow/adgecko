@@ -91,6 +91,11 @@ function installGeneralAdblockUpdate(target) {
     { name: "hagezi_pro_mini", url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.mini.txt", minDomains: 10000, mirrors: [], hostsList: true },
     { name: "ublock_badware", url: "https://ublockorigin.github.io/uAssets/filters/badware.txt", minDomains: 500, mirrors: [] },
     { name: "dandelion_antimalware", url: "https://raw.githubusercontent.com/DandelionSprout/adfilt/master/Dandelion%20Sprout%27s%20Anti-Malware%20List.txt", minDomains: 1000, mirrors: [] },
+    // HaGeZi Fake (owner decision 47, 0.3.21): scam shops, fake streaming
+    // sites, subscription traps. threatOnly: it feeds only the threat tier
+    // (src/threat/compile.js THREAT_LISTS), not the ordinary list rules, so
+    // its hosts are not packed twice (package size limit of the gate).
+    { name: "hagezi_fake", url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/fake.txt", minDomains: 1000, mirrors: [], threatOnly: true },
     // AdGuard Base: network rules only (0.3.5). Its site hide rules (a
     // `cosmetic: "sites"` source, parseCosmetic sitesOnly) needed about 5 MB
     // of chrome.storage.local (quota 10 MB) and pushed a list refresh over
@@ -99,6 +104,9 @@ function installGeneralAdblockUpdate(target) {
     // by an earlier build loses them on the next refresh (dropRetiredCosmetic).
     { name: "adguard_base", url: "https://filters.adtidy.org/extension/ublock/filters/2_without_easylist.txt", minDomains: 1000, mirrors: [] },
   ];
+  // Lists that feed only the threat tier, and the lists of the ordinary list rules.
+  const THREAT_ONLY = new Set(SOURCES.filter((s) => s.threatOnly).map((s) => s.name));
+  const LIST_TIER_SOURCES = SOURCES.filter((s) => !s.threatOnly);
   const LIST_HOSTS = ["pgl.yoyo.org", "malware-filter.gitlab.io", "easylist.to", "ublockorigin.github.io", "easylist-downloads.adblockplus.org", "secure.fanboy.co.nz", "raw.githubusercontent.com", "filters.adtidy.org"];
   // Dynamic allow rule so no block rule (ours or a stale one) can stop the
   // extension's own list downloads. Outside the list and user-allow id ranges.
@@ -537,7 +545,7 @@ function installGeneralAdblockUpdate(target) {
   // The hosts-list entries that become third-party blocks: a Set.
   function hostsListSites(perList) {
     const other = new Set();
-    for (const src of SOURCES) if (!src.hostsList) for (const d of perList[src.name] || []) other.add(d);
+    for (const src of LIST_TIER_SOURCES) if (!src.hostsList) for (const d of perList[src.name] || []) other.add(d);
     const out = new Set();
     for (const src of SOURCES) {
       if (!src.hostsList) continue;
@@ -1427,13 +1435,16 @@ function installGeneralAdblockUpdate(target) {
     }
     const bundledDomains = packed.length + packedScoped.length;
     const payloads = await readPayloads(deps, lists, fresh);
+    // The ordinary list rules leave out the threat-only lists (SOURCES
+    // `threatOnly`); applyThreatRules below gets every list.
+    const listPayloads = Object.fromEntries(Object.entries(payloads).filter(([n]) => !THREAT_ONLY.has(n)));
     const perList = {};
     const perListScoped = {};
     // Lists without a current parsed copy: their pack-time cross-list data
     // stands in (final review #6).
-    const missing = SOURCES.filter((x) => !payloads[x.name]).map((x) => x.name);
-    const cross = crossListRules(payloads, missing, bundled.packedCross);
-    for (const [n, p] of Object.entries(payloads)) {
+    const missing = LIST_TIER_SOURCES.filter((x) => !listPayloads[x.name]).map((x) => x.name);
+    const cross = crossListRules(listPayloads, missing, bundled.packedCross);
+    for (const [n, p] of Object.entries(listPayloads)) {
       perList[n] = p.domains.filter((d) => cross.keepWhole(d));
       perListScoped[n] = crossScoped(cross, p.scoped);
     }
@@ -1462,7 +1473,7 @@ function installGeneralAdblockUpdate(target) {
     }
     // Ad landing pages: main_frame entries for popup-only hosts of the
     // browser ad lists (popupLandingEntries).
-    scoped = scoped.concat(popupLandingEntries(payloads, perList, scoped));
+    scoped = scoped.concat(popupLandingEntries(listPayloads, perList, scoped));
     const total = domains.length + scoped.length;
     // Sanity: a refreshed set much smaller than the bundle is a bad download.
     if (total < bundledDomains * 0.5) throw new Error("refreshed list too small");
@@ -1676,7 +1687,7 @@ function installGeneralAdblockUpdate(target) {
     THREAT_RULE_ID_BASE, THREAT_RULE_ID_END, DYNAMIC_RULE_LIMIT, isThreatRule, isOurRule, applyThreatRules,
     MAX_CHANGE_RATIO, PROTECTED_HITS_MAX, PROTECTED_HITS_SEED_BY_LIST, PROTECTED_HITS_MARGIN, PROTECTED_HITS_SPIKE, protectedHitsCap, MAX_GENERIC_SELECTORS, MAX_PAGE_ROOT_SITE_RULES, checkListChange, checkCosmeticChange, protectedHits, revertLists,
     removeThreatRules, rebuildThreatRules,
-    LIST_RULE_ID_BASE, KEPT_RULE_ID_BASE, ALLOW_RULE_ID_BASE, SOURCES, LIST_HOSTS,
+    LIST_RULE_ID_BASE, KEPT_RULE_ID_BASE, ALLOW_RULE_ID_BASE, SOURCES, LIST_TIER_SOURCES, THREAT_ONLY, LIST_HOSTS,
     isNeverBlock, NEVER_BLOCK_SUFFIXES, NEVER_BLOCK_EXCEPTIONS, parseList, parseExpires, mergeDomains, hostsListSites, isSiteDomain, THIRD_PARTY_SCOPE, buildListRules, keptBundledRules, isPackedUrlRule, keepsWholeDomain,
     popupLandingEntries, POPUP_LANDING_LISTS, POPUP_AGREE_LISTS, MAX_POPUP_LANDING_HOSTS,
     shouldRun, listDue, refresh, describeError, LIST_ALLOW_RULE_ID, listAllowRule, applyEnabled, isListUrl,

@@ -31,6 +31,7 @@ The two tables use the same eight names and primary URLs. The pack-time table al
 | `hagezi_pro_mini` | `raw.githubusercontent.com` | `ads_trackers` | 40 | GPL-3.0 | `minDomains` 10000 |
 | `ublock_badware` | `ublockorigin.github.io` | `malware_threat` | 35 | GPL-3.0 | `minDomains` 500 |
 | `dandelion_antimalware` | `raw.githubusercontent.com` | `malware_threat` | 30 | Dandelicence v1.4 | `minDomains` 1000 |
+| `hagezi_fake` | `raw.githubusercontent.com` | `malware_threat` | 25 | GPL-3.0 | `minDomains` 1000, `threatOnly` (threat tier only, not the list rules; owner decision 47, 0.3.21) |
 | `adguard_base` | `filters.adtidy.org` | `ads` | 20 | GPL-3.0 | `minDomains` 1000, network rules only |
 
 - Read `src/rules/LICENSES.md` for the full licence text and the credit lines.
@@ -38,7 +39,7 @@ The two tables use the same eight names and primary URLs. The pack-time table al
 - This project's own exceptions (0.3.20): `scripts/adgecko-exceptions.txt`, the entry `adgecko_exceptions` (with `file`, not `url`) of `scripts/url-rule-sources.json`. Only its `@@` lines are read, at pack time; nothing is downloaded. Each one lifts a hosts-list block on the owning site's pages only (`test/own-exceptions.test.js`, `docs/popular-sites-check-2026-12.md`).
 - Hosts-format lists (`hostsList: true` in the runtime table, `HOSTS_LIST_SOURCES` in the packer: `peter_lowe`, `hagezi_pro_mini`): an entry for a site's own domain that no other list blocks whole is a third-party block (`hostsListSites`, `test/hosts-list-sites.test.js`).
 - Mirrors: only `easylist` and `easyprivacy`. The refresh tries the primary URL first, then `ublockorigin.github.io`, `easylist-downloads.adblockplus.org` and `secure.fanboy.co.nz`.
-- The three `malware_threat` lists feed the threat tier (`THREAT_LISTS` in `src/threat/compile.js`).
+- The four `malware_threat` lists feed the threat tier (`THREAT_LISTS` in `src/threat/compile.js`).
 - `urlhaus_hosts` is the only list from the malware-filter project, from one fixed URL. `scripts/lib/curben_check.py` and the gate enforce this (#13, #18b).
 - The list `curben_phishing` is retired. The refresh deletes its stored data. The refresh and the packer drop one phishing-feed section of `ublock_badware`.
 - `adguard_base` supplies network rules only. Its hide rules were removed because of the storage quota.
