@@ -2,7 +2,7 @@
 // Loads the Firefox build in a real Firefox and checks that it works.
 // Optional, not in CI (the CI machine has no Firefox). No package to install:
 // Node 22.4 or later (built-in WebSocket) and a Firefox 148 or later. Firefox
-// starts with --remote-allow-system-access, which lets WebDriver open add-on pages.
+// gets system access (MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1), which lets WebDriver open add-on pages.
 //
 //   node scripts/build-firefox.mjs
 //   FIREFOX_PATH=<firefox binary> node scripts/firefox-smoke.mjs [--dir dist/firefox] [--headful] [--idle]
@@ -192,7 +192,7 @@ class Bidi {
     return this.send("browsingContext.navigate", { context, url, wait: "complete" }, 45000);
   }
   // An add-on page (moz-extension:). Firefox 153 and later let WebDriver load
-  // one only with --remote-allow-system-access (set at the start below), and
+  // one only with system access (MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1, set at the start below), and
   // send no navigation events for it. Two ways, each written to `notes`:
   //  1. browsingContext.navigate without a wait, then the page is asked until
   //     it is loaded;
@@ -308,6 +308,9 @@ async function main() {
     "network.proxy.type": 0,
     "dom.security.https_first": false,
     "dom.security.https_only_mode": false,
+    // youtube.com is on Firefox's built-in HSTS list: without this the test
+    // reply of http://youtube.com goes to https and meets the plain local server.
+    "network.stricttransportsecurity.preloadlist": false,
     "browser.shell.checkDefaultBrowser": false,
     "browser.aboutwelcome.enabled": false,
     "browser.startup.homepage_override.mstone": "ignore",
@@ -326,10 +329,12 @@ async function main() {
     "extensions.background.idle.timeout": IDLE ? 4000 : 30000,
   };
   fs.writeFileSync(path.join(profile, "user.js"), Object.entries(prefs).map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join("\n") + "\n");
-  // --remote-allow-system-access: since Firefox 153 WebDriver may open add-on
-  // pages (moz-extension:) only with it. The profile is new and deleted at the end.
+  // System access: since Firefox 153 WebDriver may open add-on pages
+  // (moz-extension:) only with it. Firefox 161 takes it from the environment
+  // variable (the command-line flag alone was not enough on the owner's PC);
+  // both are set, for this Firefox only. The profile is new and deleted at the end.
   const ffArgs = ["--no-remote", "--profile", profile, "--remote-debugging-port", String(bidiPort), "--remote-allow-system-access"].concat(HEADFUL ? [] : ["--headless"]);
-  const child = spawn(firefox, ffArgs, { stdio: ["ignore", "ignore", "pipe"] });
+  const child = spawn(firefox, ffArgs, { stdio: ["ignore", "ignore", "pipe"], env: Object.assign({}, process.env, { MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" }) });
   let stderr = "";
   child.stderr.on("data", (d) => { stderr = (stderr + d).slice(-4000); });
   const out = { ok: false, firefox: null, addon: manifest.version, adHost, threatHost, checks, status: null, extPage: {} };

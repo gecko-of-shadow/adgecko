@@ -116,13 +116,14 @@ FIREFOX_PATH=<firefox binary> node scripts/firefox-smoke.mjs --idle
 ```
 
 - `web-ext lint` is Mozilla's own check of a package. Result on 2026-12-08 (web-ext 10.9.0, version 0.3.17 with the parts): 0 errors, 1 warning, 0 notices. The warning is `COINMINER_USAGE_DETECTED` in `fx/rules/parts/general.3.json`: the rules name coin-miner hosts in order to block them. Before the parts the linter could not read the file at all (`FILE_TOO_LARGE`, an error). Name the warning in the notes for the reviewer.
-- `scripts/firefox-smoke.mjs` uses no internet and a new profile. Its head comment gives the checks. It starts Firefox with `--remote-allow-system-access`: since Firefox 153 WebDriver may open an add-on page (`moz-extension:`) only with it, and gives no navigation event for such a page.
+- `scripts/firefox-smoke.mjs` uses no internet and a new profile. Its head comment gives the checks. It starts Firefox with system access (`MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1` and `--remote-allow-system-access`): since Firefox 153 WebDriver may open an add-on page (`moz-extension:`) only with it. The test profile also switches off Firefox's built-in HSTS list, so that `http://youtube.com` reaches the local server.
 
 ## 6. Checked in Firefox
 
 This section gets the Firefox version, the date and the result of each `scripts/firefox-smoke.mjs` run, and each manual test.
 
 - 2026-12-08, Firefox 161.0.1 on Windows, the owner's PC, commit 99978ec: the smoke script stopped before its first check. Firefox refused the navigation to the add-on's settings page ("Navigation to moz-extension://... is not allowed in this context"). The add-on itself installed without an error. Corrected in the script (the flag above).
+- 2026-12-08, the same PC and Firefox, commit 193f9dd (build 0.3.17), with `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1` set by hand, three runs: **9 checks passed**, none failed: `start` (19,267 rules applied, 0 skipped, rules loaded in 356 to 545 ms, the all-websites permission granted), `block`, `hide`, `frame-hide` (the frame knew its top site), `threat`, `navigation`, `page-world`, `allow-site`, `allow-site-off`. Then the script stopped: `http://youtube.com` went to https (Firefox's HSTS list), so `response`, the script-control checks, `master` and `idle` did not run. Both causes are corrected in the script; not run again yet. One of the three runs printed two "Script terminated by timeout" warnings (a page-world script and `src/cosmetic.js` in `gap()`), probably while the test closed Firefox. UNVERIFIED.
 
 Open questions that only a real Firefox answers:
 
