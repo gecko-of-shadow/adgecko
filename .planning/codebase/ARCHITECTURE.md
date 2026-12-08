@@ -27,7 +27,7 @@ This document describes the Chrome build. The Firefox build uses the same files 
 
 ## 2. Content scripts
 
-The manifest has 13 entries. All run at `document_start`. No `world` key means the ISOLATED world.
+The manifest has 14 entries. All run at `document_start`. No `world` key means the ISOLATED world.
 
 | Entry | Sites | World | Frames | Files |
 |---|---|---|---|---|
@@ -35,6 +35,7 @@ The manifest has 13 entries. All run at `document_start`. No `world` key means t
 | CS-2 | YouTube (`www`, `m`, bare domain) | MAIN | top | `src/vendor/ubo-youtube.js` |
 | CS-3 | same YouTube hosts | ISOLATED | top | `src/vendor/ubo-youtube-isolated.js`; CSS `src/vendor/ubo-youtube.css`, `src/youtube-ads.css` |
 | CS-4 | same YouTube hosts | MAIN | top | `src/youtube.js` |
+| CS-4c | YouTube Music and YouTube Kids (`music.youtube.com`, `www.youtubekids.com`) | MAIN | top | `src/vendor/ubo-youtube.js` |
 | CS-4a | Embedded YouTube players: `/embed/` paths of `www.youtube.com` and `www.youtube-nocookie.com` | MAIN | all | `src/vendor/ubo-youtube.js` |
 | CS-4b | same embed paths | ISOLATED | all | `src/vendor/ubo-youtube-isolated.js`; CSS `src/vendor/ubo-youtube.css` |
 | CS-5 | Kick | MAIN | all | `src/kick.js` |
@@ -242,7 +243,7 @@ All keys are in `chrome.storage.local`, but `tabSignals` is in `chrome.storage.s
 | `cosmetic` | isolated | on | live | yes | ordinary |
 | `twitchPlayer` | main | on | always | no | `twitch.tv` |
 | `twitchDisplay` | isolated | on | live | yes | `twitch.tv` |
-| `youtubeScriptlets` | main | on | always | no | `youtube.com` |
+| `youtubeScriptlets` | main | on | always | no | `youtube.com`, `youtubekids.com` |
 | `youtubeWatchdog` | main | on | live | yes | `youtube.com` |
 | `youtubeCosmetic` | main | on | live | yes | `youtube.com` |
 | `kick` | main | on | live | yes | `kick.com` |
@@ -318,7 +319,7 @@ The manifest has no `tabs` permission, thus the popup gets no `tab.url` on a nor
 1. The popup sends `pageOrigin` to frame 0 of the active tab.
 2. On an ordinary site, the top-frame `src/cosmetic.js` replies. On a stream host where `flags.js` runs, the top-frame `src/settings/flags.js` replies.
 3. The popup sends the origin to the worker in `siteInfo`. The worker reads the manifest to find which scripts run on that host.
-4. The worker replies with the features that apply and a `limited` flag. `limited` is true for a stream-family host where no feature script runs (for example YouTube Music).
+4. The worker replies with the features that apply and a `limited` flag. `limited` is true for a stream-family host where no feature script runs (for example YouTube Studio). Since 0.3.13 YouTube Music and YouTube Kids are not limited: the uBlock Origin bundle runs there (CS-4c).
 
 `popup.html` loads only `popup.js`. The popup cannot read the feature registry directly.
 A page with no content script gives no reply. The popup then shows its "open a normal page" text.

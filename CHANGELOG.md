@@ -4,6 +4,27 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## 0.3.13 (2026-12-07)
+
+YouTube Music and YouTube Kids (the owner's choice of 2026-12-07). Nothing in this release was seen in Chrome: the container that built it cannot reach these sites.
+
+### Added
+
+- One new manifest entry runs the uBlock Origin page-world bundle (`src/vendor/ubo-youtube.js`) in the top frame of `music.youtube.com` and `www.youtubekids.com`. The bundle has a block for these two hosts with the 7 filters that uBlock Origin has for them (uAssets `0453b034`): they remove `adPlacements`, `adSlots` and `playerAds` from the player data. UNVERIFIED in Chrome: an ad on YouTube Music or YouTube Kids with the installed build.
+- The popup on these two sites no longer says "Malware blocking only". It shows the normal status, the same as on YouTube.
+
+### Not changed
+
+- `src/youtube.js` (the start watchdog), the isolated script and the two hide sheets do not run on these sites.
+- No switch turns the bundle off there, the same as on YouTube. The master switch still stops the YouTube network rules.
+- YouTube Studio and YouTube TV are not covered.
+- The release gate. Its host check reads the `src/youtube.js` entry, and that entry did not change.
+
+### Tests
+
+- `test/ubo-youtube.test.js`: a run of the bundle as each of the two hosts (the ad fields are removed, no hook of the YouTube site is installed) and the shape of the manifest entry.
+- `test/settings.test.js`: the worker's answer to the popup for the two hosts (not limited; the threat tiers and the vendored scriptlets).
+
 ## 0.3.12 (2026-12-07)
 
 YouTube (the owner's request of 2026-12-07: better YouTube ad blocking). A comparison with uBlock Origin (uAssets `0453b03`), AdGuard and EasyList of that day found no missing filter on the YouTube site: the uBlock Origin layer of 0.3.9 equals upstream. The gaps were places where the layer did not run, and some hide rules. Nothing in this release was seen in Chrome: the container that built it cannot reach YouTube.
