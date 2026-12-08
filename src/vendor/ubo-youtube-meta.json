@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-08T03:53:23Z",
+  "generated_at_utc": "2026-12-08T04:16:56Z",
   "uassets_commit": "0453b034abd6ceed7b8541b4851e10772f2fb5fb",
   "local_additions": [
     "! from: ||youtube.com/youtubei/v1/get_watch?$xhr,1p,replace=/\"adPlacements\"/\"no_ads\"/ (filters.txt, Firefox-only)",
@@ -36,20 +36,26 @@
     "www.youtube.com",
     "m.youtube.com",
     "youtube.com",
-    "www.youtube-nocookie.com"
+    "www.youtube-nocookie.com",
+    "music.youtube.com",
+    "www.youtubekids.com"
   ],
   "scriptlet_calls": {
     "MAIN": {
       "www.youtube.com": 28,
       "m.youtube.com": 9,
       "youtube.com": 1,
-      "www.youtube-nocookie.com": 8
+      "www.youtube-nocookie.com": 8,
+      "music.youtube.com": 7,
+      "www.youtubekids.com": 7
     },
     "ISOLATED": {
       "www.youtube.com": 2,
       "m.youtube.com": 0,
       "youtube.com": 0,
-      "www.youtube-nocookie.com": 0
+      "www.youtube-nocookie.com": 0,
+      "music.youtube.com": 0,
+      "www.youtubekids.com": 0
     }
   },
   "css_rules": 1,
@@ -99,7 +105,8 @@
       "www.youtube.com###toast:has(> #text-container > yt-formatted-string#text.yt-notification-action-renderer)",
       "(exception) www.youtube.com#@##player-ads — no matching hide in these lists; nothing to undo",
       "(exception) m.youtube.com#@##player-ads — no matching hide in these lists; nothing to undo",
-      "(exception) youtube.com#@##player-ads — no matching hide in these lists; nothing to undo"
+      "(exception) youtube.com#@##player-ads — no matching hide in these lists; nothing to undo",
+      "(exception) music.youtube.com#@##player-ads — no matching hide in these lists; nothing to undo"
     ],
     "network": [
       "*_ad_$media,domain=youtube.com,3p",
@@ -129,7 +136,7 @@
     {
       "list": "filters",
       "filter": "tv.youtube.com##+js(trusted-replace-xhr-response, '\"adPlacements\"', '\"no_ads\"', /playlist\\?list=|\\/player(?:\\?.+)?$|watch\\?[tv]=/)",
-      "why": "host outside our YouTube content-script scope (manifest limit to www/m/youtube.com and embedded www.youtube-nocookie.com players)"
+      "why": "host outside our YouTube content-script scope (manifest limit to www/m/youtube.com, YouTube Music, YouTube Kids and embedded www.youtube-nocookie.com players)"
     },
     {
       "list": "filters",
@@ -139,12 +146,12 @@
     {
       "list": "filters",
       "filter": "youtubedownloader.*##+js(nowoif)",
-      "why": "host outside our YouTube content-script scope (manifest limit to www/m/youtube.com and embedded www.youtube-nocookie.com players)"
+      "why": "host outside our YouTube content-script scope (manifest limit to www/m/youtube.com, YouTube Music, YouTube Kids and embedded www.youtube-nocookie.com players)"
     },
     {
       "list": "quick-fixes",
       "filter": "tv.youtube.com##+js(trusted-replace-xhr-response, '\"adPlacements\"', '\"no_ads\"', /playlist\\?list=|\\/player(?:\\?.+)?$|watch\\?[tv]=/)",
-      "why": "host outside our YouTube content-script scope (manifest limit to www/m/youtube.com and embedded www.youtube-nocookie.com players)"
+      "why": "host outside our YouTube content-script scope (manifest limit to www/m/youtube.com, YouTube Music, YouTube Kids and embedded www.youtube-nocookie.com players)"
     },
     {
       "filter": "{\"condition\":{\"initiatorDomains\":[\"dutchycorp.*\"],\"excludedRequestDomains\":[\"cloudflare.com\",\"facebook.com\",\"google.com\",\"hcaptcha.com\",\"youtube.com\",\"jungleofferwall.com\"],\"resourceTypes\":[\"sub_frame\"]},\"action\":{\"type\":\"block\"},\"priority\":10,\"_error\":[\"Can't salvage rule with unsupported domain= option: dutchycorp.*\"],\"id\":0}",

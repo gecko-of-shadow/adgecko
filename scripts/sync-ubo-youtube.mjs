@@ -61,7 +61,9 @@ const ENV = ["chromium", "ublock", "native_css_has", "user_stylesheet"];
 // Hosts our MAIN-world YouTube content script runs on (manifest scope).
 // www.youtube-nocookie.com is here for embedded players only: the manifest
 // matches its /embed/ paths in every frame, and no other path of that host.
-const HOSTS = ["www.youtube.com", "m.youtube.com", "youtube.com", "www.youtube-nocookie.com"];
+// music.youtube.com and www.youtubekids.com (the owner's choice of 2026-12-07): the
+// page-world bundle runs in their top frame. No other file of the layer runs there.
+const HOSTS = ["www.youtube.com", "m.youtube.com", "youtube.com", "www.youtube-nocookie.com", "music.youtube.com", "www.youtubekids.com"];
 const ancestors = (h) => { const p = h.split("."); const out = []; for (let i = 0; i < p.length - 1; i++) out.push(p.slice(i).join(".")); return out; };
 const ytRe = /youtube|youtubekids|youtube-nocookie/;
 function hostsApply(spec, host) {
@@ -102,7 +104,7 @@ for (const name of [...LISTS, "local"]) {
       const [, spec, sep, body] = m;
       const hosts = HOSTS.filter((h) => hostsApply(spec, h));
       if (!spec || !ytRe.test(spec)) continue; // other sites' rules that merely mention youtube
-      if (!hosts.length) { skipped.push({ list: name, filter: line, why: "host outside our YouTube content-script scope (manifest limit to www/m/youtube.com and embedded www.youtube-nocookie.com players)" }); continue; }
+      if (!hosts.length) { skipped.push({ list: name, filter: line, why: "host outside our YouTube content-script scope (manifest limit to www/m/youtube.com, YouTube Music, YouTube Kids and embedded www.youtube-nocookie.com players)" }); continue; }
       if (body.startsWith("+js(")) {
         parser.parse(line);
         const args = parser.getScriptletArgs();

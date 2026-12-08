@@ -155,6 +155,7 @@ Tools: `scripts/feed-keygen.mjs` makes a key pair and refuses an output path in 
 - The uBlock Origin scriptlets wrap the page's own XHR and fetch and edit the responses.
 - The static ruleset `ubo-youtube` blocks some YouTube ad URLs (4 rules).
 - YouTube players that are embedded in other websites (`/embed/` frames of `www.youtube.com` and `www.youtube-nocookie.com`) get the network rules and, since 0.3.12, the uBlock Origin scriptlets (CS-4a, CS-4b). `src/youtube.js` and `src/youtube-ads.css` run only on the YouTube site. UNVERIFIED in Chrome.
+- YouTube Music and YouTube Kids get the uBlock Origin page-world bundle in the top frame since 0.3.13 (CS-4c, 7 filters each). UNVERIFIED in Chrome.
 
 ## 7. Upstream repositories for vendored code
 

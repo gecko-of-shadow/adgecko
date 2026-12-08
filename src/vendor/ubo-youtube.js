@@ -2067,6 +2067,43 @@ if (uboOn("setConstant")) try {
 }
 }
 
+if (["music.youtube.com","www.youtubekids.com"].includes(hostname)) {
+if (uboOn("jsonPrune")) try {
+	jsonPrune("entries.[-].command.reelWatchEndpoint.adClientParams.isAd");
+} catch (e) {
+}
+
+if (uboOn("jsonPrune")) try {
+	jsonPrune("playerResponse.adPlacements playerResponse.playerAds playerResponse.adSlots adPlacements playerAds adSlots important");
+} catch (e) {
+}
+
+if (uboOn("pruneFetch")) try {
+	jsonPruneFetchResponse("reelWatchSequenceResponse.entries.[-].command.reelWatchEndpoint.adClientParams.isAd entries.[-].command.reelWatchEndpoint.adClientParams.isAd","","propsToMatch","url:/reel_watch_sequence?");
+} catch (e) {
+}
+
+if (uboOn("setConstant")) try {
+	setConstant("playerResponse.adPlacements","undefined");
+} catch (e) {
+}
+
+if (uboOn("setConstant")) try {
+	setConstant("ytInitialPlayerResponse.adPlacements","undefined");
+} catch (e) {
+}
+
+if (uboOn("setConstant")) try {
+	setConstant("ytInitialPlayerResponse.adSlots","undefined");
+} catch (e) {
+}
+
+if (uboOn("setConstant")) try {
+	setConstant("ytInitialPlayerResponse.playerAds","undefined");
+} catch (e) {
+}
+}
+
 // Tells src/youtube.js that uBO's filters own player-response pruning.
 try { Object.defineProperty(globalThis, Symbol.for("gk.u"), { value: true }); } catch (e) {
 }
