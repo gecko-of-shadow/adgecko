@@ -479,8 +479,26 @@ async function main() {
       const tree = await bidi.send("browsingContext.getTree", {}).catch(() => ({ contexts: [] }));
       for (const c of tree.contexts || []) if (c.context !== blank) await bidi.send("browsingContext.close", { context: c.context }).catch(() => null);
       out.idleBefore = before && { upMs: before.upMs, seen: before.seen };
+      // What Firefox itself says about the background page while the test
+      // waits: its state each second, and the events of its idle timer (a
+      // reset of the timer names its reason). Diagnostics only: names of
+      // Firefox internals that may change; an error here fails no check.
+      const ID = JSON.stringify(addonId);
+      out.idleWatch = { start: await bidi.chromeEval(`(() => {
+        const p = WebExtensionPolicy.getByID(${ID}); const ext = p && p.extension;
+        if (!ext) return "no extension object";
+        const log = globalThis.__adgeckoIdleLog = []; const t0 = Date.now();
+        for (const name of ["background-script-reset-idle", "background-script-suspend", "background-script-suspend-canceled", "background-script-suspend-ignored", "shutdown-background-script", "background-script-started"]) {
+          ext.on(name, (n, d) => { log.push({ at: Date.now() - t0, name: n, reason: d && d.reason || null }); });
+        }
+        return { state: ext.backgroundState, timeoutPref: Services.prefs.getIntPref("extensions.background.idle.timeout", -1), temporary: !!(ext.addonData && ext.addonData.temporarilyInstalled) };
+      })()`).catch((e) => "error: " + e.message.slice(0, 200)), states: [] };
       const waitMs = 12000;
-      await sleep(waitMs);
+      for (let i = 0; i < waitMs / 1000; i++) {
+        await sleep(1000);
+        out.idleWatch.states.push(await bidi.chromeEval(`(() => { const p = WebExtensionPolicy.getByID(${ID}); return p && p.extension ? String(p.extension.backgroundState) : "none"; })()`).catch((e) => "error: " + e.message.slice(0, 80)));
+      }
+      out.idleWatch.events = await bidi.chromeEval(`JSON.stringify((globalThis.__adgeckoIdleLog || []).slice(0, 60))`).then((t) => JSON.parse(t)).catch((e) => "error: " + e.message.slice(0, 200));
       const t0 = Date.now();
       tab = blank;
       v = await visit();
