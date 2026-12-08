@@ -1,9 +1,10 @@
 # Handoff
 
-Last update: 2026-12-07, third session (Twitch: the stream script is replaced; release 0.3.11).
+Last update: 2026-12-07, adult-sites session (ad landing pages of pop-unders; release 0.3.12). Other sessions work in this repository at the same time (Twitch, YouTube, general sites, anti-adblock walls); their notes are below or come with their own pull requests.
 
 ## State
 
+- Release 0.3.12 (2026-12-07): the ad page that a pop-under or a forced redirect opens is blocked when the lists name the ad host for pop-ups and a browser list blocks it whole (`CHANGELOG.md`, 0.3.12). The rules come with the downloaded lists (`PARSER_VERSION` 7). The packed lists do not have them yet. UNVERIFIED in Chrome.
 - Release 0.3.11 (2026-12-07): the version on `main` is 0.3.11 after the merge of #58. It replaces the Twitch stream script with vaft 68.19.1 of a fork. The owner approved the switch, the merge and the release on 2026-12-07 (owner decision 44). The `release` workflow makes the tag `v0.3.11`, the zip and the checksum.
 - Release 0.3.10 (2026-12-07): the version on `main` is 0.3.10 after the merge of the release pull request. It has the Twitch fix of this session and #48, #49, #54 and #55. The `release` workflow makes the tag `v0.3.10`, the zip and the checksum (the owner's word of 2026-12-07: release when all checks pass).
 - Release 0.3.9 (2026-12-07): the version before. It has PRs 45 to 47 and 52. The tag `v0.3.9`, the zip and the checksum were made by the `release` workflow on 2026-12-07: [v0.3.9](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.9). The release before: [v0.3.8](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.8), from commit `3e9f2dc`.
@@ -13,6 +14,27 @@ Last update: 2026-12-07, third session (Twitch: the stream script is replaced; r
 - List storage step 2 (turn `LIST_DATA_PACKED_WRITES` on) must not ship in the same release as step 1. Read the risks in #55 first.
 - UNVERIFIED: every change of 0.3.8, of 0.3.9, of 0.3.10, of 0.3.11 and of #55 as an installed build in the owner's signed-in Chrome. Seen on 2026-12-07 with 0.3.8 installed: Twitch stream ads were blocked and the player did not freeze.
 - The uBlock Origin YouTube filters on `main` are now from uAssets `1a9e21a` (#45). The weekly drift check should be green again at its next run (not yet seen).
+
+## Adult-sites session (2026-12-07): ad landing pages; release 0.3.12
+
+The owner asked for help with the heavy ad spam on adult sites. This session had Deno, Python and a container that reaches only GitHub (not the list hosts, not any site). It worked from the filter lists; it opened no adult site.
+
+What it found:
+
+- **The hosts are covered.** The packed rules block all 354 hosts of EasyList's adult ad-server section, and each large adult ad network that was looked up. No host was added.
+- **The gap was the page that a pop-under opens.** A whole-domain rule never matches `main_frame`, and popup-only filters (`||host^$popup`, 2,478 in EasyList) were dropped. A pop-under script that the site serves itself could open the ad page of a blocked ad host.
+- **Fixed in 0.3.12** for the hosts where the lists leave no doubt (`popupLandingEntries` in `src/general/update.js`; the conditions are in its comment and in `docs/how-it-works.md`). 1,106 hosts with the lists of 2026-12-08 (UTC).
+- **A false positive, handed to the general-sites session:** `hagezi_pro_mini` names real sites as whole domains (`stripchat.com`, `flirt4free.com`, `adultfriendfinder.com`, also `scoop.it`, `bonanza.com`). On the site itself its own scripts and pictures are blocked. The fix (a registrable domain that only a hosts-format list names gets a third-party scope) is in the list merge and needs a pack.
+
+Checked: the full Deno suite, the release gate and the privacy check, locally and in CI. The runtime function and the packer function gave the same hosts on the real lists.
+
+Not checked: anything in Chrome. No pack was made (the container cannot reach `easylist.to`, `pgl.yoyo.org` and `filters.adtidy.org`), so `src/rules/` is unchanged; the general-sites session plans a pack on the owner's PC.
+
+Next steps:
+
+- The owner's check in Chrome (`TODO.md`, section 0e).
+- After the next pack: `meta.json` gets `popup_landing_entries`, and block cases for some of these hosts can join `test/fixtures/dnr-corpus.json`.
+- Not done, possible later: close the blocked pop-under tab (needs a new permission); pop-up filters with a path (the general-sites session converts them to URL rules); a subdomain exception as `excludedRequestDomains` in place of dropping the host (`exosrv.com`); the pop-up guard is still off by default (`guardPopups`, an owner decision).
 
 ## Last session (2026-12-07, third): the Twitch stream script is replaced; release 0.3.11
 

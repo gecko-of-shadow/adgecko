@@ -176,7 +176,8 @@ Rules of the flow:
 - The swap fails if the new set is smaller than 50 % of the bundled set. A failed swap calls `fallback()`: the dynamic list rules are removed and the static ruleset is enabled.
 - A failed run (`ran: true`, `ok: false`) makes the retry alarm.
 - If `listState.ruleCount` is above 0 but no list rule is installed, the next refresh builds the set again.
-- `PARSER_VERSION` is 6. A stored payload with a different version is downloaded again.
+- `PARSER_VERSION` is 7. A stored payload with a different version is downloaded again.
+- Ad landing pages: after the merge, `swap()` calls `popupLandingEntries()`. A host of a popup-only filter (`payload.popup`) of `easylist` or `adguard_base` gets a `main_frame` entry (`DOCUMENT_KEY`) when `easylist`, `easyprivacy` or `adguard_base` blocks it (or a parent) whole, no list withdraws the filter (`payload.popupCancel`), no list has an exception that can let a pop-up or a page through for the host, a parent or a subdomain (`payload.allow`, `payload.popupAllow`: `$popup`, `$document`, `$all`, or no options and not a script, style, picture, font or media file), and the host is not never-block, navigation-exempt or nav-protected. With one of the three lists without a parsed copy, no entry is made. The cap is `MAX_POPUP_LANDING_HOSTS` (8,000). The packer has the same rule (`popup_landing_entries`). These are list rules: priority 1, ids 100000 and up.
 - The parser drops ICANN public suffixes and non-public addresses. The merge step (`mergeDomains`, `mergeScoped`) removes never-block hosts.
 - `src/general/filter-options.js` converts filter options to a scope key. The packer uses the same table. An option with no exact DNR equivalent drops the filter.
 

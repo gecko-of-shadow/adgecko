@@ -4,6 +4,45 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## 0.3.12 (2026-12-07)
+
+One change, for sites with heavy ad spam (adult, streaming and download sites): the ad page that a pop-under or a forced redirect opens is now blocked when it is on an ad host that the lists name for pop-ups. Before, only the requests inside a page were blocked for such a host, and the ad page itself opened. The rule is narrow on purpose, so that no site that a person opens on purpose is caught. The new rules come with the downloaded lists (each list is downloaded again one time after the update); the packed lists get them at the next pack. Tested with the offline rule matcher and on the lists of 2026-12-08 (UTC). UNVERIFIED in Chrome.
+
+### Added
+
+- Ad landing pages (`popupLandingEntries` in `src/general/update.js`, `popup_landing_entries` in `scripts/pack-filter-lists.py`). The lists name pop-up ad hosts with a popup-only filter (`||host^$popup`). Chrome's rule engine has no pop-up type, so these filters were dropped, and a whole-domain rule never matches the opening of a page. Now such a host gets a rule for the page itself (`main_frame`, priority 1, in the list id series) when all of these hold:
+  - The filter is in EasyList or AdGuard Base, and no list withdraws it with `$popup,badfilter`.
+  - EasyList, EasyPrivacy or AdGuard Base also blocks the host, or a parent of it, as a whole domain. Every request to it is blocked on every page already, so it is no usable site. A DNS list (HaGeZi, Peter Lowe) alone does not count: those lists also name real sites.
+  - No list has an exception that can let a pop-up or a page through for the host, a parent or a subdomain of it: an exception with `$popup`, `$document` or `$all`, or one with no options at all that is not for a script, style, picture, font or media file. AdGuard Base lets the click path of an affiliate network through with such a line.
+  - The host is not a stream or player host, not a never-block host and not on the navigation-exempt list.
+- With the lists of 2026-12-08 this gives 1,106 hosts (14 rules) next to the 728 hosts that already had a page block from a `$document` or `$all` filter. Among them: `exoclick.com`, `popads.net`, `magsrv.com`, `realsrv.com`, `propellerads.com`, `adcash.com`, `ad-maven.com`, `onclickads.net`, `ero-advertising.com`, `adspyglass.com`, `adxpansion.com`, `doublepimp.com`, `hilltopads.com`.
+- What stays unblocked, by design:
+  - A filter with `$popup,third-party` (30 in EasyList). It names a real site that ads open, for example a cam site. Chrome cannot tell a typed address from a pop-up, so a rule would block the site for the person who wants it.
+  - A host that has only a pop-up filter and no whole-domain block from a browser list (about 1,000 of the 2,478 in EasyList): a scam landing page or a real site, and the lists do not say which.
+  - A host with such an exception for a subdomain or a path. This leaves out `exosrv.com` today.
+  - Pop-up filters with a path, and generic ones (about 190 in EasyList). They need URL rules, which is other work.
+- Two affiliate networks join the navigation-exempt list in `src/general/filter-options.js`: `vcommission.com` and `omgpm.com`. EasyList blocks both whole and has a pop-up filter for both, so they would have got a page block, and a person follows an affiliate link on purpose.
+
+### Changed
+
+- `PARSER_VERSION` is 7 (was 6). The stored copy of a list now keeps two more fields: `popupCancel` (the hosts of `$popup,badfilter` lines) and `popupAllow` (the hosts of exceptions that can let a pop-up or a page through). Each install downloads and parses each list again one time; until then the packed rules stand in, as with each bump before.
+- With one of EasyList, EasyPrivacy or AdGuard Base without a parsed copy (a failed download with no saved copy), no ad landing page rule is made in that run, because the exceptions of that list are not known.
+- The user's switches work as for every list rule: the master switch and the ad lists switch remove these rules, **Allow this site** on the site that opens the pop-up lets it through, and **Allow this domain** for the ad host opens it in every case.
+
+### Tests
+
+- New `test/popup-landing.test.js` (8 tests): the parser keeps the pop-up data; only a pop-up host that a browser list blocks whole and that has no exception gets a page block; 14 kinds of host that must never get one (a dating site with a pop-up filter only, a cam site with `$popup,third-party`, a company site with a third-party block, a withdrawn filter, an affiliate click path, a host that only a DNS list blocks, navigation-exempt and stream hosts, a host whose block an exception lifts); each condition alone; nothing with a browser list missing; the cap; **Allow this site** and **Allow this domain**; a full list refresh; the packer gives the same entries as the runtime.
+- `test/fixtures/dnr-corpus.json`: 20 new requests that must stay allowed (87 in total). They are the pages of 12 well-known adult sites that ads also open in pop-ups (typed, and four as a link from a search result), two affiliate click paths, and the company sites of two ad networks. `test/dnr-probe.test.js` checks them against the packed rules, so a later pack that blocks one of these pages fails the suite.
+- One check outside the suite: on the lists of 2026-12-08 the runtime function and the packer function gave the same 1,106 hosts.
+
+### Known problems
+
+- UNVERIFIED in Chrome: all of the above. The tests use the offline matcher (`test/fixtures/dnr-matcher.js`).
+- The tab of a pop-under still opens. It shows Chrome's "blocked by an extension" page in place of the ad. Adgecko has no permission to close a tab.
+- A typed address of one of these ad hosts is blocked too (Chrome's rule engine cannot tell it from a pop-up). **Allow this domain** on the settings page opens it.
+- The packed rules do not have these rules yet (the pack needs the list hosts, which this session could not reach). After an install or an update, they start with the first list download.
+- Found and not fixed here (it is in the list merge, which other work changes now): a DNS list names some real sites as whole domains, for example `stripchat.com` and `flirt4free.com`. The rule has no first-party or third-party part, so on the site itself its own scripts, styles and pictures are blocked while the page opens. The fix is planned with the next pack.
+
 ## 0.3.11 (2026-12-07)
 
 One change: the Twitch stream script is replaced (the owner's request of 2026-12-07). The vendored file was video-swap-new 1.55 of the archived TwitchAdSolutions project. It is now vaft 68.19.1 of a fork that is still kept up. This does not end the stop of the picture in an ad break: on 2026-12-07 Twitch had ads on every backup stream. On one real midroll (117 s; a test browser on the owner's PC, not signed in, the scripts loaded into the page) both scripts had no moving picture for about 100 s. The new script kept the last frame, with a loading circle and a notice that says why. The old script showed a black picture and "Blocking midroll ads (stripping)". UNVERIFIED as an installed build in Chrome, and signed in.
