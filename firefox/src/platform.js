@@ -293,7 +293,15 @@ function installGeckoFxPlatform(root, api) {
       dynamic: dynamic.size,
       session: session.size,
       rulesets: rulesets.map((r) => ({ id: r.id, on: rulesetOn(r) })),
+      responses: root.GeckoFxResponses && typeof root.GeckoFxResponses.status === "function" ? root.GeckoFxResponses.status() : null,
     };
+  }
+
+  // Is this static ruleset on now? (firefox/src/responses.js follows the
+  // ubo-youtube ruleset, as that ruleset's network rules do in Chrome.)
+  function rulesetEnabled(id) {
+    const r = rulesets.find((x) => x.id === id);
+    return !!r && rulesetOn(r);
   }
 
   // Start: only in the background page (a test calls the parts by hand).
@@ -321,7 +329,7 @@ function installGeckoFxPlatform(root, api) {
     });
   }
 
-  return { start, facade, decide, onBeforeRequest, frameChain, status, checkAccess, ready, engine, KEYS: { KEY_DYNAMIC, KEY_RULESETS, KEY_SESSION }, RULESETS_FILE };
+  return { start, facade, decide, onBeforeRequest, frameChain, status, checkAccess, rulesetEnabled, site, ready, engine, KEYS: { KEY_DYNAMIC, KEY_RULESETS, KEY_SESSION }, RULESETS_FILE };
 }
 
 if (typeof self !== "undefined" && self.GeckoFxEngine && (self.browser || self.chrome) && (self.browser || self.chrome).webRequest) {

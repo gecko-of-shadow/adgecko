@@ -169,10 +169,11 @@ When you add a shipped file, add its path to `REQUIRED` and to `ALLOWED_RE` in t
 | `src/rules/cosmetic-rules.json` | EasyList and EasyPrivacy in the packer cache, extras from `src/cosmetic-hide.css` | The packer runs `scripts/pack-cosmetic.mjs` |
 | `src/vendor/vaft.user.js`, `scripts/vendor-pins.json` | Upstream userscript at a pinned commit | `scripts/update-twitch-vendor.mjs`. `--check` writes nothing. |
 | `icons/icon{16,48,128}{,-working,-off}.png` | `icons/source/*.svg` | `node scripts/build-icons.mjs` |
+| `firefox/rules/youtube-responses.json` (Firefox build only) | uAssets filters at the commit of `src/vendor/ubo-youtube-meta.json`, parsed by uBlock Origin's own parser at the pinned release | `deno run --allow-read --allow-write --allow-net=raw.githubusercontent.com --allow-run=git scripts/sync-firefox-youtube.mjs` (`--check` writes nothing). Run it after `scripts/sync-ubo-youtube.mjs`. |
 
 - A generated JS or CSS file names its generator in line 1. Generated metadata JSON has a UTC time field (`*_at_utc`). The vendored Twitch file is an upstream copy with no added header.
 - Tests compare generated files with the generator output (for example `test/hcaptcha-never-block.test.js`, `test/meta-counts.test.js`, `test/docs-claims.test.js` for `LICENSES.md`).
-- `scripts/pack-filter-lists.py` and `scripts/sync-ubo-youtube.mjs` download from the network. `scripts/build-threat-rules.mjs`, `scripts/pack-cosmetic.mjs`, `scripts/build-psl-subset.mjs` and `scripts/build-fake-replies.mjs` read local files only. A list repack does not change the fake-reply table; run its generator after a repack and review the result.
+- `scripts/pack-filter-lists.py`, `scripts/sync-ubo-youtube.mjs` and `scripts/sync-firefox-youtube.mjs` download from the network. `scripts/build-threat-rules.mjs`, `scripts/pack-cosmetic.mjs`, `scripts/build-psl-subset.mjs` and `scripts/build-fake-replies.mjs` read local files only. A list repack does not change the fake-reply table; run its generator after a repack and review the result.
 - The packer refuses an empty, HTML or very short list body, and a list that shrinks by more than 25 % (`--accept-shrink` overrides). On a refusal it writes nothing.
 - The packer caches `scripts/.list-cache/` and `scripts/.dnr-cache/` are in `.gitignore`. `*.zip` is also in `.gitignore`.
 - UNVERIFIED: the origin of `src/cosmetic-hide.css`. Its header says "Generated", but no script in `scripts/` writes it.

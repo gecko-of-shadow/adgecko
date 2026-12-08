@@ -137,6 +137,16 @@ Read the output of the sync:
 - `PATCHES[n] matched nothing` or `ARG_PATCHES[n] matched nothing` means that a local patch did not find its upstream text. The script stops with this error and exit code 1, and it writes no file. Update the patch text in `scripts/sync-ubo-youtube.mjs` first, then run the sync again. `test/ubo-rpnt-payload.test.js` fails while a patch is missing.
 - An error from `ensurePlayerAdsPruned` means that the player prune call changed. Update `scripts/lib/youtube-local-patches.mjs`.
 
+### The Firefox rewrite rules
+
+The Firefox build has one more file from the same uAssets lists: `firefox/rules/youtube-responses.json` (uBlock Origin's Firefox-only YouTube filters with `replace=`, `docs/firefox.md` section 4). Its generator reads the uAssets commit and the uBlock Origin release of `src/vendor/ubo-youtube-meta.json`, so run it after each sync above and commit the file with the other five.
+
+```powershell
+deno run --allow-read --allow-write --allow-net=raw.githubusercontent.com --allow-run=git scripts/sync-firefox-youtube.mjs
+```
+
+`--check` changes no file and exits with 1 when the file would change. The output gives the number of rules and of skipped filters. The file names each filter that the Firefox build cannot express, with the reason (`skipped`). The weekly drift job does not run it yet.
+
 ### Change the uBlock Origin version (scriptlet code)
 
 The sync imports and runs uBlock Origin code from a clone of `gorhill/uBlock`. Thus it runs only one known commit:

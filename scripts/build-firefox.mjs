@@ -14,8 +14,9 @@
 //                      matcher (rulesetList below)
 // What it copies:
 //   every file of the Chrome package (scripts/lib/package_files.py, the same
-//   list as scripts/pack-zip.sh), at the same path, and the .js, .html and .css
-//   files of firefox/src/ to fx/.
+//   list as scripts/pack-zip.sh), at the same path, the .js, .html and .css
+//   files of firefox/src/ to fx/, and the .json files of firefox/rules/ to
+//   fx/rules/.
 //
 // The background page loads: the Firefox files first, then the files of the
 // shared worker's importScripts() call in their order, then the worker.
@@ -113,6 +114,10 @@ export function plan(root = ROOT) {
   const fxDir = path.join(root, "firefox/src");
   for (const name of fs.readdirSync(fxDir).sort()) {
     if (name.endsWith(".js") || name.endsWith(".html") || name.endsWith(".css")) files.push({ to: "fx/" + name, from: "firefox/src/" + name });
+  }
+  const rulesDir = path.join(root, "firefox/rules");
+  if (fs.existsSync(rulesDir)) {
+    for (const name of fs.readdirSync(rulesDir).sort()) if (name.endsWith(".json")) files.push({ to: "fx/rules/" + name, from: "firefox/rules/" + name });
   }
   files.push({ to: "fx/rulesets.json", text: JSON.stringify(rulesetList(chromeManifest), null, 2) + "\n" });
   files.push({ to: "manifest.json", text: JSON.stringify(manifest, null, 2) + "\n" });

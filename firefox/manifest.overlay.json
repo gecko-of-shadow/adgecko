@@ -11,14 +11,16 @@
   ],
   "permissions_add": [
     "webRequest",
-    "webRequestBlocking"
+    "webRequestBlocking",
+    "webRequestFilterResponse"
   ],
   "host_permissions_add": [
     "<all_urls>"
   ],
   "background_first": [
     "fx/engine.js",
-    "fx/platform.js"
+    "fx/platform.js",
+    "fx/responses.js"
   ],
   "set": {
     "browser_specific_settings": {

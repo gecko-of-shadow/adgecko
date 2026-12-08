@@ -26,10 +26,9 @@ Last update: 2026-12-08, Twitch session (the break pool; release 0.3.16).
 
 1. Run `scripts/firefox-smoke.mjs --idle` in a real Firefox and record the result in `docs/firefox.md` section 6. Correct what fails. The owner's PC has Firefox 161 since 2026-12-08.
 2. By hand in that Firefox: the popup, the settings page, a list refresh, Twitch, YouTube and Kick playback, and the website permission switched off (the "!" and its panel).
-3. The top site for frames (Firefox has no `location.ancestorOrigins`).
-4. YouTube response rewriting with `filterResponseData` (the filters that `scripts/sync-ubo-youtube.mjs` skips as Firefox-only).
-5. Signing and a release workflow. The first submission to Mozilla needs the owner's approval, a Mozilla account and its API key. The Chrome `release` workflow and the gate stay as they are.
-6. Later, each on its own: a "blocked" page, Twitch playlists in the background page, more rule types for the matcher (CNAME uncloaking with the `dns` API among them), Firefox for Android (`gecko_android` in the overlay only after a test on Android).
+3. In that Firefox, on YouTube: a video starts with no ad, and the status message counts rewrites (`responses.rewritten`). The response rewriting is built (`firefox/src/responses.js`), checked only on the model.
+4. Signing and a release workflow. The first submission to Mozilla needs the owner's approval, a Mozilla account and its API key. The Chrome `release` workflow and the gate stay as they are.
+5. Later, each on its own: a "blocked" page, Twitch playlists in the background page, more rule types for the matcher (CNAME uncloaking with the `dns` API among them), Firefox for Android (`gecko_android` in the overlay only after a test on Android), `scripts/sync-firefox-youtube.mjs --check` in the weekly drift job.
 
 ### 0. Test 0.3.8 on YouTube, signed in (only the owner can do this)
 

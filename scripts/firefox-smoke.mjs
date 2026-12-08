@@ -25,6 +25,9 @@
 //   page-world   the Twitch page script runs in the page (its version marker)
 //   allow-site   with "Allow this site" on the test site, the ad image loads
 //   master       with the master switch off, the ad image loads; on: blocked
+//   response     a YouTube player reply (local server, http://youtube.com,
+//                where no YouTube page script runs) reaches the page without
+//                "adPlacements"; with the master switch off it is unchanged
 //   --idle       the background page unloads when idle, and the first request
 //                after that is still decided (prints the rule load time)
 // Prints one JSON object. Exit 0 when every check passed, 1 when one failed,
@@ -113,6 +116,11 @@ for (const id of ["own", "ad"]) {
     }
     const n = new URL(req.url, "http://x").searchParams.get("n") || "0";
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    if (req.url.startsWith("/youtubei/")) {
+      res.writeHead(200, { "Content-Type": "application/json; charset=UTF-8", "Cache-Control": "no-store" });
+      res.end('{"playabilityStatus":{"status":"OK"},"adPlacements":[{"x":1}],"adSlots":[{"y":2}],"videoDetails":{"videoId":"smoke"}}');
+      return;
+    }
     if (req.url.startsWith("/frame")) {
       res.end(`<!doctype html><meta charset="utf-8"><title>frame ${n}</title><div id="AD_300" style="width:30px;height:30px">box</div>`);
       return;
@@ -198,7 +206,7 @@ async function main() {
   const pageHost = "smoke-page.example";
   const listHosts = (manifest.host_permissions || []).map((h) => { try { return new URL(h.replace("*", "x")).hostname; } catch { return ""; } }).filter(Boolean);
   const frameHost = "smoke-frame.example";
-  const testHosts = [pageHost, adHost, threatHost, frameHost, "www.twitch.tv", "plain.example"];
+  const testHosts = [pageHost, adHost, threatHost, frameHost, "youtube.com", "www.twitch.tv", "plain.example"];
   const localDomains = testHosts.concat(listHosts);
 
   const port = await freePort();
@@ -308,11 +316,20 @@ async function main() {
     v = await visit();
     check("allow-site-off", !v.adReached, v);
 
+    // The response rewrite (firefox/src/responses.js): a page on youtube.com
+    // (no YouTube content script matches that host) fetches a player reply.
+    const yt = await bidi.open(`http://youtube.com:${port}/`);
+    const playerFetch = `fetch("/youtubei/v1/get_watch?prettyPrint=false", { method: "POST", body: "{}" }).then((r) => r.text())`;
+    const rewritten = await bidi.json(yt, playerFetch).catch((e) => "error: " + e.message.slice(0, 100));
+    check("response", typeof rewritten === "string" && !rewritten.includes('"adPlacements"') && !rewritten.includes('"adSlots"') && rewritten.includes('"videoId":"smoke"'), { body: String(rewritten).slice(0, 160), responses: (await status().catch(() => null) || {}).responses });
+
     const settings = before.settings || { v: 1, enabled: true, features: {} };
     await setLocal({ settings: Object.assign({}, settings, { enabled: false }) });
     await sleep(2500);
     v = await visit();
     check("master-off", v.adReached && v.r && v.r.ad === "load", v);
+    const plain = await bidi.json(yt, playerFetch).catch((e) => "error: " + e.message.slice(0, 100));
+    check("response-off", typeof plain === "string" && plain.includes('"adPlacements"'), { body: String(plain).slice(0, 160) });
     await setLocal({ settings: Object.assign({}, settings, { enabled: true }) });
     await sleep(2500);
     v = await visit();

@@ -201,6 +201,39 @@
     return win;
   }
 
+  // Every rule of one store (buildStore) that matches a request, not only the
+  // winner, in id order. For rules that do more than block or allow: the
+  // response rewrites of firefox/src/responses.js give their conditions to
+  // buildStore with a block action and keep their own data by rule id.
+  // request: as for evaluate (no frames: an inherited allowAllRequests is the
+  // caller's question). site: as deps.site of createEngine.
+  function matchAll(store, request, site) {
+    const host = hostOf(request && request.url);
+    if (!store || !host) return [];
+    const req = {
+      url: request.url,
+      host,
+      type: request.type,
+      method: String(request.method || "get").toLowerCase(),
+      initiator: request.initiator ? String(request.initiator).toLowerCase() : null,
+      third: undefined,
+      site: typeof site === "function" ? site : lastTwoLabels,
+    };
+    const out = new Set();
+    let h = host;
+    for (;;) {
+      const hit = store.byHost.get(h);
+      if (hit !== undefined) {
+        for (const rule of Array.isArray(hit) ? hit : [hit]) if (restMatches(rule, req)) out.add(rule);
+      }
+      const dot = h.indexOf(".");
+      if (dot < 0) break;
+      h = h.slice(dot + 1);
+    }
+    for (const rule of store.generic) if (restMatches(rule, req)) out.add(rule);
+    return Array.from(out).sort((a, b) => a.id - b.id);
+  }
+
   // deps.site(host): the registrable domain of a host ("same site" for
   // domainType). Default: the last two labels.
   function createEngine(deps) {
@@ -280,5 +313,5 @@
     return { setRules, evaluate, stats, has: (name) => stores.has(name) };
   }
 
-  root.GeckoFxEngine = Object.freeze({ createEngine, compileRule, buildStore, hostOf, hostIn, resourceType, urlFilterSource, TYPE_MAP });
+  root.GeckoFxEngine = Object.freeze({ createEngine, compileRule, buildStore, matchAll, hostOf, hostIn, resourceType, urlFilterSource, TYPE_MAP });
 })(typeof self !== "undefined" ? self : globalThis);

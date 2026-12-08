@@ -8,6 +8,7 @@ import workerSource from "../src/general-background.js" with { type: "text" };
 import engineSource from "../firefox/src/engine.js" with { type: "text" };
 import platformSource from "../firefox/src/platform.js" with { type: "text" };
 import accessSource from "../firefox/src/access.js" with { type: "text" };
+import responsesSource from "../firefox/src/responses.js" with { type: "text" };
 import accessPage from "../firefox/src/access.html" with { type: "text" };
 import { firefoxManifest, firefoxVersion, plan, rulesetList, workerImports } from "../scripts/build-firefox.mjs";
 
@@ -25,7 +26,7 @@ Deno.test("firefox build: Manifest V3 with a background page, no service worker,
 Deno.test("firefox build: the background page loads the Firefox files first, then the worker's importScripts files in order, then the worker", () => {
   const imports = workerImports(workerSource);
   assert(imports.length >= 16 && imports[0] === "src/settings/features.js", "imports: " + imports.slice(0, 2));
-  const want = ["fx/engine.js", "fx/platform.js"].concat(imports, ["src/general-background.js"]);
+  const want = ["fx/engine.js", "fx/platform.js", "fx/responses.js"].concat(imports, ["src/general-background.js"]);
   assert(JSON.stringify(M.background.scripts) === JSON.stringify(want), "order: " + JSON.stringify(M.background.scripts));
   let threw = false;
   try { workerImports('importScripts("a.js", name);'); } catch { threw = true; }
@@ -34,7 +35,8 @@ Deno.test("firefox build: the background page loads the Firefox files first, the
 
 Deno.test("firefox build: request permissions replace declarativeNetRequest, and no permission is there for a later feature", () => {
   assert(!M.permissions.includes("declarativeNetRequest"), "no declarativeNetRequest");
-  assert(JSON.stringify(M.permissions.slice().sort()) === JSON.stringify(["alarms", "storage", "webRequest", "webRequestBlocking"]), "permissions: " + M.permissions);
+  // webRequestFilterResponse: firefox/src/responses.js (Manifest V3 needs it for filterResponseData).
+  assert(JSON.stringify(M.permissions.slice().sort()) === JSON.stringify(["alarms", "storage", "webRequest", "webRequestBlocking", "webRequestFilterResponse"]), "permissions: " + M.permissions);
   assert(M.host_permissions.includes("<all_urls>"), "all URLs for the request listener");
   for (const h of chromeManifest.host_permissions) assert(M.host_permissions.includes(h), "list host kept: " + h);
   // Mozilla allows userScripts to user script managers only.
@@ -83,13 +85,13 @@ Deno.test("firefox build: the plan has every Chrome package file at the same pat
     assert(entry, "missing in the Firefox build: " + f);
     if (f !== "manifest.json") assert(entry.from === f, f + " is a copy of the same file");
   }
-  for (const f of ["fx/access.html", "fx/access.js", "fx/engine.js", "fx/platform.js", "fx/rulesets.json", "manifest.json"]) assert(to.includes(f), "missing: " + f);
-  assert(to.length === chromeFiles.length + 5, "no other file: " + to.filter((f) => !chromeFiles.includes(f)));
+  for (const f of ["fx/access.html", "fx/access.js", "fx/engine.js", "fx/platform.js", "fx/responses.js", "fx/rules/youtube-responses.json", "fx/rulesets.json", "manifest.json"]) assert(to.includes(f), "missing: " + f);
+  assert(to.length === chromeFiles.length + 7, "no other file: " + to.filter((f) => !chromeFiles.includes(f)));
   assert(JSON.parse(p.files.find((f) => f.to === "manifest.json").text).background.scripts.length === M.background.scripts.length, "the written manifest is the Firefox manifest");
 });
 
 Deno.test("firefox build: the Firefox files ask for no remote code and name no rule-table API of the browser", () => {
-  for (const [name, src] of [["engine.js", engineSource], ["platform.js", platformSource], ["access.js", accessSource]]) {
+  for (const [name, src] of [["engine.js", engineSource], ["platform.js", platformSource], ["access.js", accessSource], ["responses.js", responsesSource]]) {
     assert(!/\beval\s*\(|new Function\b|importScripts\s*\(\s*["']http/.test(src), name + ": no eval, no new Function, no remote script");
     assert(!/https?:\/\/(?!\*)[a-z0-9.-]+\.[a-z]{2,}/i.test(src.replace(/\/\/.*$/gm, "")), name + ": no web address in code");
   }

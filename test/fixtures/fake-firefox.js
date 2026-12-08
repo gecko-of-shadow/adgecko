@@ -1,11 +1,14 @@
 // Model of a Firefox background page for the Firefox build (firefox/src/).
 // It runs the real files in the order of the built manifest: the matcher
-// (firefox/src/engine.js), the platform layer (firefox/src/platform.js), then
-// the shared worker (src/general-background.js) with its importScripts files.
+// (firefox/src/engine.js), the platform layer (firefox/src/platform.js), the
+// response rewriter (firefox/src/responses.js), then the shared worker
+// (src/general-background.js) with its importScripts files.
 //
 // The model is Firefox-shaped where that matters to the code under test:
 //   - no chrome.declarativeNetRequest (the build does not ask for it);
-//   - webRequest.onBeforeRequest with a blocking listener;
+//   - webRequest.onBeforeRequest with a blocking listener, onHeadersReceived,
+//     and filterResponseData with a stream filter that the test feeds
+//     (respond() below);
 //   - storage calls answer a callback (with runtime.lastError) or, with no
 //     callback, return a promise;
 //   - alarms.create throws on a key it does not know;
@@ -13,6 +16,7 @@
 // UNVERIFIED: that a real Firefox behaves like this model.
 import "../../firefox/src/engine.js";
 import platformSource from "../../firefox/src/platform.js" with { type: "text" };
+import responsesSource from "../../firefox/src/responses.js" with { type: "text" };
 import backgroundSource from "../../src/general-background.js" with { type: "text" };
 import { rulesetList } from "../../scripts/build-firefox.mjs";
 
@@ -22,6 +26,13 @@ export const UUID = "0f0e0d0c-0b0a-4908-8706-050403020100";
 export const ORIGIN = "moz-extension://" + UUID;
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 export const settle = (ms = 400) => tick(ms);
+function concatBytes(parts) {
+  const size = parts.reduce((n, p) => n + p.byteLength, 0);
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) { all.set(p, at); at += p.byteLength; }
+  return all;
+}
 
 // opts.local / opts.session: the storage areas (objects that the model
 // changes in place, so a second background page can start on the same data).
@@ -35,6 +46,8 @@ export function loadFirefoxBackground(opts = {}) {
   const changeListeners = [];
   const messageListeners = [];
   const requestListeners = [];
+  const headerListeners = [];
+  const streams = [];
   const installListeners = [];
   const startupListeners = [];
   const alarmListeners = [];
@@ -96,6 +109,17 @@ export function loadFirefoxBackground(opts = {}) {
     },
     webRequest: {
       onBeforeRequest: { addListener(fn, filter, extra) { requestListeners.push({ fn, filter, extra }); } },
+      onHeadersReceived: { addListener(fn, filter, extra) { headerListeners.push({ fn, filter, extra }); } },
+      // A stream filter as Firefox gives it: the code sets ondata / onstop /
+      // onerror and calls write, close, disconnect. respond() drives it.
+      filterResponseData(requestId) {
+        const f = { requestId, written: [], closed: false, disconnected: false, status: "transferringdata", ondata: null, onstop: null, onerror: null };
+        f.write = (data) => { if (f.closed || f.disconnected) throw new Error("stream is closed"); f.written.push(new Uint8Array(data instanceof ArrayBuffer ? data : data.buffer ? data.slice().buffer : data)); };
+        f.close = () => { f.closed = true; };
+        f.disconnect = () => { f.disconnected = true; };
+        streams.push(f);
+        return f;
+      },
     },
     action: {
       setIcon(_o, cb) { if (cb) cb(); },
@@ -138,6 +162,7 @@ export function loadFirefoxBackground(opts = {}) {
     const p = String(url).slice(ORIGIN.length + 1);
     if (opts.failFetch && opts.failFetch(p)) throw new TypeError("NetworkError when attempting to fetch resource.");
     if (p === "fx/rulesets.json") return new Response(JSON.stringify(rulesetList(chromeManifest)));
+    if (p.startsWith("fx/rules/")) return new Response(opts.responseRules ? JSON.stringify(opts.responseRules) : Deno.readTextFileSync(new URL("firefox/rules/" + p.slice(9), ROOT)));
     return new Response(Deno.readTextFileSync(new URL(p, ROOT)));
   };
   const warnings = [];
@@ -152,6 +177,11 @@ export function loadFirefoxBackground(opts = {}) {
   const install = new Function("fetch", "console", "setTimeout", platformSource + "\nreturn installGeckoFxPlatform;")(fakeFetch, quietConsole, setTimeout);
   const platform = install(root, api);
   platform.start();
+  root.GeckoFxPlatform = platform;
+  const installResponses = new Function("fetch", "console", "setTimeout", responsesSource + "\nreturn installGeckoFxResponses;")(fakeFetch, quietConsole, setTimeout);
+  const responses = installResponses(root, api, platform);
+  root.GeckoFxResponses = responses;
+  responses.start();
   if (opts.worker !== false) {
     const importScripts = (...names) => { for (const n of names) (0, eval)(Deno.readTextFileSync(new URL(n, SRC))); };
     new Function("chrome", "importScripts", "setTimeout", "fetch", "console", backgroundSource)(api, importScripts, () => 0, fakeFetch, quietConsole);
@@ -165,6 +195,29 @@ export function loadFirefoxBackground(opts = {}) {
     }
     return out;
   };
+  // One response, as Firefox reports it: the header listeners run, then the
+  // body goes through the stream filter that they opened (if any), in the
+  // given chunks. Returns { body (text the page gets), filtered, answer }.
+  let nextRequestId = 1;
+  const respond = async (details, chunks) => {
+    const requestId = String(nextRequestId++);
+    const before = streams.length;
+    let answer = {};
+    for (const l of headerListeners) answer = (await l.fn(Object.assign({ requestId, method: "POST", statusCode: 200, type: "xmlhttprequest", tabId: 1, frameId: 0, responseHeaders: [{ name: "Content-Type", value: "application/json; charset=UTF-8" }] }, details))) || answer;
+    const f = streams.slice(before).find((x) => x.requestId === requestId);
+    const enc = new TextEncoder();
+    const parts = (Array.isArray(chunks) ? chunks : [chunks]).map((c) => (typeof c === "string" ? enc.encode(c) : c));
+    if (!f) return { body: new TextDecoder().decode(concatBytes(parts)), filtered: false, answer };
+    for (const c of parts) {
+      if (f.disconnected) { f.written.push(c); continue; }
+      f.ondata({ data: c.slice().buffer });
+    }
+    if (!f.disconnected) {
+      f.status = "finishedtransferringdata";
+      f.onstop({});
+    }
+    return { body: new TextDecoder().decode(concatBytes(f.written)), bytes: concatBytes(f.written), filtered: true, closed: f.closed, disconnected: f.disconnected, answer };
+  };
   const send = (message, sender) => new Promise((resolve) => {
     let kept = false;
     for (const f of messageListeners) {
@@ -173,7 +226,7 @@ export function loadFirefoxBackground(opts = {}) {
     if (!kept) resolve(undefined);
   });
   return {
-    api, root, platform, local, session, request, send, fetched, warnings, requestListeners, alarms, button, permissionChecks,
+    api, root, platform, responses, local, session, request, respond, send, fetched, warnings, requestListeners, headerListeners, streams, alarms, button, permissionChecks,
     setHostAccess: (on) => {
       hostAccess = on;
       for (const f of on ? permissionListeners.added : permissionListeners.removed) f({ origins: ["<all_urls>"], permissions: [] });
