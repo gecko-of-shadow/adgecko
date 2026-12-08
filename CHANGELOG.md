@@ -4,7 +4,7 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
-## 0.3.13 (2026-12-07)
+## 0.3.14 (2026-12-07)
 
 News sites (the owner's request of 2026-12-07: help with news-site blocks). Scope, agreed with the owner: "turn off your ad blocker" walls and the scroll locks and blur that come with them. Not in scope: walls for subscribers. Adgecko does not unlock paid content.
 
@@ -42,6 +42,9 @@ What the audit found: the packed lists already block the usual detector services
 
 - `test/adblock-walls.test.js`: 18 tests. The wall texts seen live match; subscriber, consent, newsletter and login texts do not. On a model of a page: a wall, its cover, the scroll lock and the blur; a modal dialog; a subscriber wall with a lock and a blur stays untouched; a page shell around a wall is never hidden; a small notice; the limit of 6; a wall in a frame. The wiring: the feature entry, the switches, and that the script adds no element, class or attribute.
 - `test/settings.test.js`: the registry has 15 features.
+
+## 0.3.13 (2026-12-07)
+
 YouTube Music and YouTube Kids (the owner's choice of 2026-12-07). Nothing in this release was seen in Chrome: the container that built it cannot reach these sites.
 
 ### Added
