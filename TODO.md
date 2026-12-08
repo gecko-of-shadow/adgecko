@@ -1,9 +1,11 @@
 # To do
 
-Last update: 2026-12-07, second session (Twitch: the ad video beside the stream from other hosts; release 0.3.10).
+Last update: 2026-12-07, adult-sites session (ad landing pages of pop-unders, and pop-up guard on by default; release 0.3.15).
 
 ## Where it stands
 
+- **Release 0.3.15 (2026-12-07):** the pop-up guard is on by default (the owner's decision), a blocked pop-up shows the dot on the icon, and the popup has **Allow pop-ups on this site** (`CHANGELOG.md`, 0.3.15). UNVERIFIED in Chrome.
+- **Release 0.3.15 (2026-12-07):** the ad page of a pop-under or a forced redirect is blocked for about 1,100 ad hosts that the lists name (`CHANGELOG.md`, 0.3.15). The rules come with the downloaded lists. UNVERIFIED in Chrome (section 0e).
 - **Release 0.3.14 (2026-12-07):** the wall remover for "turn off your ad blocker" walls (`CHANGELOG.md`, 0.3.14). Tested live with the code loaded into the page on 80 news sites, not signed in; UNVERIFIED as an installed build (section 0e).
 - **Release 0.3.11 (2026-12-07; the owner approved the switch, the merge and the release, owner decision 44):** the Twitch stream script is now vaft 68.19.1 of a fork (`CHANGELOG.md`, 0.3.11). It does not end the stop of the picture in an ad break while Twitch has ads on every backup stream: on one real midroll both scripts had no moving picture for about 100 s. UNVERIFIED as an installed build, and signed in (section 0c).
 - **Release 0.3.10 (2026-12-07):** the Twitch fix for the ad video beside the stream from other hosts, and PRs 48, 49, 54 and 55. Tested live with the code loaded into the page, not signed in (`HANDOFF.md`); UNVERIFIED as an installed build (section 0c). The Twitch stream script is not changed and has known problems (`CHANGELOG.md`, 0.3.10).
@@ -41,6 +43,14 @@ The automatic test was not signed in. The black screen of 6 to 21 s (`CHANGELOG.
 - [ ] In your own Chrome, with 0.3.14 installed: open an article on howtogeek.com or nypost.com, wait 15 seconds and scroll. No "turn off your ad blocker" box shows and the page scrolls. If a wall stays, record the site.
 - [ ] If a box that you need is gone on a site: record the site and the text of the box, then turn the wall remover off for that site (settings page, per-site list) or click **Allow this site**.
 - Open ideas (`HANDOFF.md`, news-sites session): stand-ins for the detector libraries, the wall remover in **Fix this site**, the whole-host block of `npttech.com`.
+
+### 0f. Ad landing pages of pop-unders (0.3.15): check in Chrome
+
+- [ ] In your own Chrome, with 0.3.15 installed: open the settings page and click **Update lists** one time (or wait a day). Then use a site with pop-unders as usual. A pop-under tab to a known ad host shows "This page has been blocked by an extension" in place of the ad. Record a site where an ad page still opens, with the address of the ad page.
+- [ ] Record each page that is blocked and should open (the address). **Allow this domain** on the settings page opens it at once.
+- [x] Owner decision of 2026-12-08: the pop-up guard is on by default (`guardPopups`), with the dot on the icon and **Allow pop-ups on this site** in the popup. Done in 0.3.15.
+- [ ] In your own Chrome, with 0.3.15 installed: on a site that opens a pop-up without a click, look for the magenta dot on the Adgecko icon, hold the mouse over the icon (the text names the pop-up), open the popup, click **Allow pop-ups on this site** and click the link on the page again. Record each site where a wanted window was blocked.
+- [ ] Not covered: a pop-under that a click on a link or a button opens with `window.open` (the guard lets the first window of such a click through), and links or forms with `target=_blank`. A rule for the first case needs the owner's word, because coupon and download sites open wanted windows the same way.
 
 ### 0d. Research commits of 2026-12-06 (branch `research/2026-12-06`, seven commits on top of the held Spotify port)
 

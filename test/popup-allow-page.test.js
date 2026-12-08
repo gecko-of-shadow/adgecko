@@ -395,12 +395,56 @@ Deno.test("Fix on a stream site turns off only our own helpers there; the dot's 
 
 // The dot is cleared by opening the popup, so its reason must be on screen then.
 Deno.test("the dot's reason opens Show more; with no dot it stays folded", async () => {
-  const dot = await openPopup({ pageHref: "https://news.example.com/", signal: { kind: "popup", at: 1 } });
-  assert(dot.el["signal-line"].textContent.includes("pop-up"), "says what");
+  const dot = await openPopup({ pageHref: "https://news.example.com/", signal: { kind: "clipboard", at: 1 } });
+  assert(dot.el["signal-line"].textContent.includes("clipboard"), "says what");
   assertEquals(dot.el.more.open, true, "reason visible on the first open");
+  assertEquals(dot.el["popup-card"].hidden, true, "no pop-up card for a clipboard block");
   const quiet = await openPopup({ pageHref: "https://news.example.com/" });
   assertEquals(quiet.el["signal-line"].textContent, "");
   assert(!quiet.el.more.open, "folded by default");
+  assertEquals(quiet.el["popup-card"].hidden, true, "no pop-up card without a blocked pop-up");
+});
+
+// Pop-up guard on by default (0.3.15, owner decision): a blocked pop-up shows
+// in a card at the top with one button that allows pop-ups on this site only.
+Deno.test("a blocked pop-up shows a card with Allow pop-ups on this site; the button switches only the pop-up guard of this host, and back", async () => {
+  const F = globalThis.GeckoFeatures;
+  const storage = { settings: { v: 2, enabled: true, features: {} }, siteOverrides: { "other.example": { features: { cosmetic: false } } } };
+  const p = await openPopup({ pageHref: "https://news.example.com/a", storage, signal: { kind: "popup", at: 1 } });
+  assertEquals(p.el["popup-card"].hidden, false, "card shown");
+  assert(p.el["popup-title"].textContent.includes("pop-up was blocked"), p.el["popup-title"].textContent);
+  assertEquals(p.el["allow-popups"].textContent, "Allow pop-ups on this site");
+  assert(!p.el.more.open, "the card says it; Show more stays folded");
+  await p.el["allow-popups"].fire("click");
+  assertEquals(storage.siteOverrides, { "other.example": { features: { cosmetic: false } }, "news.example.com": { features: { guardPopups: false } } }, "only this host, only the pop-up guard");
+  assertEquals(p.el["popup-title"].textContent, "Pop-ups are allowed on this site.");
+  assertEquals(p.el["allow-popups"].textContent, "Block pop-ups again");
+  assert(p.el["popup-note"].textContent.includes("again"), "says to click again");
+  assertEquals(p.el["undo-fix"].hidden, true, "not shown as a Fix");
+  assertEquals(p.el["fix-site"].hidden, false, "Fix this site still offered");
+  assert(F.resolve(storage.settings, storage.siteOverrides, "news.example.com").guardPopups === false, "guard off here");
+  assert(F.resolve(storage.settings, storage.siteOverrides, "news.example.com").guardClipboard === true, "clipboard guard stays on");
+  // A later open of the popup on this site, no dot: the way back is there.
+  const later = await openPopup({ pageHref: "https://news.example.com/b", storage });
+  assertEquals(later.el["popup-card"].hidden, false, "state shown");
+  assertEquals(later.el["allow-popups"].textContent, "Block pop-ups again");
+  await later.el["allow-popups"].fire("click");
+  assertEquals(storage.siteOverrides, { "other.example": { features: { cosmetic: false } } }, "entry removed, nothing else touched");
+  assertEquals(later.el["popup-card"].hidden, true, "no dot, guard on: nothing to say");
+});
+
+Deno.test("the pop-up card is not offered where the guard is off, on an allowed site, or during a Fix question; a kept Fix keeps Undo fix", async () => {
+  const sig = { kind: "popup", at: 1 };
+  const off = await openPopup({ pageHref: "https://news.example.com/", storage: { settings: { v: 2, enabled: true, features: { guardPopups: false } } }, signal: sig });
+  assertEquals(off.el["popup-card"].hidden, true, "guard off in settings");
+  assert(off.el["signal-line"].textContent.includes("pop-up") && off.el.more.open === true, "the reason still shows under Show more");
+  const allowed = await openPopup({ pageHref: "https://news.example.com/", storage: { siteOverrides: { "news.example.com": { enabled: false } } }, signal: sig });
+  assertEquals(allowed.el["popup-card"].hidden, true, "allowed site");
+  const fixed = await openPopup({ pageHref: "https://news.example.com/", storage: { siteOverrides: { "news.example.com": { features: { cosmetic: false, guardClipboard: false, guardPopups: false } } } }, signal: sig });
+  assertEquals(fixed.el["popup-card"].hidden, true, "a Fix turned the guard off with the rest");
+  assertEquals(fixed.el["undo-fix"].hidden, false, "Undo fix is the way back");
+  const stream = await openPopup({ pageHref: "https://www.twitch.tv/", streamTop: true, signal: sig });
+  assertEquals(stream.el["popup-card"].hidden, true, "the guard never runs on stream sites");
 });
 
 Deno.test("Fix on YouTube turns off only the sponsored-tile helper; the stuck-start reload and Kick's ad skip stay baked in", async () => {

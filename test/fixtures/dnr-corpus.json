@@ -420,6 +420,146 @@
    "initiator": "https://www.allrecipes.com",
    "expect": "any",
    "note": "Not asserted: a script host of an ad-recovery service. The result depends on the downloaded lists."
+  },
+  {
+   "url": "https://www.pornhub.com/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow",
+   "note": "A site that a person opens on purpose. No list rule may block opening it, also when a list has a pop-up filter for it."
+  },
+  {
+   "url": "https://www.xvideos.com/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow",
+   "note": "A site that a person opens on purpose. No list rule may block opening it, also when a list has a pop-up filter for it."
+  },
+  {
+   "url": "https://xhamster.com/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow",
+   "note": "A site that a person opens on purpose. No list rule may block opening it, also when a list has a pop-up filter for it."
+  },
+  {
+   "url": "https://chaturbate.com/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow",
+   "note": "A site that a person opens on purpose. No list rule may block opening it, also when a list has a pop-up filter for it."
+  },
+  {
+   "url": "https://stripchat.com/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow",
+   "note": "A site that a person opens on purpose. No list rule may block opening it, also when a list has a pop-up filter for it."
+  },
+  {
+   "url": "https://www.livejasmin.com/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow",
+   "note": "A site that a person opens on purpose. No list rule may block opening it, also when a list has a pop-up filter for it."
+  },
+  {
+   "url": "https://bongacams.com/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow",
+   "note": "A site that a person opens on purpose. No list rule may block opening it, also when a list has a pop-up filter for it."
+  },
+  {
+   "url": "https://onlyfans.com/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow",
+   "note": "A site that a person opens on purpose. No list rule may block opening it, also when a list has a pop-up filter for it."
+  },
+  {
+   "url": "https://adultfriendfinder.com/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow",
+   "note": "A site that a person opens on purpose. No list rule may block opening it, also when a list has a pop-up filter for it."
+  },
+  {
+   "url": "https://friendfinder.com/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow",
+   "note": "A site that a person opens on purpose. No list rule may block opening it, also when a list has a pop-up filter for it."
+  },
+  {
+   "url": "https://www.playgirl.com/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow",
+   "note": "A site that a person opens on purpose. No list rule may block opening it, also when a list has a pop-up filter for it."
+  },
+  {
+   "url": "https://www.flirt4free.com/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow",
+   "note": "A site that a person opens on purpose. No list rule may block opening it, also when a list has a pop-up filter for it."
+  },
+  {
+   "url": "https://chaturbate.com/",
+   "type": "main_frame",
+   "initiator": "https://www.google.com",
+   "expect": "allow",
+   "note": "A link from a search result to a site that ads also open in pop-ups."
+  },
+  {
+   "url": "https://stripchat.com/",
+   "type": "main_frame",
+   "initiator": "https://www.google.com",
+   "expect": "allow",
+   "note": "A link from a search result to a site that ads also open in pop-ups."
+  },
+  {
+   "url": "https://bongacams.com/",
+   "type": "main_frame",
+   "initiator": "https://www.google.com",
+   "expect": "allow",
+   "note": "A link from a search result to a site that ads also open in pop-ups."
+  },
+  {
+   "url": "https://www.livejasmin.com/",
+   "type": "main_frame",
+   "initiator": "https://www.google.com",
+   "expect": "allow",
+   "note": "A link from a search result to a site that ads also open in pop-ups."
+  },
+  {
+   "url": "https://ad.admitad.com/g/abc123/?ulp=https%3A%2F%2Fshop.example%2F",
+   "type": "main_frame",
+   "initiator": "https://deals.example",
+   "expect": "allow",
+   "note": "The click path of an affiliate network. AdGuard Base has an exception for it, so the pop-up filter of the host gets no page block."
+  },
+  {
+   "url": "https://track.vcommission.com/click?pid=1",
+   "type": "main_frame",
+   "initiator": "https://deals.example",
+   "expect": "allow",
+   "note": "An affiliate link that a person follows. The host is on the navigation-exempt list."
+  },
+  {
+   "url": "https://www.clickadu.com/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow",
+   "note": "The company site of an ad network. The lists block its third-party requests only."
+  },
+  {
+   "url": "https://adsterra.com/",
+   "type": "main_frame",
+   "initiator": null,
+   "expect": "allow",
+   "note": "The company site of an ad network. The lists block its third-party requests only."
   }
  ]
 }
