@@ -1198,6 +1198,132 @@ def merge_scoped(buckets: dict[str, list[list[str]]], whole: list[str], whole_bu
     return out, stats
 
 
+def is_popup_only(opts: str) -> bool:
+    """Mirrors isPopupOnly() in src/general/filter-options.js."""
+    parts = [p.strip().lower() for p in (opts or "").lstrip("$").split(",")]
+    parts = [p for p in parts if p]
+    if not parts:
+        return False
+    popup = False
+    for p in parts:
+        if p in OPTION_TABLE["narrow"]:
+            popup = True
+        elif p not in OPTION_TABLE["ignore"]:
+            return False
+    return popup
+
+
+POPUP_EXCEPTION_OPTIONS = ("popup", "popunder", "document", "doc", "all")
+PAGE_PART_FILE_RE = re.compile(r"\.(?:js|css|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|mp4|webm|m3u8)(?:[?*^|]|$)", re.IGNORECASE)
+
+
+def popup_exception_host(rest: str):
+    """The host of an exception (the text after `@@`) that can let a pop-up
+    or a page through (options that name pop-ups or pages, or no options and
+    not a script, style, picture, font or media file), else None. Mirrors
+    popupExceptionHost()."""
+    at = rest.rfind("$")
+    if at >= 0:
+        opts = [p.strip().lower() for p in rest[at + 1:].split(",")]
+        if not any(p in POPUP_EXCEPTION_OPTIONS for p in opts):
+            return None
+    elif PAGE_PART_FILE_RE.search(rest):
+        return None
+    h = exception_host(rest)
+    return h if h and "." in h else None
+
+
+def popup_hosts(text: str) -> tuple[list[str], list[str], list[str]]:
+    """(popup-only hosts, hosts of `$popup,badfilter` lines, hosts of pop-up
+    or page exceptions) of one list. Mirrors payload.popup,
+    payload.popupCancel and payload.popupAllow of parseEntriesFull() in
+    src/general/update.js."""
+    popup: list[str] = []
+    cancel: list[str] = []
+    allow: set[str] = set()
+    dropping = False
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.startswith("!"):
+            dropping = DROPPED_SECTION_RE.match(line) is not None
+        if dropping or not line or line[0] in "![":
+            continue
+        if line.startswith("@@"):
+            h = popup_exception_host(line[2:])
+            if h:
+                allow.add(h)
+            continue
+        if "#$" in line or "##" in line or "#@#" in line:
+            continue
+        m = DOMAIN_RE.match(line)
+        if not m or not m.group(2):
+            continue
+        domain = m.group(1).lower()
+        if convert_options(m.group(2)) is not None or not looks_like_domain(domain):
+            continue
+        if is_popup_only(m.group(2)):
+            popup.append(domain)
+        else:
+            parts = [p.strip().lower() for p in m.group(2).lstrip("$").split(",") if p.strip()]
+            if "badfilter" in parts and is_popup_only(",".join(p for p in parts if p != "badfilter")):
+                cancel.append(domain)
+    return popup, cancel, sorted(allow)
+
+
+POPUP_LANDING_LISTS = ("easylist", "adguard_base")
+POPUP_AGREE_LISTS = ("easylist", "easyprivacy", "adguard_base")
+MAX_POPUP_LANDING_HOSTS = 8000
+
+
+def popup_landing_entries(texts: dict, buckets: dict, lists: dict, scoped: list) -> list[list[str]]:
+    """Ad landing pages: [host, DOCUMENT_KEY] for the popup-only hosts of the
+    browser ad lists. Mirrors popupLandingEntries() in src/general/update.js
+    (the conditions are written there).
+
+    texts: list name -> raw text. buckets: list name -> whole-domain hosts
+    after apply_cross_list. lists: list name -> extract_list result (.allow).
+    scoped: the merged scoped entries."""
+    if any(n not in texts or n not in lists for n in POPUP_AGREE_LISTS):
+        return []
+
+    def parents(h: str) -> list[str]:
+        labels = h.split(".")
+        return [".".join(labels[i:]) for i in range(1, len(labels) - 1)]
+
+    agree: set[str] = set()
+    for n in POPUP_AGREE_LISTS:
+        agree.update(buckets.get(n) or [])
+    cancel: set[str] = set()
+    popup_by_list: dict[str, list[str]] = {}
+    excepted: set[str] = set()
+    excepted_parent: set[str] = set()
+    for n, text in texts.items():
+        hosts, cancelled, allowed = popup_hosts(text)
+        popup_by_list[n] = hosts
+        cancel.update(cancelled)
+        for h in set(allowed) | set(getattr(lists.get(n), "allow", ())):
+            excepted.add(h)
+            excepted_parent.update(parents(h))
+    seen = {d for d, k in scoped if k == DOCUMENT_KEY}
+    out: list[list[str]] = []
+    for n in POPUP_LANDING_LISTS:
+        for h in popup_by_list.get(n) or []:
+            if len(out) >= MAX_POPUP_LANDING_HOSTS:
+                return out
+            if h in seen or h in cancel or not looks_like_domain(h) or is_never_block(h):
+                continue
+            up = parents(h)
+            if h not in agree and not any(d in agree for d in up):
+                continue
+            if h in excepted or h in excepted_parent or any(d in excepted for d in up):
+                continue
+            if is_nav_exempt(h) or is_nav_protected(h):
+                continue
+            seen.add(h)
+            out.append([h, DOCUMENT_KEY])
+    return out
+
+
 def domains_to_dnr_rules(domains: list[str], scoped: list[list[str]] | None = None) -> list[dict]:
     """Whole-domain batches first, then one batch series per scope key (sorted)."""
     rules: list[dict] = []
@@ -1429,11 +1555,16 @@ def main() -> int:
     buckets, scoped_buckets = apply_cross_list(buckets, scoped_buckets, extracted)
     domains, stats = merge_domains(buckets)
     scoped, scoped_stats = merge_scoped(scoped_buckets, domains, buckets)
+    # Ad landing pages: main_frame entries for popup-only hosts of the browser
+    # ad lists (popup_landing_entries). After the per-list statistics: these
+    # entries belong to no single list.
+    popup_landing = popup_landing_entries(texts, buckets, extracted_by_name, scoped)
     for name in stats:
         stats[name]["scoped_raw"] = scoped_stats[name]["raw"]
         stats[name]["scoped_kept"] = scoped_stats[name]["kept"]
         if name in HOSTS_LIST_SOURCES:
             stats[name]["site_third_party"] = scoped_stats[name]["site_third_party"]
+    scoped = scoped + popup_landing
     # The packed file leaves out an entry that a parent entry covers; the
     # per-list numbers above count the entries before that.
     domains, covered_by_parent = drop_covered_subdomains(domains)
@@ -1492,6 +1623,8 @@ def main() -> int:
         "domains_total": len(domains),
         "domains_covered_by_parent": covered_by_parent,
         "scoped_entries_total": len(scoped),
+        # Part of scoped_entries_total: main_frame entries for popup-only hosts.
+        "popup_landing_entries": len(popup_landing),
         "dnr_rules_total": len(rules),
         "domains_per_rule": DOMAINS_PER_RULE,
         "max_dnr_rules_budget": MAX_DNR_RULES,

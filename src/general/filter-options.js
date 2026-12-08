@@ -67,9 +67,12 @@
   // Evidence: redirectingat.com (Skimlinks), ojrq.net (impact.com), invol.co
   // (Involve Asia) and adtraction.com (Adtraction) are affiliate-link
   // redirectors. linksprf.com is the redirect that deal sites send a deal
-  // click through; AdGuard Base has an exception for its redirect path. The
-  // threat tier does not read this. The packer reads the JSON between the
-  // markers.
+  // click through; AdGuard Base has an exception for its redirect path.
+  // vcommission.com (vCommission) and omgpm.com (Optimise) are affiliate
+  // networks (0.3.15: EasyList blocks both whole and has a `$popup` filter
+  // for both, so the ad landing page entries of general/update.js would name
+  // them). The threat tier does not read this. The packer reads the JSON
+  // between the markers.
   const NAV_EXEMPT = /*NAV-EXEMPT-START*/{
     "version": 1,
     "hosts": {
@@ -77,6 +80,8 @@
       "ojrq.net": "affiliate",
       "invol.co": "affiliate",
       "adtraction.com": "affiliate",
+      "vcommission.com": "affiliate",
+      "omgpm.com": "affiliate",
       "linksprf.com": "deals"
     }
   }/*NAV-EXEMPT-END*/;

@@ -18,15 +18,31 @@ const F = globalThis.GeckoFeatures;
 const SRC = new URL("../src/", import.meta.url);
 const read = (p) => Deno.readTextFileSync(new URL(p, SRC));
 
-Deno.test("registry: the 14 features, each with layer, default, apply mode and per-site flag", () => {
-  assert(eq(F.IDS, ["network", "threatTier", "threatFeed", "cosmetic", "twitchPlayer", "twitchDisplay", "youtubeScriptlets", "youtubeWatchdog", "youtubeCosmetic", "kick", "guardClipboard", "guardPopups", "fakeReplies", "guardMiners"]), F.IDS.join());
+Deno.test("registry: the 15 features, each with layer, default, apply mode and per-site flag", () => {
+  assert(eq(F.IDS, ["network", "threatTier", "threatFeed", "cosmetic", "twitchPlayer", "twitchDisplay", "youtubeScriptlets", "youtubeWatchdog", "youtubeCosmetic", "kick", "guardClipboard", "guardPopups", "fakeReplies", "adblockWalls", "guardMiners"]), F.IDS.join());
   for (const f of F.FEATURES) {
     assert(["dnr", "isolated", "main"].includes(f.layer) && typeof f.default === "boolean" && ["live", "next-load", "always"].includes(f.apply) && typeof f.perSite === "boolean", f.id);
     assert(Array.isArray(f.sites) && f.sites.length && typeof f.label === "string" && f.label, f.id + " sites/label");
   }
   // Owner decision D-3: the vendored Twitch swap and uBO scriptlets are always on.
   assert(F.byId("twitchPlayer").apply === "always" && F.byId("youtubeScriptlets").apply === "always", "vendored always on");
-  assert(F.byId("guardPopups").default === false && F.byId("guardClipboard").default === true, "guard defaults (D-4)");
+  assert(F.byId("guardPopups").default === true && F.byId("guardClipboard").default === true, "guard defaults (D-4; pop-up guard on since 0.3.15)");
+});
+
+// Pop-up guard on by default (0.3.15, owner decision 2026-12-08). The settings
+// page saved version 1 settings whole, so a stored false there is a copy of
+// the old default and the new default applies; a version 2 false is a choice.
+Deno.test("pop-up guard default: on for new installs and for version 1 settings; a version 2 off and any on are kept", () => {
+  assert(F.defaultSettings().v === 2 && F.defaultSettings().features.guardPopups === true, "new install");
+  const v1 = F.normalizeSettings({ v: 1, enabled: true, features: { guardPopups: false, guardClipboard: false, cosmetic: false } });
+  assert(v1.features.guardPopups === true, "v1 stored default is not a choice");
+  assert(v1.features.guardClipboard === false && v1.features.cosmetic === false && v1.v === 2, "other v1 switches are kept: " + JSON.stringify(v1));
+  assert(F.normalizeSettings({ enabled: true, features: { guardPopups: false } }).features.guardPopups === true, "no version counts as version 1");
+  assert(F.normalizeSettings({ v: 1, enabled: true, features: { guardPopups: true } }).features.guardPopups === true, "v1 on stays on");
+  assert(F.normalizeSettings({ v: 2, enabled: true, features: { guardPopups: false } }).features.guardPopups === false, "v2 off is the visitor's choice");
+  assert(F.resolve({ v: 1, enabled: true, features: { guardPopups: false } }, {}, "news.example").guardPopups === true, "resolved on an ordinary site");
+  assert(F.resolve(null, { "news.example": { features: { guardPopups: false } } }, "news.example").guardPopups === false, "Allow pop-ups on this site");
+  assert(F.resolve(null, { "news.example": { enabled: false } }, "news.example").guardPopups === false, "Allow this site turns it off");
 });
 
 Deno.test("registry is consistent with the manifest content scripts", () => {
@@ -71,7 +87,7 @@ Deno.test("migration from generalEnabled / generalAllowedOrigins is complete and
 });
 
 Deno.test("per-site overrides: site switch, per-feature override, parent domains, master switch, always-on and unavailable features", () => {
-  const settings = { v: 1, enabled: true, features: { cosmetic: true, network: true, guardPopups: false } };
+  const settings = { v: 2, enabled: true, features: { cosmetic: true, network: true, guardPopups: false } };
   const overrides = { "example.com": { enabled: false }, "news.example": { features: { cosmetic: false } } };
   const off = F.resolve(settings, overrides, "www.example.com");
   assert(!off.network && !off.cosmetic && off.threatTier && off.twitchPlayer && off.youtubeScriptlets, "site off: per-site features off, threat + vendored stay " + JSON.stringify(off));
@@ -486,7 +502,7 @@ Deno.test({
     changed[0]({ siteOverrides: { newValue: {} } }, "local");
     await tick();
     // fakeReplies: on by default (owner decision 27), with the network feature on.
-    const on = { f: { youtubeWatchdog: false, youtubeCosmetic: true, kick: true, guardClipboard: true, guardPopups: false, fakeReplies: true, ytTiming: false } };
+    const on = { f: { youtubeWatchdog: false, youtubeCosmetic: true, kick: true, guardClipboard: true, guardPopups: true, fakeReplies: true, ytTiming: false } };
     assert(eq(early.at(-1), on) && eq(late.at(-1), on), JSON.stringify([early, late]));
 
     let origin = null;

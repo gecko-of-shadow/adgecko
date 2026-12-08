@@ -1,5 +1,6 @@
-// Page guard "guardPopups" (default OFF: false positives are likely; never on
-// Twitch/YouTube/Kick). MAIN world, document_start, all frames, plus
+// Page guard "guardPopups" (default ON since 0.3.15, owner decision; a block
+// shows the toolbar dot and the popup offers "Allow pop-ups on this site";
+// never on Twitch/YouTube/Kick). MAIN world, document_start, all frames, plus
 // about:blank / srcdoc / blob: frames of ordinary sites.
 // Blocks window.open() calls that come without a user gesture, a second
 // window opened in the same gesture, and "popunders": a click on plain page

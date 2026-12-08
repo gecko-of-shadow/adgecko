@@ -145,10 +145,14 @@ function installGeneralAdblockUpdate(target) {
   // 6 (0.3.8): a type-only exception (`@@||host^$xmlhttprequest`) is kept as
   // payload.allowScoped, so every stored copy is parsed again (see
   // exceptionAllows).
+  // 7 (0.3.15): a `$popup,badfilter` line is kept as payload.popupCancel and
+  // the host of a pop-up or page exception as payload.popupAllow, so
+  // every stored copy is parsed again and the ad landing page entries
+  // (popupLandingEntries) are built from complete data.
   // Not a one-time migration: keep it. Each bump makes every install fetch
   // and parse every list again (staleParserLists); until then the packed
   // rules stand in for those lists. Bump only when the stored payload changes.
-  const PARSER_VERSION = 6;
+  const PARSER_VERSION = 7;
 
   // Shared with the packer: general/filter-options.js (loaded before this file).
   function filterOptions() {
@@ -227,6 +231,8 @@ function installGeneralAdblockUpdate(target) {
     const whole = [];
     const scoped = [];
     const popup = [];
+    const popupCancel = [];
+    const popupAllow = new Set();
     const allow = [];
     const allowScoped = [];
     const limit = new Set();
@@ -242,6 +248,11 @@ function installGeneralAdblockUpdate(target) {
       if (line.startsWith("!")) dropping = DROPPED_SECTION_RE.test(line);
       if (dropping || !line || line.startsWith("!") || line.startsWith("[")) continue;
       if (line.startsWith("@@")) {
+        // An exception that can let a pop-up or a page through (`$popup`,
+        // `$document`, `$all`, or no options; any path): its host, for
+        // popupLandingEntries.
+        const ph = FO && FO.exceptionHost ? popupExceptionHost(FO, line.slice(2)) : null;
+        if (ph) popupAllow.add(ph);
         const em = DOMAIN_RE.exec(line.slice(2));
         if (em && !em[2] && looksLikeDomain(em[1].toLowerCase())) allow.push(em[1].toLowerCase());
         else if (FO && FO.exceptionHost) {
@@ -266,8 +277,13 @@ function installGeneralAdblockUpdate(target) {
         // Without the shared table, only option-less filters are safe to keep.
         const conv = FO ? FO.convertLine(line) : (m[2] ? null : [m[1].toLowerCase(), "", false]);
         if (!conv) {
-          // Popup-only filters: kept apart for the threat tier (main_frame).
-          if (FO && m[2] && FO.isPopupOnly(m[2]) && looksLikeDomain(m[1].toLowerCase())) popup.push(m[1].toLowerCase());
+          // Popup-only filters: kept apart for the threat tier (main_frame)
+          // and for the ad landing pages (popupLandingEntries). A
+          // `$popup,badfilter` line withdraws one (out.popupCancel).
+          if (FO && m[2] && looksLikeDomain(m[1].toLowerCase())) {
+            if (FO.isPopupOnly(m[2])) popup.push(m[1].toLowerCase());
+            else if (isPopupCancel(FO, m[2])) popupCancel.push(m[1].toLowerCase());
+          }
           continue;
         }
         const [d, key, cancel] = conv;
@@ -306,6 +322,8 @@ function installGeneralAdblockUpdate(target) {
       scoped: scoped.filter(([d, k]) => !cancelled.has(d + "\n" + k)),
     };
     if (popup.length) out.popup = popup;
+    if (popupCancel.length) out.popupCancel = popupCancel;
+    if (popupAllow.size) out.popupAllow = Array.from(popupAllow).sort();
     if (cancelled.size) out.cancel = Array.from(cancelled);
     if (allow.length) out.allow = allow;
     if (allowScoped.length) out.allowScoped = allowScoped;
@@ -325,6 +343,8 @@ function installGeneralAdblockUpdate(target) {
   // test/fixtures/filter-options-cases.json pins it.
   function parseEntries(text) {
     const out = parseEntriesFull(text);
+    delete out.popupCancel;
+    delete out.popupAllow;
     delete out.cancel;
     delete out.allow;
     delete out.allowScoped;
@@ -549,6 +569,108 @@ function installGeneralAdblockUpdate(target) {
   // (main_frame: a whole-domain rule never matches opening the page), a
   // navigation-exempt host never keeps main_frame. Without the shared file,
   // the old rule (drop entries of whole-domain hosts).
+  // `$popup,badfilter` (also with `important` / `match-case`): the line that
+  // withdraws a popup-only filter of the same host.
+  function isPopupCancel(FO, opts) {
+    const parts = String(opts || "").replace(/^\$/, "").split(",").map((p) => p.trim().toLowerCase()).filter(Boolean);
+    if (!parts.includes("badfilter")) return false;
+    return FO.isPopupOnly(parts.filter((p) => p !== "badfilter").join(","));
+  }
+
+  // The host of an exception (the text after `@@`) that can let a pop-up or
+  // a page through, else null: one whose options name pop-ups or pages
+  // (`popup`, `popunder`, `document`, `doc`, `all`), or one with no options
+  // at all (AdGuard Base lets the click path of an affiliate network through
+  // this way: `@@||ad.admitad.com/*/*&ulp=`). An exception with other
+  // options (`$script,domain=...`) is about requests inside a page, and so
+  // is an option-less one for a script, style, picture, font or media file
+  // (`@@||static.popads.net/js/trustguard.js`).
+  const POPUP_EXCEPTION_OPTIONS = ["popup", "popunder", "document", "doc", "all"];
+  const PAGE_PART_FILE_RE = /\.(?:js|css|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|mp4|webm|m3u8)(?:[?*^|]|$)/i;
+  function popupExceptionHost(FO, rest) {
+    const text = String(rest || "");
+    const at = text.lastIndexOf("$");
+    if (at >= 0) {
+      const opts = text.slice(at + 1).split(",").map((p) => p.trim().toLowerCase());
+      if (!opts.some((p) => POPUP_EXCEPTION_OPTIONS.includes(p))) return null;
+    } else if (PAGE_PART_FILE_RE.test(text)) {
+      return null;
+    }
+    const h = FO.exceptionHost(text);
+    return h && h.includes(".") ? h : null;
+  }
+
+  // Ad landing pages (0.3.15). A pop-under or a forced redirect opens a page
+  // of an ad host. The whole-domain rule of that host does not stop it: a
+  // rule without resourceTypes never matches main_frame. The lists say which
+  // hosts these are with a popup-only filter (`||host^$popup`), which has no
+  // DNR form of its own. Here such a host gets a main_frame entry
+  // (DOCUMENT_KEY), but only when all of these hold, so that no site a
+  // person opens on purpose is caught:
+  //   - the filter is in a browser ad list (POPUP_LANDING_LISTS), and no
+  //     list withdraws it (`$popup,badfilter`);
+  //   - the host, or a parent of it, is a whole-domain block of a browser
+  //     list (POPUP_AGREE_LISTS, after the cross-list cancels). Every request
+  //     to it is blocked on every page already, so it is no usable site. A
+  //     DNS list alone does not count: those name real sites too;
+  //   - no list has an exception that can let a pop-up or a page through
+  //     (payload.popupAllow: `$popup` / `$document` / `$all`, or no options
+  //     and not a script, style, picture, font or media file)
+  //     for the host, a parent or a subdomain of it;
+  //   - it is not a never-block host, a navigation-exempt host (affiliate
+  //     redirectors) or a stream / player host.
+  // `$popup,third-party` filters name real sites that ads open, and stay
+  // dropped. perList: the whole-domain hosts of each list as swap() merges
+  // them. scoped: the merged scoped entries (an entry already there is not
+  // made again). Same rule as popup_landing_entries() in
+  // scripts/pack-filter-lists.py. UNVERIFIED in Chrome.
+  const POPUP_LANDING_LISTS = ["easylist", "adguard_base"];
+  const POPUP_AGREE_LISTS = ["easylist", "easyprivacy", "adguard_base"];
+  const MAX_POPUP_LANDING_HOSTS = 8000;
+  function popupLandingEntries(payloads, perList, scoped) {
+    const FO = filterOptions();
+    if (!FO || !FO.DOCUMENT_KEY || !FO.isNavExempt || !FO.isNavProtected) return [];
+    const parents = (h) => {
+      const out = [];
+      const labels = h.split(".");
+      for (let i = 1; i < labels.length - 1; i++) out.push(labels.slice(i).join("."));
+      return out;
+    };
+    // The exceptions of these lists must be known: with one of them missing
+    // (no parsed copy), nothing is made and the packed rules stand in.
+    if (POPUP_AGREE_LISTS.some((n) => !(payloads && payloads[n]))) return [];
+    const agree = new Set();
+    for (const n of POPUP_AGREE_LISTS) for (const d of (perList && perList[n]) || []) agree.add(d);
+    const cancel = new Set();
+    // Exception hosts, and the parents of one (an exception for a subdomain).
+    const excepted = new Set();
+    const exceptedParent = new Set();
+    for (const p of Object.values(payloads || {})) {
+      if (!p) continue;
+      for (const h of p.popupCancel || []) cancel.add(h);
+      for (const h of (p.allow || []).concat(p.popupAllow || [])) {
+        excepted.add(h);
+        for (const up of parents(h)) exceptedParent.add(up);
+      }
+    }
+    const seen = new Set();
+    for (const [d, k] of scoped || []) if (k === FO.DOCUMENT_KEY) seen.add(d);
+    const out = [];
+    for (const n of POPUP_LANDING_LISTS) {
+      for (const h of (payloads && payloads[n] && payloads[n].popup) || []) {
+        if (out.length >= MAX_POPUP_LANDING_HOSTS) return out;
+        if (seen.has(h) || cancel.has(h) || !looksLikeDomain(h) || isNeverBlock(h)) continue;
+        const up = parents(h);
+        if (!agree.has(h) && !up.some((d) => agree.has(d))) continue;
+        if (excepted.has(h) || exceptedParent.has(h) || up.some((d) => excepted.has(d))) continue;
+        if (FO.isNavExempt(h) || FO.isNavProtected(h)) continue;
+        seen.add(h);
+        out.push([h, FO.DOCUMENT_KEY]);
+      }
+    }
+    return out;
+  }
+
   function mergedScope(d, key, whole) {
     const FO = filterOptions();
     if (FO && FO.scopeForMerge) return FO.scopeForMerge(d, key, whole.has(d));
@@ -1078,7 +1200,7 @@ function installGeneralAdblockUpdate(target) {
           if (total < floor) throw new Error("parsed too few domains (" + total + " < " + floor + ")");
           const payload = { domains: parsed.domains, scoped: parsed.scoped, parser: PARSER_VERSION };
           if (parsed.popup) payload.popup = parsed.popup;
-          for (const k of ["cancel", "allow", "allowScoped", "limit", "important", "importantScoped", "cancelAllow", "alldoc"]) if (parsed[k]) payload[k] = parsed[k];
+          for (const k of ["popupCancel", "popupAllow", "cancel", "allow", "allowScoped", "limit", "important", "importantScoped", "cancelAllow", "alldoc"]) if (parsed[k]) payload[k] = parsed[k];
           const sitesOnly = src.cosmetic === "sites";
           if (src.cosmetic && CP) payload.cosmetic = CP.parseCosmetic(text, sitesOnly ? { sitesOnly: true } : undefined);
           const hits = protectedHits(parsed);
@@ -1338,6 +1460,9 @@ function installGeneralAdblockUpdate(target) {
         scoped.push([d, k]);
       }
     }
+    // Ad landing pages: main_frame entries for popup-only hosts of the
+    // browser ad lists (popupLandingEntries).
+    scoped = scoped.concat(popupLandingEntries(payloads, perList, scoped));
     const total = domains.length + scoped.length;
     // Sanity: a refreshed set much smaller than the bundle is a bad download.
     if (total < bundledDomains * 0.5) throw new Error("refreshed list too small");
@@ -1553,6 +1678,7 @@ function installGeneralAdblockUpdate(target) {
     removeThreatRules, rebuildThreatRules,
     LIST_RULE_ID_BASE, KEPT_RULE_ID_BASE, ALLOW_RULE_ID_BASE, SOURCES, LIST_HOSTS,
     isNeverBlock, NEVER_BLOCK_SUFFIXES, NEVER_BLOCK_EXCEPTIONS, parseList, parseExpires, mergeDomains, hostsListSites, isSiteDomain, THIRD_PARTY_SCOPE, buildListRules, keptBundledRules, isPackedUrlRule, keepsWholeDomain,
+    popupLandingEntries, POPUP_LANDING_LISTS, POPUP_AGREE_LISTS, MAX_POPUP_LANDING_HOSTS,
     shouldRun, listDue, refresh, describeError, LIST_ALLOW_RULE_ID, listAllowRule, applyEnabled, isListUrl,
   });
 }

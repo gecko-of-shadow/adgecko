@@ -537,8 +537,8 @@ Deno.test("manifest: guards and their flag script run on ordinary sites only (ex
     assert(JSON.stringify([...e.exclude_matches].sort()) === JSON.stringify(F.streamExcludeMatches().sort()), "exclude_matches from the registry");
     assert(JSON.stringify(e.matches) === JSON.stringify(["http://*/*", "https://*/*"]), "ordinary sites");
   }
-  assert(F.byId("guardClipboard").default === true && F.byId("guardPopups").default === false, "defaults (D-4)");
-  assert(F.resolve(null, null, "news.example").guardClipboard && !F.resolve(null, null, "news.example").guardPopups, "resolved defaults");
+  assert(F.byId("guardClipboard").default === true && F.byId("guardPopups").default === true, "defaults (D-4; pop-up guard on since 0.3.15)");
+  assert(F.resolve(null, null, "news.example").guardClipboard && F.resolve(null, null, "news.example").guardPopups, "resolved defaults");
   assert(/PAGE_FLAGS = \[[^\]]*"guardClipboard"[^\]]*"guardPopups"/.test(Deno.readTextFileSync(new URL("../src/settings/flags.js", import.meta.url))), "flags handed to the guards");
 });
 

@@ -30,7 +30,7 @@ The column "Context" uses these words: SW (service worker), CS-n (content script
 |---|---|---|
 | `general-background.js` | SW (worker file) | Icon state, DNR write queue, settings sync, alarms, message handler, dependencies for the list engine and the feed. |
 | `general-settings.js` | SW | Shared storage key names and helpers (`GeneralSettings`). |
-| `cosmetic.js` | CS-7 | Hides leftover ad boxes on ordinary sites. |
+| `cosmetic.js` | CS-7 | Hides leftover ad boxes on ordinary sites. Its last part takes away "turn off your ad blocker" walls (feature `adblockWalls`). |
 | `cosmetic-hide.css` | FETCH | Bundled generic hide selectors (fallback sheet). |
 | `youtube.js` | CS-4 | YouTube ad removal in the page world and the stuck-start watchdog. |
 | `youtube-ads.css` | CS-3 (CSS) | Hides YouTube feed ad tiles, the Shorts ad card, shopping shelves and one toast. |
@@ -58,7 +58,7 @@ The column "Context" uses these words: SW (service worker), CS-n (content script
 | `settings/features.js` | SW, SETTINGS, CS-6 to CS-10 | The one feature registry (`FEATURES`) and the one stream-site list (`STREAM_SITES`). |
 | `settings/flags.js` | CS-8, CS-9, CS-10 | Gives feature switches to page-world scripts through a private `MessagePort`. |
 | `guards/clipboard.js` | CS-11 | Feature `guardClipboard`: stops pages that copy shell commands. |
-| `guards/popups.js` | CS-11 | Feature `guardPopups` (default off): blocks pop-ups without a user gesture. Contains one generated data block (`POPUP-PSL` markers). |
+| `guards/popups.js` | CS-11 | Feature `guardPopups` (default on since 0.3.15): blocks pop-ups without a user gesture. Contains one generated data block (`POPUP-PSL` markers). |
 | `guards/fake-replies.js` | CS-11 | Feature `fakeReplies` (default on, owner decision 27): it answers page `XMLHttpRequest` and `fetch` calls to listed blocked hosts with an empty reply, on the pages of its table only. Contains one generated data block (`FAKE-REPLY-TABLE` markers). |
 | `threat/compile.js` | SW, SETTINGS | Makes threat block rules at priority 2,000,010. Holds `THREAT_LISTS`. |
 | `threat/protected-hosts.js` | SW | The one list of hosts that a threat rule must not match. |
@@ -131,7 +131,7 @@ The file list is derived, not kept by hand. `scripts/lib/package_files.py` adds 
 5. `EXTRA_REQUIRED`: the licence and credit files and `src/vendor/README.md`.
 6. `EXTRA_OPTIONAL`, if the file exists: `src/rules/README.md`, `meta.json`, `threat-meta.json`, `src/vendor/ubo-youtube-meta.json`.
 
-On 2026-12-07, with the vaft stream script, the list had 66 paths (8,116,018 bytes): `manifest.json`, 9 PNG icons and 56 `src/` files. With the URL rules of 0.3.14 it has 10,251,823 bytes. The gate cap is 11,000,000 bytes (owner decision 45).
+On 2026-12-07, with the vaft stream script, the list had 66 paths (8,116,018 bytes): `manifest.json`, 9 PNG icons and 56 `src/` files. With the URL rules of 0.3.16 it has 10,288,558 bytes. The gate cap is 11,000,000 bytes (owner decision 45).
 The only tracked `src/` file that is not in the list is `src/rules/never-block-captcha.json`.
 After the pack, the script makes sure that the zip holds exactly the derived list, with the same bytes as the checkout.
 The gate has a second, hand-kept control: the `REQUIRED` array and the `ALLOWED_RE` pattern. `test/packaging.test.js` compares them with the derived list.

@@ -1,9 +1,12 @@
 # To do
 
-Last update: 2026-12-07, second session (Twitch: the ad video beside the stream from other hosts; release 0.3.10).
+Last update: 2026-12-07, adult-sites session (ad landing pages of pop-unders, and pop-up guard on by default; release 0.3.15).
 
 ## Where it stands
 
+- **Release 0.3.15 (2026-12-07):** the pop-up guard is on by default (the owner's decision), a blocked pop-up shows the dot on the icon, and the popup has **Allow pop-ups on this site** (`CHANGELOG.md`, 0.3.15). UNVERIFIED in Chrome.
+- **Release 0.3.15 (2026-12-07):** the ad page of a pop-under or a forced redirect is blocked for about 1,100 ad hosts that the lists name (`CHANGELOG.md`, 0.3.15). The rules come with the downloaded lists. UNVERIFIED in Chrome (section 0e).
+- **Release 0.3.14 (2026-12-07):** the wall remover for "turn off your ad blocker" walls (`CHANGELOG.md`, 0.3.14). Tested live with the code loaded into the page on 80 news sites, not signed in; UNVERIFIED as an installed build (section 0e).
 - **Release 0.3.11 (2026-12-07; the owner approved the switch, the merge and the release, owner decision 44):** the Twitch stream script is now vaft 68.19.1 of a fork (`CHANGELOG.md`, 0.3.11). It does not end the stop of the picture in an ad break while Twitch has ads on every backup stream: on one real midroll both scripts had no moving picture for about 100 s. UNVERIFIED as an installed build, and signed in (section 0c).
 - **Release 0.3.10 (2026-12-07):** the Twitch fix for the ad video beside the stream from other hosts, and PRs 48, 49, 54 and 55. Tested live with the code loaded into the page, not signed in (`HANDOFF.md`); UNVERIFIED as an installed build (section 0c). The Twitch stream script is not changed and has known problems (`CHANGELOG.md`, 0.3.10).
 - **Release 0.3.9 (2026-12-07):** PRs 45 to 47 and 52. Assets: `adgecko-0.3.9.zip` and `adgecko-0.3.9.zip.sha256`. Twitch stream ads were tested in the owner's signed-in Chrome with 0.3.8 (blocked, no freeze); the new code for the ad video beside the stream is UNVERIFIED as an installed build (section 0c).
@@ -34,6 +37,20 @@ The automatic test was not signed in. The black screen of 6 to 21 s (`CHANGELOG.
 - [x] If Twitch ads show a still picture for the length of an ad: the `picture-by-picture` backup stream stopped being clean (see `HANDOFF.md`, session of 2026-12-07). Record the date here. Do not switch to vaft 37.0.0 (#51): it has no `picture-by-picture` and was worse on 2026-12-07. **Recorded: 2026-12-07.** The owner saw "Blocking midroll ads (stripping)" with a black picture, signed in, with 0.3.9. Not signed in, a new playlist of every player type had ad segments (`HANDOFF.md`, second session of 2026-12-07).
 - [ ] In your own Chrome, with 0.3.11 installed, signed in: watch a live channel through one ad break. Record what the notice in the player says, how long the picture stops, and if the stream comes back by itself. Also check chat, Auto quality, a clip, a VOD and **Allow this site**.
 - [x] Replace the Twitch stream script (the owner's request of 2026-12-07). Done in 0.3.11: vaft 68.19.1 (`CHANGELOG.md`). The notes of the plan: Candidate: the vaft script of the fork that the owner's report names, version 68.19.1 or newer. Before the switch: compare it with video-swap-new 1.55 on live ad breaks; change the gate (file name, version line, package limit: the file is about 265 KB larger and about 173 KB are left); turn its update check off or block it (it asks `raw.githubusercontent.com`); update the pins, the licence notes and the pin sites that `test/vendor-pin.test.js` reads. #51 shows the files that a switch touches.
+
+### 0e. Ad-blocker walls: check 0.3.14 as an installed build
+
+- [ ] In your own Chrome, with 0.3.14 installed: open an article on howtogeek.com or nypost.com, wait 15 seconds and scroll. No "turn off your ad blocker" box shows and the page scrolls. If a wall stays, record the site.
+- [ ] If a box that you need is gone on a site: record the site and the text of the box, then turn the wall remover off for that site (settings page, per-site list) or click **Allow this site**.
+- Open ideas (`HANDOFF.md`, news-sites session): stand-ins for the detector libraries, the wall remover in **Fix this site**, the whole-host block of `npttech.com`.
+
+### 0f. Ad landing pages of pop-unders (0.3.15): check in Chrome
+
+- [ ] In your own Chrome, with 0.3.15 installed: open the settings page and click **Update lists** one time (or wait a day). Then use a site with pop-unders as usual. A pop-under tab to a known ad host shows "This page has been blocked by an extension" in place of the ad. Record a site where an ad page still opens, with the address of the ad page.
+- [ ] Record each page that is blocked and should open (the address). **Allow this domain** on the settings page opens it at once.
+- [x] Owner decision of 2026-12-08: the pop-up guard is on by default (`guardPopups`), with the dot on the icon and **Allow pop-ups on this site** in the popup. Done in 0.3.15.
+- [ ] In your own Chrome, with 0.3.15 installed: on a site that opens a pop-up without a click, look for the magenta dot on the Adgecko icon, hold the mouse over the icon (the text names the pop-up), open the popup, click **Allow pop-ups on this site** and click the link on the page again. Record each site where a wanted window was blocked.
+- [ ] Not covered: a pop-under that a click on a link or a button opens with `window.open` (the guard lets the first window of such a click through), and links or forms with `target=_blank`. A rule for the first case needs the owner's word, because coupon and download sites open wanted windows the same way.
 
 ### 0d. Research commits of 2026-12-06 (branch `research/2026-12-06`, seven commits on top of the held Spotify port)
 
@@ -107,7 +124,7 @@ The numbers 1 to 25 are the numbers in `docs/review-2026-11-16/RESULTS.md`, sect
 | 42 | Hold the stand-in rules as session rules that the worker adds from a packed file. | Open. |
 | 43 | Change the frozen `scripts/release-gate.sh` for concern M6: `docs/proposals/gate-cleanup.patch` (the Twitch conflict version from `scripts/vendor-pins.json`, one `mktemp` folder for the scratch files, four PASS lines with no check removed or made SKIP, old comments). Notes: `docs/proposals/gate-cleanup.md`. | Open. Recommended: yes. Then change the texts in section 5 of the note, and run the full gate once. After 0.3.11 the patch no longer applies (the gate names the vaft file); make it again first. |
 | 44 | Replace the frozen Twitch stream script: `src/vendor/vaft.user.js` (vaft 68.19.1 of the fork `Helli24/TwitchAdSolutions`) for `src/vendor/video-swap-new.user.js`, which is removed. With it: the new frozen pin, the file names and fixed texts of the gate, and the package cap of the gate from 8,000,000 to 8,500,000 bytes. | Yes, on 2026-12-07 (#58, released in 0.3.11). The owner's report of 2026-12-07 asks for the switch; the owner approved it after the live record of that day. |
-| 45 | Pack the list filters with a URL pattern as URL rules, with three more uBlock Origin lists (filters, unbreak, quick fixes) and the EasyList notification filters as sources for these rules only, and raise the package cap of the frozen `scripts/release-gate.sh` from 8,500,000 to 11,000,000 bytes. | Yes, on 2026-12-08 (the owner chose "Add lists, raise limit to 11 MB"; released in 0.3.14). |
+| 45 | Pack the list filters with a URL pattern as URL rules, with three more uBlock Origin lists (filters, unbreak, quick fixes) and the EasyList notification filters as sources for these rules only, and raise the package cap of the frozen `scripts/release-gate.sh` from 8,500,000 to 11,000,000 bytes. | Yes, on 2026-12-08 (the owner chose "Add lists, raise limit to 11 MB"; released in 0.3.16). |
 
 Older decisions that are open:
 
@@ -121,7 +138,7 @@ Older decisions that are open:
 
 - [x] Storage budget measured on 2026-11-16 (lists downloaded at 20:28 UTC, scratch repack, not committed): peak 8,155,204 bytes. The test limit is 9,000,000 bytes (headroom 844,796) and the quota is 10,485,760 bytes (headroom 2,330,556). The test passed.
 - [x] Storage budget measured again on 2026-12-02 (lists downloaded at 07:55 UTC, scratch repack of `main` at `3e9f2dc`, not committed): peak 8,236,651 bytes. Headroom to the test limit: 763,349 bytes. Headroom to the quota: 2,249,109 bytes. The test passed.
-- [x] Storage budget measured again on 2026-12-08 (the pack of 0.3.14, lists read at 04:27 UTC): peak 8,103,224 bytes. Headroom to the test limit: 896,776 bytes. Headroom to the quota: 2,382,536 bytes. The test passed. Package after this pack: 10,251,823 bytes of the 11,000,000 byte cap (headroom 748,177). The public-suffix data was not refreshed in this pack.
+- [x] Storage budget measured again on 2026-12-08 (the pack of 0.3.16, lists read at 04:27 UTC): peak 8,103,224 bytes. Headroom to the test limit: 896,776 bytes. Headroom to the quota: 2,382,536 bytes. The test passed. Package after this pack: 10,288,558 bytes of the 11,000,000 byte cap (headroom 711,442). The public-suffix data was not refreshed in this pack.
 - [ ] Before each later repack: run `python3 scripts/pack-filter-lists.py`, then run `test/final-storage-budget.test.js` with the full list cache, and record the peak here.
 - [ ] Refresh the public-suffix data with `scripts/build-psl-subset.mjs` at each repack. Last refresh on 2026-12-02 (UTC): Public Suffix List `VERSION 2026-12-01_11-48-35_UTC`, commit `5859c65`, downloaded at 07:48 UTC. 5,500 ICANN and 3,253 private suffixes (before: list of 2026-11-15, 5,497 and 3,185). No host of the packed rules is newly refused.
 - [ ] Look at the package size after each repack. Now (2026-11-20, `main` at `40948cc`, after the removal of `cosmetic-sample.json`): 7,646,955 bytes (headroom 353,045).
