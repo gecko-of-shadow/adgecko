@@ -21,12 +21,12 @@ Last update: 2026-12-07, second session (Twitch: the ad video beside the stream 
 
 ### F. Firefox build (`docs/firefox.md`)
 
-1. Run `scripts/firefox-smoke.mjs --idle` in a real Firefox and record the result in `docs/firefox.md` section 6. Correct what fails. Needs a Firefox 142 or later on the owner's PC (owner decision, asked on 2026-12-08).
-2. By hand in that Firefox: the popup, the settings page, a list refresh, Twitch, YouTube and Kick playback.
+1. Run `scripts/firefox-smoke.mjs --idle` in a real Firefox and record the result in `docs/firefox.md` section 6. Correct what fails. The owner's PC has Firefox 161 since 2026-12-08.
+2. By hand in that Firefox: the popup, the settings page, a list refresh, Twitch, YouTube and Kick playback, and the website permission switched off (the "!" and its panel).
 3. The top site for frames (Firefox has no `location.ancestorOrigins`).
 4. YouTube response rewriting with `filterResponseData` (the filters that `scripts/sync-ubo-youtube.mjs` skips as Firefox-only).
 5. Signing and a release workflow. The first submission to Mozilla needs the owner's approval, a Mozilla account and its API key. The Chrome `release` workflow and the gate stay as they are.
-6. Later, each on its own: a "blocked" page, Twitch playlists in the background page, more rule types for the matcher, Firefox for Android.
+6. Later, each on its own: a "blocked" page, Twitch playlists in the background page, more rule types for the matcher (CNAME uncloaking with the `dns` API among them), Firefox for Android (`gecko_android` in the overlay only after a test on Android).
 
 ### 0. Test 0.3.8 on YouTube, signed in (only the owner can do this)
 

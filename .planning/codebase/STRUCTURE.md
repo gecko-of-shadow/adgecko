@@ -13,7 +13,7 @@ This document tells you where each file is, what its function is, and where to a
 | `manifest.json` | Chrome Manifest V3 definition. | Yes |
 | `src/` | All extension code and packed data. | Yes (all files but one, see section 5) |
 | `icons/` | 9 PNG icons and 2 SVG sources. | PNG files only |
-| `firefox/` | The Firefox build: `manifest.overlay.json` and the Firefox-only code in `firefox/src/` (`engine.js`, `platform.js`). `scripts/build-firefox.mjs` writes the add-on to `dist/firefox/` (not in git). See `docs/firefox.md`. | No (the Chrome zip has no Firefox file) |
+| `firefox/` | The Firefox build: `manifest.overlay.json` and the Firefox-only code in `firefox/src/` (`engine.js`, `platform.js`, and `access.html` / `access.js`, the panel that asks for the website permission). `scripts/build-firefox.mjs` writes the add-on to `dist/firefox/` (not in git). See `docs/firefox.md`. | No (the Chrome zip has no Firefox file) |
 | `scripts/` | Maintainer tools. See `STACK.md` section 6. | No |
 | `test/` | 154 Deno test files and 27 fixture files. See `TESTING.md`. | No |
 | `docs/` | Documents, images and the review record. See section 4. | No |

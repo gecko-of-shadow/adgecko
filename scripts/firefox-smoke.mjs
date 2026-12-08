@@ -14,7 +14,8 @@
 // temporary add-on, opens a test page and an add-on page, and asks the
 // background page for its status. Checks:
 //   start        the background page is ready, the rule interface is in place,
-//                every packed rule is applied
+//                every packed rule is applied, Firefox gives the add-on the
+//                requests of all websites
 //   block        an image from a packed ad host does not reach the server;
 //                the page's own image does
 //   threat       a navigation to a packed threat host does not reach the server
@@ -239,7 +240,8 @@ async function main() {
     out.status = s;
     out.permissions = await bidi.json(ext, "browser.permissions.getAll()").catch((e) => String(e.message));
     const rulesTotal = general.length + threat.length + JSON.parse(fs.readFileSync(path.join(DIR, "src/rules/ubo-youtube-network.json"), "utf8")).length;
-    check("start", s && s.ready && s.facade && !s.error && s.rules.skipped === 0 && s.rules.applied >= rulesTotal, s ? { ready: s.ready, facade: s.facade, error: s.error, applied: s.rules.applied, want: rulesTotal, loadMs: s.loadMs } : "no status answer");
+    // hostAccess is undefined in a build older than the permission check.
+    check("start", s && s.ready && s.facade && !s.error && s.hostAccess !== false && s.rules.skipped === 0 && s.rules.applied >= rulesTotal, s ? { ready: s.ready, facade: s.facade, hostAccess: s.hostAccess, error: s.error, applied: s.rules.applied, want: rulesTotal, loadMs: s.loadMs } : "no status answer");
 
     // The worker settles (first-install work) before the request checks.
     await sleep(3000);

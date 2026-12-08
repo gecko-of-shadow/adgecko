@@ -27,6 +27,8 @@ export const settle = (ms = 400) => tick(ms);
 // changes in place, so a second background page can start on the same data).
 // opts.failFetch(path): true makes the fetch of that package file fail.
 // opts.worker === false: only the Firefox files, without the shared worker.
+// opts.hostAccess === false: Firefox withholds the "all websites" permission
+// (setHostAccess(bool) changes it later, as the user would on the Add-ons page).
 export function loadFirefoxBackground(opts = {}) {
   const local = opts.local || {};
   const session = opts.session || {};
@@ -38,6 +40,11 @@ export function loadFirefoxBackground(opts = {}) {
   const alarmListeners = [];
   const alarms = new Map();
   const fetched = [];
+  let hostAccess = opts.hostAccess !== false;
+  const permissionChecks = [];
+  const permissionListeners = { added: [], removed: [] };
+  // The toolbar button: the global badge text and panel, and every badge call.
+  const button = { text: "", popup: null, badge: [] };
   let lastError;
   const later = (fn) => setTimeout(fn, 1);
   const withErr = (err, cb, ...args) => { lastError = err; try { cb(...args); } finally { lastError = undefined; } };
@@ -90,7 +97,24 @@ export function loadFirefoxBackground(opts = {}) {
     webRequest: {
       onBeforeRequest: { addListener(fn, filter, extra) { requestListeners.push({ fn, filter, extra }); } },
     },
-    action: { setIcon(_o, cb) { if (cb) cb(); }, setTitle() {}, setBadgeText(_o, cb) { if (cb) cb(); }, setBadgeBackgroundColor(_o, cb) { if (cb) cb(); }, getBadgeText(_o, cb) { if (cb) cb(""); } },
+    action: {
+      setIcon(_o, cb) { if (cb) cb(); },
+      setTitle() {},
+      setBadgeText(o, cb) { button.badge.push(o); if (o.tabId === undefined) button.text = o.text; if (cb) cb(); return cb ? undefined : Promise.resolve(); },
+      setBadgeBackgroundColor(_o, cb) { if (cb) cb(); return cb ? undefined : Promise.resolve(); },
+      getBadgeText(_o, cb) { if (cb) cb(""); },
+      // null puts the manifest's panel back, as in Firefox.
+      setPopup(o) { button.popup = o.popup === null ? chromeManifest.action.default_popup : o.popup; return Promise.resolve(); },
+    },
+    permissions: {
+      contains(p) {
+        permissionChecks.push(p);
+        const all = (p.origins || []).includes("<all_urls>");
+        return tick(1).then(() => (all ? hostAccess : true));
+      },
+      onAdded: { addListener(f) { permissionListeners.added.push(f); } },
+      onRemoved: { addListener(f) { permissionListeners.removed.push(f); } },
+    },
     alarms: {
       create(name, info, cb) {
         for (const k of Object.keys(info || {})) {
@@ -149,7 +173,11 @@ export function loadFirefoxBackground(opts = {}) {
     if (!kept) resolve(undefined);
   });
   return {
-    api, root, platform, local, session, request, send, fetched, warnings, requestListeners, alarms,
+    api, root, platform, local, session, request, send, fetched, warnings, requestListeners, alarms, button, permissionChecks,
+    setHostAccess: (on) => {
+      hostAccess = on;
+      for (const f of on ? permissionListeners.added : permissionListeners.removed) f({ origins: ["<all_urls>"], permissions: [] });
+    },
     install: (details = { reason: "install" }) => { for (const f of installListeners) f(details); },
     startup: () => { for (const f of startupListeners) f(); },
   };

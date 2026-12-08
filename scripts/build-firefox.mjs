@@ -14,11 +14,13 @@
 //                      matcher (rulesetList below)
 // What it copies:
 //   every file of the Chrome package (scripts/lib/package_files.py, the same
-//   list as scripts/pack-zip.sh), at the same path, and firefox/src/*.js to fx/.
+//   list as scripts/pack-zip.sh), at the same path, and the .js, .html and .css
+//   files of firefox/src/ to fx/.
 //
 // The background page loads: the Firefox files first, then the files of the
 // shared worker's importScripts() call in their order, then the worker.
-// Needs Node 22 or later (or Deno), python3, and zip for --zip.
+// Needs Node 22 or later (or Deno), Python 3 (python3, or python / py on
+// Windows), and zip for --zip.
 // Tests: test/firefox-build.test.js.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -28,6 +30,19 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WORKER = "src/general-background.js";
+
+// Python 3 under the name this system has for it. On Windows "python3" is
+// often only a pointer to the app store, so it is tried last there.
+function python(args) {
+  const names = process.platform === "win32" ? ["python", "py", "python3"] : ["python3", "python"];
+  let last;
+  for (const exe of names) {
+    try {
+      return execFileSync(exe, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    } catch (e) { last = e; }
+  }
+  throw new Error("Python 3 did not run the package list (" + names.join(", ") + "): " + (last && last.message ? last.message : last));
+}
 
 // The importScripts("a.js", "b.js") targets of the worker, as package paths.
 // String literals only, as the package tool demands.
@@ -91,8 +106,8 @@ export function plan(root = ROOT) {
   const chromeManifest = JSON.parse(read("manifest.json"));
   const overlay = JSON.parse(read("firefox/manifest.overlay.json"));
   const manifest = firefoxManifest(chromeManifest, overlay, read(chromeManifest.background.service_worker));
-  const listed = execFileSync("python3", ["-I", path.join(root, "scripts/lib/package_files.py"), "--root", root], { encoding: "utf8" })
-    .split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const listed = python(["-I", path.join(root, "scripts/lib/package_files.py"), "--root", root])
+    .split(/\r?\n/).map((l) => l.trim().replace(/\\/g, "/")).filter(Boolean);
   const files = [];
   for (const p of listed) if (p !== "manifest.json") files.push({ to: p, from: p });
   const fxDir = path.join(root, "firefox/src");

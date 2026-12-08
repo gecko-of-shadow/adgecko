@@ -13,6 +13,9 @@
 //      (firefox/src/engine.js) and to storage, not to the browser.
 //   2. It asks the matcher about each request (blocking webRequest) and
 //      cancels what a block rule decides.
+//   3. It looks whether Firefox lets the add-on see the requests of websites
+//      at all, and says so on the toolbar button when it does not
+//      (checkAccess below).
 //
 // Fail open: when the rules are not loaded in time, or the matcher throws, the
 // request goes through. A broken blocker must not break the web.
@@ -26,11 +29,14 @@ function installGeckoFxPlatform(root, api) {
   const KEY_SESSION = "fxSessionRules"; // storage.session: array of the session rules
   const RULESETS_FILE = "fx/rulesets.json"; // written by scripts/build-firefox.mjs
   const READY_WAIT_MS = 5000;
+  const ALL_SITES = { origins: ["<all_urls>"] };
+  const ACCESS_PANEL = "fx/access.html"; // firefox/src/access.html
 
   const state = {
     ready: false,
     error: null, // why the rules are not complete, as text
     facade: false, // chrome.declarativeNetRequest is our object
+    hostAccess: null, // Firefox gives the requests of all websites: true or false, null = no answer yet
     blocked: 0,
     seen: 0,
     loadMs: 0,
@@ -238,11 +244,46 @@ function installGeckoFxPlatform(root, api) {
     }
   }
 
+  // In Firefox the "Access your data for all websites" permission is the
+  // user's: it can be switched off on the Add-ons page, and a host permission
+  // that an update adds is not given without a question. Without it no request
+  // reaches the listener, and nothing is blocked with no sign of it. So: ask
+  // Firefox, and while the permission is away put a "!" on the toolbar button
+  // and make its panel the one that asks for the permission. Each check sets
+  // the button, also to "normal": an older background page of this browser
+  // session may have left the warning there.
+  async function checkAccess() {
+    const P = api.permissions;
+    if (!P || typeof P.contains !== "function") return state.hostAccess;
+    let has;
+    try {
+      has = (await P.contains(ALL_SITES)) === true;
+    } catch (e) {
+      noteError("permission check", e);
+      return state.hostAccess;
+    }
+    state.hostAccess = has;
+    const A = api.action;
+    if (!A) return has;
+    const quiet = (call) => {
+      try {
+        const p = call();
+        if (p && typeof p.catch === "function") p.catch(() => {});
+      } catch { /* this Firefox has not the call */ }
+    };
+    quiet(() => A.setPopup({ popup: has ? null : ACCESS_PANEL })); // null: the manifest's panel
+    quiet(() => A.setBadgeText({ text: has ? "" : "!" }));
+    if (!has) quiet(() => A.setBadgeBackgroundColor({ color: "#b3261e" }));
+    return has;
+  }
+  let access = Promise.resolve(null);
+
   function status() {
     return {
       ok: true,
       ready: state.ready,
       facade: state.facade,
+      hostAccess: state.hostAccess,
       error: state.error,
       blocked: state.blocked,
       seen: state.seen,
@@ -263,16 +304,24 @@ function installGeckoFxPlatform(root, api) {
     state.facade = a && b;
     if (!state.facade) noteError("start", new Error("the rule interface could not be installed"));
     api.webRequest.onBeforeRequest.addListener(onBeforeRequest, { urls: ["<all_urls>"] }, ["blocking"]);
+    const P = api.permissions;
+    if (P && P.onAdded && P.onRemoved) {
+      P.onAdded.addListener(() => { access = checkAccess(); });
+      P.onRemoved.addListener(() => { access = checkAccess(); });
+    }
+    access = checkAccess();
     // Status for the pages of this add-on (and for a test in a real Firefox).
+    // "access" looks at the permission again first (the permission panel).
     api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-      if (!msg || msg.source !== "adgecko-fx" || msg.type !== "status") return undefined;
+      if (!msg || msg.source !== "adgecko-fx" || (msg.type !== "status" && msg.type !== "access")) return undefined;
       if (sender && sender.id && api.runtime.id && sender.id !== api.runtime.id) return undefined;
-      ready.then(() => sendResponse(status()));
+      if (msg.type === "access") access = checkAccess();
+      Promise.all([ready, access]).then(() => sendResponse(status()), () => sendResponse(status()));
       return true;
     });
   }
 
-  return { start, facade, decide, onBeforeRequest, frameChain, status, ready, engine, KEYS: { KEY_DYNAMIC, KEY_RULESETS, KEY_SESSION }, RULESETS_FILE };
+  return { start, facade, decide, onBeforeRequest, frameChain, status, checkAccess, ready, engine, KEYS: { KEY_DYNAMIC, KEY_RULESETS, KEY_SESSION }, RULESETS_FILE };
 }
 
 if (typeof self !== "undefined" && self.GeckoFxEngine && (self.browser || self.chrome) && (self.browser || self.chrome).webRequest) {

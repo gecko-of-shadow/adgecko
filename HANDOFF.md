@@ -40,11 +40,12 @@ The owner asked for better YouTube ad blocking.
 
 The owner asked for a Firefox version that is designed for Firefox, not a port. The design, the files and the open points: `docs/firefox.md`.
 
-- **Built, not released, not signed:** `firefox/` (overlay manifest, matcher, platform layer), `scripts/build-firefox.mjs`, `scripts/firefox-smoke.mjs`, three test files and one fixture. No file of the Chrome build is changed: not `src/`, not `manifest.json`, not the gate, not a workflow.
+- **Built, not released, not signed:** `firefox/` (overlay manifest, matcher, platform layer, the panel that asks for the website permission), `scripts/build-firefox.mjs`, `scripts/firefox-smoke.mjs`, three test files and one fixture. No file of the Chrome build is changed: not `src/`, not `manifest.json`, not the gate, not a workflow. Pull request #66 (draft).
 - **The design in one sentence:** the Firefox build does not use declarativeNetRequest; a matcher of its own on the blocking `webRequest` API reads the same rule objects, and the shared worker runs unchanged on a small `chrome.declarativeNetRequest` object.
 - **Checked:** the matcher gives the same answer as the offline matcher of the tests on the request corpus and on 1,500 generated requests against the packed rules; the real worker on the Firefox model: the master switch and **Allow this site** work; `web-ext lint` 10.9.0 on the build: 0 errors, 0 warnings.
-- **Not checked: anything in a real Firefox.** The build machine cannot run one, and the owner's PC had none on 2026-12-08. `scripts/firefox-smoke.mjs` was never run. `docs/firefox.md` section 6 lists the questions that only Firefox answers.
-- **Owner decisions that are open:** Firefox on the owner's PC for the test; the route at Mozilla (self-distributed or listed) and the first submission. Nothing was submitted.
+- **Not checked: anything in a real Firefox.** The build machine cannot run one. The owner's PC has Firefox 161 since 2026-12-08, but the test there has not run yet. `scripts/firefox-smoke.mjs` was never run. `docs/firefox.md` section 6 lists the questions that only Firefox answers.
+- **Owner decisions that are open:** the route at Mozilla (self-distributed or listed) and the first submission. Nothing was submitted.
+- **Website permission:** in Firefox the user can take away "all websites" (`<all_urls>`); then nothing is blocked, with no error. The platform layer checks it and shows a "!" and a panel that asks for it (`docs/firefox.md` section 4).
 - **Rule for the other work streams:** a change to the worker's rule calls, to the `importScripts` call or to the static rulesets of the manifest reaches the Firefox build. `test/firefox-build.test.js` and `test/firefox-platform.test.js` fail when the two no longer fit.
 
 ## Last session (2026-12-07, third): the Twitch stream script is replaced; release 0.3.11

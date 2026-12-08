@@ -96,7 +96,7 @@ Remote module: four test files import `jsr:@std/assert@1`. Deno must download it
 | `scripts/release-gate.sh` | Bash, Deno, Python 3, `rg`, `unzip`, `git` | Release checks on a directory or a zip. | No |
 | `scripts/privacy-check.py` | Python 3; starts `git` | Scans a diff, changed files and commits for forbidden strings. | No |
 | `scripts/release-notes.py` | Python 3 | Prints the `CHANGELOG.md` section for one version. | No |
-| `scripts/build-firefox.mjs` | Node.js 22 (or Deno); starts `python3`, `zip` | Writes the Firefox add-on to `dist/firefox/` from the Chrome manifest, `firefox/manifest.overlay.json`, the Chrome package files and `firefox/src/`. With `--zip`, a reproducible zip. | No |
+| `scripts/build-firefox.mjs` | Node.js 22 (or Deno); starts Python 3 (`python3`, or `python` / `py` on Windows), `zip` | Writes the Firefox add-on to `dist/firefox/` from the Chrome manifest, `firefox/manifest.overlay.json`, the Chrome package files and `firefox/src/`. With `--zip`, a reproducible zip. | No |
 | `scripts/firefox-smoke.mjs` | Node.js 22.4, a Firefox 142 or later | Loads `dist/firefox/` in a real Firefox (WebDriver BiDi, a new profile, a local server for every host) and checks start, blocking, hide rules, the page-world script, **Allow this site** and the master switch. Not in CI. | No |
 | `scripts/build-icons.mjs` | Node.js | Renders `icons/*.png` from `icons/source/*.svg` with a local Chrome or with Playwright. | No |
 | `scripts/bench-youtube.mjs` | Node.js with Puppeteer | YouTube page-load benchmark for the unpacked extension. | Yes |

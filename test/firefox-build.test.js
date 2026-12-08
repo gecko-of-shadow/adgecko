@@ -7,6 +7,8 @@ import overlay from "../firefox/manifest.overlay.json" with { type: "json" };
 import workerSource from "../src/general-background.js" with { type: "text" };
 import engineSource from "../firefox/src/engine.js" with { type: "text" };
 import platformSource from "../firefox/src/platform.js" with { type: "text" };
+import accessSource from "../firefox/src/access.js" with { type: "text" };
+import accessPage from "../firefox/src/access.html" with { type: "text" };
 import { firefoxManifest, firefoxVersion, plan, rulesetList, workerImports } from "../scripts/build-firefox.mjs";
 
 function assert(c, l) { if (!c) throw new Error(l); }
@@ -35,6 +37,9 @@ Deno.test("firefox build: request permissions replace declarativeNetRequest, and
   assert(JSON.stringify(M.permissions.slice().sort()) === JSON.stringify(["alarms", "storage", "webRequest", "webRequestBlocking"]), "permissions: " + M.permissions);
   assert(M.host_permissions.includes("<all_urls>"), "all URLs for the request listener");
   for (const h of chromeManifest.host_permissions) assert(M.host_permissions.includes(h), "list host kept: " + h);
+  // Mozilla allows userScripts to user script managers only.
+  const withUserScripts = Object.assign({}, chromeManifest, { permissions: chromeManifest.permissions.concat("userScripts") });
+  assert(!firefoxManifest(withUserScripts, overlay, workerSource).permissions.includes("userScripts"), "userScripts never reaches the Firefox manifest");
 });
 
 Deno.test("firefox build: the Gecko settings Mozilla demands for a new add-on", () => {
@@ -76,16 +81,28 @@ Deno.test("firefox build: the plan has every Chrome package file at the same pat
     assert(entry, "missing in the Firefox build: " + f);
     if (f !== "manifest.json") assert(entry.from === f, f + " is a copy of the same file");
   }
-  for (const f of ["fx/engine.js", "fx/platform.js", "fx/rulesets.json", "manifest.json"]) assert(to.includes(f), "missing: " + f);
-  assert(to.length === chromeFiles.length + 3, "no other file: " + to.filter((f) => !chromeFiles.includes(f)));
+  for (const f of ["fx/access.html", "fx/access.js", "fx/engine.js", "fx/platform.js", "fx/rulesets.json", "manifest.json"]) assert(to.includes(f), "missing: " + f);
+  assert(to.length === chromeFiles.length + 5, "no other file: " + to.filter((f) => !chromeFiles.includes(f)));
   assert(JSON.parse(p.files.find((f) => f.to === "manifest.json").text).background.scripts.length === M.background.scripts.length, "the written manifest is the Firefox manifest");
 });
 
 Deno.test("firefox build: the Firefox files ask for no remote code and name no rule-table API of the browser", () => {
-  for (const [name, src] of [["engine.js", engineSource], ["platform.js", platformSource]]) {
+  for (const [name, src] of [["engine.js", engineSource], ["platform.js", platformSource], ["access.js", accessSource]]) {
     assert(!/\beval\s*\(|new Function\b|importScripts\s*\(\s*["']http/.test(src), name + ": no eval, no new Function, no remote script");
     assert(!/https?:\/\/(?!\*)[a-z0-9.-]+\.[a-z]{2,}/i.test(src.replace(/\/\/.*$/gm, "")), name + ": no web address in code");
   }
   assert(!/\b(api|chrome|browser)\.declarativeNetRequest\.(update|get)/.test(platformSource), "the platform layer never calls the browser's declarativeNetRequest");
   assert(!/\bchrome\.|\bbrowser\./.test(engineSource.replace(/\/\/.*$/gm, "")), "the matcher has no browser API");
+});
+
+Deno.test("firefox build: the permission panel is a page of the package with no inline script, and its files are in the build", () => {
+  assert(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(accessPage) && !/\son[a-z]+\s*=/i.test(accessPage), "no inline script and no inline handler (the page rules of an add-on refuse them)");
+  const p = plan();
+  const to = new Set(p.files.map((f) => f.to));
+  const refs = Array.from(accessPage.matchAll(/(?:src|href)="([^"]+)"/g)).map((m) => new URL(m[1], "https://x.invalid/fx/access.html").pathname.slice(1));
+  assert(refs.length === 3, "stylesheet, icon, script: " + refs);
+  for (const r of refs) assert(to.has(r), "the panel names a file that the build has not: " + r);
+  assert(/id="allow"/.test(accessPage) && /getElementById\("allow"\)/.test(accessSource), "the button the script waits for");
+  assert(/permissions\.request\(ALL_SITES\)/.test(accessSource) && /origins: \["<all_urls>"\]/.test(accessSource), "asks for all websites");
+  assert(/ACCESS_PANEL = "fx\/access\.html"/.test(platformSource), "the platform layer shows this file");
 });

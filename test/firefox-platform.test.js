@@ -149,3 +149,45 @@ Deno.test("firefox platform: a listener that throws lets the request through", a
   const r = w.requestListeners[0].fn(null);
   assert(r && !r.cancel, "no cancel for a broken call");
 });
+
+Deno.test("firefox platform: with the all-websites permission the toolbar button keeps its normal panel and no warning", async () => {
+  const w = loadFirefoxBackground({ local: structuredClone(LISTS_ON) });
+  await settle();
+  const s = await w.send({ source: "adgecko-fx", type: "status" });
+  assert(s.hostAccess === true, "status: " + s.hostAccess);
+  assert(JSON.stringify(w.permissionChecks[0]) === '{"origins":["<all_urls>"]}', "asked Firefox for all URLs: " + JSON.stringify(w.permissionChecks[0]));
+  assert(w.button.popup === "src/popup.html" && w.button.text === "", "button: " + JSON.stringify({ popup: w.button.popup, text: w.button.text }));
+});
+
+Deno.test("firefox platform: without the all-websites permission the button warns and its panel asks for it; when it comes back the normal panel is back", async () => {
+  const w = loadFirefoxBackground({ local: structuredClone(LISTS_ON), hostAccess: false });
+  await settle();
+  let s = await w.send({ source: "adgecko-fx", type: "status" });
+  assert(s.hostAccess === false && s.ready === true, "status: " + JSON.stringify({ hostAccess: s.hostAccess, ready: s.ready }));
+  assert(w.button.popup === "fx/access.html" && w.button.text === "!", "warning on the button: " + JSON.stringify({ popup: w.button.popup, text: w.button.text }));
+  // The user allows it (the panel's button, or the Add-ons page).
+  w.setHostAccess(true);
+  await settle(50);
+  s = await w.send({ source: "adgecko-fx", type: "status" });
+  assert(s.hostAccess === true, "status after the grant: " + s.hostAccess);
+  assert(w.button.popup === "src/popup.html" && w.button.text === "", "normal button after the grant: " + JSON.stringify({ popup: w.button.popup, text: w.button.text }));
+  // Switched off again on the Add-ons page.
+  w.setHostAccess(false);
+  await settle(50);
+  assert(w.button.popup === "fx/access.html" && w.button.text === "!", "warning after the removal");
+  // The panel's own message makes the background page look again.
+  w.setHostAccess(true);
+  s = await w.send({ source: "adgecko-fx", type: "access" });
+  assert(s.hostAccess === true && w.button.popup === "src/popup.html", "the panel's message: " + JSON.stringify({ hostAccess: s.hostAccess, popup: w.button.popup }));
+});
+
+Deno.test("firefox platform: a new background page takes away the warning an older one left, and a Firefox without the permission call changes nothing", async () => {
+  const w = loadFirefoxBackground({ local: structuredClone(LISTS_ON), worker: false });
+  await settle(50);
+  // Every check sets the panel, so a warning of an earlier page does not stay.
+  assert(w.button.popup === "src/popup.html", "the panel is set at the start: " + w.button.popup);
+  delete w.api.permissions.contains;
+  assert((await w.platform.checkAccess()) === true, "no call: the last answer stays");
+  w.api.permissions.contains = () => Promise.reject(new Error("no"));
+  assert((await w.platform.checkAccess()) === true && /permission check/.test(w.platform.status().error), "a failed check is noted and changes nothing");
+});

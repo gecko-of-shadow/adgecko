@@ -31,7 +31,8 @@ Why Manifest V3: Firefox keeps the blocking `webRequest` API and response rewrit
 |---|---|
 | `firefox/manifest.overlay.json` | What the Firefox manifest has that the Chrome manifest has not: permissions, the add-on id, the minimum version, the data declaration. No content script, no icon and no version: these come from `manifest.json`. |
 | `firefox/src/engine.js` | The matcher (`GeckoFxEngine`). No browser API. |
-| `firefox/src/platform.js` | The platform layer (`GeckoFxPlatform`): `importScripts()` that does nothing, the `chrome.declarativeNetRequest` object, rule storage, the request listener, a status message. |
+| `firefox/src/platform.js` | The platform layer (`GeckoFxPlatform`): `importScripts()` that does nothing, the `chrome.declarativeNetRequest` object, rule storage, the request listener, the check of the website permission, a status message. |
+| `firefox/src/access.html`, `firefox/src/access.js` | The panel of the toolbar button while Firefox does not let the add-on work on websites (section 4). One button asks Firefox for the permission. |
 | `scripts/build-firefox.mjs` | Writes `dist/firefox/` and, with `--zip`, a zip. |
 | `scripts/firefox-smoke.mjs` | Loads the build in a real Firefox and checks it. Optional, not in CI. |
 | `test/firefox-engine.test.js`, `test/firefox-platform.test.js`, `test/firefox-build.test.js` | Tests. `test/fixtures/fake-firefox.js` is the model of the Firefox background page. |
@@ -44,7 +45,7 @@ Why Manifest V3: Firefox keeps the blocking `webRequest` API and response rewrit
 node scripts/build-firefox.mjs --zip adgecko-firefox.zip
 ```
 
-The build needs Node 22 or later, `python3`, and `zip` for `--zip`. It copies files and changes no code file. It writes two files itself:
+The build needs Node 22 or later, Python 3 (`python3`, or `python` or `py` on Windows), and `zip` for `--zip`. It copies files and changes no code file. It writes two files itself:
 
 - `manifest.json`: the Chrome manifest with the overlay applied. The background page loads `fx/engine.js`, `fx/platform.js`, then the files of the worker's `importScripts()` call in the worker's order, then the worker.
 - `fx/rulesets.json`: the static rulesets of the Chrome manifest (id, path, enabled). The matcher loads the rule files from this list.
@@ -70,6 +71,14 @@ Rules:
 - Storage keys of the platform layer, all Firefox only: `fxDynamicRules` (`storage.local`, the dynamic rules as JSON text), `fxRulesets` (`storage.local`, the rulesets that are not in their default state), `fxSessionRules` (`storage.session`).
 - The worker's rule calls answer with no `runtime.lastError`. A failed write to storage is in the status message. The matcher has the new rules in that case, and the next start has the older ones until the next list refresh.
 
+The website permission. In Firefox the permission "Access your data for all websites" (`<all_urls>`) belongs to the user. Firefox shows it in the install question from version 127, but the user can switch it off on the Add-ons page, and a host permission that an update adds is not given without a question ([MDN, host_permissions](https://developer.mozilla.org/docs/Mozilla/Add-ons/WebExtensions/manifest.json/host_permissions)). Without it no request reaches the listener and no content script runs: nothing is blocked, with no error. So the platform layer asks Firefox (`permissions.contains`) at each start and at each permission change. While the permission is away:
+
+- the toolbar button has a red "!" and its panel is `fx/access.html` in place of the popup;
+- the panel has one button, **Allow on all websites** (`permissions.request`), and says where the switch is on the Add-ons page;
+- the status message has `hostAccess: false`, and the `start` check of `scripts/firefox-smoke.mjs` fails.
+
+When the permission is back, the normal panel and the normal button come back. Each check sets the panel, so a warning of an earlier background page does not stay.
+
 ## 5. Tests and checks
 
 The Deno command of `TESTING.md` runs the three test files. They need no Firefox.
@@ -94,6 +103,7 @@ Open questions that only a real Firefox answers:
 - Does Firefox let the platform layer set `chrome.declarativeNetRequest`? If not, the status message has `facade: false` and the worker writes no rule.
 - Do the flag channel (`src/settings/flags.js`), the hide rules (`src/cosmetic.js`), the popup and the settings page work as they are?
 - Do Twitch (the vaft script in the page world), YouTube and Kick play with the build installed?
+- With the website permission switched off on the Add-ons page: does the button show the "!", and does **Allow on all websites** in its panel bring the question of Firefox?
 
 ## 7. Not built yet
 
@@ -105,7 +115,7 @@ In the order of the plan:
 4. Signing and the release workflow (section 8).
 5. Twitch playlists rewritten in the background page, so that no hook runs in the Twitch page.
 6. More rule types for the matcher: path filters of the lists, redirects to neutral files, removal of tracking parameters, CNAME uncloaking with the `dns` API. Each one needs its own check for false positives.
-7. Firefox for Android. The overlay does not declare it.
+7. Firefox for Android. The overlay does not declare it. addons.mozilla.org lists an add-on for Android only with an empty `browser_specific_settings.gecko_android` object in the manifest; the install itself does not need it ([Extension Workshop, version compatibility](https://extensionworkshop.com/documentation/publish/version-compatibility)). Add it only after a test on Android.
 
 ## 8. Signing and addons.mozilla.org
 
@@ -116,3 +126,7 @@ Firefox release and beta install only an add-on that Mozilla signed. This is tru
 - The first submission needs the owner's approval, a Mozilla account and its API key.
 - Data: the manifest declares "none". Firefox 142 is the minimum version because that version has the built-in data consent on desktop and on Android.
 - Notes for the reviewer must name the two vendored files with their source: `src/vendor/vaft.user.js` (pinned to a commit of a fork, `scripts/vendor-pins.json`) and `src/vendor/ubo-youtube.js` (made by `scripts/sync-ubo-youtube.mjs` from uBlock Origin scriptlets). The policy asks for release versions of third-party files. A reviewer can ask for a change.
+- `src/vendor/ubo-youtube.js` is machine-made code. The policy permits that only when Mozilla can review the source it was made from. Plan: a source archive of the commit with each submission (the repository has the generator and its pin), and the command in the notes for the reviewer.
+- `userScripts`: the policy of 2026-12-01 permits it to user script managers only. The overlay removes it (`permissions_remove`), so it cannot reach the Firefox manifest from the Chrome manifest; a test checks it.
+
+Policy: [Add-on Policies](https://extensionworkshop.com/documentation/publish/add-on-policies/), last update 2026-12-01 (read on 2026-12-08).
