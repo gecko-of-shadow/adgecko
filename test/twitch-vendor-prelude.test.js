@@ -1,8 +1,10 @@
-// The Twitch prelude (src/twitch-vendor-prelude.js) and the reason it exists:
-// the vendored stream script asks raw.githubusercontent.com for a version file
-// unless the page's localStorage holds twitchAdSolutions_updateCheck=false.
-// The vendored file is frozen and is not changed, so the option is set by a
-// file that runs right before it.
+// The Twitch prelude (src/twitch-vendor-prelude.js) and the first reason it
+// exists: the vendored stream script asks raw.githubusercontent.com for a
+// version file unless the page's localStorage holds
+// twitchAdSolutions_updateCheck=false. The vendored file is frozen and is not
+// changed, so the option is set by a file that runs right before it.
+// The second part of the prelude, the break pool, has its own tests in
+// test/twitch-break-pool.test.js.
 import manifest from "../manifest.json" with { type: "json" };
 import prelude from "../src/twitch-vendor-prelude.js" with { type: "text" };
 import vendor from "../src/vendor/vaft.user.js" with { type: "text" };
@@ -36,11 +38,23 @@ Deno.test("prelude: it turns the update check of the vendored script off and rem
   assert(writes === 0 && ls.map.get(KEY) === "false", "no second write");
 });
 
-Deno.test("prelude: a page without storage gives no error, and the file adds no global and sends no request", () => {
+Deno.test("prelude: a page without storage gives no error; outside the worker part it sends no request and changes only window.Worker", () => {
   new Function("localStorage", prelude)(broken);
   const code = prelude.split("\n").filter((l) => !l.trimStart().startsWith("//")).join("\n");
-  assert(!/\bwindow\.|\bglobalThis\.|\bself\./.test(code), "no global");
-  assert(!/\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|\bchrome\.|\bbrowser\./.test(code), "no request and no extension API");
+  // The worker part is the function `pool`. Its own rules are in test/twitch-break-pool.test.js.
+  const start = code.indexOf("  function pool(self) {");
+  const end = code.indexOf("\n  }\n", start);
+  assert(start !== -1 && end > start && code.slice(end).includes("pool.toString()"), "the worker part is one function, used as text");
+  const pagePart = code.slice(0, start) + code.slice(end + 5);
+  assert(!pagePart.includes("self."), "the page part has nothing of the worker part");
+  assert(!/\bglobalThis\.|\bself\./.test(pagePart), "no global");
+  const sets = pagePart.match(/\bwindow\.[A-Za-z]+ =[^=]/g) || [];
+  assert(sets.length === 1 && sets[0].startsWith("window.Worker ="), "the only change to the page: " + sets.join());
+  assert(!/\bfetch\s*\(|sendBeacon|WebSocket|\bchrome\.|\bbrowser\./.test(pagePart), "no request and no extension API");
+  // One synchronous read, and only of a blob: address (a text the page made itself, no network).
+  assert((pagePart.match(/XMLHttpRequest/g) || []).length === 1, "one XMLHttpRequest");
+  const guard = pagePart.indexOf('if (typeof url !== "string" || !url.startsWith("blob:")) return url;');
+  assert(guard !== -1 && guard < pagePart.indexOf("XMLHttpRequest") && pagePart.includes('request.open("GET", url, false);'), "it reads blob: addresses only");
   assert(!/\beval\s*\(|new Function|innerHTML|document\./.test(code), "no eval and no DOM use");
 });
 

@@ -1,0 +1,109 @@
+# Twitch ad breaks: what was measured on 2026-12-08
+
+This is the record behind the break pool in `src/twitch-vendor-prelude.js`. It says how Twitch brings a midroll to a viewer, which ideas do not avoid it, and which one does. `test/twitch-break-pool.test.js` holds a model of these rules.
+
+## 1. How it was measured
+
+- Place: a test browser on the owner's PC (Chrome 158), not signed in, one home connection.
+- Part 1, raw requests: no player. A script asked Twitch for stream sessions as the Twitch web player does (access token from `gql.twitch.tv`, master playlist from `usher.ttvnw.net`, then the media playlist each few seconds) and wrote down each new segment and each ad marker. About 19 real ad breaks on 7 large channels, 03:20 to 04:25 UTC, and one more series on 4 channels with prerolls (section 4).
+- Part 2, real player: the Twitch page with the vendored stream script and the prelude of this version loaded into the page (section 6). This is not an installed build.
+- An ad is counted by the rules of the vendored script: an `#EXT-X-DATERANGE` line with `stitched-ad`, or a segment with an ad title.
+
+## 2. How a break reaches a viewer
+
+1. Twitch switches a break on for the whole channel, for a window of 60 to 180 s.
+2. A stream session that is playing gets an ad pod. All playing sessions got it at the same moment.
+3. A session that is first read inside the window gets its own pod, from that moment. So a new session during a break shows ads too, and its ads end later than the ads of the playing session.
+4. After the window, new sessions are clean.
+5. After a pod, the playlist lists the ad marker for 20 to 30 s more.
+6. Twitch gives no warning: the ad marker comes with the first ad segments.
+7. A session is the address of its media playlist. A second request for the master playlist with the same token makes a new session.
+
+## 3. What does not avoid a break
+
+Each of these got the ads, in each break where it was tried:
+
+- No account, no cookies, no device id, or a new random device id.
+- The request recipe of Streamlink (player type `embed`, platform `site`). A viewer with Streamlink sees a stream without ads because Streamlink cuts the ad segments out and waits. It does not get another stream.
+- Each player type and platform that was tried: `site`, `embed`, `popout`, `autoplay`, `picture-by-picture`, `mobile_feed`, `thunderdome`, `frontpage`, `channel_home_live`, `dashboard`, with platform `web`, `android` or `ios`; low latency on and off; audio only; the v1 playlist address; the client ids of the TV and Android apps.
+- A session that was opened before the break and read each few seconds (a "warm backup").
+- About 1 warm session in 25 had no ads in a break. This was not repeatable for any form.
+
+The access token said `server_ads: true` in each case.
+
+## 4. What does avoid it: a session that is prepared and then left alone
+
+A session that was opened before the break and read **one time**, and not again, answers its first read inside the break with a clean playlist: 15 segments, 30 s, up to the live edge, in each quality. That read starts the session's own pod: its second read has ads.
+
+| Case | Clean first reads |
+|---|---|
+| One read before the break, same quality read in the break | 42 of 42 |
+| One read before the break, another quality read in the break | 8 of 8 |
+| Second read of the same session, 8 to 17 s later | 0 of 4 |
+| Two reads before the break, 9 s apart | 4 of 8 |
+| No read before the break | 8 of 8 in one series, 1 of 5 in another |
+
+- Age: the 42 clean reads came from sessions that had waited 17 s to 11 minutes.
+- In one break of 3 minutes, 12 sessions were read one after the other, one each 15 to 17 s. Each was clean. The playlists joined without a hole, and the segment numbers went on.
+- A session that waits and a session that plays count their segments the same way (the same `#EXT-X-MEDIA-SEQUENCE` for the same segment time, within one segment).
+- The segment files of such a playlist can be fetched for at least 17 s after the read.
+
+So a pool of prepared sessions, each used one time, gives the live stream through a break. One read of 30 s each 6 to 26 s leaves no hole.
+
+**How new a session can be.** The sessions that failed in the row "two reads before the break" were read less than about 10 s before the break began. Of two sessions that were prepared 2 s before a break, one had ads. So a read in the last 10 s before a break makes a session count as playing.
+
+**Channels with prerolls.** On 4 of 12 large channels that were scanned, each new session starts with an ad pod of its own (roll type `PREROLL`), also when the channel is in no break. Such a session is clean again after its pod: 24 of 24 sessions were clean at a second read about 110 s after they were opened. In one real midroll on such a channel, 6 of 6 of these sessions were clean at their third read, 0 to 43 s into the break, 6 minutes after they were opened. So on such a channel a session needs two reads before a break, the second after its own ad.
+
+## 5. A second way, not built: the recording of the running stream
+
+On channels that save their streams (5 of 7), the recording (VOD) of the running stream grows while the stream runs. Its playlist had no ad marker through 5 breaks and was 0 to 12 s behind the live playlist, in 10 s segments. Chrome plays it in a plain video element. It is not built: it needs its own player over Twitch's player, and it does not exist on each channel.
+
+## 6. The break pool with the real player
+
+Method: an own Chrome window for each test (muted, 854 x 480), the prelude and the vendored script as page scripts before the page's code, and Adgecko's network blocks for the ad hosts. Each 2 s the test read the video element (time, buffer, height) and the notice element of the vendored script. A pause is counted when the video time stands still for 3 s or more. Some channels had a second window without the pool (the switch `gk.twitch.breakPool` = `off`) in the same break.
+
+Breaks that began when the pool was ready:
+
+| Break | Length with marker tail | Clean reads from the pool | Pauses of 3 s or more | Notice | Same break without the pool |
+|---|---|---|---|---|---|
+| A | 75 s | 11 | one, about 6 s | none | frozen 36 s, notice 52 s, then a player reload |
+| B | 61 s | 9 | one, 4 s | none | frozen 22 + 6 + 6 + 4 s, notice 46 + 6 + 4 s |
+| C | 48 s | 9 | none (two stops of 2 to 3 s) | none | no second window |
+| D | 74 s | 12 | none | none | frozen 36 s, notice 51 s |
+| E | 167 s | 20 (the whole pool) | two, 6 s and 4 s, in the first 20 s | none | no second window |
+| F | 106 s | 16 | none | none | no second window |
+| G | 64 s | 12 | one, 4 s | none | frozen 31 s, notice 41 s, then a player reload |
+| H | 137 s | 20 (the whole pool) | two, 6 s and 8 s, in the first 45 s | none | frozen 100 s, then 4 s and 8 s, notice 134 s |
+
+- A and B ran with a pool of 16 and a shortest gap of 8 s. C, D and E ran with 20 and 6 s. F, G and H ran with the code of this release.
+- H was on a channel with prerolls: each of the 20 sessions gave its third read. On that channel each session counts its segments from its own start (the numbers were 61 to 107 apart from the player's), and the pool moved them to the player's numbers by the segment times.
+- In each read the segment numbers of the pool playlist matched the player's numbers (in E they were one apart, which the player took).
+- Why the pauses come. Twitch's player plays about 2 s behind the live edge. A pool playlist reaches to the live edge of the moment it is read, and the next one comes 6 to 9 s later, so the player's buffer runs empty just before it. The player then stops one time to fill its buffer (seen as a pause of 4 to 8 s), plays 8 to 15 s behind the live edge from then on, and does not stop again. The pause is about as long as the time between two pool reads, and that time grows with the length of the break: 20 sessions over 190 s is one read each 9.5 s. The other pauses came when the player changed its quality in the first seconds of a break: each quality change asks for a playlist of the new quality, and that is one more session.
+- After a break the player was 8 to 11 s behind the live edge and caught up by itself at 1.03 times speed.
+- The player's worker, and so the pool, stays over a player reload of the vendored script.
+- A ninth break was running when the test was closed. Twitch told about 157 s of ads for it. In its first 30 s the pool gave 5 clean reads, and the picture paused one time for 12 s. What came after that was not seen.
+- When the watched channel sent its viewers on to another channel, the pool dropped its sessions and made 20 for the new channel (break G was on that channel, 5 s after the pool was full).
+
+Breaks that the pool did not cover:
+
+- A break in the first minute after the channel was opened, 8 cases: no pool yet. The vendored script handled it as before: the picture stopped for 14 to 55 s with the notice. With the pool on or off there was no difference.
+- One break 25 s after the channel was opened: the pool had 2 sessions. One was 2 s old and had ads; the other gave one read. Then the vendored script handled the rest (frozen 20 s; 14 s in the window without the pool).
+
+Channels with prerolls, with the code of this release, 4 channels: the trial session was clean at its second read on each channel, and so were the 19 others (80 of 80). The pool was full 4.5 to 5 minutes after the channel was opened. Break H is the one midroll that was seen on such a channel with the real player.
+
+## 7. Limits
+
+- Each measurement is from one day, one connection, and a browser that was not signed in. Twitch can change these rules at any time. If a prepared session has ads on its first read two times in a row, the pool stops for that break, and the vendored script handles the break as before.
+- A break that starts in the first minute after a channel is opened finds no pool, or a small one. The vendored script handles it as before. On a channel with prerolls this time is about five minutes.
+- The pool asks Twitch for 20 sessions in 40 s (three requests each), and again each 8 minutes. In the tests, 8 windows did this at the same time from one connection, in several runs, and Twitch refused no request. A limit of Twitch for token requests is not known. After a failed request the pool waits 30 s, then twice as long after each further failure, up to 8 minutes.
+- UNVERIFIED in Chrome: the installed build, and a signed-in viewer.
+
+## 8. A research report of the owner, compared
+
+On 2026-12-08 the owner gave a research report that was made from public sources (the documents of other Twitch ad blockers, Streamlink, Twitch's developer pages). It is not in the repository. Nothing in it was tested here. Where it meets the measurements above:
+
+- It agrees: a break is on for the whole channel; a session that is opened in a break gets an ad pod of its own, so a blocker that drops each session with ads makes more ads; no proxy and no recording of the running stream as a general way.
+- It says that other blockers ask for their backup sessions before a break too. They keep a few sessions and read them again; section 3 shows why a session that is read again gets the ads.
+- It says that the segment files of a playlist can no longer be fetched about 30 s after the playlist was read. The pool shows one playlist for 26 s at most (17 s were tested here).
+- It names a risk that was not seen here: Twitch can refuse a token request that has no integrity or device header. The pool's requests have none, and none was refused on 2026-12-08. If Twitch starts to refuse them, the pool stays empty and the vendored script works alone.
+- A lead that is not checked: the Twitch page is said to ask for a `picture-by-picture` master playlist 3 to 14 s before most midrolls. That would be a warning. It cannot fill a pool (a session must be left alone for about 10 s), but it could tell when not to read a session.

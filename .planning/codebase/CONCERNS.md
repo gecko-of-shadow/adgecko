@@ -16,6 +16,7 @@ UNVERIFIED: all behaviour in Chrome. No statement here was proven on the owner's
 | H3 | The vendored Twitch script is a large file from a fork, with an `eval` call | High |
 | H4 | YouTube response patching depends on upstream shapes | High |
 | H5 | 0.3.6 changes behaviour in many places, and no live test was done | High |
+| H6 | The Twitch break pool rests on a Twitch rule that was measured on one day | High |
 | M1 | Stream-site host lists exist in many files | Medium |
 | M2 | One test is always ignored | Medium |
 | M3 | Legacy storage mirrors and migrations stay in the code | Medium |
@@ -72,6 +73,13 @@ Section 5 lists items that were checked and are not a concern now.
 - **Evidence.** Changes that a user can see: copies on ordinary sites are plain text only, the hide rules use an adopted style sheet, each list is downloaded again one time (`PARSER_VERSION` 5), a second alarm exists, the flag channel closes earlier. Some checks ran in headless Chromium only. The 0.3.6 workflow changes did not run on GitHub before the merge.
 - **Impact.** A regression on a live site (YouTube, Twitch, Kick, Gmail, a React site) is possible and no test finds it.
 - **Action.** Do the manual tests in `TODO.md` before the release, and record the results. Remove the UNVERIFIED marks only after a run on the owner's PC.
+
+### H6. The Twitch break pool rests on a Twitch rule that was measured on one day
+
+- **What.** Since 0.3.16 `src/twitch-vendor-prelude.js` keeps 20 prepared stream sessions for the watched channel and shows the live stream from them during an ad break. This works because a session that was opened and read before a break, and then left alone, answers its next read in the break with a clean playlist.
+- **Evidence.** `docs/twitch-ad-breaks-2026-12.md`: raw requests in about 19 real ad breaks and the real player in real breaks, all on 2026-12-08, one connection, not signed in. Twitch does not document this rule and can change it. The pool also depends on three things of the vendored script (`src/vendor/README.md`): the worker text contains `hookWorkerFetch`, the worker asks for playlists with `fetch` and a string address, and the token query hash.
+- **Impact.** If Twitch closes the gap, the pool gives nothing: a prepared session has ads, the pool stops for that break after two such reads, and the picture stops for the length of the break as before 0.3.16. The cost then: for a watched stream about 60 requests to Twitch each 8 minutes (three for each session) with no use. If Twitch counts such sessions against a viewer, the effect is not known.
+- **Action.** OPEN: the installed build in the owner's signed-in Chrome (`TODO.md`, section 0c). OPEN: when the console line "prepared streams have ads in this break" shows in each break for a week, measure again or take the pool out (owner's switch for a test: `localStorage` key `gk.twitch.breakPool` = `off`).
 
 ## 3. Medium impact
 
