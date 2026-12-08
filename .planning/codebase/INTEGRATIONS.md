@@ -179,12 +179,14 @@ Pins and versions: `STACK.md` section 7. Procedures: `docs/UPDATING-DEPENDENCIES
 |---|---|---|---|
 | `checks.yml` | Pull request, push to `main` | `contents: read` | Jobs `tests` (Deno tests with `--parallel`), `privacy` (`scripts/privacy-check.py`), `release-gate` (pack the zip, then the gate on the checkout and on the zip). |
 | `release.yml` | Manual, `main` only | `contents: write` on the one job | Reads the version from `manifest.json`. Stops if the tag or the release exists. Extracts the changelog section, packs, runs the gate two times, then creates the tag `v<version>` and the release with the zip and its `.sha256` file. |
+| `firefox-sign.yml` | After a successful `release` run, manual; `main` only | `contents: write` on the one job | Checks out the tag `v<version>`, runs the Firefox tests, builds the Firefox zip under Deno, packs the tag's source, signs at addons.mozilla.org on the unlisted channel with `scripts/amo-sign.py`, and attaches `adgecko-firefox-<version>.xpi`, its `.sha256` and `adgecko-firefox-updates.json` to the release. Stops with a notice when the AMO secrets are missing or the release has its `.xpi`. `docs/firefox.md` section 8. |
 | `ubo-youtube-drift.yml` | Monday 06:00 UTC, manual | `contents: read` | Runs the uBlock Origin sync with explicit Deno permissions. Fails if a shipped YouTube file is different. Commits nothing. |
 | `refresh-release-notes.yml` | Manual | none | Retired. Prints one line. A test reads its text. |
 
-- All jobs use `ubuntu-24.04`. The jobs `tests`, `release-gate`, `release` and `drift` use Deno `v2.9.8`, `actions/checkout` v7.0.1 (`3d3c42e5aac5ba805825da76410c181273ba90b1`) and `denoland/setup-deno` v2.0.5 (`22d081ff2d3a40755e97629de92e3bcbfa7cf2ed`). The job `privacy` uses only the checkout action.
+- All jobs use `ubuntu-24.04`. The jobs `tests`, `release-gate`, `release`, `sign` and `drift` use Deno `v2.9.8`, `actions/checkout` v7.0.1 (`3d3c42e5aac5ba805825da76410c181273ba90b1`) and `denoland/setup-deno` v2.0.5 (`22d081ff2d3a40755e97629de92e3bcbfa7cf2ed`). The job `privacy` uses only the checkout action.
 - Secret `PRIVACY_PATTERNS`: the job `tests` gets it only on a push to `main`. The job `privacy` gets it on all events, but a pull request runs the checker from the base commit. `REQUIRE_PATTERNS` makes a push to `main` fail when the secret is missing.
 - The jobs `release-gate` and `drift` use no secret. The release job uses only the token of the run.
+- Secrets `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` (the owner's addons.mozilla.org API key): only the signing step of `firefox-sign.yml` gets them, without the run's token. That step runs Python standard-library code only. UNVERIFIED: a real run (the key does not exist yet, 2026-12-08).
 - The release job publishes nothing if a step fails. The concurrency group `release` prevents two releases at the same time.
 - No workflow publishes to the Chrome Web Store.
 - UNVERIFIED: the 0.3.6 changes to the workflows (parallel tests, the `.sha256` file, the explicit Deno permissions) in a real run on GitHub.

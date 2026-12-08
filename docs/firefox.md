@@ -33,7 +33,7 @@ Why Manifest V3: Firefox keeps the blocking `webRequest` API and response rewrit
 
 | Path | Purpose |
 |---|---|
-| `firefox/manifest.overlay.json` | What the Firefox manifest has that the Chrome manifest has not: permissions, the add-on id, the minimum version, the data declaration. No content script, no icon and no version: these come from `manifest.json`. |
+| `firefox/manifest.overlay.json` | What the Firefox manifest has that the Chrome manifest has not: permissions, the add-on id, the minimum version, the update address, the data declaration. No content script, no icon and no version: these come from `manifest.json`. |
 | `firefox/src/engine.js` | The matcher (`GeckoFxEngine`). No browser API. |
 | `firefox/src/platform.js` | The platform layer (`GeckoFxPlatform`): `importScripts()` that does nothing, the `chrome.declarativeNetRequest` object, rule storage, the request listener, the check of the website permission, a status message. |
 | `firefox/src/access.html`, `firefox/src/access.js` | The panel of the toolbar button while Firefox does not let the add-on work on websites (section 4). One button asks Firefox for the permission. |
@@ -50,7 +50,10 @@ Why Manifest V3: Firefox keeps the blocking `webRequest` API and response rewrit
 | `scripts/sync-firefox-youtube.mjs` | Writes `firefox/rules/youtube-responses.json` from uAssets at the commit of `src/vendor/ubo-youtube-meta.json`, with uBlock Origin's own parser. `--check` changes nothing and fails when the file would change. |
 | `scripts/build-firefox.mjs` | Writes `dist/firefox/` and, with `--zip`, a zip. |
 | `scripts/firefox-smoke.mjs` | Loads the build in a real Firefox and checks it. Optional, not in CI. |
-| `test/firefox-engine.test.js`, `test/firefox-platform.test.js`, `test/firefox-build.test.js`, `test/firefox-responses.test.js`, `test/firefox-scripts.test.js` | Tests. `test/fixtures/fake-firefox.js` is the model of the Firefox background page. |
+| `scripts/amo-sign.py` | `sign`: submits the build zip to addons.mozilla.org (unlisted), with the source and the notes, waits, downloads the signed file and checks it. `updates`: writes the update manifest. Python standard library only (section 8). |
+| `firefox/amo-review-notes.md` | The notes for Mozilla's reviewer, sent with each version. |
+| `.github/workflows/firefox-sign.yml` | Signs each release for Firefox and attaches the signed file (section 8). |
+| `test/firefox-engine.test.js`, `test/firefox-platform.test.js`, `test/firefox-build.test.js`, `test/firefox-responses.test.js`, `test/firefox-scripts.test.js`, `test/amo-sign.test.js` | Tests. `test/fixtures/fake-firefox.js` is the model of the Firefox background page; `test/fixtures/fake-amo.py` is a fake addons.mozilla.org API. |
 
 `dist/` is not in git.
 
@@ -107,7 +110,7 @@ YouTube responses. Firefox lets an add-on change a response before the page read
 
 ## 5. Tests and checks
 
-The Deno command of `TESTING.md` runs the five test files. They need no Firefox.
+The Deno command of `TESTING.md` runs the six test files. They need no Firefox and no network.
 
 ```bash
 node scripts/build-firefox.mjs
@@ -124,7 +127,8 @@ This section gets the Firefox version, the date and the result of each `scripts/
 
 - 2026-12-08, Firefox 161.0.1 on Windows, the owner's PC, commit 99978ec: the smoke script stopped before its first check. Firefox refused the navigation to the add-on's settings page ("Navigation to moz-extension://... is not allowed in this context"). The add-on itself installed without an error. Corrected in the script (the flag above).
 - 2026-12-08, the same PC and Firefox, commit 193f9dd (build 0.3.17), with `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1` set by hand, three runs: **9 checks passed**, none failed: `start` (19,267 rules applied, 0 skipped, rules loaded in 356 to 545 ms, the all-websites permission granted), `block`, `hide`, `frame-hide` (the frame knew its top site), `threat`, `navigation`, `page-world`, `allow-site`, `allow-site-off`. Then the script stopped: `http://youtube.com` went to https (Firefox's HSTS list), so `response`, the script-control checks, `master` and `idle` did not run. Both causes are corrected in the script. One of the three runs printed two "Script terminated by timeout" warnings (a page-world script and `src/cosmetic.js` in `gap()`), probably while the test closed Firefox. UNVERIFIED.
-- 2026-12-08, the same PC and Firefox, commit 5da8e3b (build 0.3.20), two runs with no help by hand: **14 of 16 checks passed** in both: the nine above, `scripts-off`, `scripts-balanced` (the other site's script never reached the server), `master-off`, `response-off`, `master-on`. Rules loaded in 314 to 3,410 ms (the first start of a new profile is the slow one). Failed, each a fault of the test, not of the add-on: `response` (the test URL had a port, so the rule `||youtube.com/youtubei/...` could not match; the rewrite listener counted no match), `scripts-strict` (scripts and the inline script were stopped and the policy header was set, but the test page had its `<noscript>` in the head, which `fx/noscript.js` leaves alone by design). `idle`: the background page did not unload in 12 s (idle timeout 4 s), while test tabs with the add-on's content scripts were still open. Corrected in the script: youtube.com goes through a local proxy (a PAC file) with no port, the test page has a body, and the idle check closes every tab first. Not run again yet.
+- 2026-12-08, the same PC and Firefox, commit 5da8e3b (build 0.3.20), two runs with no help by hand: **14 of 16 checks passed** in both: the nine above, `scripts-off`, `scripts-balanced` (the other site's script never reached the server), `master-off`, `response-off`, `master-on`. Rules loaded in 314 to 3,410 ms (the first start of a new profile is the slow one). Failed, each a fault of the test, not of the add-on: `response` (the test URL had a port, so the rule `||youtube.com/youtubei/...` could not match; the rewrite listener counted no match), `scripts-strict` (scripts and the inline script were stopped and the policy header was set, but the test page had its `<noscript>` in the head, which `fx/noscript.js` leaves alone by design). `idle`: the background page did not unload in 12 s (idle timeout 4 s), while test tabs with the add-on's content scripts were still open. Corrected in the script: youtube.com goes through a local proxy (a PAC file) with no port, the test page has a body, and the idle check closes every tab first.
+- 2026-12-08, the same PC and Firefox, commit 007aa14 (build 0.3.20): **16 of 16 checks passed**, no Firefox warning. The YouTube player reply lost `adPlacements` and `adSlots` (`matched 1`, `rewritten 1`; uBlock Origin's filters rename both keys to `no_ads`, as in uBlock Origin). Strict script control stopped the page's own, the other site's and the inline script, set the policy header and showed the `<noscript>` content. With `--idle`: 16 of 17; the background page did not unload in 12 s with every test tab closed (idle timeout 4 s; it kept its counters, `upMs` grew by the wait). Blocking went on, so this costs memory, not protection. Open: what keeps it alive. The script now records Firefox's own view of the background page during the wait (`idleWatch`).
 
 Open questions that only a real Firefox answers:
 
@@ -142,7 +146,7 @@ Open questions that only a real Firefox answers:
 In the order of the plan:
 
 1. A page that says why a navigation was blocked (now the tab stays where it was).
-2. Signing and the release workflow (section 8).
+2. Signing: built (section 8); the first run waits for the owner's API key.
 3. Twitch playlists rewritten in the background page, so that no hook runs in the Twitch page. The response rewriting of section 4 is the base for it.
 4. More rule types for the matcher: path filters of the lists, redirects to neutral files, removal of tracking parameters, CNAME uncloaking with the `dns` API. Each one needs its own check for false positives.
 5. Firefox for Android. The overlay does not declare it. addons.mozilla.org lists an add-on for Android only with an empty `browser_specific_settings.gecko_android` object in the manifest; the install itself does not need it ([Extension Workshop, version compatibility](https://extensionworkshop.com/documentation/publish/version-compatibility)). Add it only after a test on Android.
@@ -154,6 +158,25 @@ Firefox release and beta install only an add-on that Mozilla signed. This is tru
 - Two routes: self-distributed (a signed file, no public page) or listed on addons.mozilla.org. The add-on policies apply to both.
 - The add-on id (`gecko.id` in the overlay) is permanent after the first submission. Do not change it.
 - The first submission needs the owner's approval, a Mozilla account and its API key.
+
+### Self-distributed signing (built 2026-12-08)
+
+The owner chose the self-distributed route first (2026-12-08): a permanent install from a signed file, no public page. Listed comes later.
+
+- `.github/workflows/firefox-sign.yml` runs after each successful release run, or by hand (Actions, firefox-sign, Run workflow). It checks out the tag `v<version>`, runs the Firefox tests, builds the zip, packs the tag's source with `git archive`, and runs `scripts/amo-sign.py sign`. That script uploads on the unlisted channel, waits for Mozilla's validation, creates the version with `firefox/amo-review-notes.md` as the notes for the reviewer, attaches the source, waits for the signature (at most 30 minutes) and downloads the signed file. It checks that the signed file holds every file of the build unchanged plus `META-INF/`. The workflow then attaches `adgecko-firefox-<version>.xpi`, its `.sha256` and `adgecko-firefox-updates.json` to the release.
+- Key: the repository secrets `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` (the "JWT issuer" and "JWT secret" of the key page). Only the signing step gets them. The script uses the Python standard library, so no package from npm or PyPI sees the key. Without the secrets the workflow stops with a notice and the release is not affected.
+- A second run for the same version uploads nothing: the script finds the version at addons.mozilla.org and waits for it. A release that has its `.xpi` already is left alone.
+- Updates: `gecko.update_url` in the overlay points to `adgecko-firefox-updates.json` of the latest release. Firefox reads it about once a day and installs a newer signed version by itself. UNVERIFIED: that Firefox follows GitHub's redirect from `releases/latest/download/` to the file. Check it with the second signed version (about:addons, the gear, **Check for Updates**). A listed add-on must not have `update_url`: remove it from the overlay before the first listed submission.
+- A Firefox-only fix (`revision` in the overlay, section 3) needs a new release tag too, because the workflow builds tags.
+- Install: download `adgecko-firefox-<version>.xpi` from the release, then drag it into a Firefox window, or open it with about:addons, the gear, **Install Add-on From File**. A temporary install of an unsigned build (about:debugging) needs no key and ends when Firefox closes.
+
+What only the owner can do, once:
+
+1. Sign in at <https://addons.mozilla.org/developers/> with a Mozilla account (or create one), switch on two-step authentication when the site asks (the developer pages need it since 2021; [Mozilla's add-ons blog](https://blog.mozilla.org/addons/2021/03/11/two-factor-authentication-required-for-extension-developers)), and accept the developer agreement.
+2. Open <https://addons.mozilla.org/developers/addon/api/key/> and generate credentials.
+3. In the repository, Settings, Secrets and variables, Actions, add two repository secrets: `AMO_JWT_ISSUER` with the JWT issuer and `AMO_JWT_SECRET` with the JWT secret. Never paste them into a chat, an issue or a file.
+
+Not checked: a real submission. The fake API of `test/fixtures/fake-amo.py` follows the AMO API v5 documentation and web-ext 10.9.0 (`lib/util/submit-addon.js`), read on 2026-12-08.
 - Data: the manifest declares "none". The built-in data consent needs Firefox 140 on desktop and 142 on Android.
 - Minimum version: Firefox 148, the first version with `location.ancestorOrigins` ([Firefox 148 for developers](https://developer.mozilla.org/Firefox/Releases/148), bug 1085214). The shared content scripts read it to learn the top site of a frame (`src/cosmetic.js`, `src/settings/flags.js`). Every Firefox that Mozilla still updates is newer: the release is 161, and ESR 140 ended in September 2026 (ESR 153 is the current ESR).
 - Notes for the reviewer must name the two vendored files with their source: `src/vendor/vaft.user.js` (pinned to a commit of a fork, `scripts/vendor-pins.json`) and `src/vendor/ubo-youtube.js` (made by `scripts/sync-ubo-youtube.mjs` from uBlock Origin scriptlets). The policy asks for release versions of third-party files. A reviewer can ask for a change.

@@ -7,7 +7,8 @@
 // folder (the file for addons.mozilla.org, and for "Load Temporary Add-on").
 //
 // The build COPIES files. It changes no code file, so the package is its own
-// source (no source upload for Mozilla's review). What it writes itself:
+// source; .github/workflows/firefox-sign.yml still sends the tag's source to
+// Mozilla, for the generators of the vendored files. What it writes itself:
 //   manifest.json      the Chrome manifest with firefox/manifest.overlay.json
 //                      applied (firefoxManifest below)
 //   fx/rulesets.json   the static rulesets of the Chrome manifest, for the

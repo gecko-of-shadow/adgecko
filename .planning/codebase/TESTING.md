@@ -107,7 +107,8 @@ The worker model `loadWorker(opts)`:
 | Signed feed | `feed-core`, `feed-client`, `feed-robustness`, `feed-serial-recovery` |
 | Hardening, design | `hardening`, `art-rules`, `contrast`, `icons` |
 | Package, licence, docs, tools | `packaging`, `license`, `final-chrome-utf8`, `docs-claims`, `release-tooling`, `gitignore-metadata` |
-| Privacy checker and CI | `privacy-generic`, `privacy-mask` |
+| Privacy checker and CI | `amo-sign` | The text of `firefox-sign.yml` (triggers, permissions, pins, the AMO secrets in the signing step only, no expression inside `run`), and `gecko.update_url` of `firefox/manifest.overlay.json`. It runs `scripts/amo-sign.py` against `test/fixtures/fake-amo.py` (Python, local server, no network). |
+| `privacy-generic`, `privacy-mask` |
 | One bug for each file (0.3.5 bug hunt, and two 0.3.6 files) | `nightly-<area>-<number>-<short title>` (40 files). Areas: `cosmetic`, `feed`, `guards`, `manifest-scripts`, `site-scripts`, `threat`, `ui`, `worker-refresh`. |
 
 ## 5. Ignored tests

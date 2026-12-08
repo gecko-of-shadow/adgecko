@@ -1,5 +1,5 @@
 {
-  "_about": "What the Firefox manifest has that the Chrome manifest (manifest.json at the repository root) has not. scripts/build-firefox.mjs reads the Chrome manifest, applies this file and writes dist/firefox/manifest.json. Do not copy the shared content scripts, icons or the version here: they come from the Chrome manifest. content_scripts_add holds only the content scripts of the Firefox build (firefox/src/), added after the shared ones. permissions_remove names userScripts as well: Mozilla allows that interface to user script managers only (Add-on Policies of 2026-12-01), so it must not reach the Firefox manifest if the Chrome manifest ever gets it.",
+  "_about": "What the Firefox manifest has that the Chrome manifest (manifest.json at the repository root) has not. scripts/build-firefox.mjs reads the Chrome manifest, applies this file and writes dist/firefox/manifest.json. Do not copy the shared content scripts, icons or the version here: they come from the Chrome manifest. content_scripts_add holds only the content scripts of the Firefox build (firefox/src/), added after the shared ones. permissions_remove names userScripts as well: Mozilla allows that interface to user script managers only (Add-on Policies of 2026-12-01), so it must not reach the Firefox manifest if the Chrome manifest ever gets it. gecko.update_url is for the self-distributed (unlisted) file that .github/workflows/firefox-sign.yml signs; a listed add-on must not have it.",
   "revision": 0,
   "remove": [
     "minimum_chrome_version",
@@ -41,6 +41,7 @@
       "gecko": {
         "id": "@adgecko.gecko-of-shadow",
         "strict_min_version": "148.0",
+        "update_url": "https://github.com/gecko-of-shadow/adgecko/releases/latest/download/adgecko-firefox-updates.json",
         "data_collection_permissions": {
           "required": [
             "none"
