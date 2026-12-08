@@ -4,6 +4,29 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## 0.3.21 (2026-12-08)
+
+Scam sites (the owner's request: keep improving the blocking on ordinary websites, with malicious and scam hosts; owner decision 47 of 2026-12-08). The threat tier now also blocks the hosts of HaGeZi Fake: fake shops, fake streaming sites, rip-offs and subscription traps.
+
+UNVERIFIED as an installed build in the owner's Chrome. Checked: the Deno suite, the release gate and the privacy check; the threat rules are built by the same compiler as before.
+
+### Added
+
+- HaGeZi Fake (`hagezi_fake`, `https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/fake.txt`, GPL-3.0) as a source of the threat tier. On 2026-12-08 it had 10,106 hosts; 10,099 of them are new to the threat tier, and none was among the 10,000 most visited sites (Chrome UX Report list). The threat tier has 26,062 hosts in 326 rules (was 15,963 in 200).
+- Like the other threat lists, a scam host is blocked on every page, also when it is opened as a page; **Allow this domain** in Settings lets it through, **Allow this site** does not.
+- The list is downloaded with the other lists every 3 hours, from the host that HaGeZi Pro mini already uses. No new permission.
+
+### Changed
+
+- A list can now feed only the threat tier (`threatOnly` in `src/general/update.js`, `threat_only` in `scripts/pack-filter-lists.py`). HaGeZi Fake is such a list: its hosts are not packed a second time into the ordinary list rules, which keeps the package under the size limit of the gate (10,757,369 of 11,000,000 bytes).
+- The list pack of this release reads the list copies of 2026-12-08 04:27 UTC again (HaGeZi Fake at 20:45 UTC). With the packer of 0.3.15 it now adds the 1,106 ad landing page entries to the list rules: the `general` ruleset has 19,080 rules (was 19,066).
+
+- After the update, the first list download adds about 10,000 new threat hosts at once. The jump guard of the threat tier can hold these dynamic rules until a later download confirms them; in the meantime the static threat ruleset of this release already blocks the same hosts.
+
+### Not changed
+
+- No phishing feed (owner decisions 13 and 18b). HaGeZi's threat intelligence lists (TIF) are not used.
+
 ## 0.3.20 (2026-12-08)
 
 False positives on popular sites (the owner's request: keep improving the blocking on ordinary websites, with checks on popular sites). Two checks of the 0.3.17 rules on 2026-12-08 (`docs/popular-sites-check-2026-12.md`): a host check of the 10,000 most visited sites (Chrome UX Report top list) and real page loads of 181 popular home pages, with every request decided by the test matcher. They found three sites that a hosts-format list (HaGeZi Pro mini) took their own files away from. Nearly all other blocks of a site's own hosts were its analytics and ad servers, blocked by the same lists as in uBlock Origin.

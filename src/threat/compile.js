@@ -15,7 +15,7 @@
   const HOSTS_PER_RULE = 80;
   // Public lists whose entries are known-bad hosts (role "malware_threat").
   // Curben's phishing-filter is gone for good (OpenPhish-derived, 2026-11-02).
-  const THREAT_LISTS = Object.freeze(["urlhaus_hosts", "ublock_badware", "dandelion_antimalware"]);
+  const THREAT_LISTS = Object.freeze(["urlhaus_hosts", "ublock_badware", "dandelion_antimalware", "hagezi_fake"]);
   // Which parsed filter scopes count as "this host is bad": a whole-domain
   // block, or a $doc (navigation) block. Party- or type-limited filters stay
   // in the ordinary list tier with their own scope and are not promoted.

@@ -94,6 +94,19 @@ SOURCES = OrderedDict(
                 "priority": 30,
             },
         ),
+        (
+            "hagezi_fake",
+            {
+                "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/fake.txt",
+                "license": "HaGeZi DNS Blocklists (Fake) - GPL-3.0 (repository LICENSE, checked 2026-12-08). Credit: HaGeZi. https://github.com/hagezi/dns-blocklists",
+                "role": "malware_threat",
+                "priority": 25,
+                # Owner decision 47 (2026-12-08): scam shops, fake streaming
+                # sites, subscription traps. Threat tier only (`threatOnly` in
+                # src/general/update.js): not in the ordinary list rules.
+                "threat_only": True,
+            },
+        ),
         # Curben's phishing-filter was removed on 2026-11-02 (owner decision #13: no
         # OpenPhish data at all; that list is curated from OpenPhish, IPThreat and
         # PhishTank). curbengh's urlhaus-filter above (URLhaus data, CC0) is the one
@@ -1554,11 +1567,19 @@ def main() -> int:
             print(f"ERROR: refused list {e}; nothing written", file=sys.stderr)
             return 1
 
+    # The threat-only lists (`threat_only`) feed only the threat tier
+    # (build-threat-rules.mjs reads them from the cache), not these rules.
+    threat_only = [n for n in ordered_names if SOURCES[n].get("threat_only")]
+    threat_only_stats = {
+        n: {"raw": len(buckets[n]), "kept": 0, "skipped_never": 0, "scoped_raw": len(scoped_buckets[n]), "scoped_kept": 0, "threat_only": True}
+        for n in threat_only
+    }
+    list_names = [n for n in ordered_names if n not in threat_only]
     # Rebuild buckets in priority order for merge_domains iteration.
-    buckets = OrderedDict((n, buckets[n]) for n in ordered_names)
-    scoped_buckets = OrderedDict((n, scoped_buckets[n]) for n in ordered_names)
+    buckets = OrderedDict((n, buckets[n]) for n in list_names)
+    scoped_buckets = OrderedDict((n, scoped_buckets[n]) for n in list_names)
     # $badfilter and unconditional `@@||host^` across lists, as uBO does.
-    buckets, scoped_buckets = apply_cross_list(buckets, scoped_buckets, extracted)
+    buckets, scoped_buckets = apply_cross_list(buckets, scoped_buckets, [extracted_by_name[n] for n in list_names])
     domains, stats = merge_domains(buckets)
     scoped, scoped_stats = merge_scoped(scoped_buckets, domains, buckets)
     # Ad landing pages: main_frame entries for popup-only hosts of the browser
@@ -1571,13 +1592,14 @@ def main() -> int:
         if name in HOSTS_LIST_SOURCES:
             stats[name]["site_third_party"] = scoped_stats[name]["site_third_party"]
     scoped = scoped + popup_landing
+    stats.update(threat_only_stats)
     # The packed file leaves out an entry that a parent entry covers; the
     # per-list numbers above count the entries before that.
     domains, covered_by_parent = drop_covered_subdomains(domains)
     sentinel_sources = {
         h: sorted(
             n
-            for n in ordered_names
+            for n in list_names
             if h in buckets[n] or any(e[0] == h for e in scoped_buckets[n])
         )
         for h in SENTINEL_HOSTS

@@ -24,7 +24,7 @@ Host permissions, all for downloading public filter lists:
 - `https://ublockorigin.github.io/*` — EasyList mirrors and uBlock Origin badware
 - `https://easylist-downloads.adblockplus.org/*` — EasyList mirrors
 - `https://secure.fanboy.co.nz/*` — EasyList mirrors
-- `https://raw.githubusercontent.com/hagezi/dns-blocklists/*` — HaGeZi Pro mini
+- `https://raw.githubusercontent.com/hagezi/dns-blocklists/*` — HaGeZi Pro mini and HaGeZi Fake (since 0.3.21)
 - `https://raw.githubusercontent.com/DandelionSprout/adfilt/*` — Dandelion Sprout’s Anti-Malware List
 - `https://filters.adtidy.org/extension/ublock/*` — AdGuard Base
 
