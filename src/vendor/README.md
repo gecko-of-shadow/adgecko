@@ -13,4 +13,12 @@ header is a comment and is ignored by Chrome. Do not edit it here; update with
 `src/twitch-vendor-prelude.js` is this project's file, not a vendored one. The manifest lists it
 right before `vaft.user.js`. It sets the script's own option `twitchAdSolutions_updateCheck` to
 `false` in the page's `localStorage`, so the script does not ask `raw.githubusercontent.com` for a
-newer version.
+newer version. Since 0.3.16 it also holds the break pool: it wraps `window.Worker` and puts its own
+function `pool` in front of the worker text that `vaft.user.js` builds (the text that holds
+`hookWorkerFetch`). `pool` replaces `fetch` in that worker, under the hooks of `vaft.user.js`, and
+answers playlist requests during an ad break from stream sessions it prepared before
+(`docs/twitch-ad-breaks-2026-12.md`). `vaft.user.js` itself is not changed by this. An update of
+`vaft.user.js` must keep three things for the pool to work: the worker text contains
+`hookWorkerFetch`, the worker asks for playlists with `fetch` and a string address, and the token
+query hash is the one in `pool` (`test/twitch-break-pool.test.js` checks the hash and the ad markers
+against the vendored file).

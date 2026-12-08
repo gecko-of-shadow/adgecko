@@ -1,22 +1,34 @@
 # Handoff
 
-Last update: 2026-12-07, general-sites session (URL rules, hosts-list sites, new list pack; release 0.3.16). Before it: 2026-12-07, adult-sites session (ad landing pages of pop-unders and the pop-up guard on by default; release 0.3.15). Other sessions released from this repository on the same day (Twitch, YouTube, general sites, anti-adblock walls): read `CHANGELOG.md` for their versions.
+Last update: 2026-12-08, general-sites session (URL rules, hosts-list sites, new list pack; release 0.3.17). Before it: 2026-12-08, Twitch session (the break pool; release 0.3.16). Before it: 2026-12-07, adult-sites session (ad landing pages of pop-unders and the pop-up guard on by default; release 0.3.15). Other sessions released from this repository on the same day (Twitch, YouTube, general sites, anti-adblock walls): read `CHANGELOG.md` for their versions.
 
-## General-sites session (2026-12-07): URL rules, hosts-list sites, new list pack; release 0.3.16
+## General-sites session (2026-12-07 and 08): URL rules, hosts-list sites, new list pack; release 0.3.17
 
 The owner asked for better blocking of ads and spam on ordinary websites.
 
 - **Audit.** Adgecko used only the list lines that name a whole domain. Left out were every filter with a URL pattern and every exception with a path or options (about 18,000 to 25,000 lines of the lists in use). A left-out exception is also a false positive. Second finding: a hosts-format list that names a site's own domain blocked that site's own files on the site.
-- **Built (0.3.16).** URL rules in the static `general` ruleset (`scripts/lib/url-rules.mjs`, `scripts/pack-url-rules.mjs`, `scripts/url-rule-sources.json`; the merger numbers them). Hosts-list sites as third-party blocks, at run time and in the packer. A new list pack. Details and numbers: `CHANGELOG.md`, 0.3.16; `docs/how-it-works.md`, "Other websites".
+- **Built (0.3.17).** URL rules in the static `general` ruleset (`scripts/lib/url-rules.mjs`, `scripts/pack-url-rules.mjs`, `scripts/url-rule-sources.json`; the merger numbers them). Hosts-list sites as third-party blocks, at run time and in the packer. A new list pack. Details and numbers: `CHANGELOG.md`, 0.3.16; `docs/how-it-works.md`, "Other websites".
 - **Owner decision 45: yes, on 2026-12-08** (decision card: "Add lists, raise limit to 11 MB"). It covers the four lists read for URL rules only and the gate's package cap (8,500,000 to 11,000,000 bytes). No other line of the gate changed, no frozen file, no pin.
 - **How the lists were read.** The cloud machine reaches only GitHub's raw file host. The pack ran with `--lists-from` on copies from the publishers' own GitHub mirrors, and Peter Lowe's list came from its own address through the test browser on the owner's PC (hash checked). The next pack on a machine with free network access needs no option.
 - **Checked:** the Deno suite, the release gate, the privacy check. In Chrome for Testing 158 (unpacked, no network): all 19,063 rules loaded, `scripts/dnr-probe.mjs --wait-dynamic-ms 0` passed 196 of 196 asserted requests, `scripts/chrome-smoke.mjs` passed 7 of 7, and 405 sampled URL rules each decided their request.
 - **Not checked:** the installed build in the owner's signed-in Chrome (UNVERIFIED). Real pages with the downloaded lists next to the URL rules. The storage budget did not change (the four new lists are not stored at run time).
-- **Watch for:** a site that breaks after 0.3.16. **Allow this site** turns the URL rules off for it. The rule that decides a request: `scripts/dnr-probe.mjs` with the request in a corpus file. A wrong block is fixed upstream or with a guard in `scripts/lib/url-rules.mjs`, then a new pack.
+- **Watch for:** a site that breaks after 0.3.17. **Allow this site** turns the URL rules off for it. The rule that decides a request: `scripts/dnr-probe.mjs` with the request in a corpus file. A wrong block is fixed upstream or with a guard in `scripts/lib/url-rules.mjs`, then a new pack.
 - **The pack predates 0.3.15:** it has no ad landing page entries. The packer of `main` makes them; the next pack (`python3 scripts/pack-filter-lists.py`, or `--lists-from`) adds them.
 - **Next:** the URL rules are as old as the release, so a list pack every few weeks keeps them useful. Possible later: `$redirect` filters (owner decisions 39 to 42), hide rules of the added lists (needs the storage decision, concern H1).
 
 Before that: 2026-12-07, news-sites session (ad-blocker walls; release 0.3.14). Before it on the same day: the YouTube session (embedded players and hide rules, release 0.3.12; YouTube Music and YouTube Kids, release 0.3.13). Other sessions released from this repository on the same day: read `CHANGELOG.md` for their versions.
+
+## Twitch session (2026-12-08): the break pool; release 0.3.16
+
+The owner asked to end the long stop of the picture in a Twitch ad break. With 0.3.11 installed and signed in, the owner saw 41.6 s and 191.3 s on 2026-12-07 (two console logs; `TODO.md`, section 0c).
+
+- **Measured.** Raw playlist requests in about 19 real ad breaks, then the real player in real breaks, all from a test browser on the owner's PC, not signed in. The record is `docs/twitch-ad-breaks-2026-12.md`. In short: a break is on for the whole channel; no identity, player type or platform avoids it; a session opened during the break gets its own ads. A session that was opened and read before the break, and then left alone, answers its next read in the break with a clean playlist, one time.
+- **Built (0.3.16).** The break pool in `src/twitch-vendor-prelude.js`: 20 prepared sessions for the watched channel, used one after the other during a break (`CHANGELOG.md`, 0.3.16; `docs/how-it-works.md`). It runs in the player's worker in front of the vendored worker code. No frozen file, no pin and no gate line is changed.
+- **Dropped.** (1) Backup requests without the viewer's identity (the owner's lead: an app with Streamlink shows a stream without ads). Measured: such a session gets the same ads; Streamlink only cuts the ad segments out and waits. The code was built on a branch and is not in the repository. (2) The recording of the running stream as a second source (`docs/twitch-ad-breaks-2026-12.md`, section 5): works on channels that save their streams, not built.
+- **Live test method.** The Playwright tool on the owner's PC drives one browser that all sessions share, and another session restarted it in the middle of a test. For a long test, start an own Chrome from the tool (`browserType().launch({ channel: "chrome", headless: false, args: ["--mute-audio"] })`), keep it on a property of the `browserType` object between calls, and close it yourself at the end. Each test window is an own context with the prelude and the vendored script as init scripts and the packed network blocks as failed requests. This is not an installed build.
+- **Checked:** the Deno suite, the release gate and the privacy check. The real player in real breaks (numbers in `CHANGELOG.md`, 0.3.16).
+- **Not checked:** the installed build; a signed-in viewer; a break longer than 167 s with the real player; a viewer with Twitch Turbo or a subscription (no ads, so the pool only costs requests).
+- **Next steps.** (1) The owner's check of 0.3.16 as an installed build, signed in (`TODO.md`, section 0c). (2) A research report of the owner (secondary sources, not in the repository) names a signal 3 to 14 s before most midrolls: the Twitch page asks for a `picture-by-picture` master playlist. Not checked here; `docs/twitch-ad-breaks-2026-12.md`, section 8. (3) `.planning/codebase/CONCERNS.md`, H6: what to do when Twitch closes the gap.
 
 ## News-sites session (2026-12-07): "turn off your ad blocker" walls; release 0.3.14
 
@@ -42,6 +54,7 @@ The owner asked for better YouTube ad blocking.
 
 ## State
 
+- Release 0.3.16 (2026-12-08): the Twitch break pool (this session). UNVERIFIED as an installed build and signed in.
 - Release 0.3.15 (2026-12-07): the ad page that a pop-under or a forced redirect opens is blocked when the lists name the ad host for pop-ups and a browser list blocks it whole (`CHANGELOG.md`, 0.3.15). The rules come with the downloaded lists (`PARSER_VERSION` 7). The packed lists do not have them yet. UNVERIFIED in Chrome.
 - Release 0.3.11 (2026-12-07): the version on `main` is 0.3.11 after the merge of #58. It replaces the Twitch stream script with vaft 68.19.1 of a fork. The owner approved the switch, the merge and the release on 2026-12-07 (owner decision 44). The `release` workflow makes the tag `v0.3.11`, the zip and the checksum.
 - Release 0.3.10 (2026-12-07): the version on `main` is 0.3.10 after the merge of the release pull request. It has the Twitch fix of this session and #48, #49, #54 and #55. The `release` workflow makes the tag `v0.3.10`, the zip and the checksum (the owner's word of 2026-12-07: release when all checks pass).

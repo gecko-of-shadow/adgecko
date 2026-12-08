@@ -16,6 +16,7 @@ UNVERIFIED: all behaviour in Chrome. No statement here was proven on the owner's
 | H3 | The vendored Twitch script is a large file from a fork, with an `eval` call | High |
 | H4 | YouTube response patching depends on upstream shapes | High |
 | H5 | 0.3.6 changes behaviour in many places, and no live test was done | High |
+| H6 | The Twitch break pool rests on a Twitch rule that was measured on one day | High |
 | M1 | Stream-site host lists exist in many files | Medium |
 | M2 | One test is always ignored | Medium |
 | M3 | Legacy storage mirrors and migrations stay in the code | Medium |
@@ -48,7 +49,7 @@ Section 5 lists items that were checked and are not a concern now.
 - **What.** The gate fails when the package is larger than 8,000,000 bytes. On 2026-11-20 the derived package list has 64 files and 7,732,410 bytes (with `src/LICENSE.txt`). The headroom is 267,590 bytes. Before the removal of `cosmetic-sample.json`, the list had 65 files and 7,905,076 bytes.
 - **Measured again** on 2026-12-02: the derived list has 65 files. `main` at `3e9f2dc` is 7,826,822 bytes (headroom 173,178). A scratch repack of that day (not committed) gave about 7,871,261 bytes (headroom about 128,739).
 - **Measured again** on 2026-12-07, with the vaft stream script (316,646 bytes; the file before it was 51,556 bytes): the derived list has 66 files and 8,116,018 bytes. The cap in the gate is now 8,500,000 bytes (headroom 383,982). This is the third increase of the cap.
-- **Measured again** on 2026-12-08, with the URL rules (owner decision 45): the derived list has 66 files and 10,288,558 bytes. The cap in the gate is now 11,000,000 bytes. This is the fourth increase of the cap. `src/rules/general-network.json` is 7,276,301 bytes: about 2.4 MB of URL rules, and the hosts-list sites as third-party entries; the pack leaves out 12,311 whole-domain entries that a parent entry covers.
+- **Measured again** on 2026-12-08, with the URL rules (owner decision 45): the derived list has 66 files and 10,306,742 bytes. The cap in the gate is now 11,000,000 bytes. This is the fourth increase of the cap. `src/rules/general-network.json` is 7,276,301 bytes: about 2.4 MB of URL rules, and the hosts-list sites as third-party entries; the pack leaves out 12,311 whole-domain entries that a parent entry covers.
 - **Evidence.** Before 0.3.13, `src/rules/general-network.json` was 5,168,730 bytes. `src/rules/threat-snapshot.json` (333,354 bytes) is used only when the feed is configured (M8). The gate comments record that the cap was increased two times.
 - **Impact.** The next list repack can make the gate fail. A cap that moves with each release does not catch a runaway pack.
 - **Action.** RESOLVED on 2026-11-20 (owner decision): `src/rules/cosmetic-sample.json` (172,666 bytes, no reader) is deleted. The packer does not write it, and it is not in the package list or in the gate. OPEN: make a decision about the snapshot. Then set the cap from the measured size plus a fixed margin.
@@ -73,6 +74,13 @@ Section 5 lists items that were checked and are not a concern now.
 - **Evidence.** Changes that a user can see: copies on ordinary sites are plain text only, the hide rules use an adopted style sheet, each list is downloaded again one time (`PARSER_VERSION` 5), a second alarm exists, the flag channel closes earlier. Some checks ran in headless Chromium only. The 0.3.6 workflow changes did not run on GitHub before the merge.
 - **Impact.** A regression on a live site (YouTube, Twitch, Kick, Gmail, a React site) is possible and no test finds it.
 - **Action.** Do the manual tests in `TODO.md` before the release, and record the results. Remove the UNVERIFIED marks only after a run on the owner's PC.
+
+### H6. The Twitch break pool rests on a Twitch rule that was measured on one day
+
+- **What.** Since 0.3.16 `src/twitch-vendor-prelude.js` keeps 20 prepared stream sessions for the watched channel and shows the live stream from them during an ad break. This works because a session that was opened and read before a break, and then left alone, answers its next read in the break with a clean playlist.
+- **Evidence.** `docs/twitch-ad-breaks-2026-12.md`: raw requests in about 19 real ad breaks and the real player in real breaks, all on 2026-12-08, one connection, not signed in. Twitch does not document this rule and can change it. The pool also depends on three things of the vendored script (`src/vendor/README.md`): the worker text contains `hookWorkerFetch`, the worker asks for playlists with `fetch` and a string address, and the token query hash.
+- **Impact.** If Twitch closes the gap, the pool gives nothing: a prepared session has ads, the pool stops for that break after two such reads, and the picture stops for the length of the break as before 0.3.16. The cost then: for a watched stream about 60 requests to Twitch each 8 minutes (three for each session) with no use. If Twitch counts such sessions against a viewer, the effect is not known.
+- **Action.** OPEN: the installed build in the owner's signed-in Chrome (`TODO.md`, section 0c). OPEN: when the console line "prepared streams have ads in this break" shows in each break for a week, measure again or take the pool out (owner's switch for a test: `localStorage` key `gk.twitch.breakPool` = `off`).
 
 ## 3. Medium impact
 

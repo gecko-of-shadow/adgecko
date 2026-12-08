@@ -14,7 +14,7 @@ This document tells you where each file is, what its function is, and where to a
 | `src/` | All extension code and packed data. | Yes (all files but one, see section 5) |
 | `icons/` | 9 PNG icons and 2 SVG sources. | PNG files only |
 | `scripts/` | Maintainer tools. See `STACK.md` section 6. | No |
-| `test/` | 154 Deno test files and 27 fixture files. See `TESTING.md`. | No |
+| `test/` | 158 Deno test files and 27 fixture files. See `TESTING.md`. | No |
 | `docs/` | Documents, images and the review record. See section 4. | No |
 | `.github/workflows/` | GitHub Actions. See `INTEGRATIONS.md` section 8. | No |
 | `.planning/codebase/` | This codebase map. | No |
@@ -35,7 +35,7 @@ The column "Context" uses these words: SW (service worker), CS-n (content script
 | `youtube.js` | CS-4 | YouTube ad removal in the page world and the stuck-start watchdog. |
 | `youtube-ads.css` | CS-3 (CSS) | Hides YouTube feed ad tiles, the Shorts ad card, shopping shelves and one toast. |
 | `kick.js` | CS-5 | Kick in-stream ad skip. Frozen. |
-| `twitch-vendor-prelude.js` | CS-1 | Runs right before the vendored Twitch script. Sets the script's option that switches off its update check. |
+| `twitch-vendor-prelude.js` | CS-1 | Runs right before the vendored Twitch script. Sets the script's option that switches off its update check. Holds the break pool (prepared stream sessions for ad breaks), which it puts into the player's worker in front of the vendored worker code. |
 | `twitch-directory-ads.js` | CS-6 | Hides the Twitch directory banner and ad cards. On a channel page, stops and hides the separate ad video beside the stream. |
 | `popup.html`, `popup.js`, `popup.css` | POPUP | The toolbar popup. It gets the feature registry from the worker with `siteInfo`. |
 | `settings.html`, `settings.js` | SETTINGS | Feature switches, per-site list, allow-domain box, feed status. The page has its own `<style>` block. |
@@ -131,7 +131,7 @@ The file list is derived, not kept by hand. `scripts/lib/package_files.py` adds 
 5. `EXTRA_REQUIRED`: the licence and credit files and `src/vendor/README.md`.
 6. `EXTRA_OPTIONAL`, if the file exists: `src/rules/README.md`, `meta.json`, `threat-meta.json`, `src/vendor/ubo-youtube-meta.json`.
 
-On 2026-12-07, with the vaft stream script, the list had 66 paths (8,116,018 bytes): `manifest.json`, 9 PNG icons and 56 `src/` files. With the URL rules of 0.3.16 it has 10,288,558 bytes. The gate cap is 11,000,000 bytes (owner decision 45).
+On 2026-12-07, with the vaft stream script, the list had 66 paths (8,116,018 bytes): `manifest.json`, 9 PNG icons and 56 `src/` files. With the URL rules of 0.3.17 it has 10,306,742 bytes. The gate cap is 11,000,000 bytes (owner decision 45).
 The only tracked `src/` file that is not in the list is `src/rules/never-block-captcha.json`.
 After the pack, the script makes sure that the zip holds exactly the derived list, with the same bytes as the checkout.
 The gate has a second, hand-kept control: the `REQUIRED` array and the `ALLOWED_RE` pattern. `test/packaging.test.js` compares them with the derived list.

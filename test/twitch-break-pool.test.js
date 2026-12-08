@@ -1,0 +1,578 @@
+// The break pool of src/twitch-vendor-prelude.js.
+//
+// Measured on 2026-12-08 with raw playlist requests in about 15 real ad breaks
+// (docs/twitch-ad-breaks-2026-12.md): Twitch switches a break on for the whole
+// channel. A stream session that is already playing gets an ad pod, and a
+// session that is opened during the break gets its own pod. But a session that
+// was opened and read BEFORE the break, and then left alone, answers its first
+// read during the break with a clean, current playlist. That read starts its
+// pod: the next read has ads. So a pool of prepared sessions, each read one
+// time in the break, covers a break with the real live stream. On a channel
+// with prerolls a new session starts with its own ad; after that ad it is
+// clean, and from then on it is such a prepared session.
+//
+// The class `Twitch` below is a model of exactly these rules. The tests run
+// the worker part of the prelude against the model, with a player that asks
+// for its playlist each 2 s, as Twitch's player does.
+import prelude from "../src/twitch-vendor-prelude.js" with { type: "text" };
+import vendor from "../src/vendor/vaft.user.js" with { type: "text" };
+
+function assert(c, l) { if (!c) throw new Error(l || "assertion failed"); }
+
+const GQL = "https://gql.twitch.tv/gql";
+const USHER = "https://usher.ttvnw.net/api/v2/channel/hls/";
+const WEAVER = "https://video-weaver.example-pop.hls.live-video.net/v1/playlist/";
+const EDGE = "https://video-edge-o2q4s6.pop01.abs.hls.ttvnw.net/v1/segment/";
+const T0 = Date.UTC(2026, 11, 8, 4, 0, 0);
+const MARKS = /stitched-ad|twitch-stitched|EXT-X-CUE-OUT|,Amazon/;
+
+function storage(initial = {}) {
+  const map = new Map(Object.entries(initial));
+  return { map, getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => { map.set(k, String(v)); }, removeItem: (k) => { map.delete(k); } };
+}
+
+// ---- the page: a window with Worker, Blob, URL and a synchronous XMLHttpRequest ----
+function page({ ls = storage(), blobs = {} } = {}) {
+  const created = [];
+  class NativeWorker { constructor(url, options) { this.url = url; this.options = options; created.push(this); } }
+  class Blob { constructor(parts, options) { this.text = parts.join(""); this.type = options && options.type; } }
+  const made = new Map();
+  const URLx = { createObjectURL(b) { const u = "blob:https://www.twitch.tv/gk-" + (made.size + 1); made.set(u, b); return u; }, revokeObjectURL() {} };
+  class XMLHttpRequest {
+    open(method, url, isAsync) { this.method = method; this.url = url; this.isAsync = isAsync; }
+    overrideMimeType() {}
+    send() { if (!(this.url in blobs)) throw new Error("NetworkError"); this.status = 200; this.responseText = blobs[this.url]; }
+  }
+  const win = { Worker: NativeWorker, Blob, URL: URLx, XMLHttpRequest };
+  new Function("localStorage", "window", prelude)(ls, win);
+  return { win, NativeWorker, created, made, ls };
+}
+
+const PLAYER_BLOB = "blob:https://www.twitch.tv/11111111-2222-3333-4444-555555555555";
+const VENDOR_WORKER_TEXT = "/* vendored worker code */ function hookWorkerFetch() {}\n/* Twitch worker code */";
+
+// The worker part, cut out of the blob the prelude builds for the player's worker.
+function workerPart() {
+  const p = page({ blobs: { [PLAYER_BLOB]: VENDOR_WORKER_TEXT } });
+  new p.win.Worker(PLAYER_BLOB, { name: "x" });
+  const text = p.made.get(p.created[0].url).text;
+  const at = text.indexOf(VENDOR_WORKER_TEXT);
+  assert(at > 0, "the vendored worker text follows our part");
+  return text.slice(0, at);
+}
+
+// ---- a model of Twitch, with the rules measured in real breaks ----
+class Twitch {
+  constructor(o = {}) {
+    this.o = { channel: "streamer", pod: 180, window: 180, oneShot: true, poolOffset: 0, keys: ["1080p60", "720p60", "audio_only"], ...o };
+    this.now = T0;
+    this.sessions = new Map();
+    this.requests = [];
+    this.tokens = 0;
+    this.breakAt = null;
+    this.down = new Set();
+  }
+  startBreak() { this.breakAt = this.now; }
+  inWindow(t = this.now) { return this.breakAt != null && t >= this.breakAt && t < this.breakAt + this.o.window * 1000; }
+  fetch(input, init) {
+    const url = typeof input === "string" ? input : input.url;
+    const row = { t: this.now, url, init, kind: "other" };
+    this.requests.push(row);
+    for (const d of this.down) if (url.startsWith(d)) return Promise.reject(new TypeError("Failed to fetch"));
+    if (url === GQL) {
+      row.kind = "token";
+      const body = JSON.parse(init.body);
+      row.body = body;
+      return Promise.resolve(Response.json({ data: { streamPlaybackAccessToken: { value: JSON.stringify({ channel: body.variables.login, n: ++this.tokens, viewer: !!(init.headers && init.headers.Authorization) }), signature: "sig" + this.tokens } } }));
+    }
+    if (url.startsWith(USHER)) {
+      row.kind = "master";
+      const u = new URL(url);
+      const token = JSON.parse(u.searchParams.get("token"));
+      const id = "s" + (this.sessions.size + 1);
+      const s = { id, token, born: this.now, reads: 0, pod: null, main: !!token.viewer, offset: token.viewer ? 0 : this.o.poolOffset };
+      this.sessions.set(id, s);
+      row.session = s;
+      let text = "#EXTM3U\n#EXT-X-TWITCH-INFO:NODE=\"x\"\n";
+      // The master playlist as Twitch sends it since the v2 API: the rendition is named by
+      // STABLE-VARIANT-ID, and one name can come two times with two codecs. `old: true` gives
+      // the form of the v1 API (VIDEO="chunked").
+      for (const k of this.o.keys) {
+        const [name, codec = "avc1.4D401F"] = k.split("~");
+        const size = name === "1080p60" ? "1920x1080" : name === "720p60" ? "1280x720" : "";
+        if (this.o.old) {
+          text += '#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID="' + name + '",NAME="' + name + '",AUTOSELECT=YES,DEFAULT=YES\n';
+          text += '#EXT-X-STREAM-INF:BANDWIDTH=1000,RESOLUTION=' + (size || "0x0") + ',CODECS="' + codec + ',mp4a.40.2",VIDEO="' + name + '",FRAME-RATE=60.000\n';
+        } else {
+          text += "#EXT-X-STREAM-INF:BANDWIDTH=1000," + (size ? "RESOLUTION=" + size + "," : "") + 'CODECS="' + (size ? codec + "," : "") + 'mp4a.40.2"' + (size ? ",FRAME-RATE=60.000" : "") + ',STABLE-VARIANT-ID="' + name + '",IVS-NAME="' + name + '",IVS-VARIANT-SOURCE="transcode"\n';
+        }
+        text += WEAVER + id + "_" + k + ".m3u8\n";
+      }
+      return Promise.resolve(new Response(text, { status: 200, headers: { "content-type": "application/vnd.apple.mpegurl" } }));
+    }
+    if (url.startsWith(WEAVER)) {
+      row.kind = "playlist";
+      const [id, key] = url.slice(WEAVER.length).replace(/\.m3u8$/, "").split("_");
+      const s = this.sessions.get(id);
+      if (!s) return Promise.resolve(new Response("gone", { status: 404 }));
+      row.session = s;
+      row.key = key;
+      const t = this.now;
+      // A channel with prerolls: each new session starts with its own ad.
+      if (this.o.preroll && s.reads === 0) { s.pod = [t, t + this.o.preroll * 1000]; s.roll = "PREROLL"; }
+      if (this.inWindow(t) && !s.pod && s.windowOf !== this.breakAt) {
+        s.windowOf = this.breakAt;
+        s.roll = "MIDROLL";
+        if (s.reads >= 1 && s.lastRead > this.breakAt - 10000) s.pod = [this.breakAt, this.breakAt + this.o.pod * 1000]; // it was playing
+        else if (s.reads >= 1 && this.o.oneShot) s.pod = [t + 1, t + this.o.pod * 1000];                               // prepared and left alone: this read is clean
+        else s.pod = [t, t + this.o.pod * 1000];                                                                       // new in the break
+      }
+      if (s.pod && t >= s.pod[1] + 30000) s.pod = null;
+      s.reads++;
+      s.lastRead = t;
+      row.reads = s.reads;
+      const text = this.playlist(s, key, t);
+      row.ads = MARKS.test(text);
+      return Promise.resolve(new Response(text, { status: 200, headers: { "content-type": "application/vnd.apple.mpegurl" } }));
+    }
+    return Promise.resolve(new Response("ok", { status: 200 }));
+  }
+  // 15 segments of 2 s up to the live edge. Segment i covers T0 + 2 s * i.
+  playlist(s, key, t) {
+    const edge = Math.floor((t - T0) / 2000) + 5000;
+    const first = edge - 14;
+    const adAt = (i) => { const at = T0 + (i - 5000) * 2000; return !!s.pod && at >= s.pod[0] && at < s.pod[1]; };
+    let out = "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:" + (first + s.offset) + "\n#EXT-X-TWITCH-LIVE-SEQUENCE:" + (first + s.offset) + "\n";
+    out += '#EXT-X-DATERANGE:ID="playlist-session-1",CLASS="twitch-session",START-DATE="' + new Date(t).toISOString() + '",END-ON-NEXT=YES\n';
+    if (s.pod && t >= s.pod[0]) {
+      const real = Math.round((s.pod[1] - s.pod[0]) / 1000);
+      const ads = Math.ceil(real / 30);
+      // `claim`: the playlist tells a shorter pod than Twitch then plays.
+      const length = this.o.claim && s.roll === "PREROLL" ? this.o.claim : real;
+      for (let a = 0; a < ads; a++) {
+        const start = s.pod[0] + a * 30000;
+        if (start + 30000 < T0 + (first - 5000) * 2000 || start > t) continue;
+        out += '#EXT-X-DATERANGE:ID="stitched-ad-' + Math.floor(start / 1000) + '-3023500",CLASS="twitch-stitched-ad",START-DATE="' + new Date(start).toISOString() + '",DURATION=30.000,X-TV-TWITCH-AD-POD-LENGTH="' + ads + '",X-TV-TWITCH-AD-POD-POSITION="' + a + '",X-TV-TWITCH-AD-POD-FILLED-DURATION="' + length + '",X-TV-TWITCH-AD-ROLL-TYPE="' + (s.roll || "MIDROLL") + '"\n';
+      }
+    }
+    out += '#EXT-X-MAP:URI="' + EDGE + s.id + "_" + key + '_init.mp4"\n';
+    for (let i = first; i <= edge; i++) {
+      out += "#EXT-X-PROGRAM-DATE-TIME:" + new Date(T0 + (i - 5000) * 2000).toISOString() + "\n";
+      out += adAt(i) ? "#EXTINF:2.000,Amazon|4033124785\n" + EDGE + s.id + "_ad_" + i + ".mp4\n" : "#EXTINF:2.000,live\n" + EDGE + s.id + "_" + key + "_" + i + ".mp4\n";
+    }
+    if (this.o.prefetch) out += "#EXT-X-TWITCH-PREFETCH:" + EDGE + s.id + "_" + key + "_" + (edge + 1) + ".mp4\n";
+    return out;
+  }
+}
+
+// ---- the worker: our part runs first, then the page's player asks through fetch ----
+function worker(twitch, part = workerPart()) {
+  const logs = [];
+  const self = {
+    fetch(input, init) { return twitch.fetch(input, init); },
+    Date: { now: () => twitch.now },
+    console: { log: (...a) => logs.push(a.join(" ")) },
+  };
+  const native = self.fetch;
+  new Function("self", part)(self);
+  return { self, native, logs };
+}
+
+const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); };
+
+// The player: master with the viewer's token, then one playlist request each 2 s.
+async function player(twitch, w, { key = "1080p60" } = {}) {
+  const token = JSON.stringify({ channel: twitch.o.channel, n: 0, viewer: true });
+  const masterUrl = USHER + twitch.o.channel + ".m3u8?acmb=e30%3D&allow_source=true&allow_audio_only=true&cdm=wv&fast_bread=true&p=3141592&play_session_id=abcdef0123456789&player_backend=mediaplayer&playlist_include_framerate=true&reassignments_supported=true&sig=viewersig&supported_codecs=av1,h265,h264&transcode_mode=cbr_v1&token=" + encodeURIComponent(token);
+  const master = await (await w.self.fetch(masterUrl)).text();
+  const lines = master.split("\n");
+  const urls = {};
+  for (let i = 0; i < lines.length; i++) if (lines[i].startsWith("#EXT-X-STREAM-INF")) urls[lines[i + 1].slice(lines[i + 1].indexOf("_") + 1, -5)] = lines[i + 1];
+  const p = { masterUrl, urls, key, texts: [], seen: new Map(), lastNew: twitch.now, longestWait: 0, problems: [], last: -1 };
+  p.poll = async (seconds = 2) => {
+    for (let s = 0; s < seconds; s += 2) {
+      twitch.now += 2000;
+      const response = await w.self.fetch(p.urls[p.key]);
+      const text = await response.text();
+      p.status = response.status;
+      p.texts.push(text);
+      p.text = text;
+      let seq = Number(/#EXT-X-MEDIA-SEQUENCE:(\d+)/.exec(text)[1]);
+      let title = "";
+      let fresh = 0;
+      for (const l of text.split("\n")) {
+        if (l.startsWith("#EXTINF:")) title = l.slice(l.indexOf(",") + 1);
+        else if (l && !l.startsWith("#")) {
+          if (!p.seen.has(seq)) {
+            if (p.last >= 0 && seq > p.last + 1) p.problems.push("gap before segment " + seq + " at +" + (twitch.now - T0) / 1000 + " s");
+            if (seq > p.last) { p.seen.set(seq, { title, url: l }); p.last = seq; fresh++; }
+          }
+          seq++;
+        }
+      }
+      if (fresh) { p.longestWait = Math.max(p.longestWait, twitch.now - p.lastNew); p.lastNew = twitch.now; }
+      await flush();
+    }
+  };
+  return p;
+}
+
+const adSegments = (p) => [...p.seen.values()].filter((s) => s.title.includes("Amazon") || s.url.includes("_ad_")).length;
+const poolSessions = (twitch) => [...twitch.sessions.values()].filter((s) => !s.token.viewer);
+
+Deno.test("worker hook: the player's worker gets our part in front of the vendored code; other workers stay as they are", () => {
+  const other = "blob:https://www.twitch.tv/99999999-0000-0000-0000-000000000000";
+  const p = page({ blobs: { [PLAYER_BLOB]: VENDOR_WORKER_TEXT, [other]: "/* some other worker */" } });
+  assert(p.win.Worker !== p.NativeWorker && Object.getPrototypeOf(p.win.Worker) === p.NativeWorker, "one class on top of the browser's Worker");
+  const options = { name: "x" };
+  const made = new p.win.Worker(PLAYER_BLOB, options);
+  assert(made instanceof p.NativeWorker && made.options === options, "a real worker, with the caller's options");
+  assert(made.url !== PLAYER_BLOB && made.url.startsWith("blob:"), "the player's worker starts from our blob");
+  const blob = p.made.get(made.url);
+  assert(blob.text.endsWith(VENDOR_WORKER_TEXT) && blob.text.length > VENDOR_WORKER_TEXT.length + 500, "our part comes first, the vendored text follows unchanged");
+  assert(blob.type === "text/javascript", "a script blob");
+  // A worker without the vendored code, a script URL and an unreadable URL: untouched.
+  for (const url of [other, "https://static.twitchcdn.net/assets/worker.min.js", "blob:https://www.twitch.tv/unknown"]) {
+    const w = new p.win.Worker(url);
+    assert(w.url === url, "untouched: " + url);
+  }
+  assert(p.made.size === 1, "one blob made");
+});
+
+Deno.test("worker hook: the vendored script keeps our class under its own (its conflict check does not remove it)", () => {
+  const p = page({ blobs: { [PLAYER_BLOB]: VENDOR_WORKER_TEXT } });
+  const start = vendor.indexOf("    const workerStringConflicts = [");
+  const end = vendor.indexOf("    // Replace window.Worker to intercept Twitch's video worker", start);
+  assert(start !== -1 && end > start, "vendor slice for the Worker checks");
+  const api = new Function("console", vendor.slice(start, end) + "\nreturn { getCleanWorker, isValidWorker, getWorkersForReinsert, workerStringConflicts };")({ log() {} });
+  assert(api.workerStringConflicts.includes("twitch"), "the vendored conflict list");
+  assert(api.isValidWorker(p.win.Worker), "our class has no conflict string");
+  assert(api.getCleanWorker(p.win.Worker) === p.win.Worker, "our class stays the base of the vendored Worker class");
+  assert(api.getWorkersForReinsert(p.win.Worker).length === 0, "nothing to reinsert");
+  // The vendored class then calls super(itsBlobUrl, options): that is the call our class changes.
+  assert(vendor.includes("const newWorker = class Worker extends cleanWorker {") && vendor.includes("const alreadyHooked = prefetchedWorkerJs.includes('hookWorkerFetch');"), "the vendored hook as tested");
+});
+
+Deno.test("worker hook: the owner's switch gk.twitch.breakPool=off, a page without Worker, and no window leave everything as it is", () => {
+  const off = page({ ls: storage({ "gk.twitch.breakPool": "off" }), blobs: { [PLAYER_BLOB]: VENDOR_WORKER_TEXT } });
+  assert(off.win.Worker === off.NativeWorker, "switched off: the browser's Worker");
+  const win = {};
+  new Function("localStorage", "window", prelude)(storage(), win);
+  assert(!("Worker" in win), "no Worker: nothing is added");
+  new Function("localStorage", "window", prelude)(storage(), undefined);
+});
+
+Deno.test("worker part: requests that are no Twitch stream playlist pass unchanged, with the same arguments and answer", async () => {
+  const twitch = new Twitch();
+  const seen = [];
+  const answer = new Response("x");
+  const w = worker({ now: T0, fetch: (...a) => { seen.push(a); return Promise.resolve(answer); } });
+  const init = { method: "POST", body: "{}" };
+  for (const input of ["https://gql.twitch.tv/gql", "https://usher.ttvnw.net/vod/v2/123.m3u8?nauth=x", EDGE + "s1_1080p60_1.mp4", new Request("https://www.twitch.tv/x")]) {
+    const got = await w.self.fetch(input, init);
+    assert(got === answer && seen.at(-1)[0] === input && seen.at(-1)[1] === init, "unchanged: " + (input.url || input));
+  }
+  assert(seen.length === 4, "one request each");
+  void twitch;
+});
+
+Deno.test("pool: nothing is prepared for a stream that is only glanced at; after 20 s of watching 20 sessions are prepared, each read one time", async () => {
+  const twitch = new Twitch();
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(16);
+  assert(poolSessions(twitch).length === 0, "no pool before the stream was watched for a while");
+  await p.poll(120);
+  const pool = poolSessions(twitch);
+  assert(pool.length === 20, "pool size: " + pool.length);
+  assert(pool.every((s) => s.reads === 1), "each prepared session was read exactly one time");
+  // The pool's requests carry nothing of the viewer: public client id only, no cookies, and
+  // only neutral stream parameters of the player's own request.
+  const tokens = twitch.requests.filter((r) => r.kind === "token");
+  assert(tokens.length === 20, "one token each");
+  for (const r of tokens) {
+    assert(JSON.stringify(Object.keys(r.init.headers)) === '["Client-ID"]' && r.init.credentials === "omit" && r.init.method === "POST", "anonymous token request");
+    assert(r.body.operationName === "PlaybackAccessToken" && r.body.variables.login === "streamer" && r.body.variables.isLive === true && r.body.variables.playerType === "embed" && r.body.variables.platform === "site", "a live token for this channel");
+  }
+  const masters = twitch.requests.filter((r) => r.kind === "master" && !r.session.token.viewer);
+  for (const r of masters) {
+    const q = new URL(r.url).searchParams;
+    assert(r.url.startsWith(USHER + "streamer.m3u8?"), "same usher path as the player");
+    assert(!q.has("play_session_id") && !q.has("acmb") && q.get("sig") !== "viewersig" && !q.get("token").includes('"viewer":true'), "nothing of the viewer's session");
+    assert(q.get("supported_codecs") === "av1,h265,h264" && q.get("allow_source") === "true" && q.get("transcode_mode") === "cbr_v1", "the same renditions as the player");
+    assert(r.init === undefined || r.init.credentials === "omit", "no cookies");
+  }
+  // One session each 2 s at most: no burst.
+  const times = masters.map((r) => r.t);
+  assert(times.every((t, i) => i === 0 || t - times[i - 1] >= 2000), "prepared one after another");
+  // The player's own answers were not changed.
+  assert(p.problems.length === 0 && adSegments(p) === 0 && p.texts.every((t) => t.includes("s1_1080p60_")), "the player saw its own stream");
+});
+
+Deno.test("break of 3 minutes: the player gets the live stream from the pool, no ad segment, no gap, each prepared session read one time", async () => {
+  const twitch = new Twitch({ pod: 180, window: 180 });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(120);
+  const before = twitch.requests.length;
+  twitch.startBreak();
+  await p.poll(240);
+  assert(adSegments(p) === 0, "ad segments shown to the player: " + adSegments(p));
+  assert(p.texts.every((t) => !MARKS.test(t)), "no ad marker reaches the vendored script");
+  assert(p.problems.length === 0, p.problems.join("; "));
+  assert(p.longestWait <= 12000, "longest wait for new video: " + p.longestWait / 1000 + " s");
+  const inBreak = twitch.requests.slice(before).filter((r) => r.kind === "playlist" && !r.session.token.viewer && r.t < twitch.breakAt + 215000);
+  const perSession = new Map();
+  for (const r of inBreak) perSession.set(r.session.id, (perSession.get(r.session.id) || 0) + 1);
+  assert([...perSession.values()].every((n) => n === 1), "a prepared session is read one time in the break");
+  assert(inBreak.every((r) => !r.ads), "each of these reads was clean");
+  assert(inBreak.length >= 8 && inBreak.length <= 20, "reads from the pool: " + inBreak.length);
+  // After the break the player is back on its own stream.
+  assert(p.text.includes("s1_1080p60_"), "own stream after the break");
+  assert(w.logs.some((l) => l.includes("[Adgecko]") && /break/.test(l)), "one line in the console tells what happened");
+});
+
+Deno.test("break of 1 minute: reads come at least 6 s apart, and the first comes at once", async () => {
+  const twitch = new Twitch({ pod: 60, window: 75 });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(120);
+  twitch.startBreak();
+  const at = twitch.requests.length;
+  await p.poll(2);
+  assert(twitch.requests.slice(at).some((r) => r.kind === "playlist" && !r.session.token.viewer), "first pool read with the first ad playlist");
+  await p.poll(120);
+  const reads = twitch.requests.slice(at).filter((r) => r.kind === "playlist" && !r.session.token.viewer && r.session.reads === 2 && r.t <= twitch.breakAt + 95000).map((r) => r.t);
+  assert(reads.every((t, i) => i === 0 || t - reads[i - 1] >= 6000), "gaps: " + reads.map((t, i) => (i ? (t - reads[i - 1]) / 1000 : 0)).join());
+  assert(adSegments(p) === 0 && p.problems.length === 0 && p.longestWait <= 6000, "clean, no gap, wait " + p.longestWait / 1000);
+});
+
+Deno.test("no pool yet (ad right after the channel opened): the ad playlist passes unchanged, so the vendored script handles it as before", async () => {
+  const twitch = new Twitch();
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(6);
+  twitch.startBreak();
+  await p.poll(4);
+  const direct = twitch.playlist(twitch.sessions.get("s1"), "1080p60", twitch.now);
+  assert(p.text === direct && MARKS.test(p.text), "the player's own ad playlist, byte for byte");
+  assert(poolSessions(twitch).length === 0, "nothing is prepared during a break");
+});
+
+Deno.test("Twitch closes the gap (a prepared session has ads on its first read): two bad reads end the attempt, the rest of the pool is not spent", async () => {
+  const twitch = new Twitch({ oneShot: false });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(120);
+  twitch.startBreak();
+  const at = twitch.requests.length;
+  await p.poll(60);
+  const reads = twitch.requests.slice(at).filter((r) => r.kind === "playlist" && !r.session.token.viewer);
+  assert(reads.length === 2 && reads.every((r) => r.ads), "pool reads: " + reads.length);
+  assert(MARKS.test(p.text) && p.text.includes("s1_"), "the vendored script gets the player's own ad playlist");
+  assert(!p.texts.some((t) => /s(?!1_)\d+_ad_/.test(t)), "an ad playlist of the pool is never handed on");
+  assert(w.logs.some((l) => l.includes("[Adgecko]") && /ads/.test(l)), "the console says so");
+});
+
+Deno.test("pool read fails or the pool runs out: the player's own playlist passes, nothing throws", async () => {
+  const twitch = new Twitch({ pod: 600, window: 600 });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(120);
+  twitch.startBreak();
+  twitch.down.add(WEAVER + "s2_");
+  twitch.down.add(WEAVER + "s3_");
+  await p.poll(4);
+  assert(p.status === 200 && p.text.includes("s1_"), "a failed pool read: own playlist");
+  twitch.down.clear();
+  await p.poll(600);
+  assert(p.status === 200, "still answering");
+  const used = poolSessions(twitch).filter((s) => s.reads >= 2).length;
+  assert(used <= 20, "never more reads than prepared sessions: " + used);
+  assert(MARKS.test(p.text) && p.text.includes("s1_"), "pool spent in a 10 minute break: own ad playlist again");
+});
+
+Deno.test("Twitch refuses the pool's token requests: the tries become rarer, and the pool comes back when Twitch answers again", async () => {
+  const twitch = new Twitch();
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  twitch.down.add(GQL);
+  await p.poll(1800);
+  const tries = twitch.requests.filter((r) => r.url === GQL).length;
+  assert(tries >= 4 && tries <= 9, "tries in 30 minutes: " + tries);
+  assert(p.problems.length === 0 && p.status === 200, "the player is not touched");
+  twitch.down.delete(GQL);
+  await p.poll(600);
+  assert(w.logs.filter((l) => /ready/.test(l)).length === 1, "ready within 10 minutes after Twitch answers again");
+});
+
+Deno.test("another quality during the break: the pool answers with the same quality the player asked for", async () => {
+  const twitch = new Twitch({ pod: 60, window: 75 });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(120);
+  twitch.startBreak();
+  await p.poll(10);
+  assert(/s\d+_1080p60_/.test(p.text) && !p.text.includes("s1_"), "pool, source quality");
+  p.key = "720p60";
+  await p.poll(4);
+  assert(/s\d+_720p60_/.test(p.text) && !/_1080p60_/.test(p.text) && !MARKS.test(p.text), "pool, 720p60");
+});
+
+Deno.test("renditions: a master playlist in the form of the v1 API (VIDEO names) is read too", async () => {
+  const twitch = new Twitch({ pod: 60, window: 75, old: true });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(120);
+  assert(poolSessions(twitch).length === 20, "pool: " + poolSessions(twitch).length);
+  twitch.startBreak();
+  await p.poll(30);
+  assert(adSegments(p) === 0 && /s\d+_1080p60_/.test(p.text) && !p.text.includes("s1_"), "the pool answers");
+});
+
+Deno.test("renditions: one name with two codecs: the pool answers with the codec the player plays", async () => {
+  const twitch = new Twitch({ pod: 60, window: 75, keys: ["1080p60~hev1.1.6.L150", "1080p60~avc1.64002A", "720p60", "audio_only"] });
+  const w = worker(twitch);
+  const p = await player(twitch, w, { key: "1080p60~avc1.64002A" });
+  await p.poll(120);
+  twitch.startBreak();
+  await p.poll(10);
+  assert(/s\d+_1080p60~avc1/.test(p.text) && !p.text.includes("s1_") && !p.text.includes("hev1"), "AVC from the pool");
+  p.key = "1080p60~hev1.1.6.L150";
+  await p.poll(4);
+  assert(/s\d+_1080p60~hev1/.test(p.text) && !p.text.includes("s1_") && !p.text.includes("avc1"), "HEVC from the pool");
+});
+
+Deno.test("channel with prerolls: a new session starts with an ad, is read again after that ad, and then covers a break", async () => {
+  const twitch = new Twitch({ preroll: 30, pod: 60, window: 75 });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(20);
+  assert(MARKS.test(p.texts[0]) && p.texts[0].includes("PREROLL") && p.texts[0].includes("s1_"), "the player's own preroll passes to the vendored script as before");
+  await p.poll(160);
+  let pool = poolSessions(twitch);
+  assert(pool.length === 1 && pool[0].reads === 1, "one session is opened as a trial and left alone while its own ad runs: " + pool.length);
+  await p.poll(60);
+  pool = poolSessions(twitch);
+  assert(pool.length === 20 && pool[0].reads === 2 && pool.slice(1).every((s) => s.reads === 1), "the trial was clean at its second read, so 19 more are opened: " + pool.map((s) => s.reads).join(""));
+  assert(!w.logs.some((l) => /ready/.test(l)), "not ready while the sessions' own ads run");
+  await p.poll(80);
+  pool = poolSessions(twitch);
+  assert(pool.length === 20 && pool.every((s) => s.reads === 2), "each session read a second time after its ad, no session opened again: " + pool.map((s) => s.reads).join(""));
+  const second = twitch.requests.filter((r) => r.kind === "playlist" && !r.session.token.viewer && r.reads === 2);
+  assert(second.every((r) => !r.ads && r.t - r.session.born >= 62000), "the second read comes after the ad and the 30 s its marker stays listed");
+  assert(w.logs.filter((l) => /ready/.test(l)).length === 1, "ready now");
+  const before = adSegments(p);
+  twitch.startBreak();
+  await p.poll(120);
+  assert(adSegments(p) === before && p.problems.length === 0, "the break is covered: " + (adSegments(p) - before) + " ad segments, " + p.problems.join("; "));
+  const inBreak = twitch.requests.filter((r) => r.kind === "playlist" && !r.session.token.viewer && r.t > twitch.breakAt && r.t < twitch.breakAt + 92000);
+  assert(inBreak.length >= 8 && inBreak.every((r) => !r.ads && r.reads === 3), "clean reads from the pool: " + inBreak.length);
+});
+
+Deno.test("a break while prepared sessions still wait for their second read: they are not used, the vendored script handles it", async () => {
+  const twitch = new Twitch({ preroll: 30, pod: 60, window: 75 });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(240);
+  assert(poolSessions(twitch).filter((s) => s.reads === 1).length === 19, "19 sessions wait for their second read");
+  twitch.startBreak();
+  await p.poll(60);
+  assert(p.text.includes("s1_") && MARKS.test(p.text), "the player's own ad playlist passes");
+  const read = twitch.requests.filter((r) => r.kind === "playlist" && !r.session.token.viewer && r.t > twitch.breakAt);
+  assert(read.length === 1 && read[0].reads === 3 && !read[0].ads, "only the one finished session is read in the break: " + read.length);
+});
+
+Deno.test("a trial session that still has ads at its second read is dropped; trials stay single and rare, and nothing is announced", async () => {
+  // Each new session has an ad of 10 minutes, but its playlist says 30 s.
+  const twitch = new Twitch({ preroll: 600, claim: 30 });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  // The player's own stream is clean in this test.
+  twitch.sessions.get("s1").reads = 1;
+  await p.poll(900);
+  const pool = poolSessions(twitch);
+  const second = twitch.requests.filter((r) => r.kind === "playlist" && !r.session.token.viewer && r.reads === 2);
+  assert(second.length >= 5 && second.every((r) => r.ads), "the trials were read a second time and had ads: " + second.length);
+  assert(pool.every((s) => s.reads <= 2), "no session is read again and again: " + Math.max(...pool.map((s) => s.reads)));
+  assert(pool.length <= 8, "one trial at a time: " + pool.length + " sessions in 15 minutes");
+  assert(!w.logs.some((l) => /ready/.test(l)), "never ready");
+});
+
+Deno.test("segment numbers: a pool playlist with other numbers is shifted to the player's numbers by its times", async () => {
+  const twitch = new Twitch({ pod: 60, window: 75, poolOffset: 1000, prefetch: true });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(120);
+  twitch.startBreak();
+  await p.poll(120);
+  assert(adSegments(p) === 0 && p.problems.length === 0, "clean and without gap: " + p.problems.join("; "));
+  assert(p.last < 5000 + 300, "the player's numbers go on: " + p.last);
+  const poolText = p.texts.find((t) => !t.includes("s1_"));
+  assert(poolText && !poolText.includes("#EXT-X-TWITCH-PREFETCH"), "prefetch hints of a one-time read are left out");
+  assert(/#EXT-X-MEDIA-SEQUENCE:5\d\d\d\n/.test(poolText) && /#EXT-X-TWITCH-LIVE-SEQUENCE:5\d\d\d\n/.test(poolText), "both sequence lines shifted");
+});
+
+Deno.test("after a break the pool is made again, and sessions older than 8 minutes are replaced", async () => {
+  const twitch = new Twitch({ pod: 60, window: 75 });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(120);
+  const first = new Set(poolSessions(twitch).map((s) => s.id));
+  twitch.startBreak();
+  await p.poll(100);
+  const during = poolSessions(twitch).filter((s) => !first.has(s.id) && s.born < twitch.breakAt + 75000);
+  assert(during.length === 0, "no session is prepared while the break runs");
+  await p.poll(200);
+  const fresh = poolSessions(twitch).filter((s) => !first.has(s.id));
+  assert(fresh.length === 20 && fresh.every((s) => s.reads === 1), "a new pool after the break: " + fresh.length);
+  // A second break is covered by the new pool.
+  twitch.startBreak();
+  await p.poll(120);
+  assert(adSegments(p) === 0 && p.problems.length === 0, "second break clean");
+  // Long quiet time: old sessions are not kept for ever.
+  const n = twitch.sessions.size;
+  await p.poll(200);
+  const quiet = twitch.sessions.size;
+  await p.poll(9 * 60);
+  assert(twitch.sessions.size >= quiet + 20 && twitch.sessions.size <= quiet + 42, "replaced after 8 minutes: " + (twitch.sessions.size - quiet));
+  // The console tells it when a pool is full the first time, not for each replaced session.
+  const told = w.logs.filter((l) => /ready/.test(l)).length;
+  assert(told === 3, "one line for each new pool (start, after break 1, after break 2): " + told);
+  void n;
+});
+
+Deno.test("another channel in the same worker: the old pool is dropped and the new channel gets its own", async () => {
+  const twitch = new Twitch();
+  const w = worker(twitch);
+  const a = await player(twitch, w);
+  await a.poll(120);
+  twitch.o.channel = "other_streamer";
+  const b = await player(twitch, w);
+  await b.poll(120);
+  const pools = poolSessions(twitch);
+  assert(pools.filter((s) => s.token.channel === "other_streamer").length === 20, "pool for the new channel");
+  twitch.startBreak();
+  const at = twitch.requests.length;
+  await b.poll(30);
+  const reads = twitch.requests.slice(at).filter((r) => r.kind === "playlist" && !r.session.token.viewer);
+  assert(reads.length > 0 && reads.every((r) => r.session.token.channel === "other_streamer"), "only the new channel's pool is read");
+  assert(adSegments(b) === 0, "clean");
+});
+
+Deno.test("the worker part keeps to Twitch: same ad markers and token request as the vendored script, two fixed addresses, no other API", () => {
+  const part = workerPart();
+  for (const mark of ["stitched-ad", "EXT-X-CUE-OUT", "twitch-stitched"]) assert(part.includes(mark), "marker " + mark);
+  assert(vendor.includes("scope.AdSignifiers = ['stitched-ad', 'EXT-X-CUE-OUT', 'twitch-stitched', 'EXT-X-DATERANGE:CLASS=\"twitch-maf-ad\"', 'EXT-X-DATERANGE:CLASS=\"twitch-trigger\"'];"), "the vendored marker list as tested");
+  const hash = /sha256Hash: ?"([0-9a-f]{64})"/.exec(part);
+  assert(hash && vendor.includes('sha256Hash:"' + hash[1] + '"'), "the same persisted query as the vendored script");
+  const client = /"Client-ID": ?([A-Z_]+)/.exec(part);
+  assert(client, "client id by name");
+  const id = new RegExp(client[1] + ' = "([a-z0-9]{30})"').exec(part);
+  assert(id && vendor.includes("scope.ClientID = '" + id[1] + "';"), "Twitch's public web client id, the one the vendored script has");
+  const hosts = [...part.matchAll(/https?:\/\/([a-z0-9.-]+)/g)].map((m) => m[1]);
+  assert([...new Set(hosts)].sort().join() === "gql.twitch.tv", "addresses in the worker part: " + hosts.join());
+  assert(part.includes('"usher.ttvnw.net"'), "the playlist host is checked by name");
+  assert(!/XMLHttpRequest|sendBeacon|WebSocket|importScripts|\beval\s*\(|new Function|postMessage|addEventListener|localStorage|indexedDB|\bchrome\.|\bbrowser\./.test(part), "no other API");
+  assert(!/Authorization|Device-Id|Client-Integrity|credentials: ?"include"/.test(part), "no identity header");
+});
