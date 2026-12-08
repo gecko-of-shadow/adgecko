@@ -346,3 +346,21 @@ Deno.test("uBO bundle in an embedded nocookie player: player ads are pruned, the
   const www = await runBundle(undefined, "https://www.youtube.com/embed/x");
   assert(www.marker && !("adPlacements" in www.player) && www.initial.adPlacements === undefined, "www embed path: same filters as the watch page");
 });
+
+// The owner's choice of 2026-12-07: YouTube Music and YouTube Kids.
+Deno.test("uBO bundle on YouTube Music and YouTube Kids: player ads are pruned with uBO's own filters for these hosts", async () => {
+  const meta = JSON.parse(await Deno.readTextFile(new URL("../src/vendor/ubo-youtube-meta.json", import.meta.url)));
+  for (const [host, page] of [["music.youtube.com", "https://music.youtube.com/watch?v=x"], ["www.youtubekids.com", "https://www.youtubekids.com/watch?v=x"]]) {
+    assert(meta.hosts.includes(host) && meta.scriptlet_calls.MAIN[host] === 7 && meta.scriptlet_calls.ISOLATED[host] === 0, host + " calls " + JSON.stringify(meta.scriptlet_calls));
+    const r = await runBundle(undefined, page);
+    assert(r.marker, host + ": bundle ran");
+    assert(r.initial.videoId === "x" && r.initial.adPlacements === undefined && r.initial.adSlots === undefined && r.initial.playerAds === undefined, host + ": set-constant " + JSON.stringify(r.initial));
+    assert(r.parsedPlayer.playabilityStatus.status === "OK" && !("adPlacements" in r.parsedPlayer) && !("adSlots" in r.parsedPlayer) && !("playerAds" in r.parsedPlayer), host + ": JSON.parse prune " + JSON.stringify(r.parsedPlayer));
+    assert(r.globalsTouched.join() === "" && r.boot.every((x) => x === true), host + ": no www-only hook, bootstrap runs");
+  }
+  // The start watchdog, the hide sheets and the isolated script are not for these hosts.
+  const mk = (c) => c.matches.some((p) => /music\.youtube\.com|youtubekids\.com/.test(p)) && !c.js.includes("src/settings/flags.js");
+  const entries = manifest.content_scripts.filter(mk);
+  assert(entries.length === 1 && JSON.stringify(entries[0].js) === '["src/vendor/ubo-youtube.js"]' && !entries[0].css && entries[0].all_frames === false && entries[0].world === "MAIN" && entries[0].run_at === "document_start", JSON.stringify(entries));
+  assert(!manifest.content_scripts.some((c) => c.matches.some((p) => /studio\.youtube|tv\.youtube/.test(p))), "Studio and YouTube TV stay out");
+});
