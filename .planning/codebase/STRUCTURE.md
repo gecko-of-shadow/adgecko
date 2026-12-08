@@ -15,7 +15,7 @@ This document tells you where each file is, what its function is, and where to a
 | `icons/` | 9 PNG icons and 2 SVG sources. | PNG files only |
 | `firefox/` | The Firefox build: `manifest.overlay.json` and the Firefox-only code in `firefox/src/` (`engine.js`, `platform.js`, `responses.js` for the YouTube response rewrites, `scripts.js` for script control with its panel `scripts.html` / `scripts-panel.js`, settings page `scripts-settings.html` / `scripts-settings.js`, page part `noscript.js` and icons in `firefox/src/icons/`, and `access.html` / `access.js`, the panel that asks for the website permission), and the data in `firefox/rules/` (generated: `youtube-responses.json`, `script-owners.json`; hand-kept: `script-allow.json`). `firefox/amo-review-notes.md`: the notes for Mozilla's reviewer (not in the build). `scripts/build-firefox.mjs` writes the add-on to `dist/firefox/` (not in git). See `docs/firefox.md`. | No (the Chrome zip has no Firefox file) |
 | `scripts/` | Maintainer tools. See `STACK.md` section 6. | No |
-| `test/` | 158 Deno test files and 27 fixture files. See `TESTING.md`. | No |
+| `test/` | 168 Deno test files and 30 fixture files. See `TESTING.md`. | No |
 | `docs/` | Documents, images and the review record. See section 4. | No |
 | `.github/workflows/` | GitHub Actions. See `INTEGRATIONS.md` section 8. | No |
 | `.planning/codebase/` | This codebase map. | No |
