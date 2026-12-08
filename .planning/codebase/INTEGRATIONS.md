@@ -154,7 +154,7 @@ Tools: `scripts/feed-keygen.mjs` makes a key pair and refuses an output path in 
 - `src/youtube.js` contains no fixed request URL of its own. It wraps `fetch`, `XMLHttpRequest` and `JSON.parse` of the page. It can change the body of a `/player` request and can send a stream request again to a different target URL.
 - The uBlock Origin scriptlets wrap the page's own XHR and fetch and edit the responses.
 - The static ruleset `ubo-youtube` blocks some YouTube ad URLs (4 rules).
-- YouTube players that are embedded in other websites get only the network rules. The YouTube scripts run only on the YouTube site.
+- YouTube players that are embedded in other websites (`/embed/` frames of `www.youtube.com` and `www.youtube-nocookie.com`) get the network rules and, since 0.3.12, the uBlock Origin scriptlets (CS-4a, CS-4b). `src/youtube.js` and `src/youtube-ads.css` run only on the YouTube site. UNVERIFIED in Chrome.
 
 ## 7. Upstream repositories for vendored code
 

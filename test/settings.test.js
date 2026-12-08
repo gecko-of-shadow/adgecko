@@ -359,7 +359,10 @@ Deno.test("worker: siteInfo answers the popup; the settings page may message the
     const hit = (p) => { const m = /^\*:\/\/([^/]+)\//.exec(p); return !!m && (m[1].startsWith("*.") ? host === m[1].slice(2) || host.endsWith(m[1].slice(1)) : host === m[1]); };
     const here = manifest.content_scripts.filter((c) => c.matches.some(hit) && !(c.exclude_matches || []).some(hit));
     assert(here.some((c) => c.js.includes("src/settings/flags.js") && c.all_frames === false), host + ": flags.js answers the popup");
-    assert(!here.some((c) => c.world === "MAIN"), host + ": no page-world script");
+    // Since 0.3.12 the uBlock Origin scriptlets also run in embedded players: only /embed/ paths, in every frame.
+    const embedOnly = (c) => c.matches.every((p) => /^\*:\/\/[^/]+\/embed\/\*$/.test(p));
+    assert(!here.some((c) => c.world === "MAIN" && !embedOnly(c)), host + ": no page-world script outside embedded players");
+    assert(here.filter(embedOnly).every((c) => c.all_frames === true && c.js.every((j) => j.startsWith("src/vendor/ubo-youtube"))), host + ": embed entries carry only the uBlock Origin layer");
   }
   for (const [host, id] of [["m.youtube.com", "youtubeWatchdog"], ["clips.twitch.tv", "twitchDisplay"], ["kick.com", "kick"], ["files.kick.com", "kick"]]) {
     const full = await w.send({ source: "adgecko-general", type: "siteInfo", origin: "https://" + host });
