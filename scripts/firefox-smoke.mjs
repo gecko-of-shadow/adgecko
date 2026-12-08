@@ -489,16 +489,28 @@ async function main() {
         if (!ext) return "no extension object";
         const log = globalThis.__adgeckoIdleLog = []; const t0 = Date.now();
         for (const name of ["background-script-reset-idle", "background-script-suspend", "background-script-suspend-canceled", "background-script-suspend-ignored", "shutdown-background-script", "background-script-started"]) {
-          ext.on(name, (n, d) => { log.push({ at: Date.now() - t0, name: n, reason: d && d.reason || null }); });
+          ext.on(name, (n, d) => { log.push({ at: Date.now() - t0, name: n, reason: d && d.reason || null, keys: d && typeof d === "object" ? Object.keys(d).join(",") : null }); });
         }
+        // Every HTTP request Firefox makes while the test waits, with who made it.
+        const reqs = globalThis.__adgeckoReqLog = [];
+        const obs = globalThis.__adgeckoReqObs = { observe(subject) {
+          try {
+            const ch = subject.QueryInterface(Ci.nsIHttpChannel); const li = ch.loadInfo;
+            reqs.push({ at: Date.now() - t0, url: ch.URI.spec.slice(0, 160), type: li ? li.externalContentPolicyType : null, by: li && li.loadingPrincipal ? String(li.loadingPrincipal.origin).slice(0, 100) : null, trigger: li && li.triggeringPrincipal ? String(li.triggeringPrincipal.origin).slice(0, 100) : null });
+          } catch (e) { reqs.push({ at: Date.now() - t0, error: String(e).slice(0, 100) }); }
+        } };
+        Services.obs.addObserver(obs, "http-on-modify-request");
         return { state: ext.backgroundState, timeoutPref: Services.prefs.getIntPref("extensions.background.idle.timeout", -1), temporary: !!(ext.addonData && ext.addonData.temporarilyInstalled) };
       })()`).catch((e) => "error: " + e.message.slice(0, 200)), states: [] };
+      const seenAtWait = seen.length;
       const waitMs = 12000;
       for (let i = 0; i < waitMs / 1000; i++) {
         await sleep(1000);
         out.idleWatch.states.push(await bidi.chromeEval(`(() => { const p = WebExtensionPolicy.getByID(${ID}); return p && p.extension ? String(p.extension.backgroundState) : "none"; })()`).catch((e) => "error: " + e.message.slice(0, 80)));
       }
       out.idleWatch.events = await bidi.chromeEval(`JSON.stringify((globalThis.__adgeckoIdleLog || []).slice(0, 60))`).then((t) => JSON.parse(t)).catch((e) => "error: " + e.message.slice(0, 200));
+      out.idleWatch.requests = await bidi.chromeEval(`(() => { try { Services.obs.removeObserver(globalThis.__adgeckoReqObs, "http-on-modify-request"); } catch (e) {} return JSON.stringify((globalThis.__adgeckoReqLog || []).slice(0, 60)); })()`).then((t) => JSON.parse(t)).catch((e) => "error: " + e.message.slice(0, 200));
+      out.idleWatch.server = seen.slice(seenAtWait).slice(0, 40);
       const t0 = Date.now();
       tab = blank;
       v = await visit();
