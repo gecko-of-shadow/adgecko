@@ -4,7 +4,9 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
-## Unreleased
+## 0.3.10 (2026-12-07)
+
+One Twitch fix, and the changes of PRs 48, 49, 54 and 55 after 0.3.9. The Twitch fix: the ad video beside the stream is stopped and hidden again. Twitch now plays it from a Google ad host, and 0.3.9 knew only the Amazon ad host. The other changes are not visible in use: the service worker can read compressed list payloads (step 1 of 2; it still writes plain ones), and there are two maintainer tools and one proposal. Tested on 2026-12-07 on live channels, in a browser on the owner's PC, not signed in, with the new code loaded into the page (not as an installed build): in Theatre Mode with chat collapsed, an ad video from `gcdn.2mdn.net` was muted and stopped at 0 s, and the stream kept its full width. Without the fix the stream shrank to 454 of 634 px while the ad played. UNVERIFIED as an installed build in Chrome, and signed in. Not fixed in this release: the Twitch stream script (see Known problems).
 
 ### Added
 
@@ -23,6 +25,21 @@ Dates in this file are the owner's local date (UTC-6). The dates stored on packe
   - UNVERIFIED in Chrome: all of the above ran only in the test model. Any storage size (an outside run gave a total `chrome.storage.local` of about 8.6 MB plain and about 4.2 MB compressed) is UNVERIFIED in Chrome.
 - List storage: reads, writes and the clean-up of stored list payloads now run one at a time in the worker. Before, a read at the moment of a write could remove the packed key while the write removed the plain one. With packed writes turned on (a later release) that left the list with no stored copy until the next full download. This build writes plain copies and was not affected. New test for a read during a write, in both modes.
 - Release gate proposal for concern M6 (owner decision 43, open): `docs/proposals/gate-cleanup.patch` and `docs/proposals/gate-cleanup.md`. The gate is not changed. When it is applied, section 6 reads the Twitch conflict version from `scripts/vendor-pins.json`, each run puts its scratch files in its own `mktemp` folder, four lines that printed PASS with no check are removed or print SKIP, and old comments are corrected. `test/vendor-pin.test.js` now accepts the literal of today or the read of the pin, so it passes before and after the patch.
+
+### Fixed
+
+- Twitch: the ad video beside the stream (a "stream display ad") is stopped and hidden again. 0.3.9 knew this video only by the host `media-amazon.com`. On 2026-12-07 Twitch played it from `gcdn.2mdn.net` (a Google ad host) on three channels: a portrait video (1080 x 1920, about 16 s) beside the stream, 5 to 25 s after the player started, and the stream shrank to about 72% of its width. One time the file came through a media proxy; the path of that address holds the address of the file in base64. `src/twitch-directory-ads.js` now knows an ad video in two ways:
+  - By its host: `media-amazon.com` or `2mdn.net` (and their subdomains), also when the file comes through the media proxy (the script reads the host from the first part of the path).
+  - By its place: a video with a file address (the stream itself plays from a `blob:` address) in the player container, outside the box of the stream, while the box of the stream has a display-ad layout class (`video-player--stream-display-ad...`), and the file is not from a stream-site host (the one list in `src/settings/features.js`). This finds an ad video from a host that is not in the list.
+  - The rest is as in 0.3.9: the ad video is muted, marked and paused one time for each load; the sheet hides it and its box and gives the box of the stream its full size back. The stream video is never paused, muted or hidden. A video that is known by its place loses its mark at the next media event after the layout ends. The switch is still **Twitch: hide display ads**.
+  - Tests: `test/twitch-directory-ads.test.js` (14 tests; 4 are new or written again).
+  - Live, 2026-12-07 (a browser on the owner's PC, not signed in; the same code loaded into a live channel page with the stream script): in Theatre Mode with chat collapsed, the ad video from `gcdn.2mdn.net` was marked at `loadstart`, was paused at 0 s when it started to play, and stayed muted. The box of the stream kept the full width of the player. Twitch took the ad slot away after about 10 s. The display-ad layout class was on the box of the stream before the ad video started to load.
+  - The test browser has no extension. With Adgecko's network blocks copied into the page (the packed rules block `ads.twitch.tv` and `2mdn.net` on a Twitch page), the page's request for the ad (`edge.ads.twitch.tv/ads`) failed and no ad video showed (two tabs, one request each). The owner still saw the ad with 0.3.9 installed; how it reached the page is not known. The rule by place is for that case.
+  - Not seen live: a proxy address with the fix in place (tests only). UNVERIFIED as an installed build in Chrome.
+
+### Known problems
+
+- Twitch stream ads (the vendored script video-swap-new 1.55; this release does not change it). Seen on 2026-12-07, not signed in, on three channels: a stream session that the player starts again begins with its own ad, and a probe on one channel found ad segments in a new playlist of each player type that it asked for. The script then reloaded the player again and again (after 30 s to 4 minutes of play) and the notice "Blocking ads" stayed. Two times a new session showed "Blocking midroll ads (stripping)": no backup stream was free of ads, so the script took the ad segments out. The second time (Theatre Mode, chat collapsed) the picture was black with a loading spinner and that notice for 90 s, and the video element had no source; then the stream played again. This is what the owner reported, signed in, with 0.3.9. No stream ad was seen to play. Next: replace the stream script (`TODO.md`, section 0c).
 
 ## 0.3.9 (2026-12-07)
 

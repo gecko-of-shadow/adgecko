@@ -1,18 +1,37 @@
 # Handoff
 
-Last update: 2026-12-07 (Twitch test in the owner's Chrome; ad video beside the stream).
+Last update: 2026-12-07, second session (Twitch: the ad video beside the stream from other hosts; release 0.3.10).
 
 ## State
 
-- Release 0.3.9 (2026-12-07): the version on `main` is 0.3.9. It has PRs 45 to 47 and 52. The tag `v0.3.9`, the zip and the checksum were made by the `release` workflow on 2026-12-07: [v0.3.9](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.9). The release before: [v0.3.8](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.8), from commit `3e9f2dc`.
+- Release 0.3.10 (2026-12-07): the version on `main` is 0.3.10 after the merge of the release pull request. It has the Twitch fix of this session and #48, #49, #54 and #55. The `release` workflow makes the tag `v0.3.10`, the zip and the checksum (the owner's word of 2026-12-07: release when all checks pass).
+- Release 0.3.9 (2026-12-07): the version before. It has PRs 45 to 47 and 52. The tag `v0.3.9`, the zip and the checksum were made by the `release` workflow on 2026-12-07: [v0.3.9](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.9). The release before: [v0.3.8](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.8), from commit `3e9f2dc`.
 - Merged on 2026-12-02 (owner's word), squashed, in this order: #46, #45, #47. Released in 0.3.9. Each was brought up to date with `main` first and passed the Deno suite, the gate and the privacy check, locally and in CI.
-- Merged on 2026-12-07 after the release (owner's word: merge the finished and checked work), squashed, not released: #54 (rule-matcher probe and corpus test), #55 (list storage, step 1 of 2: the worker reads compressed list payloads and still writes plain ones), #48 (stand-in measurement) and #49 (gate cleanup proposal; the gate itself is unchanged, the patch is not applied). Each was brought up to date with `main` and passed the Deno suite, the gate and the privacy check in CI. They are in `CHANGELOG.md` under Unreleased.
+- Merged on 2026-12-07 after the release (owner's word: merge the finished and checked work), squashed, released in 0.3.10: #54 (rule-matcher probe and corpus test), #55 (list storage, step 1 of 2: the worker reads compressed list payloads and still writes plain ones), #48 (stand-in measurement) and #49 (gate cleanup proposal; the gate itself is unchanged, the patch is not applied). Each was brought up to date with `main` and passed the Deno suite, the gate and the privacy check in CI. They are in `CHANGELOG.md` under 0.3.10.
 - Still open: #51 (vaft, a draft, do not merge: worse than the present script on 2026-12-07). Open drafts for Android: #18, #19, #28, #29.
 - List storage step 2 (turn `LIST_DATA_PACKED_WRITES` on) must not ship in the same release as step 1. Read the risks in #55 first.
-- UNVERIFIED: every change of 0.3.8, of 0.3.9 and of #55 as an installed build in the owner's signed-in Chrome. Seen on 2026-12-07 with 0.3.8 installed: Twitch stream ads were blocked and the player did not freeze.
+- UNVERIFIED: every change of 0.3.8, of 0.3.9, of 0.3.10 and of #55 as an installed build in the owner's signed-in Chrome. Seen on 2026-12-07 with 0.3.8 installed: Twitch stream ads were blocked and the player did not freeze.
 - The uBlock Origin YouTube filters on `main` are now from uAssets `1a9e21a` (#45). The weekly drift check should be green again at its next run (not yet seen).
 
-## Last session (2026-12-07): Twitch test in the owner's Chrome; the ad video beside the stream
+## Last session (2026-12-07, second): the ad video beside the stream from other hosts; release 0.3.10
+
+The owner reported two Twitch problems with 0.3.9, both in Theatre Mode with chat collapsed, signed in: (1) a portrait ad video beside the stream that shrank the stream, and (2) a midroll that stayed on "Blocking midroll ads (stripping)" with a black picture and a loading spinner. The owner gave a research report with a fix plan (not in the repository) and asked for a Twitch fix and a release.
+
+This session had Deno, Python and ripgrep in a container that cannot reach Twitch, and a browser pane on the owner's PC (not signed in to Twitch, no extensions). Live tests ran in that pane: a Twitch page is loaded, then the channel page is written into the document with the scripts under test run first, as page scripts. This is not an installed build. The pane was hidden, and a hidden pane leaves the player paused after each reload of the player until the pane is drawn again; times from it are not exact.
+
+What it found, on live channels (2026-12-07, not signed in):
+
+- **Problem 1 is fixed (0.3.10).** The ad video beside the stream now comes from `gcdn.2mdn.net` (a Google ad host), one time through a media proxy (`<id>.cloudfront.net/m/<address of the file in base64>`). 0.3.9 knew only `media-amazon.com`. The video is 1080 x 1920 and about 16 s long, shows 5 to 25 s after a player start, and Twitch shrinks the box of the stream to about 72% (454 of 634 px). `src/twitch-directory-ads.js` now knows an ad video by its host (two hosts, also behind the proxy) and by its place (`CHANGELOG.md`, 0.3.10). With the fix, in Theatre Mode with chat collapsed: marked at `loadstart`, paused at 0 s, muted, the stream at full width, the slot gone after about 10 s.
+- **The packed rules block this ad's chain already.** The page asks `edge.ads.twitch.tv/ads` for the ad (a page `fetch`), then loads the file from `2mdn.net`. The offline matcher (`test/fixtures/dnr-matcher.js`) says that the packed rules block both from a Twitch page (rule 2951 and rule 100 of `general-network.json`), and the trackers too (`amazon-adsystem.com`, `doubleclick.net`); they do not block `media-amazon.com` or the media proxy. The test pane has no extension, so there the ad loaded. With the blocks copied into the page (a failed `fetch`, a dead address for element sources), the ad request failed and no ad video showed (two tabs, one request each, about 100 s watched after it). The owner still saw the ad with 0.3.9; how it got there is not known (a guess: Twitch asks again through the media proxy after a failed request; Twitch also tests for a blocker with an image request to `amazon-adsystem.com` at page start). The rule by place is for that case.
+- **The report's network plan was not used.** Its rule priorities do not fit `scripts/merge-dnr-rules.py`, and the packed rules block `ads.twitch.tv` already. Its page-world script (answer `edge.ads.twitch.tv` with an empty reply, so that the page sees no failed request) is a possible next step if the ad comes back; it needs a gate change (the Twitch page-world entry of the manifest is fixed in the gate).
+- **Problem 2 is the stream script (video-swap-new 1.55), and it is not fixed.** Not signed in, each stream session that the player starts again began with its own ad, and a probe on one channel found ad segments in a new playlist of every player type that it asked for (`site`, `popout`, `embed`, `autoplay`, `picture-by-picture`, `frontpage`, `mobile_web`, `thunderdome`, and the PS4, Android and iOS forms). So `picture-by-picture` was not clean there (see the session before). The script reloaded the player again and again (after 30 s to 4 minutes of play), "Blocking ads" stayed, and two times a new session showed "Blocking midroll ads (stripping)". The first time the player had a 256 x 144 blank picture (the script's stand-in for ad segments) until the pane was drawn again, then the stream played with the notice still there. The second time (Theatre Mode, chat collapsed, 74 s after the page start, right after a new playback token) the picture was black with a loading spinner for 90 s; the video element had no source (`readyState` 0, `networkState` 0) and drawing the pane again did not help. Then the stream played again, with the notice still there. This is the owner's problem 2, reproduced. No stream ad was seen to play.
+- **Candidate for problem 2:** the vaft script of the fork that the owner's report names (version 68.19.1, 316,646 bytes). It keeps a backup session until that session's own ad is over, and it has more backup forms. In the same pane it also blocked the prerolls; a longer comparison was not done. Before it can be vendored: the gate names the present file, its size passes the package limit of the gate (about 265 KB more; about 173 KB are left), it has an update check that asks `raw.githubusercontent.com` (off with the page setting `twitchAdSolutions_updateCheck`), and #51 shows the files that a switch touches.
+
+Checked: the full Deno suite, the release gate and the privacy check on the release pull request, locally and in CI.
+
+Not checked: any of this as an installed build, or signed in. The rule by place and the proxy address have tests only.
+
+## Earlier session (2026-12-07): Twitch test in the owner's Chrome; the ad video beside the stream
 
 The owner reported that Twitch ads freeze the player, asked for a switch of the vendored script to vaft, and then asked to check that no ad plays on Twitch. This session had the owner's signed-in Chrome (through a browser tool), with release 0.3.8 installed. It had no Deno, Python or ripgrep, so CI was the run of the Deno suite, the gate and the privacy check.
 
@@ -173,7 +192,7 @@ YouTube's server sends a "wait" reply (4,000, 8,800 or 12,000 ms) on a direct wa
 
 ## Next steps
 
-1. The owner: decide on #48 and #49 (decisions d and e in `docs/overnight-2026-12-02.md`); #45, #46 and #47 are merged. Then release 0.3.9 after the signed-in YouTube check (decision g).
+1. The owner: load 0.3.10 and watch Twitch in Theatre Mode with chat collapsed (`TODO.md`, section 0c). Next work: replace the Twitch stream script (`TODO.md`, section 0c).
 2. The owner: load 0.3.8 (or `main` after the merges) in the signed-in Chrome. Tick **YouTube start times** in Settings, watch YouTube as usual, then send **Copy as text** (`TODO.md`, section 0). Try the popup on cnn.com.
 3. The owner, optional: the stand-in owner steps of #48 (`node scripts/stand-in-probe.mjs --owner`).
 4. Before the next list repack: decide on the package headroom (about 215 KB left after a repack, as the gate counts; concern H2 and M8).
