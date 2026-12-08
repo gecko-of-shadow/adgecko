@@ -149,6 +149,8 @@ Deno.test("firefox build: the script control pages have no inline script, build 
   }
   assert(/DOMParser\(\)\.parseFromString/.test(noscriptSource) && /importNode/.test(noscriptSource), "noscript.js parses <noscript> as an inert document");
   assert(/PANEL = "fx\/scripts\.html"/.test(scriptsSource) && M.page_action.default_popup === "fx/scripts.html", "the panel file is the address-bar panel");
+  // Owner decision of 2026-12-08: Adgecko sends no Global Privacy Control; the settings page names Firefox's own switch.
+  assert(settingsPage.includes("Tell websites not to sell or share my data") && !/globalPrivacyControl|Sec-GPC/i.test(scriptsSource + platformSource), "GPC: Firefox's switch is named, Adgecko sends nothing");
 });
 
 Deno.test("firefox build: a ruleset file over the size limit of addons.mozilla.org goes into parts that give the same rules", () => {

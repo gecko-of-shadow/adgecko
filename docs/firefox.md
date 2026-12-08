@@ -116,11 +116,13 @@ FIREFOX_PATH=<firefox binary> node scripts/firefox-smoke.mjs --idle
 ```
 
 - `web-ext lint` is Mozilla's own check of a package. Result on 2026-12-08 (web-ext 10.9.0, version 0.3.17 with the parts): 0 errors, 1 warning, 0 notices. The warning is `COINMINER_USAGE_DETECTED` in `fx/rules/parts/general.3.json`: the rules name coin-miner hosts in order to block them. Before the parts the linter could not read the file at all (`FILE_TOO_LARGE`, an error). Name the warning in the notes for the reviewer.
-- `scripts/firefox-smoke.mjs` uses no internet and a new profile. Its head comment gives the checks.
+- `scripts/firefox-smoke.mjs` uses no internet and a new profile. Its head comment gives the checks. It starts Firefox with `--remote-allow-system-access`: since Firefox 153 WebDriver may open an add-on page (`moz-extension:`) only with it, and gives no navigation event for such a page.
 
 ## 6. Checked in Firefox
 
-Nothing yet. This section gets the Firefox version, the date and the result of each `scripts/firefox-smoke.mjs` run, and each manual test.
+This section gets the Firefox version, the date and the result of each `scripts/firefox-smoke.mjs` run, and each manual test.
+
+- 2026-12-08, Firefox 161.0.1 on Windows, the owner's PC, commit 99978ec: the smoke script stopped before its first check. Firefox refused the navigation to the add-on's settings page ("Navigation to moz-extension://... is not allowed in this context"). The add-on itself installed without an error. Corrected in the script (the flag above).
 
 Open questions that only a real Firefox answers:
 
@@ -160,7 +162,7 @@ Policy: [Add-on Policies](https://extensionworkshop.com/documentation/publish/ad
 
 ## 9. Script control (the NoScript part)
 
-The owner uses uBlock Origin, NoScript and Privacy Badger in Firefox and asked whether the Firefox build can be all three (2026-12-08). This section is the NoScript part. Status: built, off by default, UNVERIFIED in Firefox. The choices that are the owner's are in `TODO.md` (section F).
+The owner uses uBlock Origin, NoScript and Privacy Badger in Firefox and asked whether the Firefox build can be all three (2026-12-08). This section is the NoScript part, and section 10 the Privacy Badger part. Status: built, off by default, UNVERIFIED in Firefox. Owner decisions of 2026-12-08: off for new installs; the library CDNs stay known services in balanced mode; script control in Chrome later, after a test in Firefox.
 
 Why not NoScript's model. NoScript blocks every script, also the site's own, until the user trusts the site. Every site then needs its own entry, and a default list of trusted hosts cannot fix that. The default here is uBlock Origin's "medium mode": a site's own scripts run, other sites' scripts need an allow. NoScript's model is the strict mode.
 
@@ -197,4 +199,16 @@ Not built (on purpose or not yet):
 - Per-capability control (media, fonts, WebGL, `fetch`): NoScript's custom mode. Not asked for.
 - A page served by a service worker can skip `webRequest`; NoScript has the same limit. UNVERIFIED.
 - The Chrome build has no script control. Chrome could do balanced mode with declarativeNetRequest rules (`domainType: thirdParty`, `resourceTypes: script`) and strict mode with `contentSettings`; that is a separate decision.
+
+## 10. Trackers (the Privacy Badger part)
+
+Privacy Badger learns trackers in the browser. Its makers turned that learning off by default in October 2020: a website could read what was learned and use it to recognise the browser. Since then Privacy Badger blocks from a list that EFF's crawler learns (Badger Sett). The Firefox build does not learn either.
+
+Owner decisions of 2026-12-08:
+
+- **Badger Sett is added only if it blocks much that Adgecko's lists do not.** Measured on 2026-12-08 (Badger Sett 2026.12.7, the bundled rules of 0.3.17, the Firefox matcher, a third-party request from another site): Privacy Badger blocks 704 sites (seen tracking on 3 or more sites, not cookie-only). Adgecko blocks 510 of them whole and 94 in part (some of their hosts), 100 not at all. About a third of the 100 look like plain ad or tracking hosts (judged by name, not checked one by one); the others are social buttons and logins (facebook.com, twitter.com, instagram.com, disqus.com), cookie-consent banners (cookiebot.com, osano.com), site tools and cam sites, which Adgecko leaves alone so that sites keep working. Balanced script control blocks their scripts on other sites anyway. Result: not added.
+- **Global Privacy Control:** Adgecko sends nothing. The script settings page names Firefox's own switch ("Tell websites not to sell or share my data").
+- Cookies: Firefox gives each site its own cookie store by default (Total Cookie Protection), which covers most of what Privacy Badger's cookie blocking did.
+
+Not built: Privacy Badger's click-to-load buttons for social widgets.
 

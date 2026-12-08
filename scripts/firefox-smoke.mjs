@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Loads the Firefox build in a real Firefox and checks that it works.
 // Optional, not in CI (the CI machine has no Firefox). No package to install:
-// Node 22.4 or later (built-in WebSocket) and a Firefox 148 or later.
+// Node 22.4 or later (built-in WebSocket) and a Firefox 148 or later. Firefox
+// starts with --remote-allow-system-access, which lets WebDriver open add-on pages.
 //
 //   node scripts/build-firefox.mjs
 //   FIREFOX_PATH=<firefox binary> node scripts/firefox-smoke.mjs [--dir dist/firefox] [--headful] [--idle]
@@ -190,6 +191,65 @@ class Bidi {
   go(context, url) {
     return this.send("browsingContext.navigate", { context, url, wait: "complete" }, 45000);
   }
+  // An add-on page (moz-extension:). Firefox 153 and later let WebDriver load
+  // one only with --remote-allow-system-access (set at the start below), and
+  // send no navigation events for it. Two ways, each written to `notes`:
+  //  1. browsingContext.navigate without a wait, then the page is asked until
+  //     it is loaded;
+  //  2. with system access, Firefox's own window opens the page in a new tab
+  //     (as the add-on manager does), found again with browsingContext.getTree.
+  // The page URL comes from the add-on itself (WebExtensionPolicy), so a wrong
+  // UUID shows in `notes` and does not leave a blank tab.
+  async chromeEval(expression) {
+    const tree = await this.send("browsingContext.getTree", { "moz:scope": "chrome" });
+    const top = tree.contexts && tree.contexts[0];
+    if (!top) throw new Error("no Firefox window in the chrome scope");
+    const r = await this.send("script.evaluate", { expression, target: { context: top.context }, awaitPromise: true, resultOwnership: "none" });
+    if (r.type !== "success") throw new Error("chrome script failed: " + JSON.stringify(r.exceptionDetails && r.exceptionDetails.text));
+    return r.result && "value" in r.result ? r.result.value : null;
+  }
+  async pageLoaded(context, url, ms) {
+    const end = Date.now() + ms;
+    let last = "";
+    while (Date.now() < end) {
+      const r = await this.send("script.evaluate", { expression: "location.href + ' ' + document.readyState", target: { context }, awaitPromise: false, resultOwnership: "none" }).catch((e) => ({ error: e.message }));
+      last = r && r.result ? r.result.value : (r && r.error) || "";
+      if (typeof last === "string" && last.startsWith(url + " ") && last.endsWith(" complete")) return { ok: true, last };
+      await sleep(250);
+    }
+    return { ok: false, last: String(last).slice(0, 200) };
+  }
+  async openExtensionPage(addonId, pagePath, notes) {
+    let url = "moz-extension://" + UUID + "/" + pagePath;
+    try {
+      const real = await this.chromeEval(`(() => { const p = WebExtensionPolicy.getByID(${JSON.stringify(addonId)}); return p ? p.getURL(${JSON.stringify(pagePath)}) : "no policy"; })()`);
+      notes.policyUrl = real;
+      if (typeof real === "string" && real.startsWith("moz-extension://")) url = real;
+    } catch (e) { notes.policyUrl = "error: " + e.message.slice(0, 200); }
+    const { context } = await this.send("browsingContext.create", { type: "tab" });
+    try {
+      notes.navigate = await this.send("browsingContext.navigate", { context, url, wait: "none" }, 15000);
+    } catch (e) { notes.navigate = "error: " + e.message.slice(0, 200); }
+    const a = await this.pageLoaded(context, url, 8000);
+    notes.navigateLoaded = a;
+    if (a.ok) return context;
+    await this.send("browsingContext.close", { context }).catch(() => null);
+    try {
+      notes.chromeTab = await this.chromeEval(`(() => { const w = Services.wm.getMostRecentWindow("navigator:browser"); const principal = Services.scriptSecurityManager.getSystemPrincipal(); const tab = w.gBrowser.addTab(${JSON.stringify(url)}, { triggeringPrincipal: principal }); w.gBrowser.selectedTab = tab; return "opened"; })()`);
+    } catch (e) { notes.chromeTab = "error: " + e.message.slice(0, 200); }
+    const end = Date.now() + 20000;
+    while (Date.now() < end) {
+      const tree = await this.send("browsingContext.getTree", {}).catch(() => ({ contexts: [] }));
+      const hit = (tree.contexts || []).find((c) => c.url === url);
+      if (hit) {
+        const b = await this.pageLoaded(hit.context, url, 10000);
+        notes.chromeTabLoaded = b;
+        if (b.ok) return hit.context;
+      }
+      await sleep(250);
+    }
+    throw new Error("add-on page did not load: " + url + " (" + JSON.stringify(notes).slice(0, 600) + ")");
+  }
 }
 
 async function connect(port, child) {
@@ -266,18 +326,20 @@ async function main() {
     "extensions.background.idle.timeout": IDLE ? 4000 : 30000,
   };
   fs.writeFileSync(path.join(profile, "user.js"), Object.entries(prefs).map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join("\n") + "\n");
-  const ffArgs = ["--no-remote", "--profile", profile, "--remote-debugging-port", String(bidiPort)].concat(HEADFUL ? [] : ["--headless"]);
+  // --remote-allow-system-access: since Firefox 153 WebDriver may open add-on
+  // pages (moz-extension:) only with it. The profile is new and deleted at the end.
+  const ffArgs = ["--no-remote", "--profile", profile, "--remote-debugging-port", String(bidiPort), "--remote-allow-system-access"].concat(HEADFUL ? [] : ["--headless"]);
   const child = spawn(firefox, ffArgs, { stdio: ["ignore", "ignore", "pipe"] });
   let stderr = "";
   child.stderr.on("data", (d) => { stderr = (stderr + d).slice(-4000); });
-  const out = { ok: false, firefox: null, addon: manifest.version, adHost, threatHost, checks, status: null };
+  const out = { ok: false, firefox: null, addon: manifest.version, adHost, threatHost, checks, status: null, extPage: {} };
   let bidi = null;
   try {
     bidi = await connect(bidiPort, child);
     const session = await bidi.send("session.new", { capabilities: {} });
     out.firefox = session.capabilities && session.capabilities.browserVersion;
-    await bidi.send("webExtension.install", { extensionData: { type: "path", path: DIR } });
-    const ext = await bidi.open("moz-extension://" + UUID + "/src/settings.html");
+    out.install = await bidi.send("webExtension.install", { extensionData: { type: "path", path: DIR } });
+    const ext = await bidi.openExtensionPage(addonId, "src/settings.html", out.extPage);
     const status = () => bidi.json(ext, `browser.runtime.sendMessage({ source: "adgecko-fx", type: "status" })`);
     let s = null;
     for (let i = 0; i < 40 && !(s && s.ready); i++) { await sleep(500); s = await status().catch(() => null); }
@@ -397,7 +459,7 @@ async function main() {
       const t0 = Date.now();
       v = await visit();
       const firstMs = Date.now() - t0;
-      const ext2 = await bidi.open("moz-extension://" + UUID + "/src/settings.html");
+      const ext2 = await bidi.openExtensionPage(addonId, "src/settings.html", out.extPage);
       const s2 = await bidi.json(ext2, `browser.runtime.sendMessage({ source: "adgecko-fx", type: "status" })`);
       check("idle", s2 && s2.upMs < waitMs + firstMs && !v.adReached, { restarted: !!(s2 && s2.upMs < waitMs + firstMs), upMs: s2 && s2.upMs, loadMs: s2 && s2.loadMs, pageLoadMs: firstMs, adReached: v.adReached });
       out.status = s2;

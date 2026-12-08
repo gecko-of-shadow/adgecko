@@ -28,7 +28,7 @@ Last update: 2026-12-08, Twitch session (the break pool; release 0.3.16).
 2. By hand in that Firefox: the popup, the settings page, a list refresh, Twitch, YouTube and Kick playback, and the website permission switched off (the "!" and its panel).
 3. In that Firefox, on YouTube: a video starts with no ad, and the status message counts rewrites (`responses.rewritten`). The response rewriting is built (`firefox/src/responses.js`), checked only on the model.
 4. In that Firefox: script control in its three modes (the smoke script checks them on its own pages), the address-bar panel, and a NoScript import. Then on real sites in balanced mode: a shop checkout, a sign-in with Google or Microsoft, a captcha, an embedded YouTube video.
-5. Owner decisions for script control (proposal of 2026-12-08): the default mode for new installs (now off), whether the library CDNs (jsDelivr, unpkg, cdnjs) stay allowed in balanced mode, Privacy Badger's pre-trained tracker list (Badger Sett, MIT) as an extra list, Global Privacy Control, the same feature in Chrome.
+5. Script control in Chrome: the owner decided on 2026-12-08 to build it later, after the test in Firefox. The other script-control choices of that day are decided (`docs/firefox.md` sections 9 and 10).
 6. Signing and a release workflow. The first submission to Mozilla needs the owner's approval, a Mozilla account and its API key. The Chrome `release` workflow and the gate stay as they are.
 7. Later, each on its own: a "blocked" page, Twitch playlists in the background page, more rule types for the matcher (CNAME uncloaking with the `dns` API among them), Firefox for Android (`gecko_android` in the overlay only after a test on Android), `scripts/sync-firefox-youtube.mjs --check` in the weekly drift job.
 
