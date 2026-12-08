@@ -51,6 +51,17 @@ Covers other http and https sites. The README and the popup call these "ordinary
 
 How the lists are downloaded and refreshed: [What it transmits](permissions-and-privacy.md#what-it-transmits). To turn blocking off for one site: [Allow a site](allow-a-page.md).
 
+## "Turn off your ad blocker" walls
+
+Feature `adblockWalls` (since 0.3.13), on by default, the last part of `src/cosmetic.js`. UNVERIFIED in Chrome as an installed build; tested live with the code loaded into the page (see `CHANGELOG.md`, 0.3.13).
+
+- **What a wall is.** A box that lies over the page: a modal dialog, or a fixed or absolute box in front of the middle of the window. Its text has at most 1,500 characters, names an ad blocker ("ad blocker", "adblock", "ad blocking", "Werbeblocker" and forms in other languages) and also asks for something or says that a blocker was found ("disable", "turn off", "allow ads", "detected", "you are using"). Both parts must be there. The box must cover at least 20 % of the window, or the page must be scroll-locked.
+- **What the script does.** It hides the wall (and closes it when it is a modal `<dialog>`), hides an empty cover that is left over the whole window, gives `<html>` and `<body>` their scrolling back, and takes a blur off the page content. Each change is an inline style. The script adds no element, class or attribute, and puts the old styles back when the switch goes off.
+- **What it never touches.** A wall for subscribers ("subscribe to read", "you have reached your limit"): its text names no ad blocker. A consent box, a newsletter box, a login dialog. A box that holds a part of the page (`main`, `article`, `nav`). Text in the page flow. It loads or rebuilds no content.
+- **A wall in a frame.** Some sites show the wall as a frame in a box over the page. In a direct child frame the script reads only the frame's own text, and when the whole frame is a wall text it posts one message (`{ "gk-w1": 1 }`) to the top frame, which hides the box of that frame by the same rules. A page can post this message itself; it then hides a box of its own page.
+- **Switches.** The settings page has **Remove "turn off your ad blocker" walls**, for all sites or for one site. **Allow this site** and the master switch turn it off. It is not part of **Fix this site**.
+- **Limits.** At most 6 walls for each page load. A wall in a closed shadow tree is not read. The script does not stop the code that detects the blocker: on a site that removes the article itself, the article stays removed.
+
 ## Page guards
 
 On ordinary sites (never Twitch, YouTube or Kick) two small scripts run in the page itself, in every frame including blank and `srcdoc` frames:

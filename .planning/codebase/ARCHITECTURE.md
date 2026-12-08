@@ -43,6 +43,7 @@ The manifest has 13 entries. All run at `document_start`. No `world` key means t
 | CS-10 | Ordinary sites | ISOLATED | all, also `about:blank` frames | `src/settings/features.js`, `src/settings/flags.js` |
 | CS-11 | Ordinary sites | MAIN | all, also `about:blank` frames | `src/guards/clipboard.js`, `src/guards/popups.js`, `src/guards/fake-replies.js` |
 
+- CS-7: `src/cosmetic.js` has two parts with their own switches. The first part is the hide rules (feature `cosmetic`). The last part (`installAdblockWalls`, `startAdblockWalls`, since 0.3.13) is the wall remover (feature `adblockWalls`): it works in the top frame, and in a direct child frame it only posts the message `{ "gk-w1": 1 }` to the top frame when the whole frame text is a wall text. It is in this file so that the release gate's file lists stay as they are.
 - "Ordinary sites" means `http://*/*` and `https://*/*` with 34 `exclude_matches` patterns for the stream sites (section 11).
 - CS-10 and CS-11 set `match_about_blank` and `match_origin_as_fallback`.
 - CS-4a and CS-4b (0.3.12) are the only YouTube entries for child frames. A top-level `/embed/` page of `www.youtube.com` matches CS-2 and CS-4a: the bundle installs one time (its marker check at the start). `src/youtube.js` and `src/youtube-ads.css` are not in these entries. The generated bundle has a host block for `www.youtube-nocookie.com` (8 filters); the manifest matches only the `/embed/` paths of that host, so its other pages stay "limited" in the popup (section 13).
@@ -230,7 +231,7 @@ All keys are in `chrome.storage.local`, but `tabSignals` is in `chrome.storage.s
 
 ## 10. Settings model
 
-`settings` and `siteOverrides` are the source of truth. `src/settings/features.js` holds the registry `FEATURES` (14 entries).
+`settings` and `siteOverrides` are the source of truth. `src/settings/features.js` holds the registry `FEATURES` (15 entries).
 
 | Feature id | Layer | Default | Apply | Per site | Sites |
 |---|---|---|---|---|---|
@@ -247,6 +248,7 @@ All keys are in `chrome.storage.local`, but `tabSignals` is in `chrome.storage.s
 | `guardClipboard` | main | on | live | yes, `keepOnAllow` | ordinary |
 | `guardPopups` | main | off | live | yes | ordinary |
 | `fakeReplies` | main | on (owner decision 27) | live | yes | ordinary |
+| `adblockWalls` | isolated | on | live | yes | ordinary |
 | `guardMiners` | dnr | on | live | no | ordinary; `available: false` |
 
 An `always` feature cannot be switched off. The vendored scripts get no flags.

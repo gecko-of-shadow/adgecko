@@ -4,6 +4,45 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## 0.3.13 (2026-12-07)
+
+News sites (the owner's request of 2026-12-07: help with news-site blocks). Scope, agreed with the owner: "turn off your ad blocker" walls and the scroll locks and blur that come with them. Not in scope: walls for subscribers. Adgecko does not unlock paid content.
+
+What the audit found: the packed lists already block the usual detector services by host (Google's message service, Admiral, Blockthrough and others). Adgecko had nothing for the wall that a site shows by its own code after that: no script rules, and the hide rules are plain CSS selectors. uBlock Origin and AdGuard solve this with thousands of script rules for single sites. Adgecko cannot load such rules for a site at page start with the permissions it has (the release gate forbids the `scripting` permission), so 0.3.13 takes the wall away after it shows.
+
+### Added
+
+- Wall remover, feature `adblockWalls`, on by default: **Remove "turn off your ad blocker" walls** on the settings page (for all sites or for one site). The last part of `src/cosmetic.js`, on ordinary sites only (never on Twitch, YouTube or Kick).
+  - A wall is a box over the page (a modal dialog, or a fixed or absolute box in front of the middle of the window) with a text of at most 1,500 characters that names an ad blocker and also asks for something or says that a blocker was found. Both parts must be there. English and the usual forms in German, French, Spanish, Portuguese, Italian, Dutch, Polish, Russian, Turkish, Japanese, Korean and Chinese.
+  - The script hides the wall (and closes a modal `<dialog>`), hides an empty cover over the whole window, gives the page its scrolling back and takes a blur off the content. Inline styles only; the old styles come back when the switch goes off.
+  - A wall in a frame of the page: the frame reports that its whole text is a wall text, and the top frame hides the box of that frame.
+  - Never touched: a wall for subscribers, a consent box, a newsletter box, a login dialog, a box that holds a part of the page (`main`, `article`, `nav`), text in the page flow, a notice smaller than 20 % of the window on a page that still scrolls.
+  - **Allow this site** and the master switch turn it off. It is not part of **Fix this site**.
+- `scripts/walls-live-harness.js`: the live survey used for this release (not in CI, not in the package).
+
+### Tested
+
+- Live, on 2026-12-07, in a test browser on the owner's PC (a visible Chrome, not signed in, no extension; the packed network blocks, the generic hide rules and the wall script were copied into each page; this is not an installed build): 80 news and magazine sites, the home page and one article of each.
+  - A wall showed without the wall script and was gone with it, and the page scrolled again, on 12 sites: howtogeek.com, gamerant.com, cbr.com, screenrant.com, xda-developers.com (one wall script of one publisher, a modal dialog with a blur), nypost.com, thesun.co.uk, news.com.au, weather.com, foxnews.com, livemint.com and techcrunch.com.
+  - No change on the other sites. Consent walls (for example spiegel.de, welt.de, focus.de, chip.de, theguardian.com, accuweather.com) and subscriber walls and meters (for example marketwatch.com, latimes.com, thestar.com, mercurynews.com) stayed as the sites made them. A line in the page that asks to disable the ad blocker (wsj.com, barrons.com) stayed: it is not a box over the page.
+- The same script in headless Chromium on made-up pages: a fixed wall, a modal dialog with a blur, a wall in a shadow tree, a wall in a frame of another host, a subscriber wall in a frame, a subscriber wall over the page, and **Allow this site**.
+
+### Not changed
+
+- The release gate, the frozen files, the network rules (`scripts/merge-dnr-rules.py`, ids, priorities and limits), the manifest entries (only the version).
+- No detector is stopped before it runs. A site that removes the article itself when it finds a blocker still does that.
+
+### Known limits
+
+- UNVERIFIED as an installed build in Chrome, and signed in.
+- At most 6 walls for each page load. A wall in a closed shadow tree is not read. A wall in a frame deeper than one level is not read.
+- The wall in a frame was tested only on made-up pages: no live site of the survey showed one.
+
+### Tests
+
+- `test/adblock-walls.test.js`: 19 tests. The wall texts seen live match; subscriber, consent, newsletter and login texts do not. On a model of a page: a wall, its cover, the scroll lock and the blur; a modal dialog; a subscriber wall with a lock and a blur stays untouched; a page shell around a wall is never hidden; a small notice; the limit of 6; a wall in a frame. The wiring: the feature entry, the switches, and that the script adds no element, class or attribute.
+- `test/settings.test.js`: the registry has 15 features.
+
 ## 0.3.12 (2026-12-07)
 
 YouTube (the owner's request of 2026-12-07: better YouTube ad blocking). A comparison with uBlock Origin (uAssets `0453b03`), AdGuard and EasyList of that day found no missing filter on the YouTube site: the uBlock Origin layer of 0.3.9 equals upstream. The gaps were places where the layer did not run, and some hide rules. Nothing in this release was seen in Chrome: the container that built it cannot reach YouTube.
