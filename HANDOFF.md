@@ -1,8 +1,20 @@
 # Handoff
 
-Last update: 2026-12-07, adult-sites session (ad landing pages of pop-unders and the pop-up guard on by default; release 0.3.15). Other sessions released from this repository on the same day (Twitch, YouTube, general sites, anti-adblock walls): read `CHANGELOG.md` for their versions.
+Last update: 2026-12-08, Twitch session (the break pool; release 0.3.16). Before it: 2026-12-07, adult-sites session (ad landing pages of pop-unders and the pop-up guard on by default; release 0.3.15). Other sessions released from this repository on the same day (Twitch, YouTube, general sites, anti-adblock walls): read `CHANGELOG.md` for their versions.
 
 Before that: 2026-12-07, news-sites session (ad-blocker walls; release 0.3.14). Before it on the same day: the YouTube session (embedded players and hide rules, release 0.3.12; YouTube Music and YouTube Kids, release 0.3.13). Other sessions released from this repository on the same day: read `CHANGELOG.md` for their versions.
+
+## Twitch session (2026-12-08): the break pool; release 0.3.16
+
+The owner asked to end the long stop of the picture in a Twitch ad break. With 0.3.11 installed and signed in, the owner saw 41.6 s and 191.3 s on 2026-12-07 (two console logs; `TODO.md`, section 0c).
+
+- **Measured.** Raw playlist requests in about 19 real ad breaks, then the real player in real breaks, all from a test browser on the owner's PC, not signed in. The record is `docs/twitch-ad-breaks-2026-12.md`. In short: a break is on for the whole channel; no identity, player type or platform avoids it; a session opened during the break gets its own ads. A session that was opened and read before the break, and then left alone, answers its next read in the break with a clean playlist, one time.
+- **Built (0.3.16).** The break pool in `src/twitch-vendor-prelude.js`: 20 prepared sessions for the watched channel, used one after the other during a break (`CHANGELOG.md`, 0.3.16; `docs/how-it-works.md`). It runs in the player's worker in front of the vendored worker code. No frozen file, no pin and no gate line is changed.
+- **Dropped.** (1) Backup requests without the viewer's identity (the owner's lead: an app with Streamlink shows a stream without ads). Measured: such a session gets the same ads; Streamlink only cuts the ad segments out and waits. The code was built on a branch and is not in the repository. (2) The recording of the running stream as a second source (`docs/twitch-ad-breaks-2026-12.md`, section 5): works on channels that save their streams, not built.
+- **Live test method.** The Playwright tool on the owner's PC drives one browser that all sessions share, and another session restarted it in the middle of a test. For a long test, start an own Chrome from the tool (`browserType().launch({ channel: "chrome", headless: false, args: ["--mute-audio"] })`), keep it on a property of the `browserType` object between calls, and close it yourself at the end. Each test window is an own context with the prelude and the vendored script as init scripts and the packed network blocks as failed requests. This is not an installed build.
+- **Checked:** the Deno suite, the release gate and the privacy check. The real player in real breaks (numbers in `CHANGELOG.md`, 0.3.16).
+- **Not checked:** the installed build; a signed-in viewer; a break longer than 167 s with the real player; a viewer with Twitch Turbo or a subscription (no ads, so the pool only costs requests).
+- **Next steps.** (1) The owner's check of 0.3.16 as an installed build, signed in (`TODO.md`, section 0c). (2) A research report of the owner (secondary sources, not in the repository) names a signal 3 to 14 s before most midrolls: the Twitch page asks for a `picture-by-picture` master playlist. Not checked here; `docs/twitch-ad-breaks-2026-12.md`, section 8. (3) `.planning/codebase/CONCERNS.md`, H6: what to do when Twitch closes the gap.
 
 ## News-sites session (2026-12-07): "turn off your ad blocker" walls; release 0.3.14
 
@@ -28,6 +40,7 @@ The owner asked for better YouTube ad blocking.
 
 ## State
 
+- Release 0.3.16 (2026-12-08): the Twitch break pool (this session). UNVERIFIED as an installed build and signed in.
 - Release 0.3.15 (2026-12-07): the ad page that a pop-under or a forced redirect opens is blocked when the lists name the ad host for pop-ups and a browser list blocks it whole (`CHANGELOG.md`, 0.3.15). The rules come with the downloaded lists (`PARSER_VERSION` 7). The packed lists do not have them yet. UNVERIFIED in Chrome.
 - Release 0.3.11 (2026-12-07): the version on `main` is 0.3.11 after the merge of #58. It replaces the Twitch stream script with vaft 68.19.1 of a fork. The owner approved the switch, the merge and the release on 2026-12-07 (owner decision 44). The `release` workflow makes the tag `v0.3.11`, the zip and the checksum.
 - Release 0.3.10 (2026-12-07): the version on `main` is 0.3.10 after the merge of the release pull request. It has the Twitch fix of this session and #48, #49, #54 and #55. The `release` workflow makes the tag `v0.3.10`, the zip and the checksum (the owner's word of 2026-12-07: release when all checks pass).
