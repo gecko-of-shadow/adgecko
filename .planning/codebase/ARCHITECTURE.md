@@ -150,9 +150,9 @@ A sender with a tab can send only `cosmeticCss` and `guardEvent`, unless its URL
 | Type | Sender | Reply and effect |
 |---|---|---|
 | `cosmeticCss` | `src/cosmetic.js` | `{ css }`: the text of `src/cosmetic-hide.css`, or `null`. |
-| `guardEvent` | `src/settings/flags.js` | No reply. `{ kind }` is `clipboard` or `popup`. Sets the dot on the toolbar icon of that tab. |
+| `guardEvent` | `src/settings/flags.js` | No reply. `{ kind }` is `clipboard` or `popup`. Sets the dot and a hover text (`SIGNAL_TITLES`) on the toolbar icon of that tab. |
 | `applyGeneralState` | popup | `{ ok, enabled, ruleset, allows }`. |
-| `tabSignal` | popup | `{ ok, signal }` for `{ tabId }`. Clears the dot. |
+| `tabSignal` | popup | `{ ok, signal }` for `{ tabId }`. Clears the dot and the hover text. For `popup` the popup shows its pop-up card (`#popup-card`, **Allow pop-ups on this site**: `siteOverrides[host].features.guardPopups = false`). |
 | `siteInfo` | popup | For `{ origin }`: host, stream flag, `limited` flag and the features that apply. |
 | `updateLists` | settings page | `{ ok, result }`. Starts a manual refresh. |
 | `revertLists` | settings page | The result of `GU.revertLists`. |
@@ -183,7 +183,8 @@ Rules of the flow:
 - The swap fails if the new set is smaller than 50 % of the bundled set. A failed swap calls `fallback()`: the dynamic list rules are removed and the static ruleset is enabled.
 - A failed run (`ran: true`, `ok: false`) makes the retry alarm.
 - If `listState.ruleCount` is above 0 but no list rule is installed, the next refresh builds the set again.
-- `PARSER_VERSION` is 6. A stored payload with a different version is downloaded again.
+- `PARSER_VERSION` is 7. A stored payload with a different version is downloaded again.
+- Ad landing pages: after the merge, `swap()` calls `popupLandingEntries()`. A host of a popup-only filter (`payload.popup`) of `easylist` or `adguard_base` gets a `main_frame` entry (`DOCUMENT_KEY`) when `easylist`, `easyprivacy` or `adguard_base` blocks it (or a parent) whole, no list withdraws the filter (`payload.popupCancel`), no list has an exception that can let a pop-up or a page through for the host, a parent or a subdomain (`payload.allow`, `payload.popupAllow`: `$popup`, `$document`, `$all`, or no options and not a script, style, picture, font or media file), and the host is not never-block, navigation-exempt or nav-protected. With one of the three lists without a parsed copy, no entry is made. The cap is `MAX_POPUP_LANDING_HOSTS` (8,000). The packer has the same rule (`popup_landing_entries`). These are list rules: priority 1, ids 100000 and up.
 - The parser drops ICANN public suffixes and non-public addresses. The merge step (`mergeDomains`, `mergeScoped`) removes never-block hosts.
 - `src/general/filter-options.js` converts filter options to a scope key. The packer uses the same table. An option with no exact DNR equivalent drops the filter.
 
@@ -196,7 +197,7 @@ All keys are in `chrome.storage.local`, but `tabSignals` is in `chrome.storage.s
 
 | Key | Contents | Writer |
 |---|---|---|
-| `settings` | `{ v: 1, enabled, features: { id: bool } }`. Source of truth. | settings page, worker migration |
+| `settings` | `{ v: 2, enabled, features: { id: bool } }`. Source of truth. Version 1 differs in one point: its stored `guardPopups: false` is not kept (the default changed to on in 0.3.15). | settings page, worker migration |
 | `siteOverrides` | `{ host: { enabled?: false, features?: { id: bool } } }`. Source of truth. | popup, settings page |
 | `generalEnabled`, `generalAllowedOrigins` | Legacy mirrors (section 10). Their change starts `applyGeneralState()`. When `settings` exists, no code reads their values. | worker |
 | `threatAllowDomains` | The **Allow this domain** list. | settings page |
@@ -249,7 +250,7 @@ All keys are in `chrome.storage.local`, but `tabSignals` is in `chrome.storage.s
 | `youtubeCosmetic` | main | on | live | yes | `youtube.com` |
 | `kick` | main | on | live | yes | `kick.com` |
 | `guardClipboard` | main | on | live | yes, `keepOnAllow` | ordinary |
-| `guardPopups` | main | off | live | yes | ordinary |
+| `guardPopups` | main | on (since 0.3.15) | live | yes | ordinary |
 | `fakeReplies` | main | on (owner decision 27) | live | yes | ordinary |
 | `adblockWalls` | isolated | on | live | yes | ordinary |
 | `guardMiners` | dnr | on | live | no | ordinary; `available: false` |
@@ -310,7 +311,7 @@ Add a stream host to `STREAM_SITES` and to the three `exclude_matches` lists tog
 - Flags sent: `youtubeWatchdog`, `youtubeCosmetic`, `kick`, `guardClipboard`, `guardPopups`, `fakeReplies`. In the top YouTube frame also `ytTiming` (`ytStartTimes.on`, off by default). `fakeReplies` is true only when `resolve()` gives true for `fakeReplies` and for `network`, and no ancestor frame is a stream site (or an origin that cannot be read; `location.ancestorOrigins`). Packed rule 1 (`allowAllRequests` on the YouTube and Kick frames) allows every request below such a frame. With `fakeReplies` true, the message can have `fakeSkip`: the overlap of `threatAllowDomains` (the user's **Allow this domain** list) with the request hosts of the reply table (a table host under an allowed domain, or an allowed domain under a table host). The list itself never goes to the page. Only the first 1,000 distinct domains of the list count, the same cap as the DNR allow rules (`THREAT_ALLOW_MAX`): a table host allowed after that has no allow rule, so it keeps its fake reply. The script gives no fake reply for a request host under a `fakeSkip` entry. `src/settings/flags.js` reads `threatAllowDomains` only for this, and a change of the key sends the flags again. The table hosts in `src/settings/flags.js` are a generated block (`FAKE-REPLY-HOSTS` markers, `scripts/build-fake-replies.mjs`).
 - Receivers: `src/youtube.js`, `src/kick.js`, `src/guards/clipboard.js`, `src/guards/popups.js`, `src/guards/fake-replies.js`. `src/guards/fake-replies.js` asks for a port only on a page of its reply table.
 - A frame with no host of its own uses the origin of the site that made it.
-- If no port arrives, each page-world feature keeps its built-in default. The pop-up guard default is off. The fake replies are off until the port says on. `ytTiming` (YouTube start times) is off: no record is sent without it. The other defaults are on.
+- If no port arrives, each page-world feature keeps its built-in default. The pop-up guard's built-in value is off until the port says on (the registry default is on since 0.3.15). The fake replies are off until the port says on. `ytTiming` (YouTube start times) is off: no record is sent without it. The other defaults are on.
 - An "off" flag stops the next action. It does not remove a patch.
 - UNVERIFIED: the run order of `document_start` scripts in Chrome. The code handles the two orders.
 
