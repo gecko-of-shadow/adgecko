@@ -157,6 +157,8 @@ deno run --allow-read --allow-write --allow-net=raw.githubusercontent.com script
 
 Without `--commit` it reads the pinned commit again. `--check` changes no file and exits with 1 when the file would change. The script reads the list as JSON and never runs downloaded code. It leaves out hosts where anyone can publish (for example `googleusercontent.com`); the list is in the script and in the file (`removed_user_content`). The other Firefox file, `firefox/rules/script-allow.json`, is kept by hand: check each entry when you change it and set its `checked` date.
 
+`firefox/rules/script-owners-own.json` is kept by hand too: Adgecko's own same-owner groups for sites that Privacy Badger's list does not cover, each with a recorded page load and a proof (`docs/same-owner-pairs-2026-12.md` has the method and the rules). After a move to a newer Privacy Badger commit, run `test/firefox-own-owners.test.js`: it fails for an own group that Privacy Badger's list now has whole (remove that group) and for one that would join two of its groups.
+
 ### Change the uBlock Origin version (scriptlet code)
 
 The sync imports and runs uBlock Origin code from a clone of `gorhill/uBlock`. Thus it runs only one known commit:

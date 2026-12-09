@@ -4,6 +4,24 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## 0.3.27 (2026-12-09)
+
+Firefox, script control in balanced mode: 31 same-owner site groups that Adgecko collected itself, for popular sites that Privacy Badger's list does not cover (the owner's request of 2026-12-09). The Chrome extension behaves as before; script control stays off until the user picks a mode.
+
+Checked: the Deno suite, the release gate and the privacy check. UNVERIFIED: a real Firefox with balanced mode on these sites (the tests use the model of a Firefox background page).
+
+### Added (Firefox only)
+
+- `firefox/rules/script-owners-own.json`: 31 groups of sites of one owner, for example `whatsapp.com` with `whatsapp.net`, `quora.com` with `quoracdn.net`, `homedepot.com` with `thdstatic.com`, `bestbuy.com` with `bbystatic.com`, `lowes.com` with `lowescdn.com`, `rakuten.co.jp` with `r10s.jp`, `bild.de` with `bildstatic.de`, `elmundo.es` with `uecdn.es`. In balanced mode a page of one of these sites now runs the scripts of the owner's other domain without an **Allow** click. Before, the site's own script host was blocked there like a stranger's.
+- Where the groups come from: page loads of the 710 most visited sites (Chrome UX Report) in a Chrome on the owner's PC, with each script and frame request and the names on each host's TLS certificate. A pair is in the list only with a public proof that one owner runs both sites: one certificate that names both (25 groups), a redirect of the second domain to the site (10 groups, 6 of them also with a certificate), or the owner's own page that names the domain (2 groups). The file names the proof and what the page load showed for each group. Record: `docs/same-owner-pairs-2026-12.md`.
+- Not a source: Disconnect's entity list and lists made from it (CC BY-NC-SA 4.0, which a GPLv3 add-on cannot ship), also not as a checklist. Registration records were tried and name no owner for nearly every domain.
+- A group that names a site of a Privacy Badger group joins that group (`uecdn.es` also works on `marca.com`). The filter lists still come first: a same-owner allow never lifts a list block.
+- `test/firefox-own-owners.test.js`: each entry is a whole site with a recorded page load and a proof; no host where anyone can put a file, no shared delivery network, no library CDN; nothing that Privacy Badger's list already has; and balanced mode uses the groups both ways and still blocks a stranger's script.
+
+### Not added
+
+- About 45 pairs where the second domain looks like the site's own and no proof was found (`spotify.com` with `spotifycdn.com`, `temu.com` with `kwcdn.com`, `zalando.de` with `ztat.net` and others). They stay blocked in balanced mode until the user allows them. The list and the reasons: `docs/same-owner-pairs-2026-12.md`, section 5.
+
 ## 0.3.25 (2026-12-09)
 
 Firefox: the browser no longer stops after the add-on is installed (the owner's report of 2026-12-09: Firefox froze right after the install of the signed 0.3.22). The Chrome extension behaves as before. This version replaces the Firefox builds of 0.3.22 and 0.3.24: 0.3.24 was a Chrome change and its Firefox build has the same fault as 0.3.22. (There is no 0.3.23.)
