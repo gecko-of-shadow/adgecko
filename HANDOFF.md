@@ -1,6 +1,6 @@
 # Handoff
 
-Last update: 2026-12-09, review session (fixes after an outside review of 0.3.27; release 0.3.29). The paragraphs below are older.
+Last update: 2026-12-09, review session (fixes after an outside review of 0.3.27, and the owner's three follow-ups; release 0.3.29). The paragraphs below are older.
 
 ## Review session (2026-12-09): nine findings of an outside review, all reproduced and fixed; release 0.3.29
 
@@ -10,7 +10,13 @@ Last update: 2026-12-09, review session (fixes after an outside review of 0.3.27
 - **Tests:** `test/fixtures/python-bin.mjs` in place of the bare `python3` (Windows), `test/release-tooling.test.js` loads without `bash`. List of new test files: `CHANGELOG.md`, 0.3.29.
 - **Checked:** the Deno suite, the release gate, the privacy check.
 - **Not checked:** a real Firefox, a real Chrome, the suite on Windows (all UNVERIFIED). What Firefox reports as `originUrl` and `documentUrl` for a request from an `about:srcdoc` or `data:` frame is not known; the fix is safe in both cases.
-- **Not done, for the owner:** `TODO.md`, section 2, decision 48 (package size, the threat snapshot, Chrome's list data in `storage.local`, old draft pull requests).
+- **Follow-ups, approved by the owner on 2026-12-09 (decision 48):**
+  - Chrome's parsed lists are in an IndexedDB database (`src/general/list-store.js`, `GeneralListStore`), with a one-time move at the start of the worker. Measured in Chromium 158 with `scripts/chrome-storage-probe.mjs` (12 pages, 3 of 9 lists reachable): `storage.local` 5.05 MB to 1.05 MB, longest stop of a page in a refresh 332 ms to 15 ms, the update from 0.3.28 moved its 3 lists (`CHANGELOG.md`, 0.3.29). The probe found that the move did not start without a list read; fixed.
+  - `src/rules/threat-snapshot.json` is not packed (`NOT_PACKED` in `scripts/lib/package_files.py`; the gate's required list and comment changed with the owner's approval). Package 10,243,884 bytes. The file stays in the repository.
+  - The essential hosts (pull request 63) are merged into this release; its side-session note is below.
+  - Pull request 51 is closed (replaced by vaft 68.19.1 in 0.3.11). The Android drafts 18, 19, 28 and 29 are open: nothing replaced them, the owner decides.
+- **Not checked for the follow-ups:** the owner's Chrome (UNVERIFIED), a refresh with all 9 lists, the update of a profile whose `storage.local` is near its 10 MB limit.
+- **Possible next step:** the hide rules (`cos` keys, about 1 MB) are still in `storage.local` in Chrome; the Firefox build reads them by message since 0.3.25.
 - **Next:** `TODO.md`, section F, item 10.
 
 Last update: 2026-12-09, Firefox thread (pop-ups in the Firefox build; release 0.3.28). The paragraphs below are older.

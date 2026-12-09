@@ -158,6 +158,23 @@ Deno.test("worker with a database: the lists an older version kept in storage.lo
   assert(w.warnings.length === 0, "no warning: " + w.warnings.join(" | "));
 });
 
+// Found with scripts/chrome-storage-probe.mjs in Chromium: an updated worker
+// that got no message and whose refresh found every list unchanged never
+// asked for a list, so the old lists stayed in storage.local.
+Deno.test("worker with a database: the move runs at the start of the worker, with no message and no refresh", async () => {
+  const w0 = loadWorker({ store: BASE, listFetch: listFetch([]), captureWarnings: true });
+  await settle(50);
+  assert((await w0.send(UPDATE)).ok, "the older version's refresh");
+  assert(listKeysIn(w0.store).length === NAMES.length, "its lists are in storage.local");
+  const db = {};
+  const log = [];
+  const w = loadWorker({ store: w0.store, indexedDB: fakeIndexedDB(db), listFetch: listFetch(log), captureWarnings: true });
+  for (let i = 0; i < 60 && listKeysIn(w.store).length; i++) await settle(50);
+  assert(listKeysIn(w.store).length === 0, "storage.local has no list key left: " + listKeysIn(w.store).length);
+  assert(inDb(db, NAMES[0]) !== undefined, "the list is in the database");
+  assert(log.length === 0, "nothing was downloaded: " + log.length);
+});
+
 Deno.test("worker whose database does not open: the lists stay in storage.local, as before", async () => {
   const w = loadWorker({ store: BASE, indexedDB: fakeIndexedDB({ failOpen: true }), listFetch: listFetch([]), captureWarnings: true });
   const store = w.store;

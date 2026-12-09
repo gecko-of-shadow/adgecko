@@ -807,6 +807,11 @@ async function listStore() {
     return null;
   }
 }
+// The move of an older version's lists starts with the worker. It must not
+// wait for the first read of a list: a worker that gets no message and whose
+// refresh finds every list unchanged never reads one (seen in Chromium with
+// scripts/chrome-storage-probe.mjs).
+listStore();
 const isQuotaError = (e) => /quota/i.test(String(e && e.message || e));
 // One read, write or clean-up of list payloads at a time. A write has both
 // keys of a list in storage for a moment (new copy written, other copy not

@@ -108,6 +108,7 @@ Remote module: four test files import `jsr:@std/assert@1`. Deno must download it
 | `scripts/chrome-smoke.mjs` | Node.js, Chrome for Testing | Smoke test of the unpacked extension in a headless browser, with a local server for every host. Not in CI. | No |
 | `scripts/chrome-live.mjs` | Node.js, Chrome for Testing | Run of the unpacked extension on live sites, next to a baseline browser. Not in CI. | Yes |
 | `scripts/walls-live-harness.js` | A Playwright session with a `page` object | Live survey for the wall remover: opens news sites with the packed blocks and the wall part of `src/cosmetic.js` copied into the pages, and reports walls, scroll locks and what the script changed. One function expression, read as text and evaluated by the caller. Not in CI. | No |
+| `scripts/chrome-storage-probe.mjs` | Node.js 22, Chrome for Testing | A measurement, not a check: where the build keeps its downloaded lists and how long a list refresh stops the open pages, for an older build and then the newer one on the same profile. Not in CI. | Yes |
 | `scripts/dnr-probe.mjs` | Node.js, Chrome for Testing | Asks the browser's own rule matcher which rule decides each request of `test/fixtures/dnr-corpus.json`. Not in CI. | Yes (the extension downloads the lists); no with `--wait-dynamic-ms 0` |
 | `scripts/stand-in-probe.mjs` | Node.js 22, Chrome for Testing | Measurement for Part B of `docs/proposals/stand-ins.md` (PR 5). Loads changed copies of the extension from the OS temp folder. Pure parts: `scripts/lib/stand-in-probe-core.mjs`. | No (local server only) |
 

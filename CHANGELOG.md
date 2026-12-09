@@ -6,9 +6,9 @@ Dates in this file are the owner's local date (UTC-6). The dates stored on packe
 
 ## 0.3.29 (2026-12-09)
 
-Fixes after an outside review of 0.3.27 (the owner pasted it on 2026-12-09). Each claim of the review was first reproduced as a failing test against the code; all nine reproduced. Most are in the Firefox build. The Chrome extension changes in three places: the frame message of the wall remover, the Twitch catch-up, and the tests.
+Fixes after an outside review of 0.3.27 (the owner pasted it on 2026-12-09), and the three follow-ups that the owner approved the same day: the Chrome extension keeps its downloaded lists in a database, the unused threat snapshot leaves the package, and the essential hosts (a draft since 2026-12-08) are in. Each claim of the review was first reproduced as a failing test against the code; all nine reproduced. Most of the fixes are in the Firefox build.
 
-Checked: the Deno suite, the release gate and the privacy check. UNVERIFIED: a real Firefox and a real Chrome (the tests use models of the browsers), and the test suite on Windows (it ran on Linux only).
+Checked: the Deno suite, the release gate and the privacy check. Measured in Chromium 158 in the cloud test machine (not the owner's Chrome): the list store, see below. UNVERIFIED: a real Firefox and the owner's Chrome (the other tests use models of the browsers), and the test suite on Windows (it ran on Linux only).
 
 ### Fixed (Firefox only)
 
@@ -33,11 +33,46 @@ Checked: the Deno suite, the release gate and the privacy check. UNVERIFIED: a r
 ### Tests
 
 - Windows: six test files started Python by the name `python3`, which is a Microsoft Store stub on Windows 11. They take the command from `test/fixtures/python-bin.mjs` now (`py -3`, `python`, `python3`). `test/release-tooling.test.js` loads when `bash` is not on PATH, so its pure-Deno tests run.
+- New `test/essential-never-block.test.js` (7 tests): the form of each entry; no public suffix, no overlap, no whole company domain without a reason; the same list in the packer, the generated file, the list refresh and the threat tier; lookalikes and the tracker hosts stay blockable; no shipped block rule names an entry; a bad entry stops the packer.
+- New `test/list-store.test.js` (the store, the one-time move, the worker with and without a database) and `test/threat-snapshot-package.test.js` (the package list, a worker without the file).
 - New: `test/firefox-script-choices.test.js`, `test/firefox-start-wait.test.js`, `test/firefox-cosmetic-read.test.js`, `test/firefox-noscript.test.js`, `test/firefox-sign-workflow.test.js`, `test/python-bin.test.js`, and one test in `test/twitch-break-pool.test.js`.
 
-### Not changed (reported to the owner)
+### Changed (Chrome): the downloaded lists are kept in a database, not in `storage.local`
 
-- The package size (about 0.23 MB below the gate's 11 MB limit), the packaged threat snapshot (0.54 MB, read only by the dormant feed), the worker's list data in `storage.local` in Chrome, and the old draft pull requests. These need the owner's decision.
+- Why. The parsed lists are megabytes (about 9 MB after a full refresh), `chrome.storage.local` holds 10 MB, and the browser sends each change of that storage to every open page in which a script of the extension listens for setting changes. The Firefox build moved its lists in 0.3.25 for that reason (there it froze the browser). In Chrome the cost was a short stop of the open pages at each list refresh.
+- What. The worker keeps the parsed lists in a database of the extension (IndexedDB, `adgecko-lists`; new file `src/general/list-store.js`). What an older version stored is moved one time at the start of the worker, one list at a time, and then removed from `storage.local`. No list is downloaded again for it. When the database does not open, the lists stay in `storage.local` as before. No new permission. The settings, the allowed sites and the hide rules stay where they were.
+- Measured with `scripts/chrome-storage-probe.mjs` (new) in Chromium 158, a new profile, 12 open pages of 4 documents each, the real list refresh. Only 3 of the 9 lists could be downloaded there (the test machine's network refuses the other list hosts), so the full numbers are larger:
+
+| Build | `storage.local` after the refresh | Lists in `storage.local` | Longest stop of an open page in the refresh |
+|---|---|---|---|
+| 0.3.28 | 5,053,949 bytes | 4,007,673 bytes | 332 ms |
+| 0.3.29, new install | 1,046,276 bytes | 0 | 15 ms |
+| 0.3.29, updated from 0.3.28 | 1,046,293 bytes | 0 (3 lists moved) | 19 ms while the lists moved |
+
+- The measurement found a fault of the first build of this change, fixed before the release: the move only ran when a list was read, and an updated worker with unchanged lists never read one. The move now starts with the worker (`test/list-store.test.js`).
+- Not moved: the hide rules (the `cos` keys, about 1 MB in the table above). The page scripts read them from `storage.local` directly in Chrome.
+- UNVERIFIED in the owner's Chrome, and with all 9 lists.
+
+### Changed: the package no longer has the unused threat snapshot
+
+- `src/rules/threat-snapshot.json` (537,624 bytes) is read only by the signed threat feed, which has no feed address and no key in this build and does nothing. The file stays in the repository and the packer still writes it; `scripts/lib/package_files.py` leaves it out of the package (`NOT_PACKED`), and the gate no longer asks for it. The package is 10,243,884 bytes (was 10.77 MB; the gate's limit stays 11,000,000).
+- The worker asks whether the file is there before it uses it. Without it the feed applies no snapshot rule and says so in its status; the threat tier itself (the `threat` ruleset and the rules of the downloaded lists) does not use the file and blocks as before.
+- When the feed is set up, take the file out of `NOT_PACKED` again (`docs/feed-setup.md`).
+
+### Added: essential hosts
+
+- Essential hosts (the owner's decision of 2026-12-08): 24 hosts that payment forms, sign-in pages, captcha widgets and code libraries load from can no longer become a block rule, with each of their subdomains. The list is the new key `essential` in `src/rules/never-block-captcha.json`: 3 captcha hosts (`challenges.cloudflare.com`, `recaptcha.net`, `arkoselabs.com`), 14 payment hosts (Stripe, PayPal, Braintree, Square, Plaid), 5 sign-in hosts (Google, Microsoft) and 2 code-library hosts (`cdn.jsdelivr.net`, `unpkg.com`). Each entry has a vendor page that names the host as its source.
+  - The packer (`is_never_block`) and the list refresh (`isNeverBlock`) drop a list line that names an entry. The threat tier (`protectedReason`) refuses an entry, a host below it and a parent of it.
+  - No allow rule is added and no priority changes. The packed rule files are the same: on 2026-12-08 no shipped rule named one of the 24 hosts. The list is a guard against a wrong line in an upstream list.
+  - The entries are exact function hosts. The tracker hosts of the same companies (`r.stripe.com`, `t.paypal.com`, `c.paypal.com`) stay blocked.
+  - `src/general/never-block-captcha.js` (generated) now also carries `ESSENTIAL`. `src/general/update.js` and `src/threat/protected-hosts.js` do not load without it.
+  - UNVERIFIED in Chrome.
+- Not part of this change: no list of trusted websites (banks, government), and the blocked anti-fraud and anti-bot hosts (ThreatMetrix, iovation, Sift, Signifyd, Forter, Riskified, PerimeterX, DataDome) stay blocked.
+
+### Pull requests
+
+- Closed: #51 (a draft of the Twitch script vaft 37.0.0; 0.3.11 took vaft 68.19.1). #63 (the essential hosts) is in this release.
+- Left open: #18, #19, #28 and #29 (the Android app "Adgecko Shield": plan, milestone 1, DoH, icon). Nothing replaced them; whether to go on with them or close them is the owner's choice.
 
 ## 0.3.28 (2026-12-09)
 

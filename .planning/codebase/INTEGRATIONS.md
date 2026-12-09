@@ -129,7 +129,7 @@ Design when the feed is configured (from the code and the tests):
 | Soft kill | A feed with `killFeed: true` removes the feed rules. A later feed with a larger serial can add rules again. |
 | Rollback | A document with a larger `serial`, an empty `dnr` and `rollbackTo`. The client keeps two verified files in `feedCache`. |
 | Local pause | The key `feedPaused` removes the feed rules in this browser only. |
-| Worker start | `applyCached()` puts the rules back from the verified cache, or from `src/rules/threat-snapshot.json` if the threat tier is on. A worker wake with the correct rules in place writes nothing. |
+| Worker start | `applyCached()` puts the rules back from the verified cache, or from `src/rules/threat-snapshot.json` if the threat tier is on and the file is in the package (it is not since 0.3.29). A worker wake with the correct rules in place writes nothing. |
 | Cache write failure | The client puts back the rules of the saved file. |
 
 Tools: `scripts/feed-keygen.mjs` makes a key pair and refuses an output path in the repository. `scripts/feed-sign.mjs` signs a file after the schema checks, and refuses a feed whose `notAfter` is in the past. The two tools have no network permission.

@@ -171,7 +171,7 @@ The engine is `src/general/update.js` (`GeneralAdblockUpdate`, alias `GU`). It c
 4. `shouldRun` applies the throttle. A manual run always runs.
 5. The engine removes the data of retired lists.
 6. For each source in `SOURCES` that is due: download, then `parseEntriesFull()`, then `checkListChange()`. A rejected list keeps its last good copy.
-7. Storage: `listData:<name>` gets the parsed payload. `listState` gets the small metadata. The worker can also read a gzip-compressed copy under `listData:z:<name>`, but this build does not write it (section 9, "Packed list payloads").
+7. Storage: `listData:<name>` gets the parsed payload, in the list store (the IndexedDB database `adgecko-lists`, `src/general/list-store.js`, since 0.3.29; `chrome.storage.local` only when the database does not open). `listState` gets the small metadata. The worker can also read a gzip-compressed copy under `listData:z:<name>`, but this build does not write it (section 9, "Packed list payloads").
 8. If all `cosmetic: true` sources have a parsed copy: `mergeCosmetic()`, then `writeCosmetic()` writes the hide-rule keys.
 9. `swap()` runs in one `dnrExclusive` section. `crossListRules()` applies `$badfilter` cancels and unconditional exceptions across all lists. One `updateDynamicRules` call removes the `isOurRule` ids and adds the new rules and the kept rules.
 10. `applyThreatRules()` rebuilds the threat range in a second call.
@@ -203,7 +203,7 @@ All keys are in `chrome.storage.local`, but `tabSignals` is in `chrome.storage.s
 | `generalEnabled`, `generalAllowedOrigins` | Legacy mirrors (section 10). Their change starts `applyGeneralState()`. When `settings` exists, no code reads their values. | worker |
 | `threatAllowDomains` | The **Allow this domain** list. | settings page |
 | `listState` | Small run metadata: lists, times, counts, errors, threat state. | worker |
-| `listData:<list>` | Parsed payload of one list, plain. | worker |
+| `listData:<list>` | Parsed payload of one list, plain. Since 0.3.29 a key of the IndexedDB database `adgecko-lists` (`GeneralListStore`, `src/general/list-store.js`), not of `storage.local`. The worker starts the store at its start; the store moves what an older version left in `storage.local`, one list at a time, and removes it there. In `storage.local` only when the database does not open. Rule: nothing large in `storage.local`. Measured in Chromium: `CHANGELOG.md`, 0.3.29. | worker |
 | (Firefox build) | The Firefox build keeps `listData:<list>`, the hide-rule keys (all `cos` keys but `cosMeta`; `GeckoCosStore`) and its dynamic rules in an IndexedDB database of the background page, not in `storage.local` (`GeckoListStore`, `docs/firefox.md` section 4). Firefox sends each `storage.local` change to every document with a content script that listens; keep large values out of it. | worker |
 | `listData:z:<list>` | The same payload gzip-compressed as base64 text, `{ z: "gzip-b64", d }`. This build reads and removes it but does not write it. See "Packed list payloads" below. | worker (a later build) |
 | `generalListRefresh` | Old single key. The worker migrates it one time, then removes it. | worker |

@@ -23,6 +23,10 @@ signs, by hand or automatically (D-7). The scripts below work for either.
   keeps the last two verified files for rollback.
 - On browser start and after an update it re-applies the saved file (if not
   expired), otherwise the packed snapshot `src/rules/threat-snapshot.json`.
+  Since 0.3.29 the release package does not have that file (the feed is not
+  set up): to ship it again, take it out of `NOT_PACKED` in
+  `scripts/lib/package_files.py` and add it to the required files of the gate.
+  Without the file no snapshot rule is applied.
   The snapshot is the packed threat list, so it is not used when the user
   switched off "Block known malware hosts" (then no feed rules until a valid
   file arrives). A worker wake with the right rules in place changes nothing.

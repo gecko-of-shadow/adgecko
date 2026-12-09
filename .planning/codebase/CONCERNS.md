@@ -51,6 +51,7 @@ Section 5 lists items that were checked and are not a concern now.
 - **Measured again** on 2026-12-07, with the vaft stream script (316,646 bytes; the file before it was 51,556 bytes): the derived list has 66 files and 8,116,018 bytes. The cap in the gate is now 8,500,000 bytes (headroom 383,982). This is the third increase of the cap.
 - **Measured again** on 2026-12-08, with the URL rules (owner decision 45): the derived list has 66 files and 10,306,742 bytes. The cap in the gate is now 11,000,000 bytes. This is the fourth increase of the cap. `src/rules/general-network.json` is 7,276,301 bytes: about 2.4 MB of URL rules, and the hosts-list sites as third-party entries; the pack leaves out 12,311 whole-domain entries that a parent entry covers.
 - **Measured again** on 2026-12-08 for 0.3.21, with HaGeZi Fake in the threat tier (owner decision 47; threat-only, so its hosts are packed in `threat-network.json` and `threat-snapshot.json` but not in the list rules): 66 files and 10,757,369 bytes, headroom 242,631 to the 11,000,000 cap. `threat-network.json` is 590,692 bytes and `threat-snapshot.json` 537,624 bytes (26,062 hosts). The pack also added the 1,106 ad landing page entries of 0.3.15 to the list rules.
+- **Measured again** on 2026-12-09 for 0.3.29 (owner decision 48): `threat-snapshot.json` is no longer packed and `src/general/list-store.js` is new: 66 files and 10,243,884 bytes, headroom 756,116 to the 11,000,000 cap.
 - **Evidence.** Before 0.3.13, `src/rules/general-network.json` was 5,168,730 bytes. `src/rules/threat-snapshot.json` (333,354 bytes) is used only when the feed is configured (M8). The gate comments record that the cap was increased two times.
 - **Impact.** The next list repack can make the gate fail. A cap that moves with each release does not catch a runaway pack.
 - **Action.** RESOLVED on 2026-11-20 (owner decision): `src/rules/cosmetic-sample.json` (172,666 bytes, no reader) is deleted. The packer does not write it, and it is not in the package list or in the gate. OPEN: make a decision about the snapshot. Then set the cap from the measured size plus a fixed margin.
@@ -173,7 +174,7 @@ Five manifest entries run in the MAIN world. The page can see and change the sam
 ### M8. The signed feed is dormant, but its code and data ship
 
 - `FEED_ORIGIN` and the key tables are empty. The client returns "dormant" before a fetch. Two decisions are open (D-1, D-7).
-- The seven files in `src/feed/` and `src/rules/threat-snapshot.json` (333,354 bytes) are in the package. The feature `threatFeed` is in the registry, thus the settings page shows a control for a function that does nothing (UNVERIFIED effect).
+- The seven files in `src/feed/` are in the package. `src/rules/threat-snapshot.json` is not, since 0.3.29: when the feed is set up, take it out of `NOT_PACKED` in `scripts/lib/package_files.py` and put it back into the gate's list of required files. The feature `threatFeed` is in the registry, thus the settings page shows a control for a function that does nothing (UNVERIFIED effect).
 - **Action.** Make the owner decisions, or record that the feed stays off. If it stays off, think about removal of the snapshot from the package (H2).
 
 ### M9. Public-suffix data and hand-kept platform lists have no refresh schedule

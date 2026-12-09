@@ -27,7 +27,8 @@
 // the lists in storage.local as before.
 //
 // No chrome.* call here: the worker gives the storage functions (env).
-// UNVERIFIED in Chrome: all of this file. Test: test/list-store.test.js.
+// Measured in Chromium 158 with scripts/chrome-storage-probe.mjs (CHANGELOG.md,
+// 0.3.29). UNVERIFIED in the owner's Chrome. Test: test/list-store.test.js.
 (function (root) {
   const DB_NAME = "adgecko-lists";
   const DB_STORE = "kv";

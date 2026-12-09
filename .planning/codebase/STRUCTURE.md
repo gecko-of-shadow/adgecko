@@ -49,6 +49,7 @@ The column "Context" uses these words: SW (service worker), CS-n (content script
 |---|---|---|
 | `update.js` | SW | List refresh engine: sources, download, parse, dynamic DNR rules (`GeneralAdblockUpdate`). |
 | `filter-options.js` | SW | Converts filter options to DNR conditions (`GeneralFilterOptions`). The packer and `scripts/build-threat-rules.mjs` use it too. |
+| `list-store.js` | SW | The worker's store for the parsed lists: an IndexedDB database in place of `storage.local`, with the one-time move of an older version's lists (`GeneralListStore`). No `chrome.` call. |
 | `cosmetic-parse.js` | SW, CS-7 | Parses hide rules and builds page CSS (`GeneralCosmeticParse`). `scripts/pack-cosmetic.mjs` uses it too. |
 | `never-block-captcha.js` | SW | Generated. Captcha host suffixes that no tier can block, and the essential hosts (`ESSENTIAL`) that the list tier and the threat tier cannot block. |
 
@@ -85,7 +86,7 @@ Do not read the large JSON files in full. `general-network.json` has 5,168,730 b
 | `general-network.json` | DNR (`general`), FETCH | Static list block rules and the stream-site allow rules. |
 | `threat-network.json` | DNR (`threat`), FETCH | Static threat block rules. |
 | `ubo-youtube-network.json` | DNR (`ubo-youtube`) | Generated. YouTube rules from the uBlock Origin filters. |
-| `threat-snapshot.json` | FETCH | Threat host snapshot in feed format. Used only when the feed is configured. |
+| `threat-snapshot.json` | Not in the package since 0.3.29 (`NOT_PACKED` in `scripts/lib/package_files.py`) | Threat host snapshot in feed format. Used only when the feed is configured; the worker asks whether the file is there (`snapshotPacked()`). |
 | `cosmetic-rules.json` | FETCH | Bundled hide rules. |
 | `packed-cross.json` | FETCH | Cross-list exception and cancel data. |
 | `dnr-merge-meta.json` | FETCH | Rule counts and id ranges of the merge. |
