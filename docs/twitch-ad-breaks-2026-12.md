@@ -129,3 +129,30 @@ On 2026-12-08 the owner gave a research report that was made from public sources
 - It says that the segment files of a playlist can no longer be fetched about 30 s after the playlist was read. The pool shows one playlist for 26 s at most (17 s were tested here).
 - It names a risk that was not seen here: Twitch can refuse a token request that has no integrity or device header. The pool's requests have none, and none was refused on 2026-12-08. If Twitch starts to refuse them, the pool stays empty and the vendored script works alone.
 - A lead that is not checked: the Twitch page is said to ask for a `picture-by-picture` master playlist 3 to 14 s before most midrolls. That would be a warning. It cannot fill a pool (a session must be left alone for about 10 s), but it could tell when not to read a session.
+
+## 9. After a covered break: audio and video, and the distance to live (2026-12-09)
+
+The owner reported sound out of step with the picture after one to two hours of watching. Measured in the test browser on the owner's PC, not signed in, with the code of 0.3.22 (one window with the pool, one with the pool off, side by side, 64 minutes, 5 breaks, 3 of them covered by the pool without a player reload).
+
+- Twitch's player puts its video into the page in its own worker (one buffer for sound and picture together). The measurement read the time stamps of each piece of sound and picture that the player gave to the buffer.
+- **Sound and picture.** After every covered break the sound and picture pieces had the same time stamps relative to each other as before (the closest pair 25 to 26 ms apart all the time). So the pool does not move sound against picture. The drift that the owner saw is not shown here. Dropped frames: 0.8 %.
+- **Distance to live.** Before a break the player played about 1 to 2 s behind the newest video it had. After a covered break it played about 7 to 8 s behind, and it stayed there. In the break each prepared session brings video for about 10 s at once, and the player keeps that much in hand; at the start of a break the first read brings nothing new, and the picture stands still for a moment. After the break Twitch's player did not catch up by itself. It only played at 1.03x for short moments.
+- **Twitch's player puts the speed back.** A speed set on the page's video (`playbackRate`) was set back to Twitch's own at once. So a plain change of the speed does not work; the vendored script's own speed-up after its reloads is undone the same way.
+
+### The catch-up (0.3.24)
+
+- At the end of a break that the pool covered, the pool's worker tells the page (a `BroadcastChannel` with a random name for each page, only the message `{covered: true, at}`). 6 s later the page part looks at the playing video. It compares the distance to the newest video with the median distance of the minute before the break (taken once a second while the speed is 1). If the video is at least 1.5 s farther behind than before, it plays at 1.1x until the distance before the break (at least 1.5 s) plus 0.5 s is back, for 2 minutes at most.
+- No seek, so no jump in the picture. 1.1x is what the vendored script uses after its reloads too.
+- While it runs, the video has its own `playbackRate` property: reading gives the real speed, and a speed that Twitch's player sets is kept aside. At the end the property is removed and Twitch's last speed is set (1 if it was 1.1). A pause, a stall (`readyState` below 3), a speed that someone set past the hold, and the time limit each end it at once with the normal speed. A speed below 1 or of 1.1 and more at the start (a speed the viewer chose) is left alone.
+- Not after a break that the vendored script handled (it reloads the player itself), and not when the pool is off.
+
+### With the real player (final code, 2026-12-09, one channel)
+
+| Break | Covered by the pool | Catch-up |
+|---|---|---|
+| A, 222 s | 20 sessions | 6.2 s farther behind than before the break; 1.1x for 35 s, from 8.6 to 5.8 s behind the newest video. Then the newest video moved about 10 s ahead at once (a gap in the time stamps after the switch back to the player's own stream), the player jumped over the gap by itself, the video was not ready to play for a moment (seen only in samples each 2 s), and the catch-up ended there, as it should. Whether the same gap comes without the catch-up was not measured (the side-by-side test above saw the time stamps move back 10 to 12 s at the end of a covered break). Afterwards the player stayed about 5 s behind, at normal speed, and Twitch's player did not change it. |
+| B, 206 s | 20 sessions | 3.0 s farther behind than before (the 5 s after break A was the new "before"); 1.1x for 30 s, from 8.6 to 5.6 s behind, smooth: no waiting, no seek, `readyState` 4 all the time. Then normal speed, stable. |
+
+- Twitch's player tried to set its own speed during both runs; the hold kept 1.1x, and at the end Twitch had its speed back (1.03x bursts and 1x afterwards, as before).
+- Dropped frames over the 40 minutes: 1.3 %.
+- Limits: one channel, two breaks, not signed in, not the installed build (UNVERIFIED). The catch-up brings back the distance from before the break, not always the 1 to 2 s of a fresh channel: when the player's own jump leaves it farther behind, that is the new normal for the next break.

@@ -740,6 +740,15 @@ async function unpackListData(stored) {
   }
 }
 const listDataKeys = (n) => [LIST_DATA_Z_PREFIX + n, LIST_DATA_PREFIX + n];
+// A build can keep the list payloads in a store of its own: an object
+// GeckoListStore with get(names), set(name, payload), remove(names) and
+// present(names), each a promise. The Firefox build has one
+// (firefox/src/platform.js, IndexedDB of the background page): Firefox sends
+// each storage.local change, with the old and the new value, to every open
+// document where a content script listens, so megabytes written there cost
+// every tab. Without the object (the Chrome build) the payloads stay in
+// chrome.storage.local, as before.
+const LIST_STORE = typeof globalThis !== "undefined" && globalThis.GeckoListStore ? globalThis.GeckoListStore : null;
 const isQuotaError = (e) => /quota/i.test(String(e && e.message || e));
 // One read, write or clean-up of list payloads at a time. A write has both
 // keys of a list in storage for a moment (new copy written, other copy not
@@ -809,6 +818,7 @@ function listDeps() {
     setState: setListState,
     getListData: (names) => listDataExclusive(async () => {
       await storageReady();
+      if (LIST_STORE) return (await LIST_STORE.get(names)) || {};
       const got = await localGet([].concat(...names.map(listDataKeys)));
       const out = {};
       const drop = [];
@@ -849,6 +859,15 @@ function listDeps() {
     // the list, localSet records it for the popup).
     setListData: (name, payload) => listDataExclusive(async () => {
       await storageReady();
+      if (LIST_STORE) {
+        try {
+          await LIST_STORE.set(name, payload);
+        } catch (e) {
+          recordWriteError(e, [LIST_DATA_PREFIX + name]);
+          throw e;
+        }
+        return;
+      }
       const packed = LIST_DATA_PACKED_WRITES ? await packListData(payload) : null;
       const key = (packed ? LIST_DATA_Z_PREFIX : LIST_DATA_PREFIX) + name;
       const other = (packed ? LIST_DATA_PREFIX : LIST_DATA_Z_PREFIX) + name;
@@ -870,11 +889,13 @@ function listDeps() {
     }),
     removeListData: async (names) => {
       await storageReady();
+      if (LIST_STORE) return void (await LIST_STORE.remove(names));
       await localRemove([].concat(...names.map(listDataKeys)));
     },
     // Size only, so checking for a payload does not read megabytes.
     listDataPresent: async (names) => {
       await storageReady();
+      if (LIST_STORE) return (await LIST_STORE.present(names)) || [];
       const local = chrome.storage.local;
       if (typeof local.getBytesInUse !== "function") {
         const got = await localGet([].concat(...names.map(listDataKeys)));
@@ -938,12 +959,53 @@ function bundledCosmeticMeta(bundled) {
   return meta;
 }
 
-// cosMeta and the key index (cosKeys). A read error gives {} (as before).
-function readCosmeticState() {
-  return new Promise((resolve) => chrome.storage.local.get([CP.KEY_META, CP.KEY_INDEX], (s) => {
+// The hide-rule keys (cosG, cosGF, cosKeys, cosS:<site>, ...: some 8,600 keys)
+// can live in a store of the build, like the list payloads above: an object
+// GeckoCosStore with get(keys), set(items) and remove(keys), each a promise.
+// The Firefox build has one (firefox/src/platform.js), and its content script
+// asks the background page for the keys of its page. cosMeta stays in
+// chrome.storage.local in every build: it is small, and its change tells the
+// content scripts to read again. Without the object (the Chrome build) every
+// key is in chrome.storage.local, as before.
+const COS_STORE = typeof globalThis !== "undefined" && globalThis.GeckoCosStore ? globalThis.GeckoCosStore : null;
+// A read error gives {} (as before).
+function cosGet(keys) {
+  const raw = (list) => new Promise((resolve) => chrome.storage.local.get(list, (s) => {
     void chrome.runtime.lastError;
     resolve(s || {});
   }));
+  if (!COS_STORE) return raw(keys);
+  const small = keys.filter((k) => k === CP.KEY_META);
+  const big = keys.filter((k) => k !== CP.KEY_META);
+  return Promise.all([small.length ? raw(small) : {}, big.length ? COS_STORE.get(big).catch(() => ({})) : {}])
+    .then(([a, b]) => Object.assign({}, b || {}, a));
+}
+async function cosSet(items) {
+  if (!COS_STORE) return localSet(items);
+  const big = Object.assign({}, items);
+  delete big[CP.KEY_META];
+  if (Object.keys(big).length) {
+    try {
+      await COS_STORE.set(big);
+    } catch (e) {
+      recordWriteError(e, Object.keys(big));
+      throw e;
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(items, CP.KEY_META)) await localSet({ [CP.KEY_META]: items[CP.KEY_META] });
+  return undefined;
+}
+async function cosRemove(keys) {
+  if (!COS_STORE) return localRemove(keys);
+  const big = keys.filter((k) => k !== CP.KEY_META);
+  if (big.length) await COS_STORE.remove(big);
+  if (big.length !== keys.length) await localRemove([CP.KEY_META]);
+  return undefined;
+}
+
+// cosMeta and the key index (cosKeys).
+function readCosmeticState() {
+  return cosGet([CP.KEY_META, CP.KEY_INDEX]);
 }
 
 // Every stored cosmetic key: cosKeys, plus cosMeta.keys from an install
@@ -977,11 +1039,11 @@ async function writeCosmetic(data, meta) {
   // between these writes cannot orphan them. cosMeta goes after every rule
   // key (it is the content script's gate and change trigger).
   if (stale.length) items[CP.KEY_INDEX] = index.concat(stale);
-  await localSet(items);
-  await localSet({ [CP.KEY_META]: metaItem });
+  await cosSet(items);
+  await cosSet({ [CP.KEY_META]: metaItem });
   if (stale.length) {
-    await localRemove(stale);
-    await localSet({ [CP.KEY_INDEX]: index });
+    await cosRemove(stale);
+    await cosSet({ [CP.KEY_INDEX]: index });
   }
 }
 
@@ -1012,7 +1074,7 @@ async function ensureCosmeticNow() {
     // Migration, added in 0.3.5: delete when upgrades from 0.3.4 or older are
     // no longer supported.
     if (meta && Array.isArray(meta.keys)) {
-      await localSet({ [CP.KEY_INDEX]: cosmeticIndexOf(state) });
+      await cosSet({ [CP.KEY_INDEX]: cosmeticIndexOf(state) });
       meta = Object.assign({}, meta);
       delete meta.keys;
       metaDirty = true;
@@ -1030,14 +1092,11 @@ async function ensureCosmeticNow() {
     // without fetching the bundle or the lists. readCosmeticState only loads
     // cosMeta and the index, so the index tells us whether the key exists.
     if (CP.frameGenericList && !cosmeticIndexOf(state).includes(CP.KEY_GENERIC_FRAME)) {
-      const extra = await new Promise((resolve) => chrome.storage.local.get([CP.KEY_GENERIC, CP.KEY_GENERIC_FRAME], (s) => {
-        void chrome.runtime.lastError;
-        resolve(s || {});
-      }));
+      const extra = await cosGet([CP.KEY_GENERIC, CP.KEY_GENERIC_FRAME]);
       if (typeof extra[CP.KEY_GENERIC] === "string" && extra[CP.KEY_GENERIC_FRAME] == null) {
         const frame = CP.frameGenericList(extra[CP.KEY_GENERIC].split("\n")).join("\n");
         const index = cosmeticIndexOf(state).concat(CP.KEY_GENERIC_FRAME);
-        await localSet({ [CP.KEY_GENERIC_FRAME]: frame, [CP.KEY_INDEX]: index });
+        await cosSet({ [CP.KEY_GENERIC_FRAME]: frame, [CP.KEY_INDEX]: index });
       }
     }
     const version = extensionVersion();

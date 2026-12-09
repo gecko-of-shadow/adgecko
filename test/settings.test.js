@@ -532,7 +532,7 @@ Deno.test({
     // prelude takes no flag either (test/twitch-vendor-prelude.test.js).
     const noFlagFile = (j) => j.startsWith("src/vendor/") || j === "src/twitch-vendor-prelude.js";
     const prelude = read("twitch-vendor-prelude.js");
-    assert(!prelude.includes("gk-p1") && !prelude.includes("gk-f1") && !/window\.postMessage\(|addEventListener\(/.test(prelude), "the Twitch prelude takes no flag and listens to nothing");
+    assert(!prelude.includes("gk-p1") && !prelude.includes("gk-f1") && !/window\.postMessage\(|addEventListener\(/.test(prelude), "the Twitch prelude takes no flag and listens to no page message (only to its own worker, test/twitch-vendor-prelude.test.js)");
     const flagFrames = manifest.content_scripts.filter((c) => c.js.includes("src/settings/flags.js"));
     for (const cs of manifest.content_scripts.filter((c) => c.world === "MAIN" && c.js.some((j) => !noFlagFile(j)))) {
       const covering = flagFrames.filter((fl) => cs.matches.every((m) => fl.matches.includes(m)));

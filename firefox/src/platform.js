@@ -2,6 +2,9 @@
 // shared worker files (firefox/manifest.overlay.json gives the order).
 //
 // What it does:
+//   0. It keeps the megabytes (the dynamic rules, the parsed lists) in a
+//      database of the background page and not in storage.local ("the big
+//      store" below), and gives the shared worker that store for its lists.
 //   1. The shared worker (src/general-background.js) was written for a Chrome
 //      service worker. It calls importScripts() and
 //      chrome.declarativeNetRequest. A Firefox background page has neither
@@ -31,10 +34,27 @@
 // (a model of the Firefox APIs).
 function installGeckoFxPlatform(root, api) {
   const E = root.GeckoFxEngine;
-  const KEY_DYNAMIC = "fxDynamicRules"; // storage.local: JSON text of the dynamic rules
+  const KEY_DYNAMIC = "fxDynamicRules"; // the big store: JSON text of the dynamic rules
   const KEY_RULESETS = "fxRulesets"; // storage.local: { rulesetId: bool }, only the changed ones
   const KEY_SESSION = "fxSessionRules"; // storage.session: array of the session rules
   const RULESETS_FILE = "fx/rulesets.json"; // written by scripts/build-firefox.mjs
+  // The big store: an IndexedDB database of the background page, for the data
+  // that is megabytes large (the dynamic rules, the parsed lists). Not
+  // storage.local: Firefox sends each storage.local change, with the whole old
+  // and new value, to every open document where a content script of this
+  // add-on listens (every frame of every tab). The first list refresh of
+  // 0.3.22 wrote about 15 MB there; with 12 tabs open a test Firefox on the
+  // owner's PC stopped for 45 seconds and used 19 GB of memory
+  // (docs/firefox.md, section 6).
+  const DB_NAME = "adgecko-fx";
+  const DB_STORE = "kv";
+  const KEY_MOVED = "fxMoved"; // the big store: { left: [storage.local keys of 0.3.22 still to remove] }
+  const LIST_PREFIX = "listData:"; // as in src/general-background.js
+  const COS_PREFIX = "cos"; // the hide-rule keys of src/general/cosmetic-parse.js
+  const COS_META = "cosMeta"; // but this one: small, stays in storage.local (the content scripts' change signal)
+  const COS_READ_MAX = 64; // keys in one read of a content script (it asks for about 10)
+  const isCosKey = (k) => typeof k === "string" && k.startsWith(COS_PREFIX) && k !== COS_META;
+  const timing = { dropGapMs: 4000 }; // pause between two removals of old storage.local keys
   const READY_WAIT_MS = 5000;
   const ALL_SITES = { origins: ["<all_urls>"] };
   const ACCESS_PANEL = "fx/access.html"; // firefox/src/access.html
@@ -86,6 +106,175 @@ function installGeckoFxPlatform(root, api) {
   }
   const sessionArea = () => (api.storage && api.storage.session ? api.storage.session : null);
 
+  // ---- the big store ---------------------------------------------------------
+  // When the database does not open (no IndexedDB, a broken profile), the data
+  // lives in memory for this run of the background page, and state.error says
+  // so: the next start has the packed rules until the next list refresh.
+  const mem = new Map();
+  const copy = (v) => (typeof structuredClone === "function" ? structuredClone(v) : JSON.parse(JSON.stringify(v)));
+  let dbOpen = null;
+  function openDb() {
+    if (dbOpen) return dbOpen;
+    dbOpen = new Promise((resolve) => {
+      const giveUp = (e) => { noteError("big store", e || new Error("the database did not open")); resolve(null); };
+      try {
+        const idb = root.indexedDB;
+        if (!idb) return giveUp(new Error("no IndexedDB"));
+        const req = idb.open(DB_NAME, 1);
+        req.onupgradeneeded = () => { req.result.createObjectStore(DB_STORE); };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => giveUp(req.error);
+        req.onblocked = () => giveUp(new Error("the database is blocked"));
+      } catch (e) { giveUp(e); }
+      return undefined;
+    });
+    return dbOpen;
+  }
+  // work(store) runs in one transaction; store is null without a database.
+  async function kvRun(mode, work) {
+    const db = await openDb();
+    if (!db) return work(null);
+    return new Promise((resolve, reject) => {
+      const t = db.transaction(DB_STORE, mode);
+      t.oncomplete = () => resolve();
+      t.onerror = () => reject(t.error || new Error("big store: the transaction failed"));
+      t.onabort = () => reject(t.error || new Error("big store: the transaction was stopped"));
+      work(t.objectStore(DB_STORE));
+    });
+  }
+  async function kvGet(keys) {
+    const out = {};
+    await kvRun("readonly", (s) => {
+      for (const k of keys) {
+        if (!s) { if (mem.has(k)) out[k] = copy(mem.get(k)); continue; }
+        const r = s.get(k);
+        r.onsuccess = () => { if (r.result !== undefined) out[k] = r.result; };
+      }
+    });
+    return out;
+  }
+  // The keys of the list that have a value (the values are not read).
+  async function kvHas(keys) {
+    const out = [];
+    await kvRun("readonly", (s) => {
+      for (const k of keys) {
+        if (!s) { if (mem.has(k)) out.push(k); continue; }
+        const r = s.getKey(k);
+        r.onsuccess = () => { if (r.result !== undefined) out.push(k); };
+      }
+    });
+    return out;
+  }
+  async function kvSet(items) {
+    await kvRun("readwrite", (s) => {
+      for (const [k, v] of Object.entries(items)) {
+        if (s) s.put(v, k);
+        else mem.set(k, copy(v));
+      }
+    });
+  }
+  async function kvRemove(keys) {
+    await kvRun("readwrite", (s) => {
+      for (const k of keys) {
+        if (s) s.delete(k);
+        else mem.delete(k);
+      }
+    });
+  }
+
+  // 0.3.22 kept the dynamic rules and the parsed lists in storage.local. One
+  // time: copy them to the big store, then remove them from storage.local,
+  // one key after the other with a pause (each removal is sent to every open
+  // document one last time). The keys still to remove are in the big store, so
+  // a background page that stops in between goes on at its next start.
+  // An entry of the list is one key, or an array of keys that go in one call
+  // (the thousands of small hide-rule keys).
+  async function dropOldKeys(left) {
+    const todo = left.slice();
+    while (todo.length) {
+      await new Promise((resolve) => setTimeout(resolve, timing.dropGapMs));
+      const k = todo.shift();
+      try {
+        await api.storage.local.remove(k);
+        await kvSet({ [KEY_MOVED]: { left: todo.slice() } });
+      } catch (e) { noteError("old storage key", e); return; }
+    }
+  }
+  async function moveOld() {
+    const mark = (await kvGet([KEY_MOVED]))[KEY_MOVED];
+    if (mark && Array.isArray(mark.left)) {
+      if (mark.left.length) dropOldKeys(mark.left);
+      return;
+    }
+    const old = await storageGet(api.storage.local, null);
+    const items = {};
+    const left = [];
+    const cos = [];
+    for (const k of Object.keys(old)) {
+      if (isCosKey(k)) {
+        items[k] = old[k];
+        cos.push(k);
+      } else if (k === KEY_DYNAMIC) {
+        if (typeof old[k] === "string") items[k] = old[k];
+        left.push(k);
+      } else if (k.startsWith(LIST_PREFIX)) {
+        // A packed copy ("listData:z:") is never written by this build line.
+        if (!k.startsWith(LIST_PREFIX + "z:") && old[k] && typeof old[k] === "object") items[k] = old[k];
+        left.push(k);
+      }
+    }
+    if (cos.length) left.push(cos);
+    items[KEY_MOVED] = { left };
+    await kvSet(items);
+    if (left.length) dropOldKeys(left);
+  }
+  const moved = moveOld().catch((e) => noteError("move to the big store", e));
+
+  // The hide-rule keys of the shared worker (GeckoCosStore in
+  // src/general-background.js), and the read for a content script.
+  const cosStore = {
+    async get(keys) {
+      await moved;
+      return kvGet(keys.filter(isCosKey));
+    },
+    async set(items) {
+      await moved;
+      const own = {};
+      for (const [k, v] of Object.entries(items)) if (isCosKey(k)) own[k] = v;
+      await kvSet(own);
+    },
+    async remove(keys) {
+      await moved;
+      await kvRemove(keys.filter(isCosKey));
+    },
+  };
+
+  // The parsed lists of the shared worker (GeckoListStore in
+  // src/general-background.js). Same key names as the worker's storage.local
+  // keys, in the big store.
+  const listStore = {
+    async get(names) {
+      await moved;
+      const got = await kvGet(names.map((n) => LIST_PREFIX + n));
+      const out = {};
+      for (const n of names) if (got[LIST_PREFIX + n]) out[n] = got[LIST_PREFIX + n];
+      return out;
+    },
+    async set(name, payload) {
+      await moved;
+      await kvSet({ [LIST_PREFIX + name]: payload });
+    },
+    async remove(names) {
+      await moved;
+      await kvRemove(names.map((n) => LIST_PREFIX + n));
+    },
+    async present(names) {
+      await moved;
+      const has = new Set(await kvHas(names.map((n) => LIST_PREFIX + n)));
+      return names.filter((n) => has.has(LIST_PREFIX + n));
+    },
+  };
+
   // The rules of one ruleset: its file, or its parts in order.
   async function readRuleset(entry) {
     const paths = Array.isArray(entry.parts) && entry.parts.length ? entry.parts : [entry.path];
@@ -121,7 +310,7 @@ function installGeckoFxPlatform(root, api) {
 
   async function load() {
     const t0 = Date.now();
-    const got = await storageGet(api.storage.local, [KEY_DYNAMIC, KEY_RULESETS]);
+    const got = await storageGet(api.storage.local, [KEY_RULESETS]);
     if (got[KEY_RULESETS] && typeof got[KEY_RULESETS] === "object") rulesetState = got[KEY_RULESETS];
     try {
       const list = await (await realFetch(api.runtime.getURL(RULESETS_FILE))).json();
@@ -130,7 +319,8 @@ function installGeckoFxPlatform(root, api) {
     listLoaded();
     await Promise.all(rulesets.filter(rulesetOn).map((r) => loadStatic(r.id).catch((e) => noteError("ruleset " + r.id, e))));
     try {
-      const text = got[KEY_DYNAMIC];
+      await moved;
+      const text = (await kvGet([KEY_DYNAMIC]))[KEY_DYNAMIC];
       const rules = typeof text === "string" && text ? JSON.parse(text) : [];
       for (const r of Array.isArray(rules) ? rules : []) if (r && Number.isInteger(r.id)) dynamic.set(r.id, r);
     } catch (e) { noteError("stored dynamic rules", e); }
@@ -179,7 +369,7 @@ function installGeckoFxPlatform(root, api) {
         engine.setRules("dynamic", all);
         // The matcher has the rules now. A failed write only means that the
         // next start has the older set until the next list refresh.
-        await storageSet(api.storage.local, { [KEY_DYNAMIC]: JSON.stringify(all) }).catch((e) => noteError("dynamic rule store", e));
+        await kvSet({ [KEY_DYNAMIC]: JSON.stringify(all) }).catch((e) => noteError("dynamic rule store", e));
       }), cb);
     },
     getSessionRules(cb) {
@@ -388,18 +578,27 @@ function installGeckoFxPlatform(root, api) {
     // Status for the pages of this add-on (and for a test in a real Firefox).
     // "access" looks at the permission again first (the permission panel).
     api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-      if (!msg || msg.source !== "adgecko-fx" || (msg.type !== "status" && msg.type !== "access")) return undefined;
+      if (!msg || msg.source !== "adgecko-fx" || (msg.type !== "status" && msg.type !== "access" && msg.type !== "cos")) return undefined;
       if (sender && sender.id && api.runtime.id && sender.id !== api.runtime.id) return undefined;
+      if (msg.type === "cos") {
+        // A content script (src/cosmetic.js) reads the hide rules of its page.
+        const keys = Array.isArray(msg.keys) ? msg.keys.filter(isCosKey).slice(0, COS_READ_MAX) : [];
+        cosStore.get(keys).then((items) => sendResponse({ ok: true, items }), () => sendResponse({ ok: false }));
+        return true;
+      }
       if (msg.type === "access") access = checkAccess();
       Promise.all([ready, access]).then(() => sendResponse(status()), () => sendResponse(status()));
       return true;
     });
   }
 
-  return { start, facade, decide, addDecider, partsFetch, onBeforeRequest, frameChain, status, checkAccess, rulesetEnabled, site, ready, engine, KEYS: { KEY_DYNAMIC, KEY_RULESETS, KEY_SESSION }, RULESETS_FILE };
+  return { start, facade, listStore, cosStore, timing, bigStore: { get: kvGet, set: kvSet, remove: kvRemove, has: kvHas }, moved, decide, addDecider, partsFetch, onBeforeRequest, frameChain, status, checkAccess, rulesetEnabled, site, ready, engine, KEYS: { KEY_DYNAMIC, KEY_RULESETS, KEY_SESSION }, RULESETS_FILE };
 }
 
 if (typeof self !== "undefined" && self.GeckoFxEngine && (self.browser || self.chrome) && (self.browser || self.chrome).webRequest) {
   self.GeckoFxPlatform = installGeckoFxPlatform(self, self.browser || self.chrome);
+  // Before the shared worker loads: it takes the list store at its start.
+  self.GeckoListStore = self.GeckoFxPlatform.listStore;
+  self.GeckoCosStore = self.GeckoFxPlatform.cosStore;
   self.GeckoFxPlatform.start();
 }
