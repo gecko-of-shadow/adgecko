@@ -45,6 +45,57 @@ function concatBytes(parts) {
   return all;
 }
 
+// A small IndexedDB, as far as firefox/src/platform.js uses it: one database,
+// object stores with out-of-line keys, get / getKey / put / delete in a
+// transaction, values copied in and out. `data` holds the stores
+// ({ storeName: Map }), so a second background page can start on the same
+// data. data.failOpen = true makes open() fail.
+export function fakeIndexedDB(data = {}) {
+  const later = (fn) => setTimeout(fn, 0);
+  return {
+    data,
+    open() {
+      const req = { result: null, error: null, onupgradeneeded: null, onsuccess: null, onerror: null };
+      later(() => {
+        if (data.failOpen) { req.error = new Error("InvalidStateError: the database did not open"); if (req.onerror) req.onerror(); return; }
+        const stores = data.stores || (data.stores = {});
+        const db = {
+          createObjectStore(name) { stores[name] = stores[name] || new Map(); },
+          transaction(name, _mode) {
+            const map = stores[name];
+            if (!map) throw new Error("NotFoundError: no object store " + name);
+            const t = { oncomplete: null, onerror: null, onabort: null, error: null };
+            let open = 0;
+            let ended = false;
+            const end = () => { if (!ended && open === 0) { ended = true; if (t.oncomplete) t.oncomplete(); } };
+            const request = (work) => {
+              const r = { result: undefined, onsuccess: null };
+              open++;
+              later(() => { r.result = work(); if (r.onsuccess) r.onsuccess(); open--; later(end); });
+              return r;
+            };
+            t.objectStore = () => ({
+              get: (k) => request(() => (map.has(k) ? structuredClone(map.get(k)) : undefined)),
+              getKey: (k) => request(() => (map.has(k) ? k : undefined)),
+              put: (v, k) => { const c = structuredClone(v); return request(() => { map.set(k, c); return k; }); },
+              delete: (k) => request(() => { map.delete(k); return undefined; }),
+            });
+            later(end);
+            return t;
+          },
+        };
+        if (!data.opened) { data.opened = true; req.result = db; if (req.onupgradeneeded) req.onupgradeneeded(); }
+        req.result = db;
+        if (req.onsuccess) req.onsuccess();
+      });
+      return req;
+    },
+  };
+}
+
+// opts.db: the data of the background page's IndexedDB (fakeIndexedDB above;
+// an object that the model changes in place). opts.noDb: the page has no
+// IndexedDB at all.
 // opts.local / opts.session: the storage areas (objects that the model
 // changes in place, so a second background page can start on the same data).
 // opts.failFetch(path): true makes the fetch of that package file fail.
@@ -53,6 +104,7 @@ function concatBytes(parts) {
 // (setHostAccess(bool) changes it later, as the user would on the Add-ons page).
 export function loadFirefoxBackground(opts = {}) {
   const local = opts.local || {};
+  const db = opts.db || {};
   const session = opts.session || {};
   const changeListeners = [];
   const messageListeners = [];
@@ -199,8 +251,10 @@ export function loadFirefoxBackground(opts = {}) {
     chrome: api,
     browser: api,
   };
+  if (!opts.noDb) root.indexedDB = fakeIndexedDB(db);
   const install = new Function("fetch", "console", "setTimeout", platformSource + "\nreturn installGeckoFxPlatform;")(fakeFetch, quietConsole, setTimeout);
   const platform = install(root, api);
+  if (typeof opts.dropGapMs === "number") platform.timing.dropGapMs = opts.dropGapMs;
   platform.start();
   root.GeckoFxPlatform = platform;
   const installResponses = new Function("fetch", "console", "setTimeout", responsesSource + "\nreturn installGeckoFxResponses;")(fakeFetch, quietConsole, setTimeout);
@@ -216,7 +270,14 @@ export function loadFirefoxBackground(opts = {}) {
     // The worker's fetch is the page's global fetch, which the platform layer
     // replaced in start() (the parts of a cut ruleset file).
     const pageFetch = (...a) => (typeof root.fetch === "function" ? root.fetch(...a) : fakeFetch(...a));
-    new Function("chrome", "importScripts", "setTimeout", "fetch", "console", backgroundSource)(api, importScripts, () => 0, pageFetch, quietConsole);
+    // The worker takes the list store from the page's global when it loads
+    // (the last lines of firefox/src/platform.js put it there).
+    globalThis.GeckoListStore = platform.listStore;
+    try {
+      new Function("chrome", "importScripts", "setTimeout", "fetch", "console", backgroundSource)(api, importScripts, () => 0, pageFetch, quietConsole);
+    } finally {
+      delete globalThis.GeckoListStore;
+    }
   }
   // One request, as Firefox reports it. Returns the listener's answer.
   const request = async (details) => {
@@ -258,7 +319,9 @@ export function loadFirefoxBackground(opts = {}) {
     if (!kept) resolve(undefined);
   });
   return {
-    api, root, platform, responses, scripts, local, session, request, respond, send, fetched, warnings, requestListeners, headerListeners, streams, alarms, button, pageButton, permissionChecks,
+    api, root, platform, responses, scripts, local, session, db,
+    // A value of the big store (the page's IndexedDB), or undefined.
+    big: (key) => (db.stores && db.stores.kv ? db.stores.kv.get(key) : undefined), request, respond, send, fetched, warnings, requestListeners, headerListeners, streams, alarms, button, pageButton, permissionChecks,
     removeTab: (tabId) => { for (const f of tabRemovedListeners) f(tabId, {}); },
     setHostAccess: (on) => {
       hostAccess = on;

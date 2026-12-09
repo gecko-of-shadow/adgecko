@@ -740,6 +740,15 @@ async function unpackListData(stored) {
   }
 }
 const listDataKeys = (n) => [LIST_DATA_Z_PREFIX + n, LIST_DATA_PREFIX + n];
+// A build can keep the list payloads in a store of its own: an object
+// GeckoListStore with get(names), set(name, payload), remove(names) and
+// present(names), each a promise. The Firefox build has one
+// (firefox/src/platform.js, IndexedDB of the background page): Firefox sends
+// each storage.local change, with the old and the new value, to every open
+// document where a content script listens, so megabytes written there cost
+// every tab. Without the object (the Chrome build) the payloads stay in
+// chrome.storage.local, as before.
+const LIST_STORE = typeof globalThis !== "undefined" && globalThis.GeckoListStore ? globalThis.GeckoListStore : null;
 const isQuotaError = (e) => /quota/i.test(String(e && e.message || e));
 // One read, write or clean-up of list payloads at a time. A write has both
 // keys of a list in storage for a moment (new copy written, other copy not
@@ -809,6 +818,7 @@ function listDeps() {
     setState: setListState,
     getListData: (names) => listDataExclusive(async () => {
       await storageReady();
+      if (LIST_STORE) return (await LIST_STORE.get(names)) || {};
       const got = await localGet([].concat(...names.map(listDataKeys)));
       const out = {};
       const drop = [];
@@ -849,6 +859,15 @@ function listDeps() {
     // the list, localSet records it for the popup).
     setListData: (name, payload) => listDataExclusive(async () => {
       await storageReady();
+      if (LIST_STORE) {
+        try {
+          await LIST_STORE.set(name, payload);
+        } catch (e) {
+          recordWriteError(e, [LIST_DATA_PREFIX + name]);
+          throw e;
+        }
+        return;
+      }
       const packed = LIST_DATA_PACKED_WRITES ? await packListData(payload) : null;
       const key = (packed ? LIST_DATA_Z_PREFIX : LIST_DATA_PREFIX) + name;
       const other = (packed ? LIST_DATA_PREFIX : LIST_DATA_Z_PREFIX) + name;
@@ -870,11 +889,13 @@ function listDeps() {
     }),
     removeListData: async (names) => {
       await storageReady();
+      if (LIST_STORE) return void (await LIST_STORE.remove(names));
       await localRemove([].concat(...names.map(listDataKeys)));
     },
     // Size only, so checking for a payload does not read megabytes.
     listDataPresent: async (names) => {
       await storageReady();
+      if (LIST_STORE) return (await LIST_STORE.present(names)) || [];
       const local = chrome.storage.local;
       if (typeof local.getBytesInUse !== "function") {
         const got = await localGet([].concat(...names.map(listDataKeys)));
