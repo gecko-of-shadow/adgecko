@@ -8,7 +8,15 @@ Dates in this file are the owner's local date (UTC-6). The dates stored on packe
 
 Firefox: the browser no longer stops after the add-on is installed (the owner's report of 2026-12-09: Firefox froze right after the install of the signed 0.3.22). The Chrome extension behaves as before.
 
-Checked: the Deno suite, the release gate and the privacy check. MEASURED_LINE
+Checked: the Deno suite, the release gate and the privacy check. Measured in a test Firefox 161 on the owner's PC (headless, a new profile, the build folder loaded as a temporary add-on, the real list refresh, `scripts/firefox-freeze-probe.mjs`), 12 tabs of 4 frames each:
+
+| Build | Longest stop of Firefox's window | Memory peak | `storage.local` |
+|---|---|---|---|
+| No add-on | 12 ms | 1,481 MB | |
+| 0.3.22, signed | 45,716 ms | 19,420 MB | 15,596,913 bytes |
+| 0.3.23 | 24 ms | 1,759 MB | 3,760 bytes |
+
+With 30 tabs (150 documents) 0.3.23 gave 55 ms and 3,205 MB (2,478 MB before the install). The list refresh ended 6 seconds after the install (0.3.22: 40 seconds). One request of a test page took 0.8 seconds in the second the refresh ended. All 16 checks of `scripts/firefox-smoke.mjs` passed with the 0.3.23 build. UNVERIFIED: the signed 0.3.23 in the owner's own Firefox with real sites, and the update of an installed 0.3.22 (the one-time move of its stored data runs only in the tests so far; each removal step is sent to the open tabs one last time, so a fresh install is the safer way from 0.3.22).
 
 ### Fixed (Firefox only)
 

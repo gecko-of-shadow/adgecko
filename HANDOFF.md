@@ -1,5 +1,18 @@
 # Handoff
 
+Last update: 2026-12-09, freeze session (the Firefox build froze Firefox after an install; release 0.3.23). The paragraphs below are older.
+
+## Freeze session (2026-12-09): Firefox froze after the install of 0.3.22; release 0.3.23
+
+- **Report.** The owner installed the signed 0.3.22 in Firefox 161 and Firefox froze. A second report (Chrome, 0.3.16: a page with video sometimes freezes until alt-tab) was checked again.
+- **Cause (Firefox), measured.** The first list refresh wrote about 15 MB to `storage.local`, and the hide rules are 8,600 more keys there. Firefox sends each `storage.local` change, with the values, to every document in which a content script listens. Numbers: `docs/firefox.md`, section 6, entry of 2026-12-09; `CHANGELOG.md`, 0.3.23.
+- **Built (0.3.23).** `firefox/src/platform.js`: the big store (IndexedDB of the background page) for the dynamic rules, the parsed lists and the hide-rule keys; a one-time move of what 0.3.22 stored; the `cos` message. `src/general-background.js`: the worker takes `GeckoListStore` and `GeckoCosStore` from the build when the build has them (the Chrome build has none). `src/cosmetic.js`: in the Firefox build the hide rules of a page come from the background page by a message. `scripts/firefox-freeze-probe.mjs`: the measurement.
+- **Checked:** the Deno suite, the release gate, the privacy check. In a test Firefox on the owner's PC: the probe with 12 and 30 tabs, and the smoke script (16 of 16).
+- **Not checked:** the signed 0.3.23 in the owner's own Firefox; the update of an installed 0.3.22 (the move runs in the tests only).
+- **Chrome.** Measured in Chromium with the extension loaded (cloud machine): a 4 MB write of the worker to `storage.local` pauses the open pages for 0.2 s at 60 documents and 0.5 s at 280. That is a short pause at a list refresh, not a freeze that alt-tab ends; the earlier reading of the Chrome report (graphics driver) stands. UNVERIFIED on the owner's PC.
+- **Rule for later work:** nothing large in `storage.local`, and no value there that is written often. The smoke script refuses the list hosts, so it never sees a real list refresh: after a change to storage or to the start of the Firefox build, run the probe, with few tabs first.
+- **Next:** `TODO.md`, section F, item 0.
+
 Last update: 2026-12-08, general-sites session part 2 (false-positive check on popular sites, release 0.3.20; HaGeZi Fake in the threat tier, release 0.3.21). Before it: 2026-12-08, Twitch session 2 (low-latency hints and an earlier start for the break pool; releases 0.3.18 and 0.3.19). Before it: 2026-12-08, general-sites session (URL rules, hosts-list sites, new list pack; release 0.3.17). Before it: 2026-12-08, Twitch session (the break pool; release 0.3.16). Other sessions released from this repository on the same day (Twitch, YouTube, general sites, anti-adblock walls, adult sites): read `CHANGELOG.md` for their versions.
 
 ## General-sites session, part 2 (2026-12-08): false-positive check on popular sites; release 0.3.20 (owner decision 46: yes)
