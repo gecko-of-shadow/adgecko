@@ -7,7 +7,8 @@
 // The content is parsed as an inert document (DOMParser) and moved in as
 // nodes; the page's policy (script-src 'none') still stops every script in it.
 // <noscript> in <head> (a redirect or a style for no-script visitors) is left
-// alone. UNVERIFIED in Firefox.
+// alone, and a redirect (<meta http-equiv="refresh">) in the content of a
+// <noscript> in <body> is not moved in. UNVERIFIED in Firefox.
 (function () {
   const api = typeof browser !== "undefined" ? browser : chrome;
   if (!api || !api.runtime || typeof api.runtime.sendMessage !== "function") return;
@@ -22,6 +23,11 @@
     if (!res || res.scriptsOff !== true) return;
     for (const el of Array.from(document.body.querySelectorAll("noscript"))) {
       const doc = new DOMParser().parseFromString("<!DOCTYPE html><body>" + el.textContent, "text/html");
+      // A redirect for no-script visitors: taken out before the content is
+      // moved in (a <meta http-equiv="refresh"> works wherever it is put).
+      for (const m of Array.from(doc.querySelectorAll("meta[http-equiv]"))) {
+        if (/^\s*refresh\s*$/i.test(m.getAttribute("http-equiv") || "")) m.remove();
+      }
       const box = document.createElement("span");
       box.setAttribute("data-adgecko-noscript", "");
       for (const n of Array.from(doc.body.childNodes)) box.appendChild(document.importNode(n, true));

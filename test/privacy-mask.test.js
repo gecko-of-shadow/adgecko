@@ -1,6 +1,8 @@
 // The scanner must register each pattern line before it prints anything else,
 // and the visible log (add-mask commands removed, as the runner does) must not
 // contain the multiline value.
+import { pythonCommand } from "./fixtures/python-bin.mjs";
+
 const line1 = "zqmask" + "Alpha" + "9173";
 const line2 = "zqmask" + "Beta" + "4286pct" + "%zz";
 const patterns = line1 + "\n\n   \n" + line2 + "\n";
@@ -39,8 +41,7 @@ assert(headOut.code === 0, "git rev-parse failed");
 const head = new TextDecoder().decode(headOut.stdout).trim();
 
 async function runScanner(privacyPatterns) {
-  const result = await new Deno.Command("python3", {
-    args: ["-u", "scripts/privacy-check.py"],
+  const result = await pythonCommand(["-u", "scripts/privacy-check.py"], {
     cwd: root,
     env: {
       PATH: Deno.env.get("PATH") ?? "",

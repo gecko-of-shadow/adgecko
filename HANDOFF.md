@@ -1,5 +1,18 @@
 # Handoff
 
+Last update: 2026-12-09, review session (fixes after an outside review of 0.3.27; release 0.3.29). The paragraphs below are older.
+
+## Review session (2026-12-09): nine findings of an outside review, all reproduced and fixed; release 0.3.29
+
+- **Ask.** The owner pasted a review of `main` at 0.3.27 made by another tool. Rule of the session: a claim counts only when a failing test against the real code shows it. All nine claims in scope reproduced.
+- **Fixed (Firefox):** script control (**Remove** on one host no longer takes its sibling hosts; the nearer choice wins, so **Allow** works on a host blocked everywhere; **Allow everywhere** clears an imported block of one host; a row and the button for a strict page's own scripts; only the add-on's own pages are answered), requests from frames with no address (`about:srcdoc`, `data:`), the bundled hide sheet when the background page does not answer, no late work for a request that went on after the 5 second start wait, no redirect in shown `<noscript>` content, invalid UTF-8 passes unchanged, no rule write when the popup opens, the signing workflow's test list and version line.
+- **Fixed (both builds):** the wall remover's frame message is sent only while the feature is on for the top site; a speed picked during the Twitch catch-up plays at once.
+- **Tests:** `test/fixtures/python-bin.mjs` in place of the bare `python3` (Windows), `test/release-tooling.test.js` loads without `bash`. List of new test files: `CHANGELOG.md`, 0.3.29.
+- **Checked:** the Deno suite, the release gate, the privacy check.
+- **Not checked:** a real Firefox, a real Chrome, the suite on Windows (all UNVERIFIED). What Firefox reports as `originUrl` and `documentUrl` for a request from an `about:srcdoc` or `data:` frame is not known; the fix is safe in both cases.
+- **Not done, for the owner:** `TODO.md`, section 2, decision 48 (package size, the threat snapshot, Chrome's list data in `storage.local`, old draft pull requests).
+- **Next:** `TODO.md`, section F, item 9.
+
 Last update: 2026-12-09, same-owner session (Adgecko's own same-owner groups for the Firefox script control; release 0.3.27). The paragraphs below are older.
 
 ## Same-owner session (2026-12-09): own same-owner groups for script control; release 0.3.27

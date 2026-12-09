@@ -108,7 +108,7 @@ Deno.test("ordinary list tier: public suffixes and non-public IPs never become r
     "m = importlib.util.module_from_spec(s); s.loader.exec_module(m)",
     "print(json.dumps([m.looks_like_domain(h) for h in json.loads(sys.argv[1])]))",
   ].join("\n");
-  const out = await new Deno.Command("python3", { args: ["-B", "-c", script, JSON.stringify(hosts)], cwd: ROOT, stdout: "piped", stderr: "piped" }).output();
+  const out = await pythonCommand(["-B", "-c", script, JSON.stringify(hosts)], { cwd: ROOT, stdout: "piped", stderr: "piped" }).output();
   assert(out.code === 0, new TextDecoder().decode(out.stderr));
   const py = JSON.parse(new TextDecoder().decode(out.stdout));
   const js = hosts.map((h) => U.parseEntries("||" + h + "^").domains.length === 1);
@@ -197,6 +197,7 @@ Deno.test("feed-sign.mjs loads psl.js before protected-hosts.js (follow-up revie
 // survives poisoned built-ins.
 import popupsSource from "../src/guards/popups.js" with { type: "text" };
 import { unwrapMain } from "./fixtures/main-source.mjs";
+import { pythonCommand } from "./fixtures/python-bin.mjs";
 Deno.test("popup guard: registrable-domain same-site check, copy of psl.js data, poisoned built-ins, shadow-DOM clicks", () => {
   const m = /\/\*POPUP-PSL-START\*\/([\s\S]*?)\/\*POPUP-PSL-END\*\//.exec(popupsSource);
   const copy = JSON.parse(m[1]);

@@ -173,7 +173,12 @@ function installGeckoFxResponses(root, api, platform) {
       if (through) return;
       const body = concat(chunks, size);
       try {
-        const r = rewriteText(new TextDecoder("utf-8").decode(body), list);
+        // fatal: a body that is not valid UTF-8 is not ours to rewrite. The
+        // plain decoder would put U+FFFD in place of each bad byte, and the
+        // rewritten body would carry those to the page.
+        let text = null;
+        try { text = new TextDecoder("utf-8", { fatal: true }).decode(body); } catch { text = null; }
+        const r = text === null ? { applied: [] } : rewriteText(text, list);
         if (r.applied.length) {
           f.write(new TextEncoder().encode(r.text));
           state.rewritten++;
@@ -206,9 +211,11 @@ function installGeckoFxResponses(root, api, platform) {
     // The background page has just started: wait for the rule file and the
     // platform layer's ruleset state (the response waits with us),
     // READY_WAIT_MS at most.
+    // After the limit the response went on: no stream filter for it then.
+    let over = false;
     return Promise.race([
-      bothReady.then(go),
-      new Promise((resolve) => setTimeout(() => resolve({}), READY_WAIT_MS)),
+      bothReady.then(() => (over ? {} : go())),
+      new Promise((resolve) => setTimeout(() => { over = true; resolve({}); }, READY_WAIT_MS)),
     ]).catch(() => ({}));
   }
 

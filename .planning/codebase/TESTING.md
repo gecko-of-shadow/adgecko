@@ -46,7 +46,7 @@ The source files are not ES modules. Thus the tests cannot import functions from
 | Side-effect import | The test imports a file that sets a global (`import "../src/general/filter-options.js"`), then reads the global. |
 | JSON import | `manifest.json` or a packed rule file (`with { type: "json" }`). |
 | Source text assertion | The test checks that the source text includes or does not include a string. A change of wording in a source line can fail such a test. |
-| Python child process | The test runs a Python snippet that imports a packer script. A helper tries `python3`, then `python` (on Windows: `py -3` first). |
+| Python child process | The test runs a Python snippet that imports a packer script. A helper tries `python3`, then `python` (on Windows: `py -3` first); new tests take it from `test/fixtures/python-bin.mjs`. |
 | Deno child process | The test runs a fixture `.mjs` file in a new process with `--location` and reads the printed result. |
 | Worker model | `loadWorker()` from `test/fixtures/fake-chrome-worker.js` runs the real worker text with a fake Chrome. |
 
@@ -61,7 +61,9 @@ Style: most files define a local `function assert(c, l) { if (!c) throw new Erro
 | File | Purpose |
 |---|---|
 | `fake-chrome-worker.js` | Model of the Chrome service-worker environment for `src/general-background.js`. |
-| `fake-firefox.js` | Model of a Firefox background page: it runs `firefox/src/engine.js`, `firefox/src/platform.js`, `firefox/src/responses.js` and then the real worker, with no `chrome.declarativeNetRequest`, a blocking `webRequest` listener, `moz-extension:` URLs, and an "all websites" permission that a test can take away (`hostAccess`, `setHostAccess`), response streams (`respond`, `filterResponseData`), the address-bar button (`pageButton`) and closed tabs (`removeTab`). Options `rulesetList` and `files` replace the rule files. It also runs `firefox/src/scripts.js` (script control). `firefox-platform.test.js`, `firefox-responses.test.js` and `firefox-scripts.test.js` use it. |
+| `fake-firefox.js` | Model of a Firefox background page: it runs `firefox/src/engine.js`, `firefox/src/platform.js`, `firefox/src/responses.js` and then the real worker, with no `chrome.declarativeNetRequest`, a blocking `webRequest` listener, `moz-extension:` URLs, and an "all websites" permission that a test can take away (`hostAccess`, `setHostAccess`), response streams (`respond`, `filterResponseData`), the address-bar button (`pageButton`) and closed tabs (`removeTab`). Options `rulesetList` and `files` replace the rule files. It also runs `firefox/src/scripts.js` (script control). `firefox-platform.test.js`, `firefox-responses.test.js`, `firefox-scripts.test.js`, `firefox-script-choices.test.js` and `firefox-start-wait.test.js` use it. Options `setTimeout` (the timer of the Firefox files, so a test can make the 5 second start wait short) and `fetchDelay(path)` (a slow package file). |
+| `python-bin.mjs` | `PYTHON` and `pythonCommand(args, options)`: the Python 3 command for a test that starts Python (`py -3`, `python`, `python3` on Windows, where the bare `python3` is often a Store stub; `python3`, `python` elsewhere). A test never starts `python3` by name (`python-bin.test.js`). |
+| `fx-version/` | A two-part version with an overlay revision, for the version line of `firefox-sign.yml` (`firefox-sign-workflow.test.js`). |
 | `feed-world.js` | Fake storage, session rules, fetch and in-memory Ed25519 keys for the feed client tests. |
 | `dnr-matcher.js` | Small declarativeNetRequest matcher: priority, action rank, frame inheritance, domain, type, method, `urlFilter` and `regexFilter`. |
 | `main-source.mjs`, `source-opts.mjs` | `unwrapMain()`, `withYtOpts()`, `withUboOpts()`. |

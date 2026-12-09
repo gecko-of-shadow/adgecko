@@ -413,7 +413,8 @@
   //    a break ended; then the player's video plays at 1.1x, as the vendored
   //    script does after its own reloads, until the distance it had before the
   //    break is back. No seek, so no jump. While it runs, a speed that Twitch's
-  //    player asks for is kept aside and given to it at the end. A pause, a
+  //    player asks for is kept aside and given to it at the end; a speed the
+  //    viewer picks in the player's menu plays at once and ends it. A pause, a
   //    stall and a limit of 2 minutes end it at once.
   function catchUp(win, name) {
     const RATE = 1.1;         // a little faster
@@ -474,7 +475,21 @@
         Object.defineProperty(v, "playbackRate", {
           configurable: true,
           get() { return speed.get.call(this); },
-          set(x) { mine.wanted = x; },
+          set(x) {
+            // 1x and Twitch's own small speed-up (below 1.1x) are the player
+            // putting its speed back: kept for the end. Any other speed is
+            // the viewer's pick in the player's menu (0.25x to 2x): it plays
+            // at once and the catch-up ends. Until 0.3.28 the pick waited for
+            // the end of the catch-up, up to 2 minutes.
+            if (job === mine && typeof x === "number" && x > 0 && !(x >= 1 && x < RATE) && Math.abs(x - RATE) > 0.001) {
+              job = null;
+              try { delete this.playbackRate; } catch { /* stays ours for this video */ }
+              speed.set.call(this, x);
+              say("a speed of " + x + "x was picked: the catch-up ends");
+              return;
+            }
+            mine.wanted = x;
+          },
         });
         speed.set.call(v, RATE);
         say("the stream is " + behind.toFixed(1) + " s farther behind live than before the ad break: playing at " + RATE + "x until it is back");

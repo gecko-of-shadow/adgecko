@@ -5,6 +5,7 @@
 import manifest from "../manifest.json" with { type: "json" };
 import workerSource from "../src/general-background.js" with { type: "text" };
 import gateSource from "../scripts/release-gate.sh" with { type: "text" };
+import { pythonCommand } from "./fixtures/python-bin.mjs";
 function assert(c, l) { if (!c) throw new Error(l); }
 
 const ROOT = new URL("..", import.meta.url);
@@ -12,7 +13,7 @@ const dec = new TextDecoder();
 
 async function py(args, stdin = "") {
   // -B: no __pycache__ written into the repo.
-  const child = new Deno.Command("python3", { args: ["-B", ...args], cwd: ROOT, stdin: "piped", stdout: "piped", stderr: "piped" }).spawn();
+  const child = pythonCommand(["-B", ...args], { cwd: ROOT, stdin: "piped", stdout: "piped", stderr: "piped" }).spawn();
   const w = child.stdin.getWriter();
   await w.write(new TextEncoder().encode(stdin));
   await w.close();

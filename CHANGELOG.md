@@ -4,6 +4,41 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## 0.3.29 (2026-12-09)
+
+Fixes after an outside review of 0.3.27 (the owner pasted it on 2026-12-09). Each claim of the review was first reproduced as a failing test against the code; all nine reproduced. Most are in the Firefox build. The Chrome extension changes in three places: the frame message of the wall remover, the Twitch catch-up, and the tests.
+
+Checked: the Deno suite, the release gate and the privacy check. UNVERIFIED: a real Firefox and a real Chrome (the tests use models of the browsers), and the test suite on Windows (it ran on Linux only).
+
+### Fixed (Firefox only)
+
+- Script control, settings page: **Remove** on one host took every other host of the same site out of both lists (`static.example.com` removed, `cdn.example.com` and `ads.example.com` gone too). It now removes that one entry. **Undo** in the panel still removes the site with its hosts.
+- Script control: **Allow** and **For this tab** did nothing on a host that is blocked everywhere, because a block everywhere came before every allow. The nearer choice now wins: this site (block, then allow), this tab, then everywhere (block, then allow). The block everywhere stays for all other sites.
+- Script control: **Allow everywhere** for a site left an imported block of one of its hosts (`bad.example.com`) in place, so it stayed blocked; **Block everywhere** the same way round. Both now take the site's single hosts out of the other list.
+- A script or frame request from a frame with no address of its own (`about:srcdoc`, `data:`, `blob:`) passed the filter lists and the script control. It is now judged with the nearest document above it that has an address. UNVERIFIED in Firefox what such a request reports.
+- Hide rules: when the background page did not answer a page's read of its hide rules, the page got no hide rule at all instead of the bundled generic sheet (0.3.25 to 0.3.28). It now gets the bundled sheet.
+- Strict mode: a page with inline scripts only kept the grey "not controlled" button and an empty panel. The stopped scripts of the page are now one row ("the page's own scripts") with the **Allow** buttons, the button shows the block, and a controlled page shows the active button from its start.
+- The pages of the add-on: the background page answered a sender without an address. It now answers only a sender under the add-on's own origin.
+- Start of the background page: a request that went on after the 5 second wait was still judged when the load ended. It was counted, listed as blocked in the panel, or got a response filter that had nothing to filter. Nothing runs for such a request now.
+- `<noscript>` content shown in strict mode: a redirect for no-script visitors (`<meta http-equiv="refresh">`) inside it is not moved into the page.
+- YouTube response rewrite: a body that is not valid UTF-8 now passes byte for byte. Before, each bad byte became a replacement character in the rewritten body.
+- Opening the popup wrote all dynamic rules (megabytes) to the background page's database again, several times, with no rule changed. A rule update that changes nothing is now skipped.
+- Signing workflow: it runs every `test/firefox-*.test.js` file before it signs (the file added in 0.3.27 was not in its list), and its Firefox version agrees with the build script for a two-part version with a revision.
+
+### Fixed (Chrome and Firefox)
+
+- Wall remover: a child frame told its parent of a wall text (`gk-w1`) also while the feature, the master switch or the site was off, so a page could find the extension with a frame of its own. The frame now reads the switch for the top site first, and sends and looks at nothing while it is off or the top site is not known.
+- Twitch, catch-up after a covered ad break: a speed the viewer picked in the player's menu waited until the catch-up ended (up to 2 minutes). It now plays at once and ends the catch-up. A pick of 1x cannot be told from the player's own reset and still waits.
+
+### Tests
+
+- Windows: six test files started Python by the name `python3`, which is a Microsoft Store stub on Windows 11. They take the command from `test/fixtures/python-bin.mjs` now (`py -3`, `python`, `python3`). `test/release-tooling.test.js` loads when `bash` is not on PATH, so its pure-Deno tests run.
+- New: `test/firefox-script-choices.test.js`, `test/firefox-start-wait.test.js`, `test/firefox-cosmetic-read.test.js`, `test/firefox-noscript.test.js`, `test/firefox-sign-workflow.test.js`, `test/python-bin.test.js`, and one test in `test/twitch-break-pool.test.js`.
+
+### Not changed (reported to the owner)
+
+- The package size (about 0.23 MB below the gate's 11 MB limit), the packaged threat snapshot (0.54 MB, read only by the dormant feed), the worker's list data in `storage.local` in Chrome, and the old draft pull requests. These need the owner's decision.
+
 ## 0.3.27 (2026-12-09)
 
 Firefox, script control in balanced mode: 31 same-owner site groups that Adgecko collected itself, for popular sites that Privacy Badger's list does not cover (the owner's request of 2026-12-09). The Chrome extension behaves as before; script control stays off until the user picks a mode.

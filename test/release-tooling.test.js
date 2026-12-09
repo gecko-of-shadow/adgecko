@@ -11,8 +11,18 @@ function assert(c, l) { if (!c) throw new Error(l || "assertion failed"); }
 const ROOT = new URL("..", import.meta.url);
 const dec = new TextDecoder();
 
+// No bash on PATH (a Windows PC without Git Bash): exit code 127 and a text
+// that says so, as a shell gives for a missing command. The file still
+// loads, so its pure-Deno tests run; a test that needs bash fails with that
+// text (test/python-bin.test.js keeps this).
 async function bash(script, env = {}) {
-  const out = await new Deno.Command("bash", { args: ["-c", script], cwd: ROOT, env, stdout: "piped", stderr: "piped" }).output();
+  let out;
+  try {
+    out = await new Deno.Command("bash", { args: ["-c", script], cwd: ROOT, env, stdout: "piped", stderr: "piped" }).output();
+  } catch (e) {
+    if (e instanceof Deno.errors.NotFound) return { code: 127, text: "bash: not found on PATH (these tests need bash)" };
+    throw e;
+  }
   return { code: out.code, text: (dec.decode(out.stdout) + dec.decode(out.stderr)).replace(/\r/g, "") };
 }
 async function sha256Hex(bytes) {

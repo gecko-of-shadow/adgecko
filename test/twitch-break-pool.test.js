@@ -877,6 +877,24 @@ Deno.test("catch-up: a speed chosen on purpose is left alone, and a speed set pa
   assert(past.v.rate === 1.25 && !Object.getOwnPropertyDescriptor(past.v, "playbackRate"), "1.25 stays, the hold is gone");
 });
 
+Deno.test("catch-up: a speed the viewer picks in the player's menu during the catch-up applies at once and ends it", () => {
+  for (const pick of [0.5, 0.75, 1.25, 1.5, 2]) {
+    const s = stage({ twitch: true });
+    s.run(120);
+    s.coveredBreak(150, 9);
+    s.run(8);
+    assert(s.v.rate === 1.1, "running at 1.1x");
+    // The menu: Twitch's player sets the speed and from then on wants it.
+    s.box.want = pick;
+    s.v.playbackRate = pick;
+    assert(s.v.rate === pick, "the picked speed plays at once: " + pick + " -> " + s.v.rate);
+    assert(!Object.getOwnPropertyDescriptor(s.v, "playbackRate"), "the hold is gone: " + pick);
+    s.run(30);
+    assert(s.v.rate === pick, "and it stays: " + pick + " -> " + s.v.rate);
+    assert(s.logs.length === 2 && /speed/.test(s.logs[1]), "one line says why it stopped: " + s.logs[1]);
+  }
+});
+
 Deno.test("catch-up: a pause, a stall or the time limit end it at once, at normal speed", () => {
   const paused = stage();
   paused.run(120);

@@ -50,7 +50,7 @@
       if (!map.has(key)) map.set(key, { site: it.site, block: it.block, reason: it.reason, group: it.group, hosts: new Set(), types: new Set(), docs: new Set(), n: 0 });
       const g = map.get(key);
       g.hosts.add(it.host);
-      g.types.add(it.type === "sub_frame" ? "frame" : "script");
+      g.types.add(it.type === "sub_frame" ? "frame" : it.type === "inline" ? "the page's own scripts" : "script");
       if (it.doc && current && it.doc !== current.top) g.docs.add(it.doc);
       g.n += it.n;
     }

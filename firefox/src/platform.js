@@ -352,10 +352,21 @@ function installGeckoFxPlatform(root, api) {
     return undefined;
   }
 
+  // Returns false when the update leaves every rule as it was (the worker
+  // removes and adds the same rules again at each "apply": at a start, and
+  // each time the popup opens).
   function applyUpdate(map, opts) {
     const o = opts || {};
-    for (const id of Array.isArray(o.removeRuleIds) ? o.removeRuleIds : []) map.delete(id);
-    for (const r of Array.isArray(o.addRules) ? o.addRules : []) if (r && Number.isInteger(r.id)) map.set(r.id, r);
+    const remove = Array.isArray(o.removeRuleIds) ? o.removeRuleIds : [];
+    const add = (Array.isArray(o.addRules) ? o.addRules : []).filter((r) => r && Number.isInteger(r.id));
+    const text = (id) => (map.has(id) ? JSON.stringify(map.get(id)) : "");
+    const before = new Map();
+    for (const id of remove) if (!before.has(id)) before.set(id, text(id));
+    for (const r of add) if (!before.has(r.id)) before.set(r.id, text(r.id));
+    for (const id of remove) map.delete(id);
+    for (const r of add) map.set(r.id, r);
+    for (const [id, was] of before) if (text(id) !== was) return true;
+    return false;
   }
 
   const facade = {
@@ -364,7 +375,10 @@ function installGeckoFxPlatform(root, api) {
     },
     updateDynamicRules(opts, cb) {
       return answer(exclusive(async () => {
-        applyUpdate(dynamic, opts);
+        // Nothing changed: no new index and no write. Until 0.3.28 each
+        // open of the popup wrote all dynamic rules (megabytes) again,
+        // several times.
+        if (!applyUpdate(dynamic, opts)) return;
         const all = Array.from(dynamic.values());
         engine.setRules("dynamic", all);
         // The matcher has the rules now. A failed write only means that the
@@ -377,7 +391,7 @@ function installGeckoFxPlatform(root, api) {
     },
     updateSessionRules(opts, cb) {
       return answer(exclusive(async () => {
-        applyUpdate(session, opts);
+        if (!applyUpdate(session, opts)) return;
         const all = Array.from(session.values());
         engine.setRules("session", all);
         const area = sessionArea();
@@ -442,6 +456,14 @@ function installGeckoFxPlatform(root, api) {
       // A typed address or a bookmark has no initiator.
     } else {
       if (!initiator) initiator = E.hostOf(details.documentUrl);
+      // A frame with no address of its own (about:srcdoc, data:, blob:, also
+      // in a sandbox): the nearest document above it that has one. Until
+      // 0.3.28 such a request passed the lists and the script control.
+      // UNVERIFIED in Firefox: what originUrl and documentUrl hold there.
+      if (!initiator) {
+        const up = Array.isArray(details.frameAncestors) ? details.frameAncestors : [];
+        for (let i = 0; !initiator && i < up.length; i++) initiator = E.hostOf(up[i] && up[i].url);
+      }
       // A request that no web page sent (the browser itself): not ours to block.
       if (!initiator) return {};
     }
@@ -489,9 +511,13 @@ function installGeckoFxPlatform(root, api) {
       if (state.ready) return decide(details);
       // The background page has just started: hold the request until the
       // rules are loaded, for READY_WAIT_MS at most.
+      // After the limit the request went on: decide() must not run for it
+      // any more (it would count it, and tell the deciders of a block that
+      // never happened).
+      let over = false;
       return Promise.race([
-        ready.then(() => (state.ready ? decide(details) : {})),
-        new Promise((resolve) => setTimeout(() => resolve({}), READY_WAIT_MS)),
+        ready.then(() => (state.ready && !over ? decide(details) : {})),
+        new Promise((resolve) => setTimeout(() => { over = true; resolve({}); }, READY_WAIT_MS)),
       ]).catch(() => ({}));
     } catch (e) {
       noteError("request check", e);

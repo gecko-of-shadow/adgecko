@@ -100,6 +100,9 @@ export function fakeIndexedDB(data = {}) {
 // changes in place, so a second background page can start on the same data).
 // opts.failFetch(path): true makes the fetch of that package file fail.
 // opts.worker === false: only the Firefox files, without the shared worker.
+// opts.setTimeout: the timer of the three Firefox files (a test of the start
+// wait makes the 5 seconds short). opts.fetchDelay(path): milliseconds that
+// the fetch of that package file takes.
 // opts.hostAccess === false: Firefox withholds the "all websites" permission
 // (setHostAccess(bool) changes it later, as the user would on the Add-ons page).
 export function loadFirefoxBackground(opts = {}) {
@@ -233,6 +236,7 @@ export function loadFirefoxBackground(opts = {}) {
       throw new TypeError("NetworkError when attempting to fetch resource.");
     }
     const p = String(url).slice(ORIGIN.length + 1);
+    if (opts.fetchDelay) await tick(opts.fetchDelay(p) || 0);
     if (opts.failFetch && opts.failFetch(p)) throw new TypeError("NetworkError when attempting to fetch resource.");
     if (p === "fx/rulesets.json" && opts.rulesetList) return new Response(JSON.stringify(opts.rulesetList));
     if (opts.files && Object.prototype.hasOwnProperty.call(opts.files, p)) return new Response(opts.files[p]);
@@ -252,16 +256,17 @@ export function loadFirefoxBackground(opts = {}) {
     browser: api,
   };
   if (!opts.noDb) root.indexedDB = fakeIndexedDB(db);
-  const install = new Function("fetch", "console", "setTimeout", platformSource + "\nreturn installGeckoFxPlatform;")(fakeFetch, quietConsole, setTimeout);
+  const timer = opts.setTimeout || setTimeout;
+  const install = new Function("fetch", "console", "setTimeout", platformSource + "\nreturn installGeckoFxPlatform;")(fakeFetch, quietConsole, timer);
   const platform = install(root, api);
   if (typeof opts.dropGapMs === "number") platform.timing.dropGapMs = opts.dropGapMs;
   platform.start();
   root.GeckoFxPlatform = platform;
-  const installResponses = new Function("fetch", "console", "setTimeout", responsesSource + "\nreturn installGeckoFxResponses;")(fakeFetch, quietConsole, setTimeout);
+  const installResponses = new Function("fetch", "console", "setTimeout", responsesSource + "\nreturn installGeckoFxResponses;")(fakeFetch, quietConsole, timer);
   const responses = installResponses(root, api, platform);
   root.GeckoFxResponses = responses;
   responses.start();
-  const installScripts = new Function("fetch", "console", "setTimeout", scriptsSource + "\nreturn installGeckoFxScripts;")(fakeFetch, quietConsole, setTimeout);
+  const installScripts = new Function("fetch", "console", "setTimeout", scriptsSource + "\nreturn installGeckoFxScripts;")(fakeFetch, quietConsole, timer);
   const scripts = installScripts(root, api, platform);
   root.GeckoFxScripts = scripts;
   scripts.start();

@@ -51,7 +51,7 @@
     }));
     $("sites-empty").hidden = sites.length > 0;
     const every = (cfg.allowEverywhere || []).map((h) => [h, "allowed"]).concat((cfg.blockEverywhere || []).map((h) => [h, "blocked"]));
-    $("everywhere").replaceChildren(...every.map(([h, what]) => line(h, what, [button("Remove", () => change({ op: "forget", host: h, scope: "everywhere" }))])));
+    $("everywhere").replaceChildren(...every.map(([h, what]) => line(h, what, [button("Remove", () => change({ op: "forget", host: h, scope: "everywhere", exact: true }))])));
     $("everywhere-empty").hidden = every.length > 0;
   }
 

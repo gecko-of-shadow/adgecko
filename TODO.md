@@ -1,6 +1,6 @@
 # To do
 
-Last update: 2026-12-08, Twitch session (the break pool; release 0.3.16).
+Last update: 2026-12-09, review session (fixes after an outside review; release 0.3.29).
 
 ## Where it stands
 
@@ -32,6 +32,7 @@ Last update: 2026-12-08, Twitch session (the break pool; release 0.3.16).
 5. Script control in Chrome: the owner decided on 2026-12-08 to build it later, after the test in Firefox. The other script-control choices of that day are decided (`docs/firefox.md` sections 9 and 10).
 6. Signing: built (`.github/workflows/firefox-sign.yml`, `scripts/amo-sign.py`, `docs/firefox.md` section 8). The owner's secrets are saved; Mozilla signed 0.3.22, 0.3.24 and 0.3.25 (unlisted); each release has its signed `.xpi` and the update manifest, and the owner installed the signed 0.3.22. Next: check that Firefox updates the add-on by itself to a later signed version. The Chrome `release` workflow and the gate stay as they are.
 8. Same-owner groups of this project (0.3.27, `docs/same-owner-pairs-2026-12.md`). Open: (a) balanced mode in a real Firefox on some of the 31 groups' sites; (b) a proof for the pairs of section 5 of the record (the owner's help or developer pages are the best source); (c) the same run for ranks 1,000 to 5,000, for adult sites, and for pages after the home page (sign-in, checkout); (d) `amazon.com.be` gives the site `com.be` in `src/threat/psl.js`.
+9. Fixes of 0.3.29 (an outside review; `CHANGELOG.md`). Open, all in a real Firefox: (a) what a request from an `about:srcdoc` or `data:` frame reports as `originUrl`, `documentUrl` and `frameAncestors`, and that it is blocked; (b) the panel on a strict page with inline scripts only (the row "the page's own scripts", the button); (c) **Allow** on a host that is blocked everywhere; (d) **Remove** on the settings page. In Chrome: a speed picked in Twitch's menu during the catch-up. On Windows: the Deno suite (`py -3` in place of `python3`).
 7. Later, each on its own: a "blocked" page, Twitch playlists in the background page, more rule types for the matcher (CNAME uncloaking with the `dns` API among them), Firefox for Android (`gecko_android` in the overlay only after a test on Android), `scripts/sync-firefox-youtube.mjs --check` in the weekly drift job.
 
 ### 0. Test 0.3.8 on YouTube, signed in (only the owner can do this)
@@ -148,6 +149,7 @@ The numbers 1 to 25 are the numbers in `docs/review-2026-11-16/RESULTS.md`, sect
 | 45 | Pack the list filters with a URL pattern as URL rules, with three more uBlock Origin lists (filters, unbreak, quick fixes) and the EasyList notification filters as sources for these rules only, and raise the package cap of the frozen `scripts/release-gate.sh` from 8,500,000 to 11,000,000 bytes. | Yes, on 2026-12-08 (the owner chose "Add lists, raise limit to 11 MB"; released in 0.3.17). |
 | 46 | Ship this project's own exceptions list (`scripts/adgecko-exceptions.txt`, a new source of `scripts/url-rule-sources.json`): exceptions only, each on the owning site's pages only. First 3 lines from the popular-site check of 2026-12-08 (`docs/popular-sites-check-2026-12.md`). | Yes, on 2026-12-08 (the owner chose "Yes, merge and release"; released in 0.3.20). |
 | 47 | Add HaGeZi "Fake" (scam shops, fake streaming sites, subscription traps; about 10,100 hosts, 10,093 not blocked yet, none among the 10,000 most visited sites; GPL-3.0; same host as HaGeZi Pro mini) to the threat tier. | Yes, on 2026-12-08 (the owner chose "Yes, add it"; released in 0.3.21). Notes: its sources include no phishing feed by name (decisions 13 and 18b), but they are aggregated. |
+| 48 | From the outside review of 0.3.27, not decided: (a) the package is about 0.23 MB below the gate's 11 MB limit, so the next list repack can fail the gate: raise the limit, or take something out; (b) `src/rules/threat-snapshot.json` (0.54 MB) is read only by the signed feed, which is dormant (D-1, D-7): keep it in the package or leave it out until the feed runs; (c) Chrome still keeps the parsed lists in `storage.local` (`LIST_DATA_PACKED_WRITES` is false; the Firefox build moved them to IndexedDB in 0.3.25): same move for Chrome, or the packed writes, or leave it; (d) the draft pull requests 18, 19, 28, 29 (Android), 51 (an older Twitch script, replaced by vaft 68.19.1) and 63 (essential hosts): close, or keep. | Open. |
 
 Older decisions that are open:
 
