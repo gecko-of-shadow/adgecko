@@ -22,6 +22,7 @@ Firefox (148 or newer): `adgecko-firefox-<version>.xpi` from a release that has 
 - ✅ Stops pages from putting a shell command into your clipboard (the "paste this into Run to verify you" trick).
 - ✅ Takes away "turn off your ad blocker" walls: it hides the wall, gives the page its scrolling back and clears a blur (since 0.3.14). It leaves walls for subscribers alone.
 - ✅ Pop-up guard (on by default since 0.3.15): blocks pop-ups opened without a click. When it blocks one, a magenta dot shows on the Adgecko icon of that tab. Click the icon: the window says that a pop-up was blocked, and **Allow pop-ups on this site** lets pop-ups open on that site (click the link or button on the page again). **Block pop-ups again** takes that back. UNVERIFIED in Chrome as an installed build.
+- ✅ Never blocks a fixed set of payment, sign-in, captcha and code-library hosts, so a wrong line in a public list cannot break a checkout or a login. [Details](docs/how-it-works.md#other-websites)
 
 ### Limits
 

@@ -204,6 +204,17 @@ Next steps:
 - After the next pack: `meta.json` gets `popup_landing_entries`, and block cases for some of these hosts can join `test/fixtures/dnr-corpus.json`.
 - Not done, possible later: close the blocked pop-under tab (needs a new permission); pop-up filters with a path (the general-sites session converts them to URL rules); a subdomain exception as `excludedRequestDomains` in place of dropping the host (`exosrv.com`); the pop-up guard is still off by default (`guardPopups`, an owner decision).
 
+## Side session (2026-12-08): essential hosts that no list can block
+
+The owner asked for research on a built-in allowlist and then chose "Build the never-block list" (2026-12-08). Released with 0.3.29 (`CHANGELOG.md`).
+
+- **Built:** the key `essential` in `src/rules/never-block-captcha.json` (24 exact hosts: payment forms, sign-in pages, captcha widgets, code libraries). The packer, the list refresh and the threat tier read it. No allow rule, no new file, no gate change, no repack. `ARCHITECTURE.md` section 13 has the design.
+- **Why 24 and not the 38 of the research:** an entry needs a vendor page that names the host, opened by the author. 14 hosts had none that could be opened (Adyen, Klarna, Google Pay, Cardinal, Apple, Auth0, Okta, login.gov, ID.me, cdnjs, jQuery, ASP.NET CDN, `funcaptcha.com`, `login.live.com`). Add them with a source.
+- **Not built:** a list of trusted websites (research advice: no). The anti-fraud and anti-bot hosts that the lists block (ThreatMetrix, iovation, Sift, Signifyd, Forter, Riskified, PerimeterX, DataDome) stay blocked; they are the likely cause of real checkout and login breakage, and a change needs a test on the owner's PC.
+- **The file name is now too narrow** (`never-block-captcha.*` also holds the essential hosts). A rename removes two files, changes the gate and about 60 test imports, so it needs the owner's approval.
+
+Checked: the full Deno suite, the release gate and the privacy check, locally. Not checked: anything in Chrome (UNVERIFIED).
+
 ## Last session (2026-12-07, third): the Twitch stream script is replaced; release 0.3.11
 
 The owner asked for a fix of problem 2 (a midroll that stays on "Blocking midroll ads (stripping)" with a black picture and a loading spinner). The owner's report names the fix: replace the vendored stream script with the vaft script of a fork that is still kept up.

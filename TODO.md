@@ -36,6 +36,12 @@ Last update: 2026-12-09, review session (fixes after an outside review; release 
 10. Fixes of 0.3.29 (an outside review; `CHANGELOG.md`). Open, all in a real Firefox: (a) what a request from an `about:srcdoc` or `data:` frame reports as `originUrl`, `documentUrl` and `frameAncestors`, and that it is blocked; (b) the panel on a strict page with inline scripts only (the row "the page's own scripts", the button); (c) **Allow** on a host that is blocked everywhere; (d) **Remove** on the settings page. In Chrome: a speed picked in Twitch's menu during the catch-up. On Windows: the Deno suite (`py -3` in place of `python3`).
 7. Later, each on its own: a "blocked" page, Twitch playlists in the background page, more rule types for the matcher (CNAME uncloaking with the `dns` API among them), Firefox for Android (`gecko_android` in the overlay only after a test on Android), `scripts/sync-firefox-youtube.mjs --check` in the weekly drift job.
 
+### Essential hosts (2026-12-08, released with 0.3.29)
+
+- [x] Owner decision of 2026-12-09: the anti-fraud and anti-bot hosts that the lists block (PerimeterX, DataDome, ThreatMetrix and five more) stay blocked; an option to let them through, if one is built, starts off.
+- [ ] Add the 14 hosts that had no vendor page that could be opened, each with a source (`HANDOFF.md`).
+- [ ] Owner decision: rename `never-block-captcha.*` (removes two files, changes the gate).
+
 ### 0. Test 0.3.8 on YouTube, signed in (only the owner can do this)
 
 The automatic test was not signed in. The black screen of 6 to 21 s (`CHANGELOG.md`, section 0.3.7) was seen on a signed-in account; no click in the automatic chain test had it. The suspect that the automatic test could not reach (A) acts only after all recovery steps fail on one video.

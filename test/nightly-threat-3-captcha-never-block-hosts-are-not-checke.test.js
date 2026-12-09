@@ -8,7 +8,8 @@ import phSource from "../src/threat/protected-hosts.js" with { type: "text" };
 function loadProtectedHosts(captchaSuffixes) {
   const root = {};
   new Function("self", pslSource)(root);
-  root.GeckoNeverBlockCaptcha = Object.freeze({ SUFFIXES: Object.freeze(captchaSuffixes) });
+  // ESSENTIAL: protected-hosts.js needs the list; one made-up host is enough here.
+  root.GeckoNeverBlockCaptcha = Object.freeze({ SUFFIXES: Object.freeze(captchaSuffixes), ESSENTIAL: Object.freeze(["pay.essential-vendor.example"]) });
   new Function("self", phSource)(root);
   return root.GeckoProtectedHosts;
 }
