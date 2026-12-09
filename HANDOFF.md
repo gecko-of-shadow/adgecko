@@ -1,5 +1,17 @@
 # Handoff
 
+Last update: 2026-12-09, Firefox thread (pop-ups in the Firefox build; release 0.3.28). The paragraphs below are older.
+
+## Firefox thread (2026-12-09): pop-ups got through in Firefox; release 0.3.28
+
+- **Report.** The owner: the Firefox build lets pop-ups open. No site was named ("just fix").
+- **Found** (22 test pages with real clicks, Firefox 162 on the owner's PC, build 0.3.27): the pop-up guard in the page works, but (a) a pop-up to a page that the lists block leaves an empty tab, and (b) after a click on plain page content a made link, a form and the `window.open` of a new empty frame go around the guard. Record: `docs/firefox.md`, section 6, entry of 2026-12-09.
+- **Built (0.3.28), Firefox only:** `firefox/src/popups.js` (the pop-up blocker of the background page: three rules, the closing, the relay for the dot), `firefox/src/gestures.js` (a content script that reports the kind of each real click), one seam in `src/general-background.js` (`GeckoGuardRelay`; the Chrome build has none). Design, what stays open and the limits: `docs/firefox.md`, section 11.
+- **Checked:** the Deno suite, the release gate, the privacy check. In the test Firefox 162.0 on the owner's PC (commit be254ba, the code of 0.3.28 before the version number was set): `node scripts/firefox-smoke.mjs --popups`, 45 of 45 checks (16 smoke checks, 29 pop-up checks with real clicks), no Firefox warning; the blocker counted 5 `listed`, 5 `popunder`, 2 `adsite`, no error. Record: `docs/firefox.md`, section 6.
+- **Not checked:** two of the 29 pop-up cases proved nothing (a click in a frame of another site: the test's click never reached the frame). The script is corrected (the click is made inside the frame; a case fails when its opener did not run): run `--popups` once more and record it. Also not checked: the owner's own Firefox on real pop-up sites (UNVERIFIED); a signed 0.3.28.
+- **Rule for later work:** a rule that closes more tabs needs a measurement against real addresses first. A first idea ("the lists block the host as a frame of another site") would have closed affiliate links and `t.co` (`docs/firefox.md`, section 11).
+- **Next:** `TODO.md`, section F, item 9.
+
 Last update: 2026-12-09, same-owner session (Adgecko's own same-owner groups for the Firefox script control; release 0.3.27). The paragraphs below are older.
 
 ## Same-owner session (2026-12-09): own same-owner groups for script control; release 0.3.27

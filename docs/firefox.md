@@ -127,7 +127,7 @@ FIREFOX_PATH=<firefox binary> node scripts/firefox-smoke.mjs --popups
 
 - `web-ext lint` is Mozilla's own check of a package. Result on 2026-12-08 (web-ext 10.9.0, version 0.3.17 with the parts): 0 errors, 1 warning, 0 notices. The warning is `COINMINER_USAGE_DETECTED` in `fx/rules/parts/general.3.json`: the rules name coin-miner hosts in order to block them. Before the parts the linter could not read the file at all (`FILE_TOO_LARGE`, an error). Name the warning in the notes for the reviewer.
 - `scripts/firefox-smoke.mjs` uses a new profile and sends every host that is not a test host to a local proxy that refuses it (Firefox's own fallback to a direct connection is switched off). Its head comment gives the checks. It starts Firefox with system access (`MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1` and `--remote-allow-system-access`): since Firefox 153 WebDriver may open an add-on page (`moz-extension:`) only with it. The test profile also switches off Firefox's built-in HSTS list, so that `http://youtube.com` reaches the local server.
-- `--popups` adds the pop-up checks (section 11), each named `popup: <case>`: a test page opens a window in each way (`window.open`, a made link, a form, the `window.open` of a new empty frame, a frame of another site, two windows in one click) after a real click (WebDriver BiDi pointer actions) on plain content, on a button, on a link, or with no click. Each case says how many tabs must be open afterwards, whether the destination may be reached, and whether the opening tab shows the dot. The destinations are a host that the lists leave alone, a page that the lists block, and a site that the lists block whole (`adSiteHost`, taken from the packed rules at each run).
+- `--popups` adds the pop-up checks (section 11), each named `popup: <case>`: a test page opens a window in each way (`window.open`, a made link, a form, the `window.open` of a new empty frame, a frame of another site, two windows in one click) after a real click (WebDriver BiDi pointer actions) on plain content, on a button, on a link, or with no click. Each case says how many tabs must be open afterwards, whether the destination may be reached, and whether the opening tab shows the dot. A case fails when the page's opener never ran (`tried`), and a click in a frame of another site is made inside that frame: a WebDriver click on the top page does not reach another site's frame. The destinations are a host that the lists leave alone, a page that the lists block, and a site that the lists block whole (`adSiteHost`, taken from the packed rules at each run).
 
 ## 6. Checked in Firefox
 
@@ -149,13 +149,20 @@ This section gets the Firefox version, the date and the result of each `scripts/
   - Not measured: the owner's own Firefox with real sites, a signed 0.3.25, the update of an installed 0.3.22.
   - Cause: `storage.onChanged`. Firefox gives each change of `storage.local`, with the old and the new value, to each document in which a content script listens (`src/cosmetic.js` and `src/settings/flags.js` do, in every frame).
 - 2026-12-09, Firefox 162.0 on the owner's PC, build 0.3.27 (commit a974e3a): **pop-ups** (the owner's report: the Firefox build lets pop-ups open). A probe of 22 cases in `scripts/firefox-smoke.mjs --popups`: a test page opened a window to another site in each way that pop-up scripts use, with real clicks (WebDriver BiDi pointer actions).
-  - Stopped already: `window.open` with no click; `window.open` from a click on plain content; a second window in one click; `window.open` in a frame of another site (the page guard `src/guards/popups.js` runs in Firefox). A destination that the lists block never loaded (`NS_ERROR_ABORT`).
+  - Stopped already: `window.open` with no click, also in a frame of another site; `window.open` from a click on plain content; a second window in one click (the page guard `src/guards/popups.js` runs in Firefox). The case with a click in a frame of another site proved nothing (see the next entry). A destination that the lists block never loaded (`NS_ERROR_ABORT`).
   - Cause A: each pop-up to a page that the lists block left an empty `about:blank` tab open, whatever opened it (also a real link and a middle click). Nothing closed it.
   - Cause B: after a click on plain content the destination opened when the page used a made link (`<a target=_blank>` and its `click()`), a form with `target=_blank`, or the `window.open` of a new empty frame. The page guard wraps only the page's own `window.open`.
   - By design (the page guard's rule): a click on a button or on a link of the same site may open one window to another site.
   - What the background page sees of a pop-up: `tabs.onCreated` with `openerTabId` and no address, then 10 to 30 ms later the `main_frame` request of the new tab with `originUrl` = the address of the opening page. A real link with `target=_blank` and a middle click look the same.
-  - The fix is the pop-up blocker of section 11 (0.3.28).
-
+  - The fix is the pop-up blocker of section 11 (0.3.28); the next entry is its run.
+- 2026-12-09, Firefox 162.0 on the owner's PC, commit be254ba (the code of 0.3.28 before the version number was set), `scripts/firefox-smoke.mjs --popups`: **45 of 45 checks passed** (the 16 checks of the smoke run and 29 pop-up checks with real clicks), exit 0, no Firefox warning. The blocker counted `listed` 5, `popunder` 5, `adsite` 2, `kept` 0, no error. The destinations: `smoke-pop.example` (an ordinary site), `0i0i0i0.com` (a page block of the packed rules), `2020mustang.com` (blocked whole by the packed rules).
+  - Rule 2: after a click on plain content, the tab of a made link, of a form, of the `window.open` of a new empty frame and of a new window from a new empty frame was created, its request was cancelled (`NS_ERROR_ABORT`), and the tab was removed. The destination was not reached. The dot showed on the opening tab.
+  - Rule 1: each of the five pop-ups to the blocked page was removed: a button with `window.open`, a button with a new window, a made link, a real link with a new tab, a middle click on a real link.
+  - Rule 3: after a click on a button, and on a link of the site, the tab to the ad site was cancelled and removed. A real link to the same ad site opened, clicked and middle-clicked.
+  - A new window with a size came with no `openerTabId`, in a window of its own. The blocker found the opening tab by the page that the request names, closed the window (rule 1 and rule 2) and set the dot.
+  - Opened, as they must: a real link to another site (a click, a middle click); a button and a link of the site that open an ordinary site; the first of two windows of a button (the page guard stopped the second); the site's own page; a made link with pop-ups allowed on the site. With pop-ups allowed, a blocked page kept its empty tab. With pop-ups blocked again, the made link was closed again.
+  - The page guard stopped `window.open` with no click, and from a click on plain content, before a tab existed.
+  - Two of the 29 cases proved nothing: a click on plain content in a frame of another site, with `window.open` and with a made link. No tab was created and no dot showed, because the test's click on the top page never reached the frame's page (WebDriver gives such a click to the top page only). Corrected in the script: the click is made inside the frame, and each case fails when its opener did not run. These two are not run again yet (UNVERIFIED; the Deno tests cover a click in a frame on the model).
 Open questions that only a real Firefox answers:
 
 - Does Firefox hold a request until the background page has started, at browser start and after the page unloaded?
@@ -165,6 +172,7 @@ Open questions that only a real Firefox answers:
 - Do Twitch (the vaft script in the page world), YouTube and Kick play with the build installed?
 - Does the YouTube rewrite reach the player data, and does a video then start with no ad (`responses.rewritten` in the status message)? The smoke script checks the rewrite only against its own server.
 - With the website permission switched off on the Add-ons page: does the button show the "!", and does **Allow on all websites** in its panel bring the question of Firefox?
+- The pop-up blocker (section 11) on real pop-up sites, in the owner's own Firefox: which pop-ups still open, and which wanted windows close? The run of 2026-12-09 used test pages.
 - Script control (the `scripts-*` checks of the smoke script): does balanced stop another site's script before it leaves the browser, does strict's policy header stop inline scripts, and does `fx/noscript.js` show the `<noscript>` content? By hand: the address-bar button and its panel, a page served by a service worker (Firefox may not show its responses to `webRequest`), and a day of normal browsing in balanced mode.
 
 ## 7. Not built yet
@@ -279,7 +287,7 @@ Not built: Privacy Badger's click-to-load buttons for social widgets.
 
 ## 11. Pop-ups
 
-The owner's report of 2026-12-09: the Firefox build lets pop-ups open. The probe of section 6 (entry of 2026-12-09) found two causes: the empty tab that a blocked pop-up leaves, and three ways of opening a window that the page guard does not see. Since 0.3.28 the background page has a pop-up blocker of its own (`firefox/src/popups.js`). The page guard stays as it is: it stops what it can in the page, before a tab exists.
+The owner's report of 2026-12-09: the Firefox build lets pop-ups open. The probe of section 6 (entry of 2026-12-09) found two causes: the empty tab that a blocked pop-up leaves, and three ways of opening a window that the page guard does not see. Since 0.3.28 the background page has a pop-up blocker of its own (`firefox/src/popups.js`). The page guard stays as it is: it stops what it can in the page, before a tab exists. Checked in Firefox 162 on test pages (section 6, the second entry of 2026-12-09); UNVERIFIED on real pop-up sites.
 
 Why in the background page: a page script can open a tab in more ways than a guard in the page can wrap (a made link, a form, the `window.open` of any new frame), and a script in the page cannot close a tab. The background page sees every new tab and its first request, and it may answer that request. Chrome's worker has no blocking `webRequest`; this part is Firefox only.
 
@@ -324,8 +332,10 @@ The report and the request are two messages on two paths. The blocker waits 40 m
 **Limits, known:**
 
 - A click on a button that opens an ad site which the lists do not block whole: the tab opens (see above).
+- A wanted window to another site from a click on something that is no link and no button (a picture or a box with a click script): closed by rule 2, as the page guard does for `window.open`. The dot shows it, and **Allow pop-ups on this site** lets it open.
 - A pop-up from a stream site, or from a page of Firefox itself or of another add-on: not judged.
+- A pop-up that loads an ordinary page first, when that page then goes to a blocked address with a script: only the first request of a tab and its redirects are judged. The blocked address is stopped by the lists; the tab stays.
 - A page that opens the pop-up more than 5 s after the click, with a timer: Firefox's own pop-up blocker handles a window without a click; rule 1 still closes a blocked page.
-- A pop-up window (`window.open` with a size) has no `openerTabId` in Firefox's report. The blocker then takes the tab with a fresh click whose page the request names. UNVERIFIED in Firefox until the run of section 6 says so.
+- A pop-up window (`window.open` with a size) has no `openerTabId` in Firefox's report. The blocker then takes the tab with a fresh click whose page the request names (seen to work in Firefox 162, section 6). With two tabs on the same address and a click in each within 5 s, it takes the later click's tab; the gate and the dot then belong to that tab.
 
 Tests: `test/firefox-popups.test.js` (the blocker against the model of the Firefox APIs), `test/firefox-gestures.test.js` (the reporter with a model of a page), `test/firefox-build.test.js` (the load order, the content script entry, no new permission). In a real Firefox: `scripts/firefox-smoke.mjs --popups` (section 5).

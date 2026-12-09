@@ -54,7 +54,10 @@
 //                real link, a middle click, a button that opens an ordinary
 //                site, everything with pop-ups allowed on the site). Each
 //                check counts the new tabs that stay and asks the local
-//                server whether the destination was reached.
+//                server whether the destination was reached, and it fails
+//                when the page's opener never ran. A click in a frame of
+//                another site is made inside the frame (WebDriver does not
+//                pass a click on the top page into another site's frame).
 // Prints one JSON object. Exit 0 when every check passed, 1 when one failed,
 // 2 when the script could not run (no Firefox, no build).
 import { spawn } from "node:child_process";
@@ -376,8 +379,11 @@ async function popupChecks({ bidi, ext, port, pageHost, popHost, landHost, adSit
   // One case: page mode m (frame mode fm), destination host, what to click
   // (or an expression to run with no click), and what must come out:
   // want = { tabs (new tabs that stay open), reached (the destination), dot? }.
-  const run = async (name, { m = "none", fm = "none", dest, click = null, button = 0, evalIn = null, expr = null, waitMs = 1800, want }) => {
-    const c = { name, m, fm, dest, click, button, want };
+  // clickIn "frame": the click is made inside the frame of the other site
+  // (WebDriver sends a click on the top page to the top page's process only,
+  // so a click "on the frame" from outside never reaches the frame's page).
+  const run = async (name, { m = "none", fm = "none", dest, click = null, clickIn = null, button = 0, evalIn = null, expr = null, waitMs = 1800, want }) => {
+    const c = { name, m, fm, dest, click, clickIn, button, want };
     try {
       const before = new Set((await tops()).map((t) => t.context));
       const tab = await bidi.open();
@@ -386,16 +392,19 @@ async function popupChecks({ bidi, ext, port, pageHost, popHost, landHost, adSit
       const n = visitN();
       await bidi.go(tab, `http://${pageHost}:${port}/pop?m=${m}&fm=${fm}&d=${dest}&n=${n}`);
       await sleep(1500); // the feature switches have reached the page guards by now
-      let target = tab;
-      if (evalIn === "frame") {
+      let frame = null;
+      if (evalIn === "frame" || clickIn === "frame" || fm !== "none") {
         const tree = await bidi.send("browsingContext.getTree", { root: tab });
         const kid = ((tree.contexts[0] || {}).children || []).find((k) => String(k.url).includes("/popframe"));
-        target = kid ? kid.context : null;
+        frame = kid ? kid.context : null;
+        if (!frame) c.clickError = "the frame of the other site was not found";
       }
+      const target = evalIn === "frame" ? frame : tab;
       if (expr && target) c.value = await bidi.json(target, expr).catch((e) => "error: " + String(e.message).slice(0, 160));
-      if (click) await clickAt(tab, click, button).catch((e) => { c.clickError = String(e.message).slice(0, 160); });
+      if (click && (clickIn !== "frame" || frame)) await clickAt(clickIn === "frame" ? frame : tab, click, button).catch((e) => { c.clickError = String(e.message).slice(0, 160); });
       await sleep(waitMs);
       c.page = await bidi.json(tab, "window.__pop || null").catch(() => "gone");
+      if (frame) c.framePage = await bidi.json(frame, "window.__pop || null").catch(() => "gone");
       const after = await tops();
       c.newTabs = after.filter((t) => !before.has(t.context) && t.context !== tab).map((t) => t.url);
       c.destReached = reached(dest, at);
@@ -404,8 +413,15 @@ async function popupChecks({ bidi, ext, port, pageHost, popHost, landHost, adSit
       for (const t of after) if (!before.has(t.context)) await bidi.send("browsingContext.close", { context: t.context }).catch(() => null);
     } catch (e) { c.error = String(e && e.message || e).slice(0, 300); }
     res.cases.push(c);
-    const pass = !c.error && !c.clickError && Array.isArray(c.newTabs) && c.newTabs.length === want.tabs && c.destReached === want.reached && (want.dot === undefined || (c.dot === " ") === want.dot);
-    check("popup: " + name, pass, { want, newTabs: c.newTabs, destReached: c.destReached, dot: c.dot, page: c.page, error: c.error || c.clickError, log: pass ? undefined : c.log });
+    // The page really tried: a case whose click never ran the page's opener
+    // would pass every "nothing opened" check for the wrong reason.
+    // (A click on a link of the site also takes the page away with its notes:
+    // there the new tab itself shows that the opener ran.)
+    const tried = (list) => Array.isArray(list) && list.length > 0;
+    const made = Array.isArray(c.log) && c.log.some((e) => e.ev === "created");
+    c.tried = made || ((m === "none" || tried(c.page)) && (fm === "none" || tried(c.framePage)));
+    const pass = !c.error && !c.clickError && c.tried && Array.isArray(c.newTabs) && c.newTabs.length === want.tabs && c.destReached === want.reached && (want.dot === undefined || (c.dot === " ") === want.dot);
+    check("popup: " + name, pass, { want, newTabs: c.newTabs, destReached: c.destReached, dot: c.dot, tried: c.tried, page: c.page, framePage: c.framePage, error: c.error || c.clickError, log: pass ? undefined : c.log });
     return c;
   };
   const CLOSED = { tabs: 0, reached: false };
@@ -422,14 +438,14 @@ async function popupChecks({ bidi, ext, port, pageHost, popHost, landHost, adSit
   // With clicks, Firefox's own blocker as the user has it.
   // The page guard (window.open in the page):
   await run("click on plain content, window.open", { m: "open", dest: popHost, click: "#plain", want: CLOSED });
-  await run("click on plain content in a frame of another site, window.open", { fm: "open", dest: popHost, click: "#sub", want: CLOSED });
+  await run("click on plain content in a frame of another site, window.open", { fm: "open", dest: popHost, click: "#plain", clickIn: "frame", want: CLOSED });
   await run("click on a button, two windows (one opens)", { m: "two", dest: popHost, click: "#btn", want: OPEN });
   // The background page (firefox/src/popups.js), rule 2: the ways past the page guard.
   await run("click on plain content, a made link", { m: "anchor", dest: popHost, click: "#plain", want: Object.assign({ dot: true }, CLOSED) });
   await run("click on plain content, open() of a new empty frame", { m: "frame", dest: popHost, click: "#plain", want: CLOSED });
   await run("click on plain content, a form", { m: "form", dest: popHost, click: "#plain", want: CLOSED });
   await run("click on plain content, a new window from a new empty frame", { m: "framewin", dest: popHost, click: "#plain", want: CLOSED });
-  await run("click on plain content in a frame of another site, a made link", { fm: "anchor", dest: popHost, click: "#sub", want: CLOSED });
+  await run("click on plain content in a frame of another site, a made link", { fm: "anchor", dest: popHost, click: "#plain", clickIn: "frame", want: Object.assign({ dot: true }, CLOSED) });
   // What a person opens on purpose, and the first window of a click on a
   // button or a link to an ordinary site (by design).
   await run("click on a real link to another site, new tab (opens)", { dest: popHost, click: "#blank", want: Object.assign({ dot: false }, OPEN) });
