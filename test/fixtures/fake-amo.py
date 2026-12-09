@@ -181,6 +181,12 @@ def main() -> int:
             d = Path(tmp) / scenario
             d.mkdir()
             results[scenario] = run(scenario, d)
+        d = Path(tmp) / "padded"
+        d.mkdir()
+        results["padded"] = run("new", d, {"AMO_JWT_ISSUER": ISSUER + "\n", "AMO_JWT_SECRET": " " + SECRET + "\r\n"})
+        d = Path(tmp) / "inner"
+        d.mkdir()
+        results["inner"] = run("new", d, {"AMO_JWT_ISSUER": "user:1 2"})
         d = Path(tmp) / "nokey"
         d.mkdir()
         results["nokey"] = run("new", d, {"AMO_JWT_SECRET": ""})

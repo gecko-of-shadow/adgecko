@@ -333,6 +333,9 @@ async function main() {
     "network.dns.disableIPv6": true,
     "network.proxy.type": 2,
     "network.proxy.autoconfig_url": `http://127.0.0.1:${port}/proxy.pac`,
+    // Firefox's own requests (system principal) go direct when the proxy
+    // fails (bug 1720221); without this they reached Mozilla's servers.
+    "network.proxy.failover_direct": false,
     "dom.security.https_first": false,
     "dom.security.https_only_mode": false,
     // youtube.com is on Firefox's built-in HSTS list: without this the test

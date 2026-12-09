@@ -7,9 +7,9 @@ name: firefox-sign
 # Runs by itself after each successful run of the release workflow, or on
 # demand: Actions -> firefox-sign -> Run workflow (version empty: the one in
 # manifest.json on main). It checks out the release tag v<version>, never a
-# branch head, runs the Firefox tests, builds with scripts/build-firefox.mjs,
+# branch head, runs the Firefox tests, builds with scripts/build-firefox.mjs
 # (under Deno), packs the source of the tag with git archive and signs with
-# scripts/amo-sign.py (standard library only). The key reaches that one step
+# scripts/amo-sign.py of main, not of the tag (standard library only). The key reaches that one step
 # only; no pull request runs this workflow, and nothing third-party runs in
 # the job beyond the two pinned actions. Without the repository secrets
 # AMO_JWT_ISSUER and AMO_JWT_SECRET it stops with a notice, so a release
@@ -68,6 +68,9 @@ jobs:
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          # The signer comes from this workflow's own commit (main), not from
+          # the tag, so a fix to it also signs an older release.
+          cp scripts/amo-sign.py "$RUNNER_TEMP/amo-sign.py"
           if [ "$HAS_ISSUER" != "true" ] || [ "$HAS_SECRET" != "true" ]; then
             echo "::notice::The secrets AMO_JWT_ISSUER and AMO_JWT_SECRET are not set, so $VERSION is not signed for Firefox (docs/firefox.md section 8)."
             echo "ready=false" >> "$GITHUB_OUTPUT"
@@ -122,7 +125,7 @@ jobs:
           VERSION: ${{ steps.pick.outputs.version }}
           FXVERSION: ${{ steps.pick.outputs.fxversion }}
         run: |
-          python3 -I scripts/amo-sign.py sign \
+          python3 -I "$RUNNER_TEMP/amo-sign.py" sign \
             --xpi "$RUNNER_TEMP/adgecko-firefox-$FXVERSION.zip" \
             --source "$RUNNER_TEMP/adgecko-$VERSION-source.zip" \
             --notes firefox/amo-review-notes.md \
@@ -135,7 +138,7 @@ jobs:
           VERSION: ${{ steps.pick.outputs.version }}
           FXVERSION: ${{ steps.pick.outputs.fxversion }}
         run: |
-          python3 -I scripts/amo-sign.py updates \
+          python3 -I "$RUNNER_TEMP/amo-sign.py" updates \
             --xpi "$RUNNER_TEMP/adgecko-firefox-$FXVERSION.xpi" \
             --link "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/adgecko-firefox-$FXVERSION.xpi" \
             --out "$RUNNER_TEMP/adgecko-firefox-updates.json"

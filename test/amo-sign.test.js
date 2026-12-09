@@ -51,7 +51,7 @@ Deno.test("amo-sign: every API request carries a valid short HS256 token; the to
 });
 
 Deno.test("amo-sign: neither the secret nor a token appears in the output", () => {
-  for (const s of ["new", "exists", "invalid", "tampered", "rejected", "nokey", "plainhttp"]) {
+  for (const s of ["new", "exists", "invalid", "tampered", "rejected", "nokey", "plainhttp", "padded", "inner"]) {
     const out = R[s].stdout + R[s].stderr;
     assert(!out.includes(R.secret) && !/eyJ[\w-]+\.[\w-]+\./.test(out), s + ": " + out);
   }
@@ -70,6 +70,15 @@ Deno.test("amo-sign: a failed validation, a refused signature or a changed file 
   assert(R.tampered.code === 1 && /changed bg\.js/.test(R.tampered.stderr) && !R.tampered.wrote, R.tampered.stderr);
   assert(R.nokey.code === 1 && /AMO_JWT_SECRET must be set/.test(R.nokey.stderr) && R.nokey.requests.length === 0, R.nokey.stderr);
   assert(R.plainhttp.code === 1 && /must use https/.test(R.plainhttp.stderr) && R.plainhttp.requests.length === 0, R.plainhttp.stderr);
+});
+
+Deno.test("amo-sign: spaces and line breaks around the pasted key are ignored; one inside it stops the run before any request", () => {
+  const r = R.padded;
+  assert(r.code === 0 && r.wrote, r.stderr);
+  const api = r.requests.filter((q) => q.host.startsWith("127.0.0.1"));
+  assert(api.length > 5 && api.every((q) => q.token.valid && q.token.iss === R.issuer), "tokens made from the trimmed key");
+  assert(R.inner.code === 1 && /AMO_JWT_ISSUER has a space or line break inside it/.test(R.inner.stderr) && R.inner.requests.length === 0, R.inner.stderr);
+  for (const s of ["padded", "inner"]) assert(!(R[s].stdout + R[s].stderr).includes(R.secret), s + ": secret printed");
 });
 
 Deno.test("amo-sign updates: the update manifest names the signed file, its SHA-256 and the minimum Firefox", () => {
@@ -99,7 +108,10 @@ Deno.test("firefox-sign workflow: main only, pinned actions, the key in the sign
   const steps = workflow.split(/\n(?= {6}- name:)/);
   const withKey = steps.filter((s) => /secrets\.AMO_JWT_SECRET \}\}|secrets\.AMO_JWT_ISSUER \}\}/.test(s));
   assert(withKey.length === 1 && /- name: Sign at addons\.mozilla\.org/.test(withKey[0]) && !/GH_TOKEN/.test(withKey[0]), "the key reaches the signing step only, without the GitHub token");
-  assert(/run: \|\n {10}python3 -I scripts\/amo-sign\.py sign/.test(withKey[0]), "the signing step runs the standard-library script only");
+  assert(/run: \|\n {10}python3 -I "\$RUNNER_TEMP\/amo-sign\.py" sign/.test(withKey[0]), "the signing step runs the standard-library script only");
+  // The signer is copied from the workflow's own commit before the tag is checked out.
+  const pick = steps.find((st) => /- name: Pick the release/.test(st));
+  assert(pick.indexOf('cp scripts/amo-sign.py "$RUNNER_TEMP/amo-sign.py"') >= 0 && pick.indexOf('cp scripts/amo-sign.py') < pick.indexOf("git checkout --quiet --detach"), "signer from main, copied before the tag checkout");
   assert(!/npm |npx |pip |curl |wget /.test(workflow), "nothing is downloaded");
   const runBlocks = [...workflow.matchAll(/run: \|?\n?([\s\S]*?)(?=\n\s*- name:|\n\s*$|$)/g)].map((m) => m[1]);
   assert(runBlocks.length >= 5, "run blocks");
