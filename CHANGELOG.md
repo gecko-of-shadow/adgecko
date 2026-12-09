@@ -4,6 +4,19 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## 0.3.26 (2026-12-09)
+
+Firefox: the NoScript import reads messy files and shows what it imported (the owner's answer of 2026-12-09: "add option to import. imports might be messy with no clear structure"). The Chrome extension is unchanged apart from the version.
+
+Checked: the Deno suite, the release gate and the privacy check. UNVERIFIED in Firefox and with a real NoScript backup: the import was run in the Deno suite only.
+
+### Changed (Firefox only)
+
+- The import is still a button on the script settings page; nothing is imported unless you use it.
+- It reads more than the exact NoScript backup: the site lists anywhere in a JSON file (a part of a backup works), a JSON list of sites, and plain text with one site per line or sites separated by spaces or commas. In text, a line such as `[UNTRUSTED]` or `blocked:` starts sites to block, `[TRUSTED]` or `allowed:` sites to allow, and in `name=value` only the value is read. A backup that is cut off is refused with a message that says so.
+- Entries that are not web sites (`about:`, `file:`, add-on pages, a name without a dot, an e-mail address, a version number), NoScript's custom sites without scripts and its temporary sites are skipped, each with the reason. Your own allow or block of a site wins over the file.
+- After an import the page lists the sites added and up to 20 skipped entries with the reason. **Undo this import** removes exactly the sites that import added.
+
 ## 0.3.25 (2026-12-09)
 
 Firefox: the browser no longer stops after the add-on is installed (the owner's report of 2026-12-09: Firefox froze right after the install of the signed 0.3.22). The Chrome extension behaves as before. This version replaces the Firefox builds of 0.3.22 and 0.3.24: 0.3.24 was a Chrome change and its Firefox build has the same fault as 0.3.22. (There is no 0.3.23.)

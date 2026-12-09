@@ -450,6 +450,16 @@ function installGeckoFxScripts(root, api, platform) {
         temp.clear();
         await saveTemp();
         return config;
+      case "undo-import": {
+        // The hosts one import added (its result), and nothing else.
+        const set = (list) => new Set((Array.isArray(list) ? list.slice(0, MAX_HOSTS * 2) : []).map(cleanHost).filter(Boolean));
+        const a = set(o.allow);
+        const b = set(o.block);
+        if (!a.size && !b.size) throw new Error("nothing to undo");
+        config.allowEverywhere = config.allowEverywhere.filter((h) => !a.has(h));
+        config.blockEverywhere = config.blockEverywhere.filter((h) => !b.has(h));
+        break;
+      }
       case "import-noscript": {
         const res = importNoScript(o.text);
         config = res.config;
@@ -465,51 +475,150 @@ function installGeckoFxScripts(root, api, platform) {
     return config;
   }
 
-  // NoScript's settings export (Options, Backup, Export): policy.sites.trusted
-  // becomes "allow everywhere", policy.sites.untrusted "block everywhere", a
-  // custom site with the "script" capability "allow everywhere". NoScript
-  // trusts a source site on every page, as these lists do. The NoScript forms
-  // "§:example.com", "https://www.example.com" and "example.com" all become
-  // the host and its subdomains (http or https: script control has no
-  // per-scheme rule).
-  function importNoScript(text) {
-    let data;
-    try { data = typeof text === "string" ? JSON.parse(text) : text; } catch { throw new Error("not a NoScript export (no JSON)"); }
-    const sites = data && data.policy && data.policy.sites;
-    if (!sites || typeof sites !== "object") throw new Error("not a NoScript export (no policy.sites)");
-    const hostOfEntry = (k) => {
-      if (typeof k !== "string") return "";
-      let s = k.trim();
-      if (s.startsWith("§:")) s = s.slice(2);
-      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) { try { s = new URL(s).hostname; } catch { return ""; } }
-      return cleanHost(s);
-    };
+  // The import of NoScript settings. Files differ: the backup of NoScript 10
+  // and later (Options, General, Backup, Export) is JSON with policy.sites;
+  // a copied part of it, an older export or a hand-made list is not. So the
+  // import reads what it can and skips the rest:
+  // - JSON: the first object with a "trusted", "untrusted" or "custom" list,
+  //   wherever it is in the file (policy.sites in a backup). trusted and a
+  //   custom site with the "script" capability become "allowed everywhere",
+  //   untrusted "blocked everywhere". NoScript trusts a source site on every
+  //   page, as these lists do. A custom site without "script" and NoScript's
+  //   temporary sites are left out, and named in the result. A JSON array of
+  //   sites is read as trusted.
+  // - Other text: a list of sites, one per line or separated by spaces or
+  //   commas. A line such as "[UNTRUSTED]" or "blocked:" makes the sites after
+  //   it blocked, "[TRUSTED]" or "allowed:" allowed again. In "name=value"
+  //   only the value is read.
+  // "§:example.com", "*.example.com", "https://www.example.com:8443/path" and
+  // "example.com" all become the host and its subdomains (script control has
+  // no rule per scheme or port). An entry that is not a web site (about:,
+  // file:, an add-on page, a name without a dot) is skipped. Your own choices
+  // win over the file: a host you allow or block already keeps that choice.
+  // The result names what was added, so the settings page can show it and
+  // undo it ("undo-import").
+  const IMPORT_MAX_TEXT = 2 * 1024 * 1024;
+  const IMPORT_SAMPLES = 20;
+
+  const looksLikeHost = (h) => {
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h)) return h.split(".").every((n) => Number(n) <= 255);
+    const labels = h.split(".");
+    return labels.length >= 2 && labels.length <= 127 && h.length <= 253 &&
+      labels.every((l) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(l)) &&
+      /^(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/.test(labels[labels.length - 1]);
+  };
+
+  // An entry of a NoScript list as a host, or why it is skipped.
+  function entryHost(k) {
+    if (typeof k !== "string") return { why: "not text" };
+    let s = k.trim();
+    if (s.startsWith("§:")) s = s.slice(2);
+    s = s.replace(/^\*\./, "");
+    if (!s) return { why: "empty" };
+    if (s.includes("@")) return { why: "not a website" };
+    const scheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(s) || /^(?:about|data|blob|javascript|file|chrome|resource|view-source|moz-extension):/i.test(s);
+    let u;
+    try { u = new URL(scheme ? s : "http://" + s); } catch { return { why: "not a website" }; }
+    if (u.protocol !== "http:" && u.protocol !== "https:") return { why: "not a website" };
+    const h = cleanHost(u.hostname);
+    if (!h || !looksLikeHost(h)) return { why: "not a website" };
+    // The URL parser reads a number such as "11.4" as an IPv4 address: an address counts only when written out in full.
+    if (/^\d+(\.\d+){3}$/.test(h) && !s.includes(h)) return { why: "not a website" };
+    return { host: h };
+  }
+
+  // The first object with a NoScript site list, policy.sites first.
+  function findSiteLists(data, depth) {
+    if (!data || typeof data !== "object" || Array.isArray(data) || depth > 8) return null;
+    const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
+    if (Array.isArray(data.trusted) || Array.isArray(data.untrusted) || isObj(data.custom)) return data;
+    const keys = Object.keys(data).sort((a, b) => ["policy", "sites"].indexOf(b) - ["policy", "sites"].indexOf(a));
+    for (const k of keys) {
+      const f = findSiteLists(data[k], depth + 1);
+      if (f) return f;
+    }
+    return null;
+  }
+
+  function readImport(text) {
     const allow = [];
     const block = [];
-    let skipped = 0;
-    for (const k of Array.isArray(sites.trusted) ? sites.trusted : []) { const h = hostOfEntry(k); if (h) allow.push(h); else skipped++; }
-    for (const k of Array.isArray(sites.untrusted) ? sites.untrusted : []) { const h = hostOfEntry(k); if (h) block.push(h); else skipped++; }
-    const custom = sites.custom && typeof sites.custom === "object" ? sites.custom : {};
-    for (const [k, v] of Object.entries(custom)) {
-      const h = hostOfEntry(k);
-      const caps = v && Array.isArray(v.capabilities) ? v.capabilities : [];
-      if (h && caps.includes("script")) allow.push(h);
-      else skipped++;
+    const skipped = [];
+    const take = (entry, into) => {
+      const r = entryHost(entry);
+      if (r.host) into.push(r.host);
+      else skipped.push({ entry: String(entry).slice(0, 80), why: r.why });
+    };
+    const body = text.replace(/^﻿/, "").trim();
+    if (/^[[{]/.test(body)) {
+      let data;
+      try { data = JSON.parse(body); } catch { throw new Error("the file is damaged or cut off (it starts like a NoScript backup but is not complete JSON); export it again in NoScript"); }
+      if (Array.isArray(data)) {
+        for (const k of data) take(k, allow);
+        return { format: "list", allow, block, skipped };
+      }
+      const sites = findSiteLists(data, 0);
+      if (!sites) throw new Error("no NoScript site list in this file (it has no trusted, untrusted or custom sites)");
+      for (const k of Array.isArray(sites.trusted) ? sites.trusted : []) take(k, allow);
+      for (const k of Array.isArray(sites.untrusted) ? sites.untrusted : []) take(k, block);
+      const custom = sites.custom && typeof sites.custom === "object" && !Array.isArray(sites.custom) ? sites.custom : {};
+      for (const [k, v] of Object.entries(custom)) {
+        const caps = v && Array.isArray(v.capabilities) ? v.capabilities : [];
+        if (caps.includes("script")) take(k, allow);
+        else skipped.push({ entry: k.slice(0, 80), why: "custom in NoScript, without scripts" });
+      }
+      for (const k of Array.isArray(sites.temp) ? sites.temp : []) skipped.push({ entry: String(k).slice(0, 80), why: "only temporary in NoScript" });
+      return { format: "noscript", allow, block, skipped };
     }
+    let into = allow;
+    for (const raw of body.split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line || /^(?:#|!|\/\/|;)/.test(line)) continue;
+      const head = line.toLowerCase().replace(/[\[\]:#\s]/g, "");
+      if (/^(?:untrusted|blocked|block|blocklist|blacklist|denied|deny)$/.test(head)) { into = block; continue; }
+      if (/^(?:trusted|allowed|allow|allowlist|whitelist)$/.test(head)) { into = allow; continue; }
+      for (let w of line.split(/[\s,;|"'<>(){}]+/)) {
+        if (!w) continue;
+        if (w.includes("=")) w = w.slice(w.lastIndexOf("=") + 1);
+        if (w) take(w, into);
+      }
+    }
+    if (!allow.length && !block.length) throw new Error("no sites found in this text; choose the file NoScript exports (Options, General, Backup, Export) or paste a list of sites");
+    return { format: "list", allow, block, skipped };
+  }
+
+  function importNoScript(text) {
+    if (typeof text !== "string") throw new Error("nothing to import");
+    if (text.length > IMPORT_MAX_TEXT) throw new Error("the file is too large for a NoScript backup (more than 2 MB)");
+    const read = readImport(text);
     const next = normalize(config);
-    let added = 0;
-    for (const h of allow) {
-      if (next.allowEverywhere.includes(h) || next.blockEverywhere.includes(h)) continue;
-      next.allowEverywhere.push(h);
-      added++;
-    }
-    for (const h of block) {
-      if (next.blockEverywhere.includes(h) || next.allowEverywhere.includes(h)) continue;
-      next.blockEverywhere.push(h);
-      added++;
-    }
+    const addedAllow = [];
+    const addedBlock = [];
+    let unchanged = 0;
+    let kept = 0;
+    let full = 0;
+    const put = (hosts, mine, other, added) => {
+      for (const h of hosts) {
+        if (mine.includes(h)) { unchanged++; continue; }
+        if (other.includes(h)) { kept++; continue; }
+        if (mine.length >= MAX_HOSTS) { full++; continue; }
+        mine.push(h);
+        added.push(h);
+      }
+    };
+    const uniq = (list) => Array.from(new Set(list));
+    put(uniq(read.allow), next.allowEverywhere, next.blockEverywhere, addedAllow);
+    put(uniq(read.block), next.blockEverywhere, next.allowEverywhere, addedBlock);
     const out = normalize(next);
-    return { config: out, added, summary: { allow: allow.length, block: block.length, skipped, added } };
+    const added = addedAllow.length + addedBlock.length;
+    return {
+      config: out,
+      added,
+      summary: {
+        format: read.format, allow: read.allow.length, block: read.block.length, added, addedAllow, addedBlock,
+        unchanged, kept, full, max: MAX_HOSTS, skipped: read.skipped.length, skippedSamples: read.skipped.slice(0, IMPORT_SAMPLES),
+      },
+    };
   }
 
   // ---- the panel's view of a tab ----------------------------------------------
