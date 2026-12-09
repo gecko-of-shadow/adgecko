@@ -5,7 +5,7 @@
 // gets system access (MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1), which lets WebDriver open add-on pages.
 //
 //   node scripts/build-firefox.mjs
-//   FIREFOX_PATH=<firefox binary> node scripts/firefox-smoke.mjs [--dir dist/firefox] [--headful] [--idle]
+//   FIREFOX_PATH=<firefox binary> node scripts/firefox-smoke.mjs [--dir dist/firefox] [--headful] [--idle] [--popups]
 //
 // No internet is used: a new profile sends the test host names to a local
 // server on this machine, and every other host (the list hosts, Firefox's own
@@ -44,6 +44,17 @@
 //   --idle       with every test tab closed, the background page unloads when
 //                idle, and the first request after that is still decided
 //                (prints the rule load time)
+//   --popups     the pop-up checks ("popup: ..."), about 30 pages with real
+//                clicks: what the page guard stops (window.open with no click,
+//                from a click on plain content, a second window), what the
+//                background page stops and closes (firefox/src/popups.js: the
+//                empty tab of a page that the lists block; a made link, a
+//                form and a new empty frame after a click on plain content;
+//                an ad site after a click on a button), and what must open (a
+//                real link, a middle click, a button that opens an ordinary
+//                site, everything with pop-ups allowed on the site). Each
+//                check counts the new tabs that stay and asks the local
+//                server whether the destination was reached.
 // Prints one JSON object. Exit 0 when every check passed, 1 when one failed,
 // 2 when the script could not run (no Firefox, no build).
 import { spawn } from "node:child_process";
@@ -188,14 +199,19 @@ ${inFrame ? "" : `<a id="lnk" href="/landing?n=${n}&own=1">a link of this site</
 const DEST = ${dest};
 window.__pop = [];
 const note = (how, w) => window.__pop.push({ how, opened: w === undefined ? null : !!w });
+const SIZE = "width=320,height=240";
+const emptyFrame = () => { const f = document.createElement("iframe"); f.style.display = "none"; document.body.appendChild(f); return f.contentWindow; };
 const openers = {
   open: () => note("open", window.open(DEST)),
+  win: () => note("win", window.open(DEST, "_blank", SIZE)),
   anchor: () => { const a = document.createElement("a"); a.href = DEST; a.target = "_blank"; document.body.appendChild(a); a.click(); a.remove(); note("anchor"); },
-  frame: () => { const f = document.createElement("iframe"); f.style.display = "none"; document.body.appendChild(f); try { note("frame", f.contentWindow.open(DEST)); } catch (e) { note("frame-error " + e.name); } },
+  frame: () => { try { note("frame", emptyFrame().open(DEST)); } catch (e) { note("frame-error " + e.name); } },
+  framewin: () => { try { note("framewin", emptyFrame().open(DEST, "_blank", SIZE)); } catch (e) { note("framewin-error " + e.name); } },
   form: () => { const fm = document.createElement("form"); fm.action = DEST; fm.target = "_blank"; fm.method = "get"; document.body.appendChild(fm); fm.submit(); fm.remove(); note("form"); },
   two: () => { note("open1", window.open(DEST)); note("open2", window.open(DEST + "&second=1")); },
 };
-if (openers[${mode}]) document.addEventListener("click", () => openers[${mode}](), true);
+// Only the person's click: the click that a made link sends itself is not one.
+if (openers[${mode}]) document.addEventListener("click", (e) => { if (e.isTrusted) openers[${mode}](); }, true);
 </script>`);
       return;
     }
@@ -330,47 +346,51 @@ async function connect(port, child) {
   throw new Error("no WebDriver BiDi connection: " + last);
 }
 
-// ---- the pop-up probe (--popups): what opens, and what the add-on sees ----------
-// Diagnostics, not checks: each case loads a page that opens another site one
-// way, clicks with a real (trusted) click where the case needs one, and writes
-// down the new tabs, whether the destination was reached, and what the
-// add-on's background could see of it (tabs.onCreated, the page requests).
-async function popupProbe({ bidi, ext, port, pageHost, popHost, landHost, frameHost, visitN }) {
-  const res = { popHost, landHost, cases: [] };
+// ---- the pop-up checks (--popups) ---------------------------------------------
+// Each case loads a page that opens another site one way, clicks with a real
+// (trusted) click where the case needs one, and then counts the new tabs and
+// asks the local server whether the destination was reached. `want` is what
+// must come out; the detail of a check also has what the add-on's background
+// could see (tabs.onCreated, the page requests). Three kinds of destination:
+// an ordinary other site (popHost), a host that the packed rules block as a
+// page (landHost), and a host whose every request the packed rules block
+// (adSiteHost).
+async function popupChecks({ bidi, ext, port, pageHost, popHost, landHost, adSiteHost, frameHost, visitN, setLocal, getLocal, status }) {
+  const res = { popHost, landHost, adSiteHost, cases: [] };
   const tops = async () => ((await bidi.send("browsingContext.getTree", { maxDepth: 0 })).contexts || []).map((c) => ({ context: c.context, url: c.url }));
   // What the background can see: a second, passive listener in the add-on page.
   await bidi.json(ext, `(() => { const log = window.__popLog = []; const t0 = Date.now();
-    browser.tabs.onCreated.addListener((t) => log.push({ at: Date.now() - t0, ev: "created", id: t.id, opener: t.openerTabId === undefined ? null : t.openerTabId, url: t.url || null, active: t.active }));
-    browser.tabs.onUpdated.addListener((id, c) => { if (c.url) log.push({ at: Date.now() - t0, ev: "url", id, url: c.url }); });
+    browser.tabs.onCreated.addListener((t) => log.push({ at: Date.now() - t0, ev: "created", id: t.id, opener: t.openerTabId === undefined ? null : t.openerTabId, url: t.url || null, window: t.windowId }));
     browser.tabs.onRemoved.addListener((id) => log.push({ at: Date.now() - t0, ev: "removed", id }));
-    browser.webRequest.onBeforeRequest.addListener((d) => { log.push({ at: Date.now() - t0, ev: "request", id: d.tabId, url: d.url, origin: d.originUrl || null, doc: d.documentUrl || null }); }, { urls: ["<all_urls>"], types: ["main_frame"] });
+    browser.webRequest.onBeforeRequest.addListener((d) => { log.push({ at: Date.now() - t0, ev: "request", id: d.tabId, url: d.url, origin: d.originUrl || null }); }, { urls: ["<all_urls>"], types: ["main_frame"] });
     browser.webRequest.onErrorOccurred.addListener((d) => { log.push({ at: Date.now() - t0, ev: "error", id: d.tabId, url: d.url, error: d.error }); }, { urls: ["<all_urls>"], types: ["main_frame"] });
     return true; })()`).catch((e) => { res.logError = String(e.message).slice(0, 200); });
-  const takeLog = () => bidi.json(ext, `(() => { const l = window.__popLog || []; const out = l.slice(0, 40); l.length = 0; return out; })()`).catch((e) => "error: " + String(e.message).slice(0, 120));
+  const takeLog = () => bidi.json(ext, `(() => { const l = window.__popLog || []; const out = l.slice(0, 30); l.length = 0; return out; })()`).catch((e) => "error: " + String(e.message).slice(0, 120));
   const clickAt = async (context, selector, button = 0) => {
     const r = await bidi.json(context, `(() => { const b = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) }; })()`);
     await bidi.send("input.performActions", { context, actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [{ type: "pointerMove", x: r.x, y: r.y, origin: "viewport" }, { type: "pointerDown", button }, { type: "pause", duration: 40 }, { type: "pointerUp", button }] }] });
     await bidi.send("input.releaseActions", { context }).catch(() => null);
   };
-  const guardState = (context) => bidi.json(context, `(() => { const f = document.createElement("iframe"); f.style.display = "none"; document.documentElement.appendChild(f); const fw = f.contentWindow; const r = { own: Object.prototype.hasOwnProperty.call(window, "open"), sameAsProto: window.open === Window.prototype.open, freshOwn: Object.prototype.hasOwnProperty.call(fw, "open"), freshSameAsProto: fw.open === fw.Window.prototype.open, activation: !!(navigator.userActivation && navigator.userActivation.isActive) }; f.remove(); return r; })()`).catch((e) => ({ error: String(e.message).slice(0, 160) }));
+  // The toolbar dot of the tab with the test page number n (" " = shown).
+  const dotOf = (n) => bidi.json(ext, `browser.tabs.query({}).then((ts) => { const t = ts.find((x) => typeof x.url === "string" && x.url.includes("/pop?") && x.url.endsWith("&n=${n}")); return t ? browser.action.getBadgeText({ tabId: t.id }) : "no tab"; })`).catch((e) => "error: " + String(e.message).slice(0, 120));
   // One case: page mode m (frame mode fm), destination host, what to click
-  // (or an expression to run with no click), and its name.
-  const run = async (name, { m = "none", fm = "none", dest, click = null, button = 0, evalIn = null, expr = null, waitMs = 1800 }) => {
-    const c = { name, m, fm, dest, click, button };
+  // (or an expression to run with no click), and what must come out:
+  // want = { tabs (new tabs that stay open), reached (the destination), dot? }.
+  const run = async (name, { m = "none", fm = "none", dest, click = null, button = 0, evalIn = null, expr = null, waitMs = 1800, want }) => {
+    const c = { name, m, fm, dest, click, button, want };
     try {
       const before = new Set((await tops()).map((t) => t.context));
       const tab = await bidi.open();
       await takeLog();
       const at = seen.length;
-      await bidi.go(tab, `http://${pageHost}:${port}/pop?m=${m}&fm=${fm}&d=${dest}&n=${visitN()}`);
+      const n = visitN();
+      await bidi.go(tab, `http://${pageHost}:${port}/pop?m=${m}&fm=${fm}&d=${dest}&n=${n}`);
       await sleep(1500); // the feature switches have reached the page guards by now
-      c.guard = await guardState(tab);
       let target = tab;
       if (evalIn === "frame") {
         const tree = await bidi.send("browsingContext.getTree", { root: tab });
         const kid = ((tree.contexts[0] || {}).children || []).find((k) => String(k.url).includes("/popframe"));
         target = kid ? kid.context : null;
-        if (target) c.frameGuard = await guardState(target);
       }
       if (expr && target) c.value = await bidi.json(target, expr).catch((e) => "error: " + String(e.message).slice(0, 160));
       if (click) await clickAt(tab, click, button).catch((e) => { c.clickError = String(e.message).slice(0, 160); });
@@ -379,55 +399,71 @@ async function popupProbe({ bidi, ext, port, pageHost, popHost, landHost, frameH
       const after = await tops();
       c.newTabs = after.filter((t) => !before.has(t.context) && t.context !== tab).map((t) => t.url);
       c.destReached = reached(dest, at);
+      c.dot = await dotOf(n);
       c.log = await takeLog();
       for (const t of after) if (!before.has(t.context)) await bidi.send("browsingContext.close", { context: t.context }).catch(() => null);
     } catch (e) { c.error = String(e && e.message || e).slice(0, 300); }
     res.cases.push(c);
+    const pass = !c.error && !c.clickError && Array.isArray(c.newTabs) && c.newTabs.length === want.tabs && c.destReached === want.reached && (want.dot === undefined || (c.dot === " ") === want.dot);
+    check("popup: " + name, pass, { want, newTabs: c.newTabs, destReached: c.destReached, dot: c.dot, page: c.page, error: c.error || c.clickError, log: pass ? undefined : c.log });
     return c;
   };
+  const CLOSED = { tabs: 0, reached: false };
+  const OPEN = { tabs: 1, reached: true };
   const openExpr = (host) => `(() => { const w = window.open("http://${host}:${port}/landing?late=1"); return w ? "opened" : "null"; })()`;
   // Firefox's own pop-up blocker off for the cases with no click, so that only
-  // the add-on's guard can stop them.
+  // the add-on can stop them.
   const pref = (v) => bidi.chromeEval(`(() => { Services.prefs.setBoolPref("dom.disable_open_during_load", ${v}); return Services.prefs.getBoolPref("dom.disable_open_during_load"); })()`).catch((e) => "error: " + String(e.message).slice(0, 120));
   res.nativeBlockerOff = await pref(false);
-  for (let i = 1; i <= 4; i++) await run("no-click other site, load " + i, { dest: popHost, expr: openExpr(popHost) });
-  await run("no-click same site (control)", { dest: pageHost, expr: openExpr(pageHost) });
-  await run("no-click other site, in a frame of another site", { dest: popHost, evalIn: "frame", expr: openExpr(popHost) });
-  // Is it the private channel? A second handshake from a WebDriver sandbox (an
-  // isolated world like a content script's) to a page guard that still listens.
-  {
-    const c = await run("no-click other site, then a handshake from a sandbox", { dest: popHost, expr: openExpr(popHost), waitMs: 300 });
-    try {
-      const tab = await bidi.open();
-      await bidi.go(tab, `http://${pageHost}:${port}/pop?d=${popHost}&n=${visitN()}`);
-      await sleep(1500);
-      const first = await bidi.json(tab, `(() => { window.__hs = { got: 0, ports: null, msg: null }; window.addEventListener("gk-p1", (e) => { window.__hs.got++; try { window.__hs.ports = e.ports ? e.ports.length : -1; const p = e.ports && e.ports[0]; if (p) { p.onmessage = (m) => { try { window.__hs.msg = JSON.stringify(m.data); } catch (x) { window.__hs.msg = "error " + x.name; } }; } } catch (x) { window.__hs.ports = "error " + x.name + ": " + x.message; } }); return (${openExpr(popHost)}); })()`).catch((e) => "error: " + String(e.message).slice(0, 160));
-      const sb = await bidi.send("script.evaluate", { expression: `(() => { try { const ch = new MessageChannel(); window.dispatchEvent(new MessageEvent("gk-p1", { ports: [ch.port2] })); ch.port1.postMessage({ f: { guardPopups: true, guardClipboard: true, fakeReplies: false } }); return "sent"; } catch (e) { return "error " + e.name + ": " + e.message; } })()`, target: { context: tab, sandbox: "adgecko-probe" }, awaitPromise: false, resultOwnership: "none" }).then((r) => (r.result ? r.result.value : JSON.stringify(r).slice(0, 200)), (e) => "error: " + String(e.message).slice(0, 160));
-      await sleep(500);
-      const second = await bidi.json(tab, `(() => ({ hs: window.__hs, open: (${openExpr(popHost)}) }))()`).catch((e) => "error: " + String(e.message).slice(0, 160));
-      c.handshake = { before: first, sandbox: sb, after: second };
-      for (const t of await tops()) if (/\/landing\?late=1/.test(t.url) || t.context === tab) await bidi.send("browsingContext.close", { context: t.context }).catch(() => null);
-    } catch (e) { c.handshake = { error: String(e && e.message || e).slice(0, 300) }; }
-  }
+  for (let i = 1; i <= 2; i++) await run("no click, another site, load " + i, { dest: popHost, expr: openExpr(popHost), want: CLOSED });
+  await run("no click, the same site (opens)", { dest: pageHost, expr: openExpr(pageHost), want: OPEN });
+  await run("no click, another site, in a frame of another site", { dest: popHost, evalIn: "frame", expr: openExpr(popHost), want: CLOSED });
   res.nativeBlockerOn = await pref(true);
   // With clicks, Firefox's own blocker as the user has it.
-  await run("click plain content, window.open", { m: "open", dest: popHost, click: "#plain" });
-  await run("click a button, window.open", { m: "open", dest: popHost, click: "#btn" });
-  await run("click a link of the site, window.open (pop-under on a link)", { m: "open", dest: popHost, click: "#lnk" });
-  await run("click a button, two windows", { m: "two", dest: popHost, click: "#btn" });
-  await run("click plain content, a made link with target=_blank", { m: "anchor", dest: popHost, click: "#plain" });
-  await run("click plain content, open() of a new empty frame", { m: "frame", dest: popHost, click: "#plain" });
-  await run("click plain content, a form with target=_blank", { m: "form", dest: popHost, click: "#plain" });
-  await run("click plain content in a frame of another site, window.open", { fm: "open", dest: popHost, click: "#sub" });
-  await run("click a real link to another site, new tab (control)", { dest: popHost, click: "#blank" });
-  await run("middle-click a real link to another site (control)", { dest: popHost, click: "#other", button: 1 });
+  // The page guard (window.open in the page):
+  await run("click on plain content, window.open", { m: "open", dest: popHost, click: "#plain", want: CLOSED });
+  await run("click on plain content in a frame of another site, window.open", { fm: "open", dest: popHost, click: "#sub", want: CLOSED });
+  await run("click on a button, two windows (one opens)", { m: "two", dest: popHost, click: "#btn", want: OPEN });
+  // The background page (firefox/src/popups.js), rule 2: the ways past the page guard.
+  await run("click on plain content, a made link", { m: "anchor", dest: popHost, click: "#plain", want: Object.assign({ dot: true }, CLOSED) });
+  await run("click on plain content, open() of a new empty frame", { m: "frame", dest: popHost, click: "#plain", want: CLOSED });
+  await run("click on plain content, a form", { m: "form", dest: popHost, click: "#plain", want: CLOSED });
+  await run("click on plain content, a new window from a new empty frame", { m: "framewin", dest: popHost, click: "#plain", want: CLOSED });
+  await run("click on plain content in a frame of another site, a made link", { fm: "anchor", dest: popHost, click: "#sub", want: CLOSED });
+  // What a person opens on purpose, and the first window of a click on a
+  // button or a link to an ordinary site (by design).
+  await run("click on a real link to another site, new tab (opens)", { dest: popHost, click: "#blank", want: Object.assign({ dot: false }, OPEN) });
+  await run("middle click on a real link to another site (opens)", { dest: popHost, click: "#other", button: 1, want: OPEN });
+  await run("click on a button, window.open to an ordinary site (opens)", { m: "open", dest: popHost, click: "#btn", want: OPEN });
+  await run("click on a link of the site, window.open to an ordinary site (opens)", { m: "open", dest: popHost, click: "#lnk", want: OPEN });
   if (landHost) {
-    await run("list-blocked page: click a button, window.open", { m: "open", dest: landHost, click: "#btn" });
-    await run("list-blocked page: click plain content, a made link", { m: "anchor", dest: landHost, click: "#plain" });
-    await run("list-blocked page: click a real link, new tab", { dest: landHost, click: "#blank" });
-    await run("list-blocked page: middle-click a real link", { dest: landHost, click: "#other", button: 1 });
-    await run("list-blocked page: click plain content, open() of a new empty frame", { m: "frame", dest: landHost, click: "#plain" });
+    // Rule 1: the lists block the page; the empty tab is closed.
+    await run("blocked page: click on a button, window.open", { m: "open", dest: landHost, click: "#btn", want: Object.assign({ dot: true }, CLOSED) });
+    await run("blocked page: click on a button, a new window", { m: "win", dest: landHost, click: "#btn", want: CLOSED });
+    await run("blocked page: click on plain content, a made link", { m: "anchor", dest: landHost, click: "#plain", want: CLOSED });
+    await run("blocked page: click on a real link, new tab", { dest: landHost, click: "#blank", want: CLOSED });
+    await run("blocked page: middle click on a real link", { dest: landHost, click: "#other", button: 1, want: CLOSED });
   }
+  if (adSiteHost) {
+    // Rule 3: a site whose every request the lists block.
+    await run("ad site: click on a button, window.open", { m: "open", dest: adSiteHost, click: "#btn", want: Object.assign({ dot: true }, CLOSED) });
+    await run("ad site: click on a link of the site, window.open", { m: "open", dest: adSiteHost, click: "#lnk", want: CLOSED });
+    await run("ad site: click on a real link to it, new tab (opens)", { dest: adSiteHost, click: "#blank", want: OPEN });
+    await run("ad site: middle click on a real link to it (opens)", { dest: adSiteHost, click: "#other", button: 1, want: OPEN });
+  }
+  // "Allow pop-ups on this site" (the popup's card writes this switch).
+  const before = await getLocal(["siteOverrides"]);
+  await setLocal({ siteOverrides: Object.assign({}, before.siteOverrides || {}, { [pageHost]: { features: { guardPopups: false } } }) });
+  await sleep(1500);
+  await run("pop-ups allowed on the site: click on plain content, a made link (opens)", { m: "anchor", dest: popHost, click: "#plain", want: OPEN });
+  if (landHost) await run("pop-ups allowed on the site: a blocked page keeps its empty tab", { dest: landHost, click: "#blank", want: { tabs: 1, reached: false } });
+  await setLocal({ siteOverrides: before.siteOverrides || {} });
+  await sleep(1500);
+  await run("pop-ups blocked again: click on plain content, a made link", { m: "anchor", dest: popHost, click: "#plain", want: CLOSED });
+  const s = await status().catch(() => null);
+  res.status = s && s.popups;
+  const cl = (s && s.popups && s.popups.closed) || {};
+  check("popup: the background page counted what it closed, with no error", !!(s && s.popups && s.popups.ready && !s.popups.error && cl.popunder >= 5 && (!landHost || cl.listed >= 5) && (!adSiteHost || cl.adsite >= 2)), res.status || "no pop-up status (an older build?)");
   return res;
 }
 
@@ -464,7 +500,12 @@ async function main() {
   const landRule = general.find((r) => r.action.type === "block" && r.condition && Array.isArray(r.condition.resourceTypes) && r.condition.resourceTypes.includes("main_frame") && Array.isArray(r.condition.requestDomains) && r.condition.requestDomains.some(okHost));
   const landHost = landRule ? landRule.condition.requestDomains.find(okHost) : null;
   const popHost = "smoke-pop.example";
-  const testHosts = [pageHost, adHost, threatHost, frameHost, widgetHost, "youtube.com", "www.twitch.tv", "plain.example", popHost].concat(landHost ? [landHost] : []);
+  // A site that the packed rules block for every request (a whole-host rule)
+  // but not as a page: the address of an ad host, for the pop-up checks.
+  const pageBlocked = new Set(general.filter((r) => r.action.type === "block" && r.condition && Array.isArray(r.condition.resourceTypes) && r.condition.resourceTypes.includes("main_frame")).flatMap((r) => r.condition.requestDomains || []));
+  const adSiteHost = general.filter((r) => r.action.type === "block" && Object.keys(r.condition).length === 1 && r.condition.requestDomains)
+    .flatMap((r) => r.condition.requestDomains).find((d) => /^[a-z0-9-]+\.(com|net|org)$/.test(d) && !pageBlocked.has(d) && d !== adHost) || null;
+  const testHosts = [pageHost, adHost, threatHost, frameHost, widgetHost, "youtube.com", "www.twitch.tv", "plain.example", popHost].concat(landHost ? [landHost] : [], adSiteHost ? [adSiteHost] : []);
   const localDomains = testHosts.concat(listHosts);
 
   const port = await freePort();
@@ -631,7 +672,7 @@ async function main() {
     v = await visit();
     check("master-on", !v.adReached, v);
 
-    if (POPUPS) out.popups = await popupProbe({ bidi, ext, port, pageHost, popHost, landHost, frameHost, visitN: () => ++n });
+    if (POPUPS) out.popups = await popupChecks({ bidi, ext, port, pageHost, popHost, landHost, adSiteHost, frameHost, visitN: () => ++n, setLocal, getLocal, status });
 
     if (IDLE) {
       // Every tab of the test is closed (their pages have the add-on's content

@@ -12,12 +12,15 @@
 //   - storage calls answer a callback (with runtime.lastError) or, with no
 //     callback, return a promise;
 //   - alarms.create throws on a key it does not know;
+//   - tabs: onCreated / onRemoved, get, query, remove, and windows.getAll,
+//     over a small table of tabs that the test fills (openTab below);
 //   - extension URLs start with moz-extension://<uuid>/.
 // UNVERIFIED: that a real Firefox behaves like this model.
 import "../../firefox/src/engine.js";
 import platformSource from "../../firefox/src/platform.js" with { type: "text" };
 import responsesSource from "../../firefox/src/responses.js" with { type: "text" };
 import scriptsSource from "../../firefox/src/scripts.js" with { type: "text" };
+import popupsSource from "../../firefox/src/popups.js" with { type: "text" };
 import backgroundSource from "../../src/general-background.js" with { type: "text" };
 import { rulesetList } from "../../scripts/build-firefox.mjs";
 
@@ -124,6 +127,11 @@ export function loadFirefoxBackground(opts = {}) {
   // The address-bar button (script control): the last icon and title per tab.
   const pageButton = { icon: {}, title: {} };
   const tabRemovedListeners = [];
+  const tabCreatedListeners = [];
+  // The open tabs: id -> { id, windowId, url, openerTabId? }. closedTabs: the
+  // ids that the code under test closed with tabs.remove, in order.
+  const tabTable = new Map();
+  const closedTabs = [];
   let lastError;
   const later = (fn) => setTimeout(fn, 1);
   const withErr = (err, cb, ...args) => { lastError = err; try { cb(...args); } finally { lastError = undefined; } };
@@ -202,6 +210,30 @@ export function loadFirefoxBackground(opts = {}) {
     },
     tabs: {
       onRemoved: { addListener(f) { tabRemovedListeners.push(f); } },
+      onCreated: { addListener(f) { tabCreatedListeners.push(f); } },
+      get(id) {
+        return tick(1).then(() => {
+          if (!tabTable.has(id)) throw new Error("Invalid tab ID: " + id);
+          return Object.assign({}, tabTable.get(id));
+        });
+      },
+      query(q) {
+        const want = q && q.windowId;
+        return tick(1).then(() => Array.from(tabTable.values()).filter((t) => want === undefined || t.windowId === want).map((t) => Object.assign({}, t)));
+      },
+      remove(id) {
+        return tick(1).then(() => {
+          if (!tabTable.has(id)) throw new Error("Invalid tab ID: " + id);
+          tabTable.delete(id);
+          closedTabs.push(id);
+          for (const f of tabRemovedListeners) f(id, {});
+        });
+      },
+    },
+    windows: {
+      getAll() {
+        return tick(1).then(() => Array.from(new Set(Array.from(tabTable.values()).map((t) => t.windowId))).map((id) => ({ id, type: "normal" })));
+      },
     },
     permissions: {
       contains(p) {
@@ -248,6 +280,7 @@ export function loadFirefoxBackground(opts = {}) {
     GeckoFxEngine: globalThis.GeckoFxEngine,
     get GeckoPublicSuffix() { return globalThis.GeckoPublicSuffix; },
     get GeckoFeatures() { return globalThis.GeckoFeatures; },
+    get GeneralFilterOptions() { return globalThis.GeneralFilterOptions; },
     chrome: api,
     browser: api,
   };
@@ -265,6 +298,10 @@ export function loadFirefoxBackground(opts = {}) {
   const scripts = installScripts(root, api, platform);
   root.GeckoFxScripts = scripts;
   scripts.start();
+  const installPopups = new Function("fetch", "console", "setTimeout", popupsSource + "\nreturn installGeckoFxPopups;")(fakeFetch, quietConsole, setTimeout);
+  const popups = installPopups(root, api, platform);
+  root.GeckoFxPopups = popups;
+  popups.start();
   if (opts.worker !== false) {
     const importScripts = (...names) => { for (const n of names) (0, eval)(Deno.readTextFileSync(new URL(n, SRC))); };
     // The worker's fetch is the page's global fetch, which the platform layer
@@ -274,11 +311,14 @@ export function loadFirefoxBackground(opts = {}) {
     // (the last lines of firefox/src/platform.js put it there).
     globalThis.GeckoListStore = platform.listStore;
     globalThis.GeckoCosStore = platform.cosStore;
+    // And the relay for the toolbar dot (the last lines of firefox/src/popups.js).
+    globalThis.GeckoGuardRelay = popups.relay;
     try {
       new Function("chrome", "importScripts", "setTimeout", "fetch", "console", backgroundSource)(api, importScripts, () => 0, pageFetch, quietConsole);
     } finally {
       delete globalThis.GeckoListStore;
       delete globalThis.GeckoCosStore;
+      delete globalThis.GeckoGuardRelay;
     }
   }
   // One request, as Firefox reports it. Returns the listener's answer.
@@ -321,7 +361,16 @@ export function loadFirefoxBackground(opts = {}) {
     if (!kept) resolve(undefined);
   });
   return {
-    api, root, platform, responses, scripts, local, session, db,
+    api, root, platform, responses, scripts, popups, local, session, db, closedTabs,
+    // A tab appears, as Firefox reports it. quiet: it was there before the
+    // background page started (no onCreated event).
+    openTab: (tab, quiet) => {
+      const t = Object.assign({ windowId: 1, url: "about:blank" }, tab);
+      tabTable.set(t.id, t);
+      if (!quiet) for (const f of tabCreatedListeners) f(Object.assign({}, t));
+      return t;
+    },
+    tabIds: () => Array.from(tabTable.keys()),
     // A value of the big store (the page's IndexedDB), or undefined.
     big: (key) => (db.stores && db.stores.kv ? db.stores.kv.get(key) : undefined), request, respond, send, fetched, warnings, requestListeners, headerListeners, streams, alarms, button, pageButton, permissionChecks,
     removeTab: (tabId) => { for (const f of tabRemovedListeners) f(tabId, {}); },
