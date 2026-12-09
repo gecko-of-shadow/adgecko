@@ -204,6 +204,7 @@ All keys are in `chrome.storage.local`, but `tabSignals` is in `chrome.storage.s
 | `threatAllowDomains` | The **Allow this domain** list. | settings page |
 | `listState` | Small run metadata: lists, times, counts, errors, threat state. | worker |
 | `listData:<list>` | Parsed payload of one list, plain. | worker |
+| (Firefox build) | The Firefox build keeps `listData:<list>`, the hide-rule keys (all `cos` keys but `cosMeta`; `GeckoCosStore`) and its dynamic rules in an IndexedDB database of the background page, not in `storage.local` (`GeckoListStore`, `docs/firefox.md` section 4). Firefox sends each `storage.local` change to every document with a content script that listens; keep large values out of it. | worker |
 | `listData:z:<list>` | The same payload gzip-compressed as base64 text, `{ z: "gzip-b64", d }`. This build reads and removes it but does not write it. See "Packed list payloads" below. | worker (a later build) |
 | `generalListRefresh` | Old single key. The worker migrates it one time, then removes it. | worker |
 | `generalListStatus`, `generalListUpdatedAt` | Status text and time for the user interface. | worker |

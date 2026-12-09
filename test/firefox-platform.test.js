@@ -72,15 +72,16 @@ Deno.test("firefox platform: Allow this site passes the site's requests and noth
   assert(blocked(await w.request(page("news.example"))), "blocked before");
   await w.api.storage.local.set({ siteOverrides: { "news.example": { enabled: false } } });
   await settle();
-  await until(() => /news\.example/.test(local.fxDynamicRules || ""), "the worker stores the allow rule");
+  await until(() => /news\.example/.test(w.big("fxDynamicRules") || ""), "the worker stores the allow rule");
   assert(!blocked(await w.request(page("news.example"))), "passed on the allowed site");
   assert(blocked(await w.request(page("other.example"))), "still blocked on another site");
   assert(blocked(await w.request(page("news.example", { url: "https://" + THREAT_HOST + "/x.js", type: "script" }))), "a threat host stays blocked on the allowed site");
-  const stored = JSON.parse(local.fxDynamicRules);
+  const stored = JSON.parse(w.big("fxDynamicRules"));
+  assert(local.fxDynamicRules === undefined, "the dynamic rules are not in storage.local");
   assert(stored.some((r) => r.action.type === "allow" && (r.condition.initiatorDomains || []).includes("news.example")), "the allow rule is in storage");
   await w.api.storage.local.set({ siteOverrides: {} });
   await settle();
-  await until(() => !/news\.example/.test(local.fxDynamicRules || ""), "the worker removes the allow rule");
+  await until(() => !/news\.example/.test(w.big("fxDynamicRules") || ""), "the worker removes the allow rule");
   assert(blocked(await w.request(page("news.example"))), "blocked again after the allow is removed");
 });
 
@@ -103,13 +104,14 @@ Deno.test("firefox platform: a new background page starts with the stored rules 
   const local = structuredClone(LISTS_ON);
   local.siteOverrides = { "news.example": { enabled: false } };
   const session = {};
-  const first = loadFirefoxBackground({ local, session });
+  const db = {};
+  const first = loadFirefoxBackground({ local, session, db });
   await settle();
-  await until(() => /news\.example/.test(local.fxDynamicRules || ""), "the worker stores the allow rule");
+  await until(() => /news\.example/.test(first.big("fxDynamicRules") || ""), "the worker stores the allow rule");
   assert(!blocked(await first.request(page("news.example"))), "allowed in the first page");
   // The page unloads; the next one has only the storage. No worker here, so
   // the answer can come from the stored rules alone.
-  const second = loadFirefoxBackground({ local, session, worker: false });
+  const second = loadFirefoxBackground({ local, session, db, worker: false });
   assert(!blocked(await second.request(page("news.example"))), "allowed in the second page, from storage");
   assert(blocked(await second.request(page("other.example"))), "and the lists still block");
   const off = loadFirefoxBackground({ local: { fxRulesets: { general: false } }, worker: false });
@@ -222,4 +224,98 @@ Deno.test("firefox platform: a ruleset in parts loads as one, and the worker's f
   assert(res.ok && rules.length === general.length && rules[0].id === general[0].id && rules[rules.length - 1].id === general[general.length - 1].id, "the whole array for the worker");
   const other = await w.root.fetch(ORIGIN + "/src/rules/threat-network.json");
   assert((await other.json()).length === threat.length, "another file goes to the browser's fetch");
+});
+
+// 0.3.22 wrote the megabytes to storage.local, and Firefox sent each change
+// to every open document (docs/firefox.md, section 6: 45 s stop, 19 GB).
+Deno.test("firefox platform: the parsed lists and the dynamic rules live in the big store, not in storage.local", async () => {
+  const local = structuredClone(LISTS_ON);
+  const w = loadFirefoxBackground({ local, worker: false });
+  const store = w.platform.listStore;
+  const payload = { domains: ["ads.example", "track.example"], parser: 7 };
+  await store.set("easylist", payload);
+  payload.domains.push("changed-after-the-write.example");
+  assert(JSON.stringify(await store.present(["easylist", "easyprivacy"])) === '["easylist"]', "present names only the stored list");
+  const got = await store.get(["easylist", "easyprivacy"]);
+  assert(Object.keys(got).join() === "easylist" && got.easylist.domains.length === 2, "the stored copy comes back: " + JSON.stringify(got));
+  await w.api.declarativeNetRequest.updateDynamicRules({ addRules: [{ id: 5, priority: 1, action: { type: "block" }, condition: { requestDomains: ["dyn-bad.example"] } }] });
+  assert(blocked(await w.request(page("news.example", { url: "https://dyn-bad.example/x.js" }))), "the dynamic rule blocks");
+  assert(/dyn-bad\.example/.test(w.big("fxDynamicRules")), "the dynamic rules are in the big store");
+  const big = Object.keys(local).filter((k) => k.startsWith("listData:") || k === "fxDynamicRules");
+  assert(big.length === 0, "nothing large in storage.local: " + big.join());
+  await store.remove(["easylist"]);
+  assert((await store.present(["easylist"])).length === 0, "removed");
+});
+
+Deno.test("firefox platform: the shared worker keeps its lists in the store that the build gives it", async () => {
+  const src = Deno.readTextFileSync(new URL("../src/general-background.js", import.meta.url));
+  for (const call of ["LIST_STORE.get(names)", "LIST_STORE.set(name, payload)", "LIST_STORE.remove(names)", "LIST_STORE.present(names)"]) {
+    assert(src.includes("if (LIST_STORE)") && src.includes(call), "the worker calls " + call);
+  }
+  const fx = Deno.readTextFileSync(new URL("../firefox/src/platform.js", import.meta.url));
+  assert(/self\.GeckoListStore = self\.GeckoFxPlatform\.listStore;/.test(fx), "the Firefox build gives the store before the worker loads");
+  assert(!/storage\.local, \{ \[KEY_DYNAMIC\]/.test(fx), "no dynamic rule write to storage.local");
+});
+
+Deno.test("firefox platform: what 0.3.22 left in storage.local moves to the big store and is removed there", async () => {
+  const rule = { id: 9, priority: 1, action: { type: "block" }, condition: { requestDomains: ["old-dyn.example"] } };
+  const local = Object.assign(structuredClone(LISTS_ON), {
+    fxDynamicRules: JSON.stringify([rule]),
+    "listData:easylist": { domains: ["a.example"], parser: 7 },
+    "listData:z:easylist": { z: "gzip-b64", d: "x" },
+    cosG: ".old-ad", "cosS:old.example": ".x", cosKeys: ["cosG", "cosS:old.example", "cosKeys"], cosMeta: { source: "refresh", count: 2 },
+    listState: { schema: 2 },
+  });
+  const db = {};
+  const w = loadFirefoxBackground({ local, db, worker: false, dropGapMs: 0 });
+  await w.platform.ready;
+  assert(blocked(await w.request(page("news.example", { url: "https://old-dyn.example/x.js" }))), "the old dynamic rule still blocks");
+  assert((await w.platform.listStore.get(["easylist"])).easylist.domains[0] === "a.example", "the old list is in the big store");
+  await until(() => !("fxDynamicRules" in local) && !("listData:easylist" in local) && !("listData:z:easylist" in local), "the old keys leave storage.local");
+  await until(() => !("cosG" in local) && !("cosS:old.example" in local) && !("cosKeys" in local), "the old hide-rule keys leave storage.local");
+  assert(local.cosMeta && local.cosMeta.source === "refresh", "cosMeta stays in storage.local");
+  assert(w.big("cosG") === ".old-ad" && w.big("cosS:old.example") === ".x", "the hide rules are in the big store");
+  await until(() => w.big("fxMoved") && w.big("fxMoved").left.length === 0, "nothing left to remove");
+  assert(local.listState && local.settings, "the small keys stay");
+  // The next start does not look at storage.local again.
+  local.fxDynamicRules = "[]";
+  const next = loadFirefoxBackground({ local, db, worker: false, dropGapMs: 0 });
+  await next.platform.ready;
+  assert(blocked(await next.request(page("news.example", { url: "https://old-dyn.example/x.js" }))), "the next page has the rule from the big store");
+  await settle(50);
+  assert(local.fxDynamicRules === "[]", "and moves nothing a second time");
+});
+
+Deno.test("firefox platform: without a database the rules work for this run and the status says why", async () => {
+  for (const opts of [{ noDb: true }, { db: { failOpen: true } }]) {
+    const w = loadFirefoxBackground(Object.assign({ local: structuredClone(LISTS_ON), worker: false }, opts));
+    await w.platform.ready;
+    await w.api.declarativeNetRequest.updateDynamicRules({ addRules: [{ id: 5, priority: 1, action: { type: "block" }, condition: { requestDomains: ["dyn-bad.example"] } }] });
+    assert(blocked(await w.request(page("news.example", { url: "https://dyn-bad.example/x.js" }))), "the dynamic rule blocks");
+    assert(blocked(await w.request(page("news.example"))), "the packed rules block");
+    await w.platform.listStore.set("easylist", { domains: ["a.example"] });
+    assert((await w.platform.listStore.get(["easylist"])).easylist.domains.length === 1, "the list is kept in memory");
+    assert(/big store/.test(w.platform.status().error || ""), "status names the store: " + w.platform.status().error);
+    assert(w.local.fxDynamicRules === undefined, "and nothing large goes to storage.local");
+  }
+});
+
+Deno.test("firefox platform: the hide rules live in the big store, and a content script reads them by a message", async () => {
+  const local = structuredClone(LISTS_ON);
+  const w = loadFirefoxBackground({ local });
+  w.install({ reason: "install" });
+  await until(() => !!local.cosMeta, "the worker writes the hide rules of the package");
+  const inLocal = Object.keys(local).filter((k) => k.startsWith("cos") && k !== "cosMeta");
+  assert(inLocal.length === 0, "no hide-rule key in storage.local: " + inLocal.slice(0, 5).join());
+  assert(typeof w.big("cosG") === "string" && w.big("cosG").length > 1000, "the generic rules are in the big store");
+  assert(Array.isArray(w.big("cosKeys")) && w.big("cosKeys").length > 100, "and the key index");
+  const r = await w.send({ source: "adgecko-fx", type: "cos", keys: ["cosG", "cosGF", "cosMeta", "settings", "fxDynamicRules", "listData:easylist", 7] });
+  assert(r && r.ok && typeof r.items.cosG === "string", "the message gives the hide rules");
+  assert(Object.keys(r.items).every((k) => k.startsWith("cos") && k !== "cosMeta"), "and nothing else: " + Object.keys(r.items).join());
+  const other = await w.send({ source: "adgecko-fx", type: "cos", keys: ["cosG"] }, { id: "@another.addon" });
+  assert(other === undefined, "another add-on gets no answer");
+  const many = await w.send({ source: "adgecko-fx", type: "cos", keys: w.big("cosKeys") });
+  assert(Object.keys(many.items).length <= 64, "one read is limited: " + Object.keys(many.items).length);
+  const src = Deno.readTextFileSync(new URL("../src/cosmetic.js", import.meta.url));
+  assert(/FIREFOX_BUILD \? firefoxGet :/.test(src) && src.includes('type: "cos", keys: big'), "the content script asks the background page in the Firefox build");
 });

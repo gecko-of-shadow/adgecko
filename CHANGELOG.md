@@ -4,6 +4,33 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## 0.3.25 (2026-12-09)
+
+Firefox: the browser no longer stops after the add-on is installed (the owner's report of 2026-12-09: Firefox froze right after the install of the signed 0.3.22). The Chrome extension behaves as before. This version replaces the Firefox builds of 0.3.22 and 0.3.24: 0.3.24 was a Chrome change and its Firefox build has the same fault as 0.3.22. (There is no 0.3.23.)
+
+Checked: the Deno suite, the release gate and the privacy check. Measured in a test Firefox 161 on the owner's PC (headless, a new profile, the build folder loaded as a temporary add-on, the real list refresh, `scripts/firefox-freeze-probe.mjs`), 12 tabs of 4 frames each:
+
+| Build | Longest stop of Firefox's window | Memory peak | `storage.local` |
+|---|---|---|---|
+| No add-on | 12 ms | 1,481 MB | |
+| 0.3.22, signed | 45,716 ms | 19,420 MB | 15,596,913 bytes |
+| 0.3.25 | 24 ms | 1,759 MB | 3,760 bytes |
+
+With 30 tabs (150 documents) 0.3.25 gave 55 ms and 3,205 MB (2,478 MB before the install). The list refresh ended 6 seconds after the install (0.3.22: 40 seconds). One request of a test page took 0.8 seconds in the second the refresh ended. All 16 checks of `scripts/firefox-smoke.mjs` passed with the 0.3.25 build. UNVERIFIED: the signed 0.3.25 in the owner's own Firefox with real sites, and the update of an installed 0.3.22 (the one-time move of its stored data runs only in the tests so far; each removal step is sent to the open tabs one last time, so a fresh install is the safer way from 0.3.22).
+
+### Fixed (Firefox only)
+
+- The cause. After an install the add-on downloads its lists. 0.3.22 kept the parsed lists and the rules made from them, about 15 MB, in the add-on's storage (`storage.local`). Firefox sends each change of that storage, with the whole old and new value, to every open tab and frame in which a page script of the add-on listens for setting changes. So the cost grew with the number of open tabs. Measured in a test Firefox 161 on the owner's PC with 12 tabs of 4 frames each: Firefox's own window stopped for 45.7 seconds and the memory rose to 19.4 GB. With the list download refused: 1.3 seconds. Without the add-on: 12 ms.
+- The fix. The Firefox build keeps the parsed lists, the dynamic rules and the hide rules in a database of its background page (IndexedDB), which no tab listens to. A page asks the background page for its own hide rules. What 0.3.22 stored is moved there one time and then removed from the storage, in steps with a pause. The settings and the allowed sites stay where they were.
+- The hide rules were the second half of the cause: about 8,600 small keys, written at the install and again at the list refresh. With only the lists moved, the 45 second stop was gone (2.8 seconds), but the memory still rose to 17.2 GB.
+
+### Added
+
+- `scripts/firefox-freeze-probe.mjs`: opens tabs in a test Firefox with a new profile, installs the add-on as a user does, lets the real list refresh run, and measures the longest stop of Firefox's window, of the pages and of requests, and the memory. Optional, not in CI.
+
+### Not changed
+
+- The Chrome extension. The shared worker now asks the build for a list store (`GeckoListStore`); the Chrome build has none and stores as before. Measured in Chromium with the extension loaded: a 4 MB storage write of the worker costs the open pages a pause of about 0.2 seconds at 60 documents and 0.5 seconds at 280. It happens at a list refresh (every 12 hours). Moving the Chrome build to the same kind of store is a possible later change.
 ## 0.3.24 (2026-12-09)
 
 Twitch: after an ad break that the break pool covered, the stream catches up to where it was before the break (the owner's report of 2026-12-08: sound out of step after one to two hours, and the request to make the stream catch up after a backup break).
