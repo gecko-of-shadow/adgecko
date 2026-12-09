@@ -263,6 +263,7 @@ Deno.test("firefox platform: what 0.3.22 left in storage.local moves to the big 
     fxDynamicRules: JSON.stringify([rule]),
     "listData:easylist": { domains: ["a.example"], parser: 7 },
     "listData:z:easylist": { z: "gzip-b64", d: "x" },
+    cosG: ".old-ad", "cosS:old.example": ".x", cosKeys: ["cosG", "cosS:old.example", "cosKeys"], cosMeta: { source: "refresh", count: 2 },
     listState: { schema: 2 },
   });
   const db = {};
@@ -271,6 +272,9 @@ Deno.test("firefox platform: what 0.3.22 left in storage.local moves to the big 
   assert(blocked(await w.request(page("news.example", { url: "https://old-dyn.example/x.js" }))), "the old dynamic rule still blocks");
   assert((await w.platform.listStore.get(["easylist"])).easylist.domains[0] === "a.example", "the old list is in the big store");
   await until(() => !("fxDynamicRules" in local) && !("listData:easylist" in local) && !("listData:z:easylist" in local), "the old keys leave storage.local");
+  await until(() => !("cosG" in local) && !("cosS:old.example" in local) && !("cosKeys" in local), "the old hide-rule keys leave storage.local");
+  assert(local.cosMeta && local.cosMeta.source === "refresh", "cosMeta stays in storage.local");
+  assert(w.big("cosG") === ".old-ad" && w.big("cosS:old.example") === ".x", "the hide rules are in the big store");
   await until(() => w.big("fxMoved") && w.big("fxMoved").left.length === 0, "nothing left to remove");
   assert(local.listState && local.settings, "the small keys stay");
   // The next start does not look at storage.local again.
@@ -294,4 +298,24 @@ Deno.test("firefox platform: without a database the rules work for this run and 
     assert(/big store/.test(w.platform.status().error || ""), "status names the store: " + w.platform.status().error);
     assert(w.local.fxDynamicRules === undefined, "and nothing large goes to storage.local");
   }
+});
+
+Deno.test("firefox platform: the hide rules live in the big store, and a content script reads them by a message", async () => {
+  const local = structuredClone(LISTS_ON);
+  const w = loadFirefoxBackground({ local });
+  w.install({ reason: "install" });
+  await until(() => !!local.cosMeta, "the worker writes the hide rules of the package");
+  const inLocal = Object.keys(local).filter((k) => k.startsWith("cos") && k !== "cosMeta");
+  assert(inLocal.length === 0, "no hide-rule key in storage.local: " + inLocal.slice(0, 5).join());
+  assert(typeof w.big("cosG") === "string" && w.big("cosG").length > 1000, "the generic rules are in the big store");
+  assert(Array.isArray(w.big("cosKeys")) && w.big("cosKeys").length > 100, "and the key index");
+  const r = await w.send({ source: "adgecko-fx", type: "cos", keys: ["cosG", "cosGF", "cosMeta", "settings", "fxDynamicRules", "listData:easylist", 7] });
+  assert(r && r.ok && typeof r.items.cosG === "string", "the message gives the hide rules");
+  assert(Object.keys(r.items).every((k) => k.startsWith("cos") && k !== "cosMeta"), "and nothing else: " + Object.keys(r.items).join());
+  const other = await w.send({ source: "adgecko-fx", type: "cos", keys: ["cosG"] }, { id: "@another.addon" });
+  assert(other === undefined, "another add-on gets no answer");
+  const many = await w.send({ source: "adgecko-fx", type: "cos", keys: w.big("cosKeys") });
+  assert(Object.keys(many.items).length <= 64, "one read is limited: " + Object.keys(many.items).length);
+  const src = Deno.readTextFileSync(new URL("../src/cosmetic.js", import.meta.url));
+  assert(/FIREFOX_BUILD \? firefoxGet :/.test(src) && src.includes('type: "cos", keys: big'), "the content script asks the background page in the Firefox build");
 });

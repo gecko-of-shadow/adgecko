@@ -422,9 +422,42 @@ function installCosmeticHide(api) {
     return applyState(enabled, fetcher);
   }
 
+  // The Firefox build keeps the hide-rule keys (all "cos..." keys but cosMeta)
+  // in a database of its background page, not in storage.local: Firefox sends
+  // each storage.local change, with its values, to this script in every frame
+  // of every tab (docs/firefox.md, section 4). There the small keys come from
+  // storage.local and the hide-rule keys from the background page, by one
+  // message. No answer: the page gets the bundled generic sheet only.
+  const FIREFOX_BUILD = (() => {
+    try {
+      return typeof chrome !== "undefined" && !!chrome.runtime && String(chrome.runtime.getURL("")).startsWith("moz-extension:");
+    } catch {
+      return false;
+    }
+  })();
+  function firefoxGet(keys, cb) {
+    const big = keys.filter((k) => typeof k === "string" && k.startsWith("cos") && k !== "cosMeta");
+    const small = keys.filter((k) => !big.includes(k));
+    chrome.storage.local.get(small, (a) => {
+      void chrome.runtime.lastError;
+      const out = Object.assign({}, a || {});
+      if (!big.length) return cb(out);
+      try {
+        chrome.runtime.sendMessage({ source: "adgecko-fx", type: "cos", keys: big }, (r) => {
+          void chrome.runtime.lastError;
+          if (r && r.ok && r.items && typeof r.items === "object") Object.assign(out, r.items);
+          cb(out);
+        });
+      } catch {
+        cb(out);
+      }
+      return undefined;
+    });
+  }
+
   function readStorage(getLocal) {
     const getter = getLocal || (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local &&
-      ((keys, cb) => chrome.storage.local.get(keys, cb)));
+      (FIREFOX_BUILD ? firefoxGet : (keys, cb) => chrome.storage.local.get(keys, cb)));
     return new Promise((resolve) => {
       if (typeof getter !== "function") {
         resolve({ enabled: undefined, allowedOrigins: [] });

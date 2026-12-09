@@ -50,6 +50,10 @@ function installGeckoFxPlatform(root, api) {
   const DB_STORE = "kv";
   const KEY_MOVED = "fxMoved"; // the big store: { left: [storage.local keys of 0.3.22 still to remove] }
   const LIST_PREFIX = "listData:"; // as in src/general-background.js
+  const COS_PREFIX = "cos"; // the hide-rule keys of src/general/cosmetic-parse.js
+  const COS_META = "cosMeta"; // but this one: small, stays in storage.local (the content scripts' change signal)
+  const COS_READ_MAX = 64; // keys in one read of a content script (it asks for about 10)
+  const isCosKey = (k) => typeof k === "string" && k.startsWith(COS_PREFIX) && k !== COS_META;
   const timing = { dropGapMs: 4000 }; // pause between two removals of old storage.local keys
   const READY_WAIT_MS = 5000;
   const ALL_SITES = { origins: ["<all_urls>"] };
@@ -183,6 +187,8 @@ function installGeckoFxPlatform(root, api) {
   // one key after the other with a pause (each removal is sent to every open
   // document one last time). The keys still to remove are in the big store, so
   // a background page that stops in between goes on at its next start.
+  // An entry of the list is one key, or an array of keys that go in one call
+  // (the thousands of small hide-rule keys).
   async function dropOldKeys(left) {
     const todo = left.slice();
     while (todo.length) {
@@ -203,8 +209,12 @@ function installGeckoFxPlatform(root, api) {
     const old = await storageGet(api.storage.local, null);
     const items = {};
     const left = [];
+    const cos = [];
     for (const k of Object.keys(old)) {
-      if (k === KEY_DYNAMIC) {
+      if (isCosKey(k)) {
+        items[k] = old[k];
+        cos.push(k);
+      } else if (k === KEY_DYNAMIC) {
         if (typeof old[k] === "string") items[k] = old[k];
         left.push(k);
       } else if (k.startsWith(LIST_PREFIX)) {
@@ -213,11 +223,31 @@ function installGeckoFxPlatform(root, api) {
         left.push(k);
       }
     }
+    if (cos.length) left.push(cos);
     items[KEY_MOVED] = { left };
     await kvSet(items);
     if (left.length) dropOldKeys(left);
   }
   const moved = moveOld().catch((e) => noteError("move to the big store", e));
+
+  // The hide-rule keys of the shared worker (GeckoCosStore in
+  // src/general-background.js), and the read for a content script.
+  const cosStore = {
+    async get(keys) {
+      await moved;
+      return kvGet(keys.filter(isCosKey));
+    },
+    async set(items) {
+      await moved;
+      const own = {};
+      for (const [k, v] of Object.entries(items)) if (isCosKey(k)) own[k] = v;
+      await kvSet(own);
+    },
+    async remove(keys) {
+      await moved;
+      await kvRemove(keys.filter(isCosKey));
+    },
+  };
 
   // The parsed lists of the shared worker (GeckoListStore in
   // src/general-background.js). Same key names as the worker's storage.local
@@ -548,20 +578,27 @@ function installGeckoFxPlatform(root, api) {
     // Status for the pages of this add-on (and for a test in a real Firefox).
     // "access" looks at the permission again first (the permission panel).
     api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-      if (!msg || msg.source !== "adgecko-fx" || (msg.type !== "status" && msg.type !== "access")) return undefined;
+      if (!msg || msg.source !== "adgecko-fx" || (msg.type !== "status" && msg.type !== "access" && msg.type !== "cos")) return undefined;
       if (sender && sender.id && api.runtime.id && sender.id !== api.runtime.id) return undefined;
+      if (msg.type === "cos") {
+        // A content script (src/cosmetic.js) reads the hide rules of its page.
+        const keys = Array.isArray(msg.keys) ? msg.keys.filter(isCosKey).slice(0, COS_READ_MAX) : [];
+        cosStore.get(keys).then((items) => sendResponse({ ok: true, items }), () => sendResponse({ ok: false }));
+        return true;
+      }
       if (msg.type === "access") access = checkAccess();
       Promise.all([ready, access]).then(() => sendResponse(status()), () => sendResponse(status()));
       return true;
     });
   }
 
-  return { start, facade, listStore, timing, bigStore: { get: kvGet, set: kvSet, remove: kvRemove, has: kvHas }, moved, decide, addDecider, partsFetch, onBeforeRequest, frameChain, status, checkAccess, rulesetEnabled, site, ready, engine, KEYS: { KEY_DYNAMIC, KEY_RULESETS, KEY_SESSION }, RULESETS_FILE };
+  return { start, facade, listStore, cosStore, timing, bigStore: { get: kvGet, set: kvSet, remove: kvRemove, has: kvHas }, moved, decide, addDecider, partsFetch, onBeforeRequest, frameChain, status, checkAccess, rulesetEnabled, site, ready, engine, KEYS: { KEY_DYNAMIC, KEY_RULESETS, KEY_SESSION }, RULESETS_FILE };
 }
 
 if (typeof self !== "undefined" && self.GeckoFxEngine && (self.browser || self.chrome) && (self.browser || self.chrome).webRequest) {
   self.GeckoFxPlatform = installGeckoFxPlatform(self, self.browser || self.chrome);
   // Before the shared worker loads: it takes the list store at its start.
   self.GeckoListStore = self.GeckoFxPlatform.listStore;
+  self.GeckoCosStore = self.GeckoFxPlatform.cosStore;
   self.GeckoFxPlatform.start();
 }

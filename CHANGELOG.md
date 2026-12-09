@@ -4,6 +4,26 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## 0.3.23 (2026-12-09)
+
+Firefox: the browser no longer stops after the add-on is installed (the owner's report of 2026-12-09: Firefox froze right after the install of the signed 0.3.22). The Chrome extension behaves as before.
+
+Checked: the Deno suite, the release gate and the privacy check. MEASURED_LINE
+
+### Fixed (Firefox only)
+
+- The cause. After an install the add-on downloads its lists. 0.3.22 kept the parsed lists and the rules made from them, about 15 MB, in the add-on's storage (`storage.local`). Firefox sends each change of that storage, with the whole old and new value, to every open tab and frame in which a page script of the add-on listens for setting changes. So the cost grew with the number of open tabs. Measured in a test Firefox 161 on the owner's PC with 12 tabs of 4 frames each: Firefox's own window stopped for 45.7 seconds and the memory rose to 19.4 GB. With the list download refused: 1.3 seconds. Without the add-on: 12 ms.
+- The fix. The Firefox build keeps the parsed lists, the dynamic rules and the hide rules in a database of its background page (IndexedDB), which no tab listens to. A page asks the background page for its own hide rules. What 0.3.22 stored is moved there one time and then removed from the storage, in steps with a pause. The settings and the allowed sites stay where they were.
+- The hide rules were the second half of the cause: about 8,600 small keys, written at the install and again at the list refresh. With only the lists moved, the 45 second stop was gone (2.8 seconds), but the memory still rose to 17.2 GB.
+
+### Added
+
+- `scripts/firefox-freeze-probe.mjs`: opens tabs in a test Firefox with a new profile, installs the add-on as a user does, lets the real list refresh run, and measures the longest stop of Firefox's window, of the pages and of requests, and the memory. Optional, not in CI.
+
+### Not changed
+
+- The Chrome extension. The shared worker now asks the build for a list store (`GeckoListStore`); the Chrome build has none and stores as before. Measured in Chromium with the extension loaded: a 4 MB storage write of the worker costs the open pages a pause of about 0.2 seconds at 60 documents and 0.5 seconds at 280. It happens at a list refresh (every 12 hours). Moving the Chrome build to the same kind of store is a possible later change.
+
 ## 0.3.22 (2026-12-08)
 
 Firefox build (the owner's requests of 2026-12-08: a Firefox version made for Firefox, not a copy of the Chrome choices, and one add-on in place of uBlock Origin, NoScript and Privacy Badger). The Chrome extension is unchanged apart from the version.

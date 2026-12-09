@@ -273,10 +273,12 @@ export function loadFirefoxBackground(opts = {}) {
     // The worker takes the list store from the page's global when it loads
     // (the last lines of firefox/src/platform.js put it there).
     globalThis.GeckoListStore = platform.listStore;
+    globalThis.GeckoCosStore = platform.cosStore;
     try {
       new Function("chrome", "importScripts", "setTimeout", "fetch", "console", backgroundSource)(api, importScripts, () => 0, pageFetch, quietConsole);
     } finally {
       delete globalThis.GeckoListStore;
+      delete globalThis.GeckoCosStore;
     }
   }
   // One request, as Firefox reports it. Returns the listener's answer.
