@@ -24,8 +24,9 @@
 //      the worker's fetch of the Chrome path with the whole array (fetch
 //      below), so the worker runs unchanged.
 //   5. After the lists, it asks the deciders that other Firefox files add
-//      (addDecider: the script control of firefox/src/scripts.js). A decider
-//      can only cancel more; it never lifts a list block.
+//      (addDecider: the script control of firefox/src/scripts.js, the pop-up
+//      blocker of firefox/src/popups.js). A decider can only cancel more; it
+//      never lifts a list block.
 //
 // Fail open: when the rules are not loaded in time, or the matcher throws, the
 // request goes through. A broken blocker must not break the web.
@@ -576,6 +577,7 @@ function installGeckoFxPlatform(root, api) {
       rulesets: rulesets.map((r) => ({ id: r.id, on: rulesetOn(r) })),
       responses: root.GeckoFxResponses && typeof root.GeckoFxResponses.status === "function" ? root.GeckoFxResponses.status() : null,
       scripts: root.GeckoFxScripts && typeof root.GeckoFxScripts.status === "function" ? root.GeckoFxScripts.status() : null,
+      popups: root.GeckoFxPopups && typeof root.GeckoFxPopups.status === "function" ? root.GeckoFxPopups.status() : null,
     };
   }
 

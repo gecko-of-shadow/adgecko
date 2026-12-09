@@ -39,6 +39,38 @@ Checked: the Deno suite, the release gate and the privacy check. UNVERIFIED: a r
 
 - The package size (about 0.23 MB below the gate's 11 MB limit), the packaged threat snapshot (0.54 MB, read only by the dormant feed), the worker's list data in `storage.local` in Chrome, and the old draft pull requests. These need the owner's decision.
 
+## 0.3.28 (2026-12-09)
+
+Firefox: pop-up tabs are stopped and closed (the owner's report of 2026-12-09: the Firefox build lets pop-ups open). The Chrome extension behaves as before.
+
+Checked: the Deno suite, the release gate and the privacy check. In a real Firefox (162.0 on the owner's PC, the code of this version): `scripts/firefox-smoke.mjs --popups`, 45 of 45 checks passed, 29 of them pop-up checks on test pages with real clicks. Each pop-up that must close was closed and did not reach its destination, each tab that must open opened, the dot showed, and Firefox gave no warning. Two of the 29 (a click inside a frame of another site) proved nothing, because the test's click did not reach the frame; the script is corrected, and that run is still to do. UNVERIFIED: the owner's own Firefox on real pop-up sites, and the signed file. Record: `docs/firefox.md`, section 6.
+
+### Found
+
+In Firefox 162 on the owner's PC with the build of 0.3.27, 22 test pages that open a window the ways pop-up scripts do, with real clicks:
+
+- The pop-up guard in the page worked: it stopped `window.open` with no click, from a click on plain page content, and a second window in one click.
+- A pop-up to a page that the lists block did not load, but its empty tab stayed open, whatever opened it. Nothing closed it.
+- After a click on plain page content, three ways of opening a window went around the guard, which only wraps the page's `window.open`: a link that the script makes and clicks, a form with a new-tab target, and the `window.open` of a new empty frame.
+
+### Added (Firefox only)
+
+- A pop-up blocker in the background page (`firefox/src/popups.js`). It looks at a tab only when a web page opened it, the tab is new and it is the tab's first page. Then:
+  - the lists block the page: the empty tab is closed;
+  - the last click on the opening page was a plain left click on page content (not a link, not a button) and the new tab goes to another site: the request is stopped and the tab is closed, whatever opened it;
+  - the click was on a button or the like, and the lists block every request to the new site, also the site's own (an ad host): stopped and closed.
+- What still opens: a link that you click (also with the middle button or a key held); a tab on the same site; sign-in, payment and share windows; a button that opens an ordinary site; a redirector with a site of its own (affiliate links); everything on a site with **Allow this site** or **Allow pop-ups on this site**, with the master switch off, and on Twitch, YouTube and Kick. With no click known, only a page that the lists block is closed. The last tab of the last window is never closed.
+- A closed pop-up shows the magenta dot on the tab that opened it, and the popup offers **Allow pop-ups on this site**, as for the pop-up guard.
+- How it knows the click: a small content script of the Firefox build (`firefox/src/gestures.js`) tells the add-on's own background page the kind of each real click or key press (page content, a link, a button, other) and the host names of a clicked link. No text, no address, no position, no key. The background page keeps the last report of a tab in memory for some seconds and stores nothing; nothing leaves the browser.
+- No new permission.
+- `scripts/firefox-smoke.mjs --popups`: about 30 pop-up checks with real clicks in a real Firefox. Tests: `test/firefox-popups.test.js`, `test/firefox-gestures.test.js`.
+
+### Known limits
+
+- A click on a button or a link that opens an ad site which the lists do not block whole still opens it (one window per click, the pop-up guard's rule). The lists' own pop-up filters are not asked yet for such tabs.
+- A page that opens a wanted window to another site from a click on something that is no link and no button (a picture or a box with a click script) loses that window, now also when the page uses a made link or a form for it. The dot shows it; **Allow pop-ups on this site** lets the window open.
+- The Chrome extension has the same three ways around its pop-up guard, and Chrome's extension interface cannot stop a tab's first request. Not changed in this version (UNVERIFIED in Chrome; measured in Firefox only).
+
 ## 0.3.27 (2026-12-09)
 
 Firefox, script control in balanced mode: 31 same-owner site groups that Adgecko collected itself, for popular sites that Privacy Badger's list does not cover (the owner's request of 2026-12-09). The Chrome extension behaves as before; script control stays off until the user picks a mode.

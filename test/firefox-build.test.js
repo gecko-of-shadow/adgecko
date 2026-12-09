@@ -12,6 +12,9 @@ import responsesSource from "../firefox/src/responses.js" with { type: "text" };
 import accessPage from "../firefox/src/access.html" with { type: "text" };
 import scriptsSource from "../firefox/src/scripts.js" with { type: "text" };
 import noscriptSource from "../firefox/src/noscript.js" with { type: "text" };
+import popupsSource from "../firefox/src/popups.js" with { type: "text" };
+import gesturesSource from "../firefox/src/gestures.js" with { type: "text" };
+import "../src/settings/features.js";
 import panelSource from "../firefox/src/scripts-panel.js" with { type: "text" };
 import settingsSource from "../firefox/src/scripts-settings.js" with { type: "text" };
 import panelPage from "../firefox/src/scripts.html" with { type: "text" };
@@ -33,7 +36,7 @@ Deno.test("firefox build: Manifest V3 with a background page, no service worker,
 Deno.test("firefox build: the background page loads the Firefox files first, then the worker's importScripts files in order, then the worker", () => {
   const imports = workerImports(workerSource);
   assert(imports.length >= 16 && imports[0] === "src/settings/features.js", "imports: " + imports.slice(0, 2));
-  const want = ["fx/engine.js", "fx/platform.js", "fx/responses.js", "fx/scripts.js"].concat(imports, ["src/general-background.js"]);
+  const want = ["fx/engine.js", "fx/platform.js", "fx/responses.js", "fx/scripts.js", "fx/popups.js"].concat(imports, ["src/general-background.js"]);
   assert(JSON.stringify(M.background.scripts) === JSON.stringify(want), "order: " + JSON.stringify(M.background.scripts));
   let threw = false;
   try { workerImports('importScripts("a.js", name);'); } catch { threw = true; }
@@ -43,7 +46,10 @@ Deno.test("firefox build: the background page loads the Firefox files first, the
 Deno.test("firefox build: request permissions replace declarativeNetRequest, and no permission is there for a later feature", () => {
   assert(!M.permissions.includes("declarativeNetRequest"), "no declarativeNetRequest");
   // webRequestFilterResponse: firefox/src/responses.js (Manifest V3 needs it for filterResponseData).
+  // The pop-up blocker (firefox/src/popups.js) needs none: tabs.onCreated, tabs.get, tabs.query,
+  // tabs.remove and windows.getAll work without the "tabs" permission.
   assert(JSON.stringify(M.permissions.slice().sort()) === JSON.stringify(["alarms", "storage", "webRequest", "webRequestBlocking", "webRequestFilterResponse"]), "permissions: " + M.permissions);
+  assert(!/\bwebNavigation\b|\bapi\.tabs\.(create|update|executeScript|captureVisibleTab)/.test(popupsSource), "the pop-up blocker uses no call that needs a new permission");
   assert(M.host_permissions.includes("<all_urls>"), "all URLs for the request listener");
   for (const h of chromeManifest.host_permissions) assert(M.host_permissions.includes(h), "list host kept: " + h);
   // Mozilla allows userScripts to user script managers only.
@@ -61,13 +67,21 @@ Deno.test("firefox build: the Gecko settings Mozilla demands for a new add-on", 
   assert(!("gecko_android" in M.browser_specific_settings), "Android is not declared yet");
 });
 
-Deno.test("firefox build: content scripts, popup, settings page and icons are the Chrome ones; the Firefox build adds one content script and the address-bar button", () => {
+Deno.test("firefox build: content scripts, popup, settings page and icons are the Chrome ones; the Firefox build adds two content scripts and the address-bar button", () => {
   for (const k of ["action", "icons", "options_ui"]) assert(JSON.stringify(M[k]) === JSON.stringify(chromeManifest[k]), k + " differs from the Chrome manifest");
   const n = chromeManifest.content_scripts.length;
   assert(JSON.stringify(M.content_scripts.slice(0, n)) === JSON.stringify(chromeManifest.content_scripts), "the shared content scripts first, unchanged");
   const extra = M.content_scripts.slice(n);
-  assert(extra.length === 1 && JSON.stringify(extra[0].js) === '["fx/noscript.js"]' && extra[0].all_frames === true && extra[0].run_at === "document_end", "fx/noscript.js: " + JSON.stringify(extra));
+  assert(extra.length === 2 && JSON.stringify(extra[0].js) === '["fx/noscript.js"]' && extra[0].all_frames === true && extra[0].run_at === "document_end", "fx/noscript.js: " + JSON.stringify(extra));
   assert(JSON.stringify(extra[0].matches) === '["http://*/*","https://*/*"]', "websites only");
+  // The click reporter of the pop-up blocker: before the page's scripts, in
+  // every frame (also an empty one), in its own world, never on a stream site.
+  const g = extra[1];
+  assert(JSON.stringify(g.js) === '["fx/gestures.js"]' && g.run_at === "document_start" && g.all_frames === true && g.match_about_blank === true, "fx/gestures.js: " + JSON.stringify(g));
+  assert(JSON.stringify(g.matches) === '["http://*/*","https://*/*"]' && !("world" in g), "websites only, the add-on's own world");
+  assert(JSON.stringify(g.exclude_matches) === JSON.stringify(globalThis.GeckoFeatures.streamExcludeMatches()), "the stream sites are left out: " + JSON.stringify(g.exclude_matches));
+  const guards = chromeManifest.content_scripts.find((c) => (c.js || []).includes("src/guards/popups.js"));
+  assert(JSON.stringify(g.exclude_matches) === JSON.stringify(guards.exclude_matches), "the same sites as the page guard leaves out");
   const pa = M.page_action;
   assert(pa && pa.default_popup === "fx/scripts.html" && JSON.stringify(pa.show_matches) === '["http://*/*","https://*/*"]', "address-bar button: " + JSON.stringify(pa));
   assert(!("browser_style" in pa), "no browser_style (not in Manifest V3)");
@@ -104,7 +118,7 @@ Deno.test("firefox build: the plan has every Chrome package file at the same pat
     if (f !== "manifest.json") assert(entry.from === f, f + " is a copy of the same file");
   }
   const own = [
-    "fx/access.html", "fx/access.js", "fx/engine.js", "fx/platform.js", "fx/responses.js", "fx/scripts.js", "fx/noscript.js",
+    "fx/access.html", "fx/access.js", "fx/engine.js", "fx/platform.js", "fx/responses.js", "fx/scripts.js", "fx/noscript.js", "fx/popups.js", "fx/gestures.js",
     "fx/scripts.html", "fx/scripts-panel.js", "fx/scripts-settings.html", "fx/scripts-settings.js", "fx/scripts.css",
     "fx/icons/scripts-on.svg", "fx/icons/scripts-off.svg", "fx/icons/scripts-blocked.svg",
     "fx/rules/youtube-responses.json", "fx/rules/script-allow.json", "fx/rules/script-owners.json", "fx/rules/script-owners-own.json", "fx/rulesets.json",
@@ -116,7 +130,7 @@ Deno.test("firefox build: the plan has every Chrome package file at the same pat
 });
 
 Deno.test("firefox build: the Firefox files ask for no remote code and name no rule-table API of the browser", () => {
-  for (const [name, src] of [["engine.js", engineSource], ["platform.js", platformSource], ["access.js", accessSource], ["responses.js", responsesSource], ["scripts.js", scriptsSource], ["noscript.js", noscriptSource], ["scripts-panel.js", panelSource], ["scripts-settings.js", settingsSource]]) {
+  for (const [name, src] of [["engine.js", engineSource], ["platform.js", platformSource], ["access.js", accessSource], ["responses.js", responsesSource], ["scripts.js", scriptsSource], ["noscript.js", noscriptSource], ["scripts-panel.js", panelSource], ["scripts-settings.js", settingsSource], ["popups.js", popupsSource], ["gestures.js", gesturesSource]]) {
     assert(!/\beval\s*\(|new Function\b|importScripts\s*\(\s*["']http/.test(src), name + ": no eval, no new Function, no remote script");
     assert(!/https?:\/\/(?!\*)[a-z0-9.-]+\.[a-z]{2,}/i.test(src.replace(/\/\/.*$/gm, "")), name + ": no web address in code");
   }

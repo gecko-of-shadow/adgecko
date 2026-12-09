@@ -1666,6 +1666,18 @@ function guardEvent(tabId, kind, documentId) {
   });
 }
 
+// The Firefox build closes pop-up tabs in its background page
+// (firefox/src/popups.js). It gives the worker GeckoGuardRelay before the
+// worker loads, and the worker puts the dot there: a pop-up that is closed
+// in the background page shows the same dot and the same popup card as one
+// that the page guard blocked. The Chrome build has no such object.
+const GUARD_RELAY = typeof globalThis !== "undefined" && globalThis.GeckoGuardRelay ? globalThis.GeckoGuardRelay : null;
+if (GUARD_RELAY) {
+  GUARD_RELAY.signal = (tabId, kind) => {
+    if (typeof tabId === "number" && GUARD_KINDS.includes(kind)) guardEvent(tabId, kind);
+  };
+}
+
 // Popup: what was blocked on this tab, then clear the dot. The stored event is
 // handed out only while the dot is up; either way it is dropped.
 function takeTabSignal(tabId) {
