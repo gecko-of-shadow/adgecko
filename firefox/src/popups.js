@@ -6,7 +6,7 @@
 // pop-up that a script opens with a made link, a form or the window.open of a
 // fresh frame, and it cannot close a tab. In Firefox the background page sees
 // every new tab and its first request, and may answer that request. Measured
-// in Firefox 162 on the owner's PC (2026-12-09, docs/firefox.md section 10):
+// in Firefox 162 on the owner's PC (2026-12-09, docs/firefox.md section 11):
 // a tab that a page opens is reported by tabs.onCreated, and its first
 // request names the page as originUrl. A page block of the lists stopped the
 // page, and the empty tab stayed open.
@@ -146,6 +146,12 @@ function installGeckoFxPopups(root, api, platform) {
     return { tabId, top: top || doc, doc: doc || top };
   }
 
+  // The opening page's own site, or a sign-in, payment or share window.
+  function alwaysOpen(o, host) {
+    if (listed(ALLOWED_DESTINATIONS, host)) return true;
+    return [o.top, o.doc].some((h) => h && (h === host || site(h) === site(host)));
+  }
+
   // The click was on a link that explains the new tab.
   function deliberate(g, host, o) {
     if (g.kind !== "link") return false;
@@ -209,17 +215,20 @@ function installGeckoFxPopups(root, api, platform) {
       const host = E.hostOf(details.url);
       if (!host) return undefined;
       await ready;
-      await pause(timing.settleMs);
+      // Where the blocker is off, and where no click changes the answer, the
+      // tab is not held back for a click report.
       let o = await openerOf(p);
+      if ((o.top || o.doc) && !guardOn([o.top, o.doc])) return undefined;
+      if (alwaysOpen(o, host)) return undefined;
+      await pause(timing.settleMs);
+      o = await openerOf(p);
       let g = freshGesture(o.tabId);
       if (!g) {
         await nextGesture(timing.waitMs);
         o = await openerOf(p);
         g = freshGesture(o.tabId);
       }
-      if (!g || !guardOn([o.top, o.doc])) return undefined;
-      if ([o.top, o.doc].some((h) => h && (h === host || site(h) === site(host)))) return undefined;
-      if (listed(ALLOWED_DESTINATIONS, host)) return undefined;
+      if (!g || !guardOn([o.top, o.doc]) || alwaysOpen(o, host)) return undefined;
       let why = null;
       if (g.kind === "plain") why = "popunder";
       else if (!deliberate(g, host, o) && networkOn(o.top) && adSite(details.url, host)) why = "adsite";

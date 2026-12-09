@@ -206,6 +206,35 @@ Deno.test("firefox popups: off with the master switch, on an allowed site, with 
   assert(!blocked(a3.answer) && !closed(w3, a3), "lists off on this site: the ad site rule is off");
 });
 
+Deno.test("firefox popups: where the blocker is off, a new tab is not held back for a click report", async () => {
+  const cases = [
+    ["master switch off", { settings: { v: 2, enabled: false, features: {} } }, PAGE],
+    ["pop-ups allowed on this site", { siteOverrides: { "news.example": { features: { guardPopups: false } } } }, PAGE],
+    ["a stream site", {}, "https://www.twitch.tv/somechannel"],
+  ];
+  for (const [name, local, pageUrl] of cases) {
+    const w = await world({ local, pageUrl });
+    // Waits that this test would notice.
+    w.popups.timing.settleMs = 4000;
+    w.popups.timing.waitMs = 4000;
+    const t0 = performance.now();
+    const p = await popup(w, "https://partner.example/offer", { originUrl: pageUrl });
+    const ms = Math.round(performance.now() - t0);
+    assert(!blocked(p.answer) && !closed(w, p), name + ": the tab opens");
+    assert(ms < 2000, name + ": the answer came at once, not after the wait for a click report (" + ms + " ms)");
+  }
+  // And where no click can change the answer: the site's own page, a sign-in window.
+  const w = await world();
+  w.popups.timing.settleMs = 4000;
+  w.popups.timing.waitMs = 4000;
+  for (const url of ["https://shop.news.example/cart", "https://accounts.google.com/o/oauth2/auth"]) {
+    const t0 = performance.now();
+    const p = await popup(w, url);
+    const ms = Math.round(performance.now() - t0);
+    assert(!blocked(p.answer) && !closed(w, p) && ms < 2000, url + ": opens at once (" + ms + " ms)");
+  }
+});
+
 Deno.test("firefox popups: the settings count from the moment they change", async () => {
   const w = await world();
   await w.api.storage.local.set({ siteOverrides: { "news.example": { features: { guardPopups: false } } } });
