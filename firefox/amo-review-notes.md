@@ -15,3 +15,5 @@ Linter: one expected warning, `COINMINER_USAGE_DETECTED` in `fx/rules/parts/gene
 Data: Adgecko collects and sends no data (`data_collection_permissions`: none). It downloads updates of the public filter lists named in `src/general/update.js` (`SOURCES`) from their publishers; those requests carry nothing about the user.
 
 Permissions: `webRequest` and `webRequestBlocking` (the request matcher), `webRequestFilterResponse` (removes ad entries from YouTube player replies), `<all_urls>` (blocking and element hiding on every site; the user can switch the site access off).
+
+Pop-ups (since 0.3.28): the background page closes a tab only when a web page opened it and it is that tab's first page (`fx/popups.js`; `docs/firefox.md`, section 11). For that, the content script `fx/gestures.js` tells the background page the kind of each real click (page content, a link, a button, other) and the host names of a clicked link. The background page keeps it in memory for some seconds; it is never stored and never sent anywhere. No new permission.

@@ -23,7 +23,7 @@ Adgecko is a Chrome Manifest V3 extension with no build step. Chrome loads the f
 
 Permissions and hosts: `STACK.md` and `INTEGRATIONS.md`.
 
-This document describes the Chrome build. The Firefox build uses the same files with a different network layer: a matcher of its own on the blocking `webRequest` API reads the same rule objects, and the worker runs unchanged on a small `chrome.declarativeNetRequest` object (`firefox/src/`). Read `docs/firefox.md` before you change the worker's rule calls, the `importScripts` call or the static rulesets of the manifest: the Firefox build follows all three.
+This document describes the Chrome build. The Firefox build uses the same files with a different network layer: a matcher of its own on the blocking `webRequest` API reads the same rule objects, and the worker runs unchanged on a small `chrome.declarativeNetRequest` object (`firefox/src/`). Read `docs/firefox.md` before you change the worker's rule calls, the `importScripts` call or the static rulesets of the manifest: the Firefox build follows all three. The worker has three seams that only the Firefox build fills, each a global that the build sets before the worker loads: `GeckoListStore` and `GeckoCosStore` (where large data is kept, section 9) and `GeckoGuardRelay` (the worker puts its function for a guard event into it, so that the Firefox pop-up blocker `firefox/src/popups.js` can show the dot of a tab; `docs/firefox.md` section 11). In the Chrome build none exists and the worker does nothing for them.
 
 ## 2. Content scripts
 
@@ -151,7 +151,7 @@ A sender with a tab can send only `cosmeticCss` and `guardEvent`, unless its URL
 | Type | Sender | Reply and effect |
 |---|---|---|
 | `cosmeticCss` | `src/cosmetic.js` | `{ css }`: the text of `src/cosmetic-hide.css`, or `null`. |
-| `guardEvent` | `src/settings/flags.js` | No reply. `{ kind }` is `clipboard` or `popup`. Sets the dot and a hover text (`SIGNAL_TITLES`) on the toolbar icon of that tab. |
+| `guardEvent` | `src/settings/flags.js` | No reply. `{ kind }` is `clipboard` or `popup`. Sets the dot and a hover text (`SIGNAL_TITLES`) on the toolbar icon of that tab. In the Firefox build the pop-up blocker of the background page sets the same dot for a pop-up tab that it closed, with no message (`GeckoGuardRelay`, section 1). |
 | `applyGeneralState` | popup | `{ ok, enabled, ruleset, allows }`. |
 | `tabSignal` | popup | `{ ok, signal }` for `{ tabId }`. Clears the dot and the hover text. For `popup` the popup shows its pop-up card (`#popup-card`, **Allow pop-ups on this site**: `siteOverrides[host].features.guardPopups = false`). |
 | `siteInfo` | popup | For `{ origin }`: host, stream flag, `limited` flag and the features that apply. |
