@@ -36,7 +36,7 @@ The column "Context" uses these words: SW (service worker), CS-n (content script
 | `youtube.js` | CS-4 | YouTube ad removal in the page world and the stuck-start watchdog. |
 | `youtube-ads.css` | CS-3 (CSS) | Hides YouTube feed ad tiles, the Shorts ad card, shopping shelves and one toast. |
 | `kick.js` | CS-5 | Kick in-stream ad skip. Frozen. |
-| `twitch-vendor-prelude.js` | CS-1 | Runs right before the vendored Twitch script. Sets the script's option that switches off its update check. Holds the break pool (prepared stream sessions for ad breaks), which it puts into the player's worker in front of the vendored worker code. |
+| `twitch-vendor-prelude.js` | CS-1 | Runs right before the vendored Twitch script. Sets the script's option that switches off its update check. Holds the break pool (prepared stream sessions for ad breaks), which it puts into the player's worker in front of the vendored worker code, and the catch-up to live after a covered break (since 0.3.24). |
 | `twitch-directory-ads.js` | CS-6 | Hides the Twitch directory banner and ad cards. On a channel page, stops and hides the separate ad video beside the stream. |
 | `popup.html`, `popup.js`, `popup.css` | POPUP | The toolbar popup. It gets the feature registry from the worker with `siteInfo`. |
 | `settings.html`, `settings.js` | SETTINGS | Feature switches, per-site list, allow-domain box, feed status. The page has its own `<style>` block. |

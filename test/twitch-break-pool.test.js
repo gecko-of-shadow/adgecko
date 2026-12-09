@@ -32,7 +32,7 @@ function storage(initial = {}) {
 }
 
 // ---- the page: a window with Worker, Blob, URL and a synchronous XMLHttpRequest ----
-function page({ ls = storage(), blobs = {} } = {}) {
+function page({ ls = storage(), blobs = {}, extra = {} } = {}) {
   const created = [];
   class NativeWorker { constructor(url, options) { this.url = url; this.options = options; created.push(this); } }
   class Blob { constructor(parts, options) { this.text = parts.join(""); this.type = options && options.type; } }
@@ -43,7 +43,7 @@ function page({ ls = storage(), blobs = {} } = {}) {
     overrideMimeType() {}
     send() { if (!(this.url in blobs)) throw new Error("NetworkError"); this.status = 200; this.responseText = blobs[this.url]; }
   }
-  const win = { Worker: NativeWorker, Blob, URL: URLx, XMLHttpRequest };
+  const win = { Worker: NativeWorker, Blob, URL: URLx, XMLHttpRequest, ...extra };
   new Function("localStorage", "window", prelude)(ls, win);
   return { win, NativeWorker, created, made, ls };
 }
@@ -175,14 +175,17 @@ class Twitch {
 // ---- the worker: our part runs first, then the page's player asks through fetch ----
 function worker(twitch, part = workerPart()) {
   const logs = [];
+  const told = [];
+  class BroadcastChannel { constructor(name) { this.name = name; } postMessage(data) { told.push({ name: this.name, data, t: twitch.now }); } }
   const self = {
     fetch(input, init) { return twitch.fetch(input, init); },
     Date: { now: () => twitch.now },
     console: { log: (...a) => logs.push(a.join(" ")) },
+    BroadcastChannel,
   };
   const native = self.fetch;
   new Function("self", part)(self);
-  return { self, native, logs };
+  return { self, native, logs, told };
 }
 
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); };
@@ -685,6 +688,245 @@ Deno.test("the worker part keeps to Twitch: same ad markers and token request as
   const hosts = [...part.matchAll(/https?:\/\/([a-z0-9.-]+)/g)].map((m) => m[1]);
   assert([...new Set(hosts)].sort().join() === "gql.twitch.tv", "addresses in the worker part: " + hosts.join());
   assert(part.includes('"usher.ttvnw.net"'), "the playlist host is checked by name");
-  assert(!/XMLHttpRequest|sendBeacon|WebSocket|importScripts|\beval\s*\(|new Function|postMessage|addEventListener|localStorage|indexedDB|\bchrome\.|\bbrowser\./.test(part), "no other API");
+  assert(!/XMLHttpRequest|sendBeacon|WebSocket|importScripts|\beval\s*\(|new Function|addEventListener|localStorage|indexedDB|\bchrome\.|\bbrowser\./.test(part), "no other API");
+  // One message, on the page's own channel: that a covered break ended (catch-up, below).
+  assert((part.match(/postMessage\(/g) || []).length === 1 && part.includes("page.postMessage({ covered: true, at: ads.at });") && part.includes("new self.BroadcastChannel(tag)"), "one message, to the page's channel only");
   assert(!/Authorization|Device-Id|Client-Integrity|credentials: ?"include"/.test(part), "no identity header");
+});
+
+// ---- after a break the pool covered: back to the usual distance from live ----
+//
+// Measured on 2026-12-09 in real breaks (docs/twitch-ad-breaks-2026-12.md,
+// section 7): after a break the pool covered, the player plays about 7 s
+// behind the newest video it has, instead of the usual 1 to 2 s, and Twitch's
+// player does not catch up by itself. Audio and video stay in step. The page
+// part plays the video a little faster (1.1x, as the vendored script does after
+// its own reloads) until the usual distance is back: no seek, so no jump.
+
+const tagOf = (part) => (/\)\(self, "(gk-twitch-[a-z0-9]+)"\);/.exec(part) || [])[1];
+
+Deno.test("after a break the pool covered, the worker part tells the page one time, on the page's own channel", async () => {
+  const twitch = new Twitch({ pod: 180, window: 180 });
+  const part = workerPart();
+  const w = worker(twitch, part);
+  const p = await player(twitch, w);
+  await p.poll(120);
+  twitch.startBreak();
+  const at = twitch.now;
+  await p.poll(240);
+  assert(adSegments(p) === 0, "the pool covered the break");
+  assert(w.told.length === 1, "messages: " + w.told.length);
+  const m = w.told[0];
+  assert(tagOf(part) && m.name === tagOf(part), "on the channel named in the part: " + m.name);
+  assert(JSON.stringify(Object.keys(m.data).sort()) === '["at","covered"]' && m.data.covered === true, "only that a covered break ended, and when it began");
+  assert(m.data.at >= at && m.data.at <= at + 4000, "when the break began");
+  assert(m.t >= twitch.breakAt + 180000, "sent when the player's own stream is clean again");
+  // Two pages have two names: a message never reaches another tab.
+  assert(tagOf(workerPart()) !== tagOf(part), "a new name for each page");
+});
+
+Deno.test("after a break the vendored script handled, the page is not told (the vendored script reloads the player itself)", async () => {
+  // No pool yet: an ad right after the channel opened.
+  const early = new Twitch({ pod: 60, window: 60 });
+  const w1 = worker(early);
+  const p1 = await player(early, w1);
+  await p1.poll(4);
+  early.startBreak();
+  await p1.poll(150);
+  assert(w1.told.length === 0, "no pool, no message");
+  // Twitch closes the gap: the pool stops after two bad reads.
+  const closed = new Twitch({ oneShot: false, pod: 60, window: 60 });
+  const w2 = worker(closed);
+  const p2 = await player(closed, w2);
+  await p2.poll(120);
+  closed.startBreak();
+  await p2.poll(150);
+  assert(w2.logs.some((l) => /stream script handles it/.test(l)), "the pool stopped");
+  assert(w2.told.length === 0, "pool stopped, no message");
+});
+
+// The player's <video>: like the browser's, its speed is a getter and setter on the prototype.
+class Video {
+  constructor(end) { this.paused = false; this.readyState = 4; this.end = end; this.rate = 1; this.current = 100; this.seeks = []; }
+  get playbackRate() { return this.rate; }
+  set playbackRate(x) { this.rate = x; }
+  get currentTime() { return this.current; }
+  set currentTime(x) { this.seeks.push(x); this.current = x; }
+  get buffered() { return { length: 1, start: () => 0, end: () => this.end }; }
+}
+
+// A page with the player's video. Each simulated second the video plays
+// `playbackRate` seconds and the stream grows 1 s; the page's timers run.
+// `twitch: true`: Twitch's player puts the speed back to 1x whenever it is
+// not 1x, as measured on 2026-12-09.
+function stage({ usual = 1.2, twitch = false } = {}) {
+  let t = T0;
+  const timers = [];
+  const channels = [];
+  const logs = [];
+  class BroadcastChannel { constructor(name) { this.name = name; channels.push(this); } postMessage() {} }
+  const v = new Video(100 + usual);
+  const box = { want: 1 }; // the speed Twitch's player wants
+  const extra = {
+    BroadcastChannel,
+    document: { querySelectorAll: (s) => (s === "video" ? [v] : []) },
+    setInterval: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+    Date: { now: () => t },
+    console: { log: (...a) => logs.push(a.join(" ")) },
+  };
+  const pg = page({ blobs: { [PLAYER_BLOB]: VENDOR_WORKER_TEXT }, extra });
+  new pg.win.Worker(PLAYER_BLOB);
+  const run = (seconds) => {
+    for (let i = 0; i < seconds; i++) {
+      t += 1000;
+      if (!v.paused && v.readyState >= 3) v.current += v.rate;
+      v.end += 1;
+      for (const x of timers) x.fn();
+      if (twitch && v.playbackRate !== box.want) v.playbackRate = box.want;
+    }
+  };
+  const ahead = () => v.end - v.current;
+  const tell = (data) => { for (const c of channels) if (typeof c.onmessage === "function") c.onmessage({ data }); };
+  // A break of `seconds` that the pool covered, after which the video is `behind` s behind the newest video.
+  const coveredBreak = (seconds, behind) => {
+    const at = t;
+    run(seconds);
+    v.end = v.current + behind;
+    tell({ covered: true, at });
+  };
+  return { v, box, run, ahead, tell, coveredBreak, logs, seeks: v.seeks, channels, timers, pg, now: () => t };
+}
+
+Deno.test("catch-up: 7 s further behind after a covered break: 1.1x until the usual distance is back, then 1x; no seek, one line each way", () => {
+  const s = stage({ usual: 1.2 });
+  assert(s.channels.length === 1 && s.timers.length === 1 && s.timers[0].ms === 1000, "one channel and one timer of 1 s, made with the player's worker");
+  assert(s.channels[0].name === tagOf(s.pg.made.get(s.pg.created[0].url).text), "the page listens on the name its worker part uses");
+  s.run(120);
+  s.coveredBreak(200, 8.2);
+  s.run(5);
+  assert(s.v.playbackRate === 1, "the player first comes back to its own stream");
+  s.run(2);
+  assert(s.v.playbackRate === 1.1, "then a little faster: " + s.v.playbackRate);
+  let longest = 0;
+  for (let i = 0; i < 90 && s.v.playbackRate !== 1; i++) { s.run(1); longest = i + 1; }
+  assert(s.v.playbackRate === 1, "normal speed again");
+  assert(longest >= 55 && longest <= 70, "about 1 minute at 1.1x for 7 s: " + longest);
+  // The usual distance (taken as at least 1.5 s) plus 0.5 s, so the player keeps some video in hand.
+  assert(s.ahead() >= 1.9 && s.ahead() <= 2.1, "back to the usual distance plus a little: " + s.ahead().toFixed(2));
+  assert(s.seeks.length === 0, "never a seek");
+  assert(s.logs.length === 2 && s.logs.every((l) => l.startsWith("[Adgecko] ")), s.logs.join(" | "));
+  s.run(300);
+  assert(s.v.playbackRate === 1 && s.logs.length === 2, "nothing more until the next covered break");
+});
+
+Deno.test("catch-up: close to the usual distance after the break: nothing changes", () => {
+  const s = stage({ usual: 1.2 });
+  s.run(120);
+  s.coveredBreak(150, 2.9);
+  s.run(60);
+  assert(s.v.playbackRate === 1 && s.logs.length === 0, "1.7 s more is no reason to speed up");
+});
+
+Deno.test("catch-up: low latency off (usual distance 6 s): it keeps that distance and goes no closer", () => {
+  const near = stage({ usual: 6 });
+  near.run(120);
+  near.coveredBreak(150, 7.5);
+  near.run(60);
+  assert(near.v.playbackRate === 1 && near.logs.length === 0, "7.5 s is close to the usual 6 s");
+  const far = stage({ usual: 6 });
+  far.run(120);
+  far.coveredBreak(150, 12);
+  far.run(8);
+  assert(far.v.playbackRate === 1.1, "12 s is far: faster");
+  far.run(80);
+  assert(far.v.playbackRate === 1 && far.ahead() >= 6.3 && far.ahead() <= 6.7, "stops at the usual distance: " + far.ahead().toFixed(2));
+});
+
+Deno.test("catch-up: Twitch's player puts the speed back at once (measured): the video still plays at 1.1x, and Twitch gets its own speed back at the end", () => {
+  const s = stage({ twitch: true });
+  s.run(120);
+  s.coveredBreak(150, 9);
+  s.run(8);
+  assert(s.v.rate === 1.1, "held at 1.1x: " + s.v.rate);
+  assert(Object.getOwnPropertyDescriptor(s.v, "playbackRate"), "a speed property on this video only, while it runs");
+  s.run(10);
+  assert(s.v.rate === 1.1, "still 1.1x after Twitch asked for 1x ten times");
+  s.box.want = 1.03; // Twitch's own slower catch-up, asked for during ours
+  for (let i = 0; i < 90 && Object.getOwnPropertyDescriptor(s.v, "playbackRate"); i++) s.run(1);
+  assert(!Object.getOwnPropertyDescriptor(s.v, "playbackRate"), "the property is gone again");
+  assert(s.v.rate === 1.03, "at the end Twitch has the speed it asked for last: " + s.v.rate);
+  assert(s.ahead() >= 1.9 && s.ahead() <= 2.1, "caught up: " + s.ahead().toFixed(2));
+  assert(Object.getOwnPropertyDescriptor(Video.prototype, "playbackRate").set, "the video's own speed setter is not changed");
+});
+
+Deno.test("catch-up: a speed chosen on purpose is left alone, and a speed set past the hold ends it without a change", () => {
+  for (const rate of [0.5, 1.5, 2]) {
+    const s = stage();
+    s.run(120);
+    s.coveredBreak(150, 9);
+    s.v.rate = rate;
+    s.run(60);
+    assert(s.v.rate === rate && s.logs.length === 0 && !Object.getOwnPropertyDescriptor(s.v, "playbackRate"), "not touched: " + rate);
+  }
+  const past = stage();
+  past.run(120);
+  past.coveredBreak(150, 9);
+  past.run(10);
+  Object.getOwnPropertyDescriptor(Video.prototype, "playbackRate").set.call(past.v, 1.25);
+  past.run(3);
+  assert(past.v.rate === 1.25 && !Object.getOwnPropertyDescriptor(past.v, "playbackRate"), "1.25 stays, the hold is gone");
+});
+
+Deno.test("catch-up: a pause, a stall or the time limit end it at once, at normal speed", () => {
+  const paused = stage();
+  paused.run(120);
+  paused.coveredBreak(150, 9);
+  paused.run(10);
+  paused.v.paused = true;
+  paused.run(1);
+  assert(paused.v.playbackRate === 1, "pause: normal speed");
+  paused.v.paused = false;
+  paused.run(60);
+  assert(paused.v.playbackRate === 1, "and it does not start again by itself");
+  const stall = stage();
+  stall.run(120);
+  stall.coveredBreak(150, 9);
+  stall.run(10);
+  stall.v.readyState = 2;
+  stall.run(1);
+  assert(stall.v.playbackRate === 1, "stall: normal speed");
+  const endless = stage();
+  endless.run(120);
+  endless.coveredBreak(150, 9);
+  endless.run(8);
+  assert(endless.v.playbackRate === 1.1, "running");
+  for (let i = 0; i < 200; i++) { endless.v.end += 0.1; endless.run(1); } // the stream grows as fast as it is played
+  assert(endless.v.playbackRate === 1, "never more than 2 minutes at 1.1x");
+  const gone = stage();
+  gone.run(120);
+  gone.coveredBreak(150, 9);
+  gone.run(8);
+  Object.defineProperty(gone.v, "buffered", { get: () => ({ length: 0 }) });
+  gone.run(1);
+  assert(gone.v.playbackRate === 1, "no buffer left: normal speed");
+});
+
+Deno.test("catch-up: a break right after opening (no usual distance known yet) and messages of another shape change nothing", () => {
+  const s = stage();
+  s.run(3);
+  s.coveredBreak(150, 9);
+  s.run(30);
+  assert(s.v.playbackRate === 1 && s.logs.length === 0, "no known distance: nothing");
+  const m = stage();
+  m.run(120);
+  m.v.end += 7;
+  for (const data of [null, "covered", { covered: "yes", at: 1 }, { covered: true }, { covered: true, at: "x" }]) m.tell(data);
+  m.run(30);
+  assert(m.v.playbackRate === 1 && m.logs.length === 0, "ignored");
+});
+
+Deno.test("catch-up: without BroadcastChannel, timers or a document the page part does nothing more than before", () => {
+  const p = page({ blobs: { [PLAYER_BLOB]: VENDOR_WORKER_TEXT } });
+  const made = new p.win.Worker(PLAYER_BLOB);
+  assert(made.url.startsWith("blob:") && p.made.get(made.url).text.endsWith(VENDOR_WORKER_TEXT), "the pool is still put in");
 });

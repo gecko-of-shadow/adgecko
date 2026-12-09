@@ -1,6 +1,14 @@
 # Handoff
 
-Last update: 2026-12-08, general-sites session part 2 (false-positive check on popular sites, release 0.3.20; HaGeZi Fake in the threat tier, release 0.3.21). Before it: 2026-12-08, Twitch session 2 (low-latency hints and an earlier start for the break pool; releases 0.3.18 and 0.3.19). Before it: 2026-12-08, general-sites session (URL rules, hosts-list sites, new list pack; release 0.3.17). Before it: 2026-12-08, Twitch session (the break pool; release 0.3.16). Other sessions released from this repository on the same day (Twitch, YouTube, general sites, anti-adblock walls, adult sites): read `CHANGELOG.md` for their versions.
+Last update: 2026-12-09, Twitch session 3 (sound and picture after a break measured; catch-up after a covered break, release 0.3.24). Before it: 2026-12-08, general-sites session part 2 (false-positive check on popular sites, release 0.3.20; HaGeZi Fake in the threat tier, release 0.3.21). Before it: 2026-12-08, Twitch session 2 (low-latency hints and an earlier start for the break pool; releases 0.3.18 and 0.3.19). Before it: 2026-12-08, general-sites session (URL rules, hosts-list sites, new list pack; release 0.3.17). Before it: 2026-12-08, Twitch session (the break pool; release 0.3.16). Other sessions released from this repository on the same day (Twitch, YouTube, general sites, anti-adblock walls, adult sites): read `CHANGELOG.md` for their versions.
+
+## Twitch session 3 (2026-12-09): catch-up after a covered break; release 0.3.24
+
+- **Measured** (test browser on the owner's PC, not signed in): the pool does not move sound against picture (64 min, 5 breaks, pool on and off side by side). After a covered break the player plays about 7 s behind its newest video instead of 1 to 2 s, and Twitch's player sets any other video speed straight back. Record: `docs/twitch-ad-breaks-2026-12.md`, section 9.
+- **Built (0.3.24), only in `src/twitch-vendor-prelude.js`:** the worker part tells the page part when a covered break ended (`BroadcastChannel`, random name per page); the page part plays the video at 1.1x until the distance from before the break is back, with an own `playbackRate` property on the video so Twitch cannot undo it. Tests: `test/twitch-break-pool.test.js`.
+- **Checked:** two real breaks with the final code (30 and 35 s at 1.1x, 3 s closer each, no seek). Full suite, gate, privacy check.
+- **Not checked:** the installed build, signed in (UNVERIFIED). The owner's sound drift has no cause found in Adgecko; the owner's freeze report was a Chrome display stall on a non-Twitch page (cleared by switching windows).
+- **Next:** if the owner still hears drift: a run with `gk.twitch.breakPool` = `off` tells whether the pool matters at all. Possible: also catch up after a player's own gap jump (seen once: it stayed about 5 s behind).
 
 ## General-sites session, part 2 (2026-12-08): false-positive check on popular sites; release 0.3.20 (owner decision 46: yes)
 
