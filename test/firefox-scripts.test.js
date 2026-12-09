@@ -205,6 +205,69 @@ Deno.test("firefox scripts: a NoScript backup becomes allows and blocks everywhe
   assert(broken.ok === false && /NoScript/.test(broken.error), "a file that is not a backup is refused");
 });
 
+// Owner's answer of 2026-12-09: "add option to import. imports might be messy with no clear structure."
+Deno.test("firefox scripts: a messy NoScript file is read as far as it goes; what is skipped is named, and an import can be undone", async () => {
+  const w = await load({ v: 1, mode: "balanced", allowEverywhere: ["mine.example"], blockEverywhere: ["nope.example"] });
+  const imp = async (text) => w.send({ source: "adgecko-fx", type: "scripts-change", change: { op: "import-noscript", text } }, PANEL);
+  // A byte order mark, the site lists somewhere else than policy.sites, odd entries.
+  const messy = "\uFEFF" + JSON.stringify({
+    sync: { other: 1, policy: { sites: {
+      trusted: ["*.wild.example", "https://port.example:8443/path", "about:blank", "file:///c:/x", "moz-extension://abc", "localhost", "user@mail.example", 42, "mine.example", "nope.example", "IDN.Example"],
+      untrusted: ["§:evil.example", "evil.example"],
+      custom: { "§:noscripts.example": { capabilities: ["frame"] }, "§:withscripts.example": { capabilities: ["script"] } },
+      temp: ["§:temp.example"],
+    } } },
+  });
+  const res = await imp(messy);
+  assert(res.ok, JSON.stringify(res));
+  const r = res.config.importResult;
+  assert(r.format === "noscript", r.format);
+  assert(JSON.stringify(r.addedAllow) === JSON.stringify(["wild.example", "port.example", "idn.example", "withscripts.example"]), "allowed: " + JSON.stringify(r.addedAllow));
+  assert(JSON.stringify(r.addedBlock) === '["evil.example"]', "blocked: " + JSON.stringify(r.addedBlock));
+  assert(r.block === 2 && r.unchanged === 1 && r.kept === 1 && r.added === 5, "evil.example twice in the file counts once, mine.example is there already, nope.example keeps the owner's block: " + JSON.stringify(r));
+  const why = Object.fromEntries(r.skippedSamples.map((x) => [x.entry, x.why]));
+  for (const e of ["about:blank", "file:///c:/x", "moz-extension://abc", "localhost", "user@mail.example", "42"]) assert(why[e] === "not a website" || (e === "42" && why[e] === "not text"), e + ": " + why[e]);
+  assert(/without scripts/.test(why["§:noscripts.example"]) && /temporary/.test(why["§:temp.example"]) && r.skipped === 8, JSON.stringify(r.skippedSamples));
+  const cfg = w.local.fxScripts;
+  assert(cfg.allowEverywhere.includes("port.example") && cfg.blockEverywhere.includes("nope.example") && !cfg.allowEverywhere.includes("nope.example"), JSON.stringify(cfg));
+  // Undo takes away what this import added, and nothing that was there before.
+  const undo = await w.send({ source: "adgecko-fx", type: "scripts-change", change: { op: "undo-import", allow: r.addedAllow, block: r.addedBlock } }, PANEL);
+  assert(undo.ok, JSON.stringify(undo));
+  assert(JSON.stringify(w.local.fxScripts.allowEverywhere) === '["mine.example"]' && JSON.stringify(w.local.fxScripts.blockEverywhere) === '["nope.example"]', "back as before: " + JSON.stringify(w.local.fxScripts));
+
+  // A plain list: comments, a section for blocked sites, commas, a name=value line.
+  const list = "# my sites\ngood.example, https://www.good2.example/ 192.0.2.7\ncapability.policy.maonoscript.sites=pref.example pref2.example\nnoscript.version=11.4\n\n[UNTRUSTED]\nbad.example bad2.example\nallowed:\nlate.example\n";
+  const l = (await imp(list)).config.importResult;
+  assert(l.format === "list", l.format);
+  assert(JSON.stringify(l.addedAllow) === JSON.stringify(["good.example", "www.good2.example", "192.0.2.7", "pref.example", "pref2.example", "late.example"]), JSON.stringify(l.addedAllow));
+  assert(JSON.stringify(l.addedBlock) === JSON.stringify(["bad.example", "bad2.example"]), JSON.stringify(l.addedBlock));
+  assert(l.skipped === 1 && l.skippedSamples[0].entry === "11.4", "a version number is no site: " + JSON.stringify(l.skippedSamples));
+  // A JSON array of sites is a trusted list.
+  const a = (await imp(JSON.stringify(["arr.example", "nonsense"]))).config.importResult;
+  assert(JSON.stringify(a.addedAllow) === '["arr.example"]' && a.skipped === 1, JSON.stringify(a));
+
+  // Refused, and nothing changes: a cut-off backup, JSON without site lists, text without a site, a huge file.
+  const before = JSON.stringify(w.local.fxScripts);
+  for (const [text, want] of [
+    ['{"policy":{"sites":{"trusted":["x.example"', /damaged or cut off/],
+    ['{"policy":{"DEFAULT":{"capabilities":[]}}}', /no NoScript site list/],
+    ["hello there\nnothing here", /no sites found/],
+    ["a.example\n".repeat(300000), /too large/],
+  ]) {
+    const bad = await imp(text);
+    assert(bad.ok === false && want.test(bad.error), String(bad.error));
+  }
+  assert(JSON.stringify(w.local.fxScripts) === before, "a refused import changes nothing");
+});
+
+Deno.test("firefox scripts: an import stops at the list size and says how many did not fit", async () => {
+  const w = await load({ v: 1, mode: "balanced" });
+  const sites = Array.from({ length: 510 }, (_, i) => "s" + i + ".example");
+  const res = await w.send({ source: "adgecko-fx", type: "scripts-change", change: { op: "import-noscript", text: JSON.stringify({ policy: { sites: { trusted: sites } } }) } }, PANEL);
+  const r = res.config.importResult;
+  assert(r.added === 500 && r.full === 10 && r.max === 500 && w.local.fxScripts.allowEverywhere.length === 500, JSON.stringify({ added: r.added, full: r.full }));
+});
+
 Deno.test("firefox scripts: stored settings are cleaned, and a missing data file leaves script control working", async () => {
   const w = await load({
     v: 1, mode: "everything",

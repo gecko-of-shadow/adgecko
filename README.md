@@ -51,7 +51,7 @@ Removing the extension, or loading a copy from a different folder, forgets your 
 
 ### Install in Firefox
 
-Since 0.3.22 there is a Firefox build, signed by Mozilla but not listed on Mozilla's add-on site. It has the same blocking, plus script control in the address bar (off by default; NoScript-style, with an import of a NoScript backup). In its balanced mode a site also runs the scripts of its owner's other domains; since 0.3.27 that list has 31 groups that Adgecko collected itself for popular sites ([how](docs/same-owner-pairs-2026-12.md)). Details: [docs/firefox.md](docs/firefox.md).
+Since 0.3.22 there is a Firefox build, signed by Mozilla but not listed on Mozilla's add-on site. It has the same blocking, plus script control in the address bar (off by default; NoScript-style, with an import of a NoScript backup or a list of sites that shows what it imported and can be undone). In its balanced mode a site also runs the scripts of its owner's other domains; since 0.3.27 that list has 31 groups that Adgecko collected itself for popular sites ([how](docs/same-owner-pairs-2026-12.md)). Details: [docs/firefox.md](docs/firefox.md).
 
 1. Download `adgecko-firefox-<version>.xpi` from the [latest release](https://github.com/gecko-of-shadow/adgecko/releases/latest). The file appears once Mozilla has signed that version; a release without it is not signed for Firefox yet.
 2. Drag the file into a Firefox window, or open `about:addons`, click the gear, then **Install Add-on From File**. Confirm **Add**.
@@ -59,7 +59,7 @@ Since 0.3.22 there is a Firefox build, signed by Mozilla but not listed on Mozil
 
 Use 0.3.25 or later. The Firefox builds of 0.3.22 and 0.3.24 could stop Firefox for many seconds after install when many tabs were open (fixed in 0.3.25, see the [changelog](CHANGELOG.md)).
 
-UNVERIFIED: the signed install and the automatic update (no version was signed before this release).
+The signed install works (0.3.22 on the owner's PC). UNVERIFIED: the automatic update from one signed version to the next.
 
 ## How to use
 
