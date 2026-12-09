@@ -106,7 +106,7 @@ Deno.test("firefox build: the plan has every Chrome package file at the same pat
     "fx/access.html", "fx/access.js", "fx/engine.js", "fx/platform.js", "fx/responses.js", "fx/scripts.js", "fx/noscript.js",
     "fx/scripts.html", "fx/scripts-panel.js", "fx/scripts-settings.html", "fx/scripts-settings.js", "fx/scripts.css",
     "fx/icons/scripts-on.svg", "fx/icons/scripts-off.svg", "fx/icons/scripts-blocked.svg",
-    "fx/rules/youtube-responses.json", "fx/rules/script-allow.json", "fx/rules/script-owners.json", "fx/rulesets.json",
+    "fx/rules/youtube-responses.json", "fx/rules/script-allow.json", "fx/rules/script-owners.json", "fx/rules/script-owners-own.json", "fx/rulesets.json",
   ];
   for (const f of own.concat("manifest.json")) assert(to.includes(f), "missing: " + f);
   const parts = p.rulesets.flatMap((r) => r.parts || []);

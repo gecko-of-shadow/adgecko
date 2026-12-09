@@ -6,7 +6,8 @@
 // Modes, for the site in the address bar ("this site"):
 //   off       every script runs (as before this file).
 //   balanced  the scripts of the document's own site run, and of a site of the
-//             same owner (Privacy Badger's same-owner groups); scripts and
+//             same owner (Privacy Badger's same-owner groups and Adgecko's
+//             own, firefox/rules/script-owners-own.json); scripts and
 //             frames of other sites need an allow: the known services
 //             (captcha, payment, sign-in, video and map embeds, library CDNs),
 //             or the user's own click. uBlock Origin calls this "medium mode".
@@ -41,6 +42,7 @@ function installGeckoFxScripts(root, api, platform) {
   const KEY_TEMP = "fxScriptsTemp"; // storage.session: { "<tabId>": ["<top site> <site>", ...] }
   const ALLOW_FILE = "fx/rules/script-allow.json";
   const OWNERS_FILE = "fx/rules/script-owners.json";
+  const OWN_OWNERS_FILE = "fx/rules/script-owners-own.json"; // kept by hand, a source for each group
   const MODES = ["off", "balanced", "strict"];
   const CSP_VALUE = "script-src 'none'";
   const READY_WAIT_MS = 5000;
@@ -54,7 +56,7 @@ function installGeckoFxScripts(root, api, platform) {
     blocked: "fx/icons/scripts-blocked.svg",
   };
 
-  const state = { ready: false, error: null, blocked: 0, allowed: 0, csp: 0, imported: 0, services: 0, owners: 0 };
+  const state = { ready: false, error: null, blocked: 0, allowed: 0, csp: 0, imported: 0, services: 0, owners: 0, ownOwners: 0 };
   let config = null; // set below, once normalize is defined
   let services = []; // [{ host, sub, paths, modes: Set, group }]
   const ownerOf = new Map(); // site -> group index
@@ -162,13 +164,28 @@ function installGeckoFxScripts(root, api, platform) {
     return null;
   }
 
-  function loadOwners(file) {
+  // file: Privacy Badger's groups ({ groups: [[site, ...], ...] }).
+  // own: Adgecko's own groups ({ groups: [{ sites: [site, ...], ... }, ...] }).
+  // An own group that names a site of a Privacy Badger group joins that group
+  // (the first one it names); it never joins two of them.
+  function loadOwners(file, own) {
     ownerOf.clear();
     const groups = file && Array.isArray(file.groups) ? file.groups : [];
     groups.forEach((g, i) => {
       if (!Array.isArray(g)) return;
       for (const d of g) { const c = cleanHost(d); if (c && !ownerOf.has(c)) ownerOf.set(c, i); }
     });
+    const ownGroups = own && Array.isArray(own.groups) ? own.groups : [];
+    let n = 0;
+    ownGroups.forEach((g, i) => {
+      const sites = g && Array.isArray(g.sites) ? g.sites.map(cleanHost).filter(Boolean) : [];
+      if (sites.length < 2) return;
+      let at = groups.length + i;
+      for (const c of sites) if (ownerOf.has(c)) { at = ownerOf.get(c); break; }
+      for (const c of sites) if (!ownerOf.has(c)) ownerOf.set(c, at);
+      n++;
+    });
+    state.ownOwners = n;
     return groups.length;
   }
 
@@ -677,7 +694,11 @@ function installGeckoFxScripts(root, api, platform) {
       } catch (e) { noteError("tab rules", e); }
     }
     try { services = compileServices(await fetchJson(ALLOW_FILE)); state.services = services.length; } catch (e) { noteError("known services", e); }
-    try { state.owners = loadOwners(await fetchJson(OWNERS_FILE)); } catch (e) { noteError("same-owner groups", e); }
+    try {
+      let own = null;
+      try { own = await fetchJson(OWN_OWNERS_FILE); } catch (e) { noteError("own same-owner groups", e); }
+      state.owners = loadOwners(await fetchJson(OWNERS_FILE), own);
+    } catch (e) { noteError("same-owner groups", e); }
     state.ready = true;
     state.loadMs = Date.now() - t0;
   }

@@ -1,5 +1,16 @@
 # Handoff
 
+Last update: 2026-12-09, same-owner session (Adgecko's own same-owner groups for the Firefox script control; release 0.3.27). The paragraphs below are older.
+
+## Same-owner session (2026-12-09): own same-owner groups for script control; release 0.3.27
+
+- **Ask.** The owner wanted same-owner pairs of this project's own for the top sites that Privacy Badger's list misses, from public facts, and without Disconnect's list (its licence does not fit GPLv3).
+- **Built (0.3.27).** `firefox/rules/script-owners-own.json` (31 groups, kept by hand, each with `seen` and `proof`), read by `firefox/src/scripts.js` next to Privacy Badger's groups (`loadOwners`); `test/firefox-own-owners.test.js`. Record with the method, the rules and the pairs left out: `docs/same-owner-pairs-2026-12.md`.
+- **How.** Page loads of the 710 most visited sites in a Chrome on the owner's PC (Playwright plugin), with the certificate names of each host; then the redirect and certificate of each candidate domain. A pair needs a proof: a shared certificate, a redirect, or the owner's own page.
+- **Checked:** the Deno suite, the release gate, the privacy check.
+- **Not checked:** a real Firefox in balanced mode on these sites (UNVERIFIED). 109 of the 710 pages showed a bot wall. Adult sites were not in the run.
+- **Open.** About 45 pairs with no proof yet (section 5 of the record; Spotify, Temu and Zalando among them). `amazon.com.be` resolves to the site `com.be` in the suffix subset (`src/threat/psl.js`): look at it before a group for a `com.be` site. The version 0.3.26 belongs to the NoScript import change of another session.
+- **Next:** `TODO.md`, section F, item 8.
 Last update: 2026-12-09, Firefox thread (signing of 0.3.22 finished; the NoScript import reads messy files, release 0.3.26). The paragraphs below are older.
 
 ## Firefox thread (2026-12-09): signed 0.3.22; NoScript import for messy files; release 0.3.26

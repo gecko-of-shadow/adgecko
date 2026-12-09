@@ -1,0 +1,480 @@
+{
+ "_about": "Adgecko's own same-owner site groups for the script control of the Firefox build (firefox/src/scripts.js), next to Privacy Badger's groups in script-owners.json. Kept by hand. Each group: whole sites (registrable domains) of one owner, what a page load showed (seen), and a public proof of the owner. Method, the rules for a new group and the pairs left out: docs/same-owner-pairs-2026-12.md. Not a source: Disconnect's entity list and lists made from it (CC BY-NC-SA 4.0). Never add a host where anyone can put a file, or a delivery network that many owners share.",
+ "checked": "2026-12-09",
+ "groups": [
+  {
+   "sites": [
+    "aajtak.in",
+    "tosshub.com"
+   ],
+   "owner": "Living Media India (India Today Group)",
+   "seen": "www.aajtak.in ran 11 scripts and 1 frame from akm-img-a-in.tosshub.com",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of akm-img-a-in.tosshub.com (subject www.businesstoday.in, 84 names) names aajtak.in, tosshub.com and 26 more sites of the India Today Group."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "agoda.com",
+    "agoda.net"
+   ],
+   "owner": "Agoda",
+   "seen": "www.agoda.com ran 26 scripts from cdn6.agoda.net",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of bento.agoda.com (subject *.agoda.com, 67 names) names agoda.com, agoda.net and Agoda's country domains."
+    },
+    {
+     "kind": "redirect",
+     "url": "https://agoda.net/",
+     "note": "https://agoda.net/ redirects to www.agoda.com."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "asos.com",
+    "asosglobal.com"
+   ],
+   "owner": "ASOS",
+   "seen": "www.asos.com loaded 2 frames from www.asosglobal.com, and those frames ran 30 scripts from www.asos.com",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of www.asosglobal.com (subject asos.com, 26 names) names asos.com, asos.de, asos.fr, asoscareers.com and asosglobal.com, and no other site."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "bestbuy.com",
+    "bbystatic.com"
+   ],
+   "owner": "Best Buy",
+   "seen": "www.bestbuy.com ran a script from assets.bbystatic.com",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of www.bestbuy.com (subject www.bestbuy.com, 23 names) names bestbuy.com and bbystatic.com, and no other site."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "bild.de",
+    "bildstatic.de"
+   ],
+   "owner": "Axel Springer (BILD)",
+   "seen": "www.bild.de ran 25 scripts from a.bildstatic.de",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of m.bild.de (subject www.bild.de, 21 names) names bild.de, bildplus.de, bildstatic.de and leancms.de, and no other site."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "elmundo.es",
+    "uecdn.es"
+   ],
+   "owner": "Unidad Editorial",
+   "seen": "www.elmundo.es ran 17 scripts and www.marca.com 5 scripts from hosts of uecdn.es",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of e01-elmundo.uecdn.es (subject *.uecdn.es, 9 names) names uecdn.es, elmundo.es, marca.com, expansion.com and telva.com, and no other site."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "elconfidencial.com",
+    "ecestaticos.com"
+   ],
+   "owner": "El Confidencial (Titania)",
+   "seen": "www.elconfidencial.com ran 51 scripts from delorean.ecestaticos.com and www.ecestaticos.com",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of delorean.ecestaticos.com (subject delorean.ecestaticos.com, 2 names) names ecestaticos.com and elconfidencial.com, and no other site."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "homedepot.com",
+    "thdstatic.com",
+    "thdws.com"
+   ],
+   "owner": "The Home Depot",
+   "seen": "www.homedepot.com ran 55 scripts from assets.thdstatic.com and 1 from localization.thdws.com",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of www.homedepot.com (subject www.homedepot.com, 19 names) names homedepot.com, thdstatic.com and thdws.com, and no other site."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "hotpepper.jp",
+    "hotp.jp"
+   ],
+   "owner": "Recruit",
+   "seen": "beauty.hotpepper.jp ran 18 scripts from imgbp.hotp.jp",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of imgbp.hotp.jp (subject WWW.RECRUIT.JP, 56 names) names hotpepper.jp, hotp.jp, recruit.co.jp and other sites of Recruit."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "jcpenney.com",
+    "static-jcpenney.com",
+    "jcp.com"
+   ],
+   "owner": "JCPenney (Catalyst Brands)",
+   "seen": "www.jcpenney.com ran 15 scripts from www.static-jcpenney.com and 2 from dspil.jcp.com",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of www.static-jcpenney.com (subject jcpenney.com, 51 names) names jcpenney.com, static-jcpenney.com, jcp.com and other JCPenney and Catalyst Brands domains."
+    },
+    {
+     "kind": "redirect",
+     "url": "https://jcp.com/",
+     "note": "https://jcp.com/ redirects to www.jcpenney.com."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "lavanguardia.com",
+    "mundodeportivo.com",
+    "grupogodo.com"
+   ],
+   "owner": "Grupo Godó",
+   "seen": "www.mundodeportivo.com ran 2 scripts from rsc2.lavanguardia.com and 4 from dai.grupogodo.com; www.lavanguardia.com ran 4 from dai.grupogodo.com",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of www.mundodeportivo.com (subject www.grupogodo.com, 96 names) names grupogodo.com, lavanguardia.com, mundodeportivo.com and 9 more sites of the group (rac1.cat among them)."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "letras.mus.br",
+    "sscdn.co"
+   ],
+   "owner": "Studio Sol",
+   "seen": "www.letras.mus.br ran 7 scripts from akamai.sscdn.co",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of www.letras.mus.br (subject www.cifraclub.com.br, 27 names) names letras.mus.br, sscdn.co, cifraclub.com.br, palcomp3.com and other Studio Sol sites."
+    },
+    {
+     "kind": "redirect",
+     "url": "https://www.sscdn.co/",
+     "note": "https://www.sscdn.co/ redirects to www.cifraclub.com.br, a site on the same certificate."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "letterboxd.com",
+    "ltrbxd.com"
+   ],
+   "owner": "Letterboxd",
+   "seen": "letterboxd.com ran its scripts from s.ltrbxd.com (309 requests)",
+   "proof": [
+    {
+     "kind": "redirect",
+     "url": "https://ltrbxd.com/",
+     "note": "https://ltrbxd.com/ redirects to letterboxd.com."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "lowes.com",
+    "lowescdn.com"
+   ],
+   "owner": "Lowe's",
+   "seen": "www.lowes.com ran 99 scripts from www.lowescdn.com",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of www.lowes.com (subject www1.lowes.com, 54 names) names lowes.com, lowescdn.com and 10 more Lowe's domains."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "merriam-webster.com",
+    "cdn-mw.com"
+   ],
+   "owner": "Merriam-Webster",
+   "seen": "www.merriam-webster.com ran 34 scripts from prod.cdn-mw.com",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of prod.cdn-mw.com (subject *.merriam-webster.com, 9 names) names merriam-webster.com, cdn-mw.com, m-w.com, theusage.com and word.com, and no other site."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "myntra.com",
+    "myntassets.com"
+   ],
+   "owner": "Myntra",
+   "seen": "www.myntra.com ran 3 scripts from constant.myntassets.com",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of www.myntra.com (subject *.myntra.com, 6 names) names myntra.com, myntassets.com, myntapi.com, myntrainfo.com and myntra360.com, and no other site."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "naukri.com",
+    "naukimg.com"
+   ],
+   "owner": "Info Edge (India)",
+   "seen": "www.naukri.com ran 31 scripts from static.naukimg.com",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of www.naukri.com (subject *.naukri.com, 58 names) names naukri.com, naukimg.com, infoedgeindia.com and other Info Edge sites."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "nikkansports.com",
+    "nipc.jp"
+   ],
+   "owner": "Nikkan Sports News",
+   "seen": "www.nikkansports.com ran 4 scripts from cache2.nipc.jp",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of www.nikkansports.com (subject www.nikkansports.com, 5 names) names nikkansports.com and nipc.jp, and no other site."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "programme-tv.net",
+    "pmdstatic.net"
+   ],
+   "owner": "Prisma Media",
+   "seen": "www.programme-tv.net ran 5 scripts from tra.scds.pmdstatic.net",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of www.programme-tv.net (subject prismamediadigital.com, 57 names) names programme-tv.net, pmdstatic.net, prismamedia.com and other Prisma Media sites."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "quora.com",
+    "quoracdn.net"
+   ],
+   "owner": "Quora",
+   "seen": "www.quora.com ran 12 scripts from qsbr.cf2.quoracdn.net",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of www.quora.com (subject quora.com, 11 names) names quora.com, quoracdn.net and qr.ae, and no other site."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "rakuten.co.jp",
+    "r10s.jp"
+   ],
+   "owner": "Rakuten Group",
+   "seen": "www.rakuten.co.jp ran 9 scripts from r.r10s.jp",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of www.rakuten.co.jp (subject ovsan-sni-ec1.rakuten.co.jp, 93 names) names rakuten.co.jp, r10s.jp, rakuten.com and other Rakuten domains."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "uol.com.br",
+    "jsuol.com.br",
+    "uol.com"
+   ],
+   "owner": "UOL (Universo Online)",
+   "seen": "www.uol.com.br ran 25 scripts from hosts of jsuol.com.br and 2 from geoip.home.uol.com",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of conteudo.jsuol.com.br (subject www.uol.com.br, 87 names) names uol.com.br, jsuol.com.br, uol.com, imguol.com.br and grupouol.com.br."
+    },
+    {
+     "kind": "redirect",
+     "url": "https://uol.com/",
+     "note": "https://uol.com/ redirects to www.uol.com.br."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "wayground.com",
+    "quizizz.com"
+   ],
+   "owner": "Wayground (the new name of Quizizz)",
+   "seen": "wayground.com ran a script from cf.quizizz.com",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of fnl.wayground.com (subject wayground.com, 6 names) names wayground.com, quizizz.com and skillet.io, and no other site."
+    },
+    {
+     "kind": "redirect",
+     "url": "https://quizizz.com/",
+     "note": "https://quizizz.com/ redirects to wayground.com (page title: Quizizz is now Wayground)."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "whatsapp.com",
+    "whatsapp.net"
+   ],
+   "owner": "WhatsApp (Meta)",
+   "seen": "www.whatsapp.com ran 19 scripts from static.whatsapp.net",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of www.whatsapp.com (subject *.whatsapp.net, 7 names) names whatsapp.net, whatsapp.com and wa.me, and no other site."
+    },
+    {
+     "kind": "redirect",
+     "url": "https://whatsapp.net/",
+     "note": "https://whatsapp.net/ redirects to www.whatsapp.com."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "wowhead.com",
+    "zamimg.com"
+   ],
+   "owner": "Wowhead (ZAM Network)",
+   "seen": "www.wowhead.com ran 52 scripts from wow.zamimg.com",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of wow.zamimg.com (subject *.zamimg.com, 2 names) names zamimg.com and wowhead.com, and no other site."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "sahibinden.com",
+    "shbdn.com"
+   ],
+   "owner": "sahibinden.com",
+   "seen": "secure.sahibinden.com ran 5 scripts from s0.shbdn.com",
+   "proof": [
+    {
+     "kind": "redirect",
+     "url": "https://shbdn.com/",
+     "note": "https://shbdn.com/ redirects to secure.sahibinden.com (the sign-in page)."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "sportybet.com",
+    "sporty.net"
+   ],
+   "owner": "SportyBet",
+   "seen": "www.sportybet.com ran its scripts from s.sporty.net (228 requests)",
+   "proof": [
+    {
+     "kind": "redirect",
+     "url": "https://sporty.net/",
+     "note": "https://sporty.net/ redirects to www.sportybet.com."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "vg.no",
+    "schibsted.tech"
+   ],
+   "owner": "Schibsted Media (VG)",
+   "seen": "www.vg.no ran 19 scripts from esm.schibsted.tech",
+   "proof": [
+    {
+     "kind": "certificate",
+     "note": "The certificate of esm.schibsted.tech (subject esm.vg.no, 2 names) names esm.vg.no and schibsted.tech, and no other name."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "prisa.com",
+    "prisamedia.com"
+   ],
+   "owner": "PRISA",
+   "seen": "elpais.com and as.com (sites of the prisa.com group in Privacy Badger's list) ran scripts from player.prisamedia.com",
+   "proof": [
+    {
+     "kind": "redirect",
+     "url": "https://prisamedia.com/",
+     "note": "https://prisamedia.com/ redirects to www.prisa.com."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "pixiv.net",
+    "pximg.net"
+   ],
+   "owner": "pixiv",
+   "seen": "www.pixiv.net ran 9 scripts from s.pximg.net",
+   "proof": [
+    {
+     "kind": "owner-page",
+     "url": "https://inside.pixiv.blog/2024/10/30/173000",
+     "note": "pixiv's engineering blog names pximg.net as the domain of pixiv's own image delivery cluster."
+    }
+   ]
+  },
+  {
+   "sites": [
+    "dailymotion.com",
+    "dmcdn.net"
+   ],
+   "owner": "Dailymotion",
+   "seen": "geo.dailymotion.com (the player) ran a script from asw.dmcdn.net",
+   "proof": [
+    {
+     "kind": "owner-page",
+     "url": "https://developers.dailymotion.com/docs/retrieve-player-state-web",
+     "note": "Dailymotion's developer documentation shows the video posters and owner avatars of its player at s1.dmcdn.net and s2.dmcdn.net."
+    }
+   ]
+  }
+ ]
+}
