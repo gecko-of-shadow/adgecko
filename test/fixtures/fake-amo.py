@@ -5,7 +5,8 @@
 
 Runs scripts/amo-sign.py against a local server in a few scenarios (a new
 version, a version that exists already, a failed validation, a signed file
-that differs from the build, a refused signature, bad settings) and prints one
+that differs from the build, a signed file whose manifest.json Mozilla
+rewrote, a refused signature, bad settings) and prints one
 JSON object: per scenario the exit code, the output, the requests the server
 saw (with the token checked against the secret) and what was written. The
 test reads that object; this file asserts nothing itself.
@@ -85,6 +86,15 @@ def run(scenario: str, workdir: Path, env_extra: dict = None, args_extra: list =
     signed_files = dict(BUILD, **SIGNATURE)
     if scenario == "tampered":
         signed_files["bg.js"] = "console.log(2);\n"
+    if scenario in ("amended", "otherversion"):
+        # Mozilla rewrites manifest.json when it signs (seen on the first
+        # signed run): new layout, a key more (and here a byte order mark). Same add-on id
+        # and version is fine.
+        m = json.loads(MANIFEST)
+        m["browser_specific_settings"]["gecko"]["x_signed_by"] = "fake-amo"
+        if scenario == "otherversion":
+            m["version"] = "0.9.2"
+        signed_files["manifest.json"] = "\ufeff" + json.dumps(m, indent=2)
     signed = zip_bytes(signed_files)
 
     class Handler(BaseHTTPRequestHandler):
@@ -167,7 +177,7 @@ def run(scenario: str, workdir: Path, env_extra: dict = None, args_extra: list =
     if out.exists():
         result["out_sha256"] = hashlib.sha256(out.read_bytes()).hexdigest()
         result["signed_sha256"] = hashlib.sha256(signed).hexdigest()
-    if scenario == "new" and out.exists():
+    if scenario in ("new", "amended") and out.exists():
         upd = workdir / "updates.json"
         u = subprocess.run([sys.executable, "-I", str(SCRIPT), "updates", "--xpi", str(out), "--link", "https://example.org/dl/adgecko-firefox-0.9.1.xpi", "--out", str(upd)], capture_output=True, text=True, timeout=60)
         result["updates"] = {"code": u.returncode, "stderr": u.stderr, "json": json.loads(upd.read_text()) if upd.exists() else None}
@@ -177,7 +187,7 @@ def run(scenario: str, workdir: Path, env_extra: dict = None, args_extra: list =
 def main() -> int:
     results = {"secret": SECRET, "issuer": ISSUER, "guid": GUID, "version": VERSION}
     with tempfile.TemporaryDirectory() as tmp:
-        for scenario in ("new", "exists", "invalid", "tampered", "rejected"):
+        for scenario in ("new", "exists", "invalid", "tampered", "rejected", "amended", "otherversion"):
             d = Path(tmp) / scenario
             d.mkdir()
             results[scenario] = run(scenario, d)
