@@ -1,6 +1,14 @@
 # Handoff
 
-Last update: 2026-12-09, freeze session (the Firefox build froze Firefox after an install; release 0.3.25). The paragraphs below are older.
+Last update: 2026-12-09, Firefox thread (signing of 0.3.22 finished; the NoScript import reads messy files, release 0.3.26). The paragraphs below are older.
+
+## Firefox thread (2026-12-09): signed 0.3.22; NoScript import for messy files; release 0.3.26
+
+- **Signing.** Mozilla rewrites `manifest.json` when it signs (only its layout, for 0.3.22); `scripts/amo-sign.py` accepts that when the add-on id and version stay (PR 75). 0.3.22, 0.3.24 and 0.3.25 are signed and attached to their releases.
+- **Built (0.3.26), Firefox only:** the NoScript import in `firefox/src/scripts.js` (`readImport`, `entryHost`, op `undo-import`) reads the site lists anywhere in JSON and plain lists of sites, refuses a cut-off backup, skips non-sites with a reason; `scripts-settings.js` lists what was added and skipped, with **Undo this import**. The owner's answer of 2026-12-09: "imports might be messy with no clear structure".
+- **Checked:** the Deno suite, the release gate, the privacy check. **Not checked:** the import in Firefox and with a real NoScript backup; the automatic update between signed versions.
+- **Owner decisions of 2026-12-09 relayed by the script-allowlist thread:** default mode medium (= balanced, as built; off for new installs stays the decision of 2026-12-08); library CDNs allowed in medium (as built); anti-fraud and anti-bot hosts (PerimeterX, DataDome) stay blocked, any option to unblock them starts off.
+
 
 ## Freeze session (2026-12-09): Firefox froze after the install of 0.3.22; release 0.3.25
 
