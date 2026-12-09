@@ -91,7 +91,7 @@ The worker model `loadWorker(opts)`:
 | Subject | Test files (each name has the suffix `.test.js`) |
 |---|---|
 | Twitch vendor script | `playlist`, `fixtures`, `twitch-playlist`, `vendor-pin` |
-| Twitch prelude and break pool | `twitch-vendor-prelude` (the update check option, the page part), `twitch-break-pool` (the worker part against a model of Twitch's ad break rules: a player that asks each 2 s, breaks of 1 and 3 minutes, channels with prerolls, failures) |
+| Twitch prelude and break pool | `twitch-vendor-prelude` (the update check option, the page part), `twitch-break-pool` (the worker part against a model of Twitch's ad break rules: a player that asks each 2 s, breaks of 1 and 3 minutes, channels with prerolls, failures; since 0.3.24 the catch-up after a covered break against a model of Twitch's player that sets the speed back) |
 | Twitch directory, Kick | `twitch-directory-ads`, `stream-hygiene`, `kick` |
 | Ad-blocker walls | `adblock-walls` (the text test, the page work on a small model of a page, the wiring) |
 | YouTube script | `youtube-snackbar`, `youtube`, `youtube-sim`, `youtube-decoy`, `youtube-decoy-nav`, `youtube-error-flash`, `youtube-fallback`, `youtube-layers`, `youtube-watchdog-playability`, `youtube-start-times`, `stall`, `stall-decoy`, `race`, `stealth` |

@@ -4,9 +4,9 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
-## 0.3.23 (2026-12-09)
+## 0.3.25 (2026-12-09)
 
-Firefox: the browser no longer stops after the add-on is installed (the owner's report of 2026-12-09: Firefox froze right after the install of the signed 0.3.22). The Chrome extension behaves as before.
+Firefox: the browser no longer stops after the add-on is installed (the owner's report of 2026-12-09: Firefox froze right after the install of the signed 0.3.22). The Chrome extension behaves as before. This version replaces the Firefox builds of 0.3.22 and 0.3.24: 0.3.24 was a Chrome change and its Firefox build has the same fault as 0.3.22. (There is no 0.3.23.)
 
 Checked: the Deno suite, the release gate and the privacy check. Measured in a test Firefox 161 on the owner's PC (headless, a new profile, the build folder loaded as a temporary add-on, the real list refresh, `scripts/firefox-freeze-probe.mjs`), 12 tabs of 4 frames each:
 
@@ -14,9 +14,9 @@ Checked: the Deno suite, the release gate and the privacy check. Measured in a t
 |---|---|---|---|
 | No add-on | 12 ms | 1,481 MB | |
 | 0.3.22, signed | 45,716 ms | 19,420 MB | 15,596,913 bytes |
-| 0.3.23 | 24 ms | 1,759 MB | 3,760 bytes |
+| 0.3.25 | 24 ms | 1,759 MB | 3,760 bytes |
 
-With 30 tabs (150 documents) 0.3.23 gave 55 ms and 3,205 MB (2,478 MB before the install). The list refresh ended 6 seconds after the install (0.3.22: 40 seconds). One request of a test page took 0.8 seconds in the second the refresh ended. All 16 checks of `scripts/firefox-smoke.mjs` passed with the 0.3.23 build. UNVERIFIED: the signed 0.3.23 in the owner's own Firefox with real sites, and the update of an installed 0.3.22 (the one-time move of its stored data runs only in the tests so far; each removal step is sent to the open tabs one last time, so a fresh install is the safer way from 0.3.22).
+With 30 tabs (150 documents) 0.3.25 gave 55 ms and 3,205 MB (2,478 MB before the install). The list refresh ended 6 seconds after the install (0.3.22: 40 seconds). One request of a test page took 0.8 seconds in the second the refresh ended. All 16 checks of `scripts/firefox-smoke.mjs` passed with the 0.3.25 build. UNVERIFIED: the signed 0.3.25 in the owner's own Firefox with real sites, and the update of an installed 0.3.22 (the one-time move of its stored data runs only in the tests so far; each removal step is sent to the open tabs one last time, so a fresh install is the safer way from 0.3.22).
 
 ### Fixed (Firefox only)
 
@@ -31,6 +31,24 @@ With 30 tabs (150 documents) 0.3.23 gave 55 ms and 3,205 MB (2,478 MB before the
 ### Not changed
 
 - The Chrome extension. The shared worker now asks the build for a list store (`GeckoListStore`); the Chrome build has none and stores as before. Measured in Chromium with the extension loaded: a 4 MB storage write of the worker costs the open pages a pause of about 0.2 seconds at 60 documents and 0.5 seconds at 280. It happens at a list refresh (every 12 hours). Moving the Chrome build to the same kind of store is a possible later change.
+## 0.3.24 (2026-12-09)
+
+Twitch: after an ad break that the break pool covered, the stream catches up to where it was before the break (the owner's report of 2026-12-08: sound out of step after one to two hours, and the request to make the stream catch up after a backup break).
+
+Checked: the Deno suite, the release gate and the privacy check. In the test browser on the owner's PC, not signed in, with the real player in two real ad breaks (206 and 222 s, both covered by the pool): the catch-up ran 30 and 35 s at 1.1x and brought the stream 3 s closer to live each time, without a seek and without a pause of its own. UNVERIFIED: the installed build, a signed-in viewer.
+
+### Fixed
+
+- After a covered break the player played about 7 s behind the newest video it had, not the usual 1 to 2 s, and stayed there. Twitch's player does not catch up by itself, and it sets any other speed of the video straight back. Now the pool's worker tells the page when such a break ended; 6 s later the video plays at 1.1x until the distance from before the break is back (2 minutes at most). The speed that Twitch's player asks for in that time is kept aside and given to it at the end. A pause or a stall ends it at once. Not after a break that the vendored script handled (it reloads the player), and not when the pool is off. Record: `docs/twitch-ad-breaks-2026-12.md`, section 9.
+
+### Measured, not changed
+
+- Sound and picture: over 64 minutes and 5 breaks, with the pool on and off side by side, the pool did not move sound against picture (the closest pair of pieces stayed 25 to 26 ms apart). So the drift that the owner saw has another cause; nothing in Adgecko was changed for it. A test switch to compare: `localStorage` key `gk.twitch.breakPool` = `off` on the Twitch page.
+
+### Known limits of 0.3.24
+
+- The catch-up brings back the distance from before the break. When Twitch's player itself jumps over a gap after a break and then plays farther behind (seen once: about 5 s), that is the distance it keeps.
+- The vendored file is unchanged; the catch-up is in `src/twitch-vendor-prelude.js`.
 
 ## 0.3.22 (2026-12-08)
 
