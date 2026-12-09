@@ -51,7 +51,7 @@ Deno.test("amo-sign: every API request carries a valid short HS256 token; the to
 });
 
 Deno.test("amo-sign: neither the secret nor a token appears in the output", () => {
-  for (const s of ["new", "exists", "invalid", "tampered", "rejected", "nokey", "plainhttp", "padded", "inner"]) {
+  for (const s of ["new", "exists", "invalid", "tampered", "rejected", "amended", "otherversion", "nokey", "plainhttp", "padded", "inner"]) {
     const out = R[s].stdout + R[s].stderr;
     assert(!out.includes(R.secret) && !/eyJ[\w-]+\.[\w-]+\./.test(out), s + ": " + out);
   }
@@ -70,6 +70,16 @@ Deno.test("amo-sign: a failed validation, a refused signature or a changed file 
   assert(R.tampered.code === 1 && /changed bg\.js/.test(R.tampered.stderr) && !R.tampered.wrote, R.tampered.stderr);
   assert(R.nokey.code === 1 && /AMO_JWT_SECRET must be set/.test(R.nokey.stderr) && R.nokey.requests.length === 0, R.nokey.stderr);
   assert(R.plainhttp.code === 1 && /must use https/.test(R.plainhttp.stderr) && R.plainhttp.requests.length === 0, R.plainhttp.stderr);
+});
+
+Deno.test("amo-sign: Mozilla may rewrite manifest.json; the change is printed, another add-on id or version is refused", () => {
+  const r = R.amended;
+  assert(r.code === 0 && r.wrote && r.out_sha256 === r.signed_sha256, r.stderr);
+  assert(/Mozilla changed manifest\.json: browser_specific_settings\.gecko\.x_signed_by: added "fake-amo"/.test(r.stdout), r.stdout);
+  assert(!/Mozilla changed manifest\.json/.test(R.new.stdout), "an unchanged manifest prints no change");
+  assert(r.updates.code === 0 && r.updates.json.addons[R.guid].updates[0].update_hash === "sha256:" + r.out_sha256, "updates reads the rewritten manifest: " + r.updates.stderr);
+  const o = R.otherversion;
+  assert(o.code === 1 && /another add-on id or version/.test(o.stderr) && !o.wrote, o.stderr);
 });
 
 Deno.test("amo-sign: spaces and line breaks around the pasted key are ignored; one inside it stops the run before any request", () => {

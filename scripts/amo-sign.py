@@ -8,7 +8,9 @@ sign: submits FILE (the zip of `node scripts/build-firefox.mjs --zip`) on the
 unlisted channel (self-distributed: a signed file, no public page), with the
 source archive and the notes for the reviewer, waits until Mozilla has signed
 it, downloads the signed file to --out and checks that it holds every file of
-FILE unchanged plus Mozilla's signature (META-INF/). The add-on id and the
+FILE plus Mozilla's signature (META-INF/), every file unchanged but
+manifest.json, which Mozilla may write again (same id and version; the
+changes are printed). The add-on id and the
 version come from the manifest.json inside FILE. If that version already
 exists at addons.mozilla.org (a run that timed out, say), nothing is uploaded
 again: the script waits for it and downloads it. The API key comes from the
@@ -120,9 +122,14 @@ class Amo:
             time.sleep(self.poll)
 
 
+def parse_json(data: bytes):
+    """JSON from bytes; a leading UTF-8 byte order mark is allowed."""
+    return json.loads(data.decode("utf-8-sig"))
+
+
 def read_manifest(xpi: Path) -> dict:
     with zipfile.ZipFile(xpi) as z:
-        return json.loads(z.read("manifest.json"))
+        return parse_json(z.read("manifest.json"))
 
 
 def addon_id(manifest: dict) -> str:
@@ -132,21 +139,53 @@ def addon_id(manifest: dict) -> str:
     return gecko["id"]
 
 
-def check_signed(built: Path, signed: Path) -> int:
-    """The signed file must hold every file of the build, byte for byte, plus META-INF/."""
+def json_changes(old, new, path: str = "") -> list:
+    """Where two parsed JSON values differ, as short lines (path: what)."""
+    if isinstance(old, dict) and isinstance(new, dict):
+        out = []
+        for k in sorted(set(old) | set(new), key=str):
+            p = f"{path}.{k}" if path else str(k)
+            if k not in new:
+                out.append(f"{p}: removed")
+            elif k not in old:
+                out.append(f"{p}: added {json.dumps(new[k])[:160]}")
+            else:
+                out.extend(json_changes(old[k], new[k], p))
+        return out
+    if old != new:
+        return [f"{path or '(root)'}: {json.dumps(old)[:80]} -> {json.dumps(new)[:80]}"]
+    return []
+
+
+def check_signed(built: Path, signed: Path) -> tuple:
+    """The signed file must hold every file of the build plus META-INF/. Every
+    file but manifest.json must be byte for byte the same. Mozilla may write
+    manifest.json again when it signs: it must keep the add-on id and the
+    version, and every other change is returned, to be printed."""
     with zipfile.ZipFile(built) as a, zipfile.ZipFile(signed) as b:
         names_b = set(b.namelist())
+        changes = []
         for info in a.infolist():
             if info.is_dir():
                 continue
             if info.filename not in names_b:
                 raise Failure(f"the signed file lacks {info.filename}")
-            if a.read(info.filename) != b.read(info.filename):
+            mine, theirs = a.read(info.filename), b.read(info.filename)
+            if mine == theirs:
+                continue
+            if info.filename != "manifest.json":
                 raise Failure(f"the signed file changed {info.filename}")
+            try:
+                m_old, m_new = parse_json(mine), parse_json(theirs)
+            except ValueError:
+                raise Failure("the signed manifest.json is not JSON")
+            if addon_id(m_new) != addon_id(m_old) or m_new.get("version") != m_old.get("version"):
+                raise Failure("the signed manifest.json has another add-on id or version")
+            changes = json_changes(m_old, m_new) or ["formatting only"]
         extra = sorted(n for n in names_b - set(a.namelist()) if not n.endswith("/"))
         if not extra or any(not n.startswith("META-INF/") for n in extra):
             raise Failure("unexpected files in the signed file: " + ", ".join(extra[:10]))
-        return len(extra)
+        return len(extra), changes
 
 
 def sign(args) -> int:
@@ -225,11 +264,13 @@ def sign(args) -> int:
     part = out.with_name(out.name + ".part")
     part.write_bytes(data)
     try:
-        extra = check_signed(xpi, part)
+        extra, changes = check_signed(xpi, part)
     except (Failure, zipfile.BadZipFile) as err:
         part.unlink()
         raise Failure(f"the downloaded file is not the signed build: {err}")
     part.replace(out)
+    for line in changes[:40]:
+        print(f"Mozilla changed manifest.json: {line}")
     print(f"Signed file {out.name}: {len(data)} bytes, SHA-256 {hashlib.sha256(data).hexdigest()}, {extra} signature files added")
     return 0
 
