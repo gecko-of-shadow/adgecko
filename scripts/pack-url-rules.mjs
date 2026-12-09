@@ -88,8 +88,14 @@ const covered = (h, set) => {
   return false;
 };
 const FILE_TYPE_RE = /^(?:js|mjs|php|html?|css|json|gif|png|jpe?g|svg|xml|aspx?|cgi|swf|txt|mp[34]|webp|ico|min|do|jsp|pl|cfm|ashx|axd|woff2?|bin|dll|exe|zip|pdf)$/;
+// The shared code-library hosts: group "libraries" of the essential hosts
+// (src/rules/never-block-captcha.json). A block there must name a path of its
+// own (namesOwnPath in scripts/lib/url-rules.mjs).
+const SHARED_HOSTS = JSON.parse(await Deno.readTextFile(new URL("src/rules/never-block-captcha.json", ROOT))).essential
+  .filter((e) => e.group === "libraries").map((e) => e.host);
 const env = {
   isNeverBlock: (h) => U.isNeverBlock(h),
+  isSharedHost: (h) => SHARED_HOSTS.some((s) => h === s || h.endsWith("." + s)),
   isNavBlocked: (h) => FO.isNavExempt(h) || FO.isNavProtected(h),
   blockedWhole: (h) => covered(h, whole),
   neverBlockHosts: U.NEVER_BLOCK_SUFFIXES.concat(globalThis.GeckoNeverBlockCaptcha.SUFFIXES),

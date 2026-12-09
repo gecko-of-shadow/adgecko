@@ -88,9 +88,10 @@ Deno.test("storage key contract matches settings module", () => {
   // general/filter-options.js (shared option table) must load before update.js.
   // general/never-block-captcha.js (generated captcha list) before protected-hosts.js and update.js.
   // The threat tier (public-suffix data, protected hosts, compiler) loads before update.js too.
+  // general/list-store.js (the list store, 0.3.29) after the parsers.
   // Then the signed-feed client (dormant until configured).
   // Block H: the feature registry loads first.
-  assert(backgroundSource.replace(/\s+/g, " ").includes("importScripts(\"settings/features.js\", \"general-settings.js\", \"general/filter-options.js\", \"general/never-block-captcha.js\", \"threat/psl.js\", \"threat/protected-hosts.js\", \"threat/compile.js\", \"general/update.js\", \"general/cosmetic-parse.js\", \"feed/config.js\", \"feed/keys.js\", \"feed/canonical.js\", \"feed/schema.js\", \"feed/verify.js\", \"feed/compile.js\", \"feed/client.js\")"), "worker loads shared settings");
+  assert(backgroundSource.replace(/\s+/g, " ").includes("importScripts(\"settings/features.js\", \"general-settings.js\", \"general/filter-options.js\", \"general/never-block-captcha.js\", \"threat/psl.js\", \"threat/protected-hosts.js\", \"threat/compile.js\", \"general/update.js\", \"general/cosmetic-parse.js\", \"general/list-store.js\", \"feed/config.js\", \"feed/keys.js\", \"feed/canonical.js\", \"feed/schema.js\", \"feed/verify.js\", \"feed/compile.js\", \"feed/client.js\")"), "worker loads shared settings");
 });
 
 // Moved in 0.3.6 from test/toggles.test.js (that file tested the removed dead

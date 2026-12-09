@@ -202,8 +202,25 @@ export function urlFilterToRegExp(f) {
   return new RegExp(prefix + body + suffix, "i");
 }
 
+// A shared code-library host (jsDelivr, unpkg: group "libraries" of the
+// essential hosts) serves the files of anyone who publishes there. No rule
+// may block the host or a folder of it, but a block that names a path of its
+// own (an ad script) is kept. "Names a path": after the host comes "/" (or the
+// separator "^") and at least MIN_SHARED_PATH more characters that are not
+// wildcards.
+export const MIN_SHARED_PATH = 8;
+export function namesOwnPath(urlFilter, host) {
+  const text = String(urlFilter || "").toLowerCase();
+  const at = text.indexOf(String(host || "").toLowerCase());
+  if (!host || at < 0) return false;
+  const rest = text.slice(at + host.length);
+  if (!rest.startsWith("/") && !rest.startsWith("^")) return false;
+  return rest.slice(1).replace(/[*^|]/g, "").length >= MIN_SHARED_PATH;
+}
+
 // A parsed filter -> one DNR rule without an id, or null when a guard drops
-// it. env: { isNeverBlock(host), isNavBlocked(host), blockedWhole(host),
+// it. env: { isNeverBlock(host), isSharedHost(host) (optional: a shared
+// code-library host, see namesOwnPath), isNavBlocked(host), blockedWhole(host),
 // isHostName(text): the text reads as a host name, not as a file name;
 // neverBlockHosts: the host suffixes no rule may block }.
 // opt.navigation: the list is a malware list, so an unanchored `$document`
@@ -217,7 +234,10 @@ export function toRule(f, env, opt) {
   if (!f.urlFilter && !scoped) return null; // "every URL" needs named pages
   if (!f.host && f.urlFilter && !f.urlFilter.startsWith("|") && f.urlFilter.replace(/[*^]/g, "").length < MIN_GENERIC && !scoped) return null;
   if (!f.exception) {
-    if (f.host && env.isNeverBlock(f.host)) return null;
+    if (f.host && env.isNeverBlock(f.host)) {
+      const shared = typeof env.isSharedHost === "function" && env.isSharedHost(f.host);
+      if (!shared || !namesOwnPath(f.urlFilter, f.host)) return null;
+    }
     const t = parts.t ? parts.t.split(",") : [];
     const literal = f.urlFilter.replace(/[*^|]/g, "").length;
     const nav = !!(opt && opt.navigation);
