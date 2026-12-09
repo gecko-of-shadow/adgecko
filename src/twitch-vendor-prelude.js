@@ -49,7 +49,7 @@
 
   // Runs in the worker, before the vendored worker code. It takes the place
   // of `fetch` there, so the vendored code and the player ask through it.
-  function pool(self) {
+  function pool(self, tag) {
     const CLIENT = "kimne78kx3ncx6brgo4mv6wki5h1ko"; // the public id of the Twitch web player
     const GQL = "https://gql.twitch.tv/gql";
     const HOST = "usher.ttvnw.net";
@@ -93,6 +93,7 @@
     let gone = new Set();     // the ids of the ads of the last break
     let goneEnd = 0;          // the end of the last break's pod, as Twitch told it
     let turn = 0;             // changes with the channel: a late answer for the old one is dropped
+    let page = null;          // the page's channel (catchUp below)
 
     // rendition -> playlist address, from a master playlist. A rendition is
     // its name and its video codec: "1080p60 avc1", "1080p60 hev1", "audio_only mp4a".
@@ -267,6 +268,14 @@
       const t = now();
       if (ads) {
         say("ad break over after " + Math.round((t - ads.at) / 1000) + " s: " + (ads.reads ? "live stream shown from " + ads.reads + " prepared streams" : "no prepared stream was used"));
+        // The page catches up to the usual distance from live. After a break the
+        // vendored script handled, it reloads the player itself: no message then.
+        if (ads.reads && !ads.off) {
+          try {
+            page = page || new self.BroadcastChannel(tag);
+            page.postMessage({ covered: true, at: ads.at });
+          } catch { /* no catch-up then */ }
+        }
         gone = ads.ids;
         goneEnd = ads.end;
         ads = null;
@@ -395,12 +404,120 @@
     };
   }
 
+  // 3. After a break the pool covered (measured 2026-12-09, docs/twitch-ad-breaks-2026-12.md,
+  //    section 9), the player plays about 7 s behind the newest video it has,
+  //    not the usual 1 to 2 s: in the break each prepared session brings video
+  //    for about 10 s, and the player needs that much in hand. Twitch's player
+  //    does not catch up by itself, and it puts any other speed straight back
+  //    to its own. Audio and video stay in step. The worker part says when such
+  //    a break ended; then the player's video plays at 1.1x, as the vendored
+  //    script does after its own reloads, until the distance it had before the
+  //    break is back. No seek, so no jump. While it runs, a speed that Twitch's
+  //    player asks for is kept aside and given to it at the end. A pause, a
+  //    stall and a limit of 2 minutes end it at once.
+  function catchUp(win, name) {
+    const RATE = 1.1;         // a little faster
+    const WAIT = 6000;        // the player is back on its own stream by then
+    const LIMIT = 120000;     // at most 2 minutes faster: 12 s of video
+    const SPARE = 1.5;        // less than this much farther behind than before: nothing to do
+    const LEAST = 1.5;        // the usual distance is taken as at least this
+    const KEEP = 600000;      // the distances of the last 10 minutes, one each second
+    try {
+      if (typeof win.BroadcastChannel !== "function" || typeof win.setInterval !== "function" || !win.document) return;
+      const clock = win.Date || Date;
+      const say = (text) => { try { win.console.log("[Adgecko] " + text); } catch { /* no console */ } };
+      const ahead = (v) => (v.buffered.length ? v.buffered.end(v.buffered.length - 1) - v.currentTime : 0);
+      const playing = () => {
+        for (const v of win.document.querySelectorAll("video")) if (!v.paused && v.readyState >= 3 && v.buffered.length) return v;
+        return null;
+      };
+      // The browser's own speed property of the video, from its prototype.
+      const speedOf = (v) => {
+        for (let o = Object.getPrototypeOf(v); o; o = Object.getPrototypeOf(o)) {
+          const d = Object.getOwnPropertyDescriptor(o, "playbackRate");
+          if (d) return d.get && d.set ? d : null;
+        }
+        return null;
+      };
+      let seen = [];          // { t, a }: how far behind the newest video the player played
+      let at = 0;             // start of the covered break that just ended
+      let due = 0;            // look then
+      let job = null;         // { v, speed, target, end, wanted } while faster
+      const channel = new win.BroadcastChannel(name);
+      channel.onmessage = (event) => {
+        const d = event && event.data;
+        if (d && d.covered === true && typeof d.at === "number") {
+          at = d.at;
+          due = clock.now() + WAIT;
+        }
+      };
+      const finish = (restore) => {
+        const { v, speed, wanted } = job;
+        job = null;
+        try {
+          delete v.playbackRate;
+          if (restore) speed.set.call(v, typeof wanted === "number" && wanted > 0 && Math.abs(wanted - RATE) > 0.001 ? wanted : 1);
+        } catch { /* the video is gone */ }
+      };
+      const begin = (v, t) => {
+        const before = seen.filter((s) => s.t >= at - 60000 && s.t <= at - 2000).map((s) => s.a).sort((a, b) => a - b);
+        seen = [];
+        const speed = v && speedOf(v);
+        if (!speed || before.length < 5 || Object.prototype.hasOwnProperty.call(v, "playbackRate")) return;
+        const rate = speed.get.call(v);
+        if (!(rate >= 1 && rate < RATE)) return; // a speed someone chose on purpose
+        const target = Math.max(before[before.length >> 1], LEAST) + 0.5;
+        const behind = ahead(v) - target;
+        if (behind < SPARE) return;
+        job = { v, speed, target, end: t + LIMIT, wanted: rate };
+        const mine = job;
+        Object.defineProperty(v, "playbackRate", {
+          configurable: true,
+          get() { return speed.get.call(this); },
+          set(x) { mine.wanted = x; },
+        });
+        speed.set.call(v, RATE);
+        say("the stream is " + behind.toFixed(1) + " s farther behind live than before the ad break: playing at " + RATE + "x until it is back");
+      };
+      const step = (t) => {
+        const { v, speed } = job;
+        if (Math.abs(speed.get.call(v) - RATE) > 0.001) return finish(false); // set past us: leave it
+        if (v.paused || v.readyState < 3 || ahead(v) <= job.target || t >= job.end) {
+          finish(true);
+          say("back at normal speed, " + ahead(v).toFixed(1) + " s behind the newest video");
+        }
+      };
+      win.setInterval(() => {
+        try {
+          const t = clock.now();
+          if (job) return step(t);
+          const v = playing();
+          if (due && t >= due) {
+            due = 0;
+            return begin(v, t);
+          }
+          if (v && speedOf(v) && speedOf(v).get.call(v) === 1) {
+            seen.push({ t, a: ahead(v) });
+            while (seen.length && seen[0].t < t - KEEP) seen.shift();
+          }
+        } catch {
+          if (job) finish(true);
+        }
+      }, 1000);
+    } catch {
+      // no catch-up: the stream plays as before
+    }
+  }
+
   // The vendored script starts the player's worker from a text of its own
   // (it holds the function hookWorkerFetch). That call ends here: the worker
   // gets the same text with `pool` in front. Any other worker is not touched.
   if (!on || typeof window === "undefined" || !window || typeof window.Worker !== "function") return;
   const Native = window.Worker;
-  const part = "(" + pool.toString() + ")(self);\n";
+  // A new name for each page, so a message never reaches another tab.
+  const tag = "gk-twitch-" + Math.random().toString(36).slice(2, 12);
+  const part = "(" + pool.toString() + ")(self, " + JSON.stringify(tag) + ");\n";
+  let listening = false;
   const withPool = (url) => {
     try {
       if (typeof url !== "string" || !url.startsWith("blob:")) return url;
@@ -410,6 +527,10 @@
       request.send();
       const text = request.responseText;
       if (request.status !== 200 || typeof text !== "string" || !text.includes("hookWorkerFetch")) return url;
+      if (!listening) {
+        listening = true;
+        catchUp(window, tag);
+      }
       return window.URL.createObjectURL(new window.Blob([part, text], { type: "text/javascript" }));
     } catch {
       return url;

@@ -4,6 +4,25 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## 0.3.24 (2026-12-09)
+
+Twitch: after an ad break that the break pool covered, the stream catches up to where it was before the break (the owner's report of 2026-12-08: sound out of step after one to two hours, and the request to make the stream catch up after a backup break).
+
+Checked: the Deno suite, the release gate and the privacy check. In the test browser on the owner's PC, not signed in, with the real player in two real ad breaks (206 and 222 s, both covered by the pool): the catch-up ran 30 and 35 s at 1.1x and brought the stream 3 s closer to live each time, without a seek and without a pause of its own. UNVERIFIED: the installed build, a signed-in viewer.
+
+### Fixed
+
+- After a covered break the player played about 7 s behind the newest video it had, not the usual 1 to 2 s, and stayed there. Twitch's player does not catch up by itself, and it sets any other speed of the video straight back. Now the pool's worker tells the page when such a break ended; 6 s later the video plays at 1.1x until the distance from before the break is back (2 minutes at most). The speed that Twitch's player asks for in that time is kept aside and given to it at the end. A pause or a stall ends it at once. Not after a break that the vendored script handled (it reloads the player), and not when the pool is off. Record: `docs/twitch-ad-breaks-2026-12.md`, section 9.
+
+### Measured, not changed
+
+- Sound and picture: over 64 minutes and 5 breaks, with the pool on and off side by side, the pool did not move sound against picture (the closest pair of pieces stayed 25 to 26 ms apart). So the drift that the owner saw has another cause; nothing in Adgecko was changed for it. A test switch to compare: `localStorage` key `gk.twitch.breakPool` = `off` on the Twitch page.
+
+### Known limits of 0.3.24
+
+- The catch-up brings back the distance from before the break. When Twitch's player itself jumps over a gap after a break and then plays farther behind (seen once: about 5 s), that is the distance it keeps.
+- The vendored file is unchanged; the catch-up is in `src/twitch-vendor-prelude.js`.
+
 ## 0.3.22 (2026-12-08)
 
 Firefox build (the owner's requests of 2026-12-08: a Firefox version made for Firefox, not a copy of the Chrome choices, and one add-on in place of uBlock Origin, NoScript and Privacy Badger). The Chrome extension is unchanged apart from the version.

@@ -42,7 +42,7 @@ Deno.test("prelude: a page without storage gives no error; outside the worker pa
   new Function("localStorage", prelude)(broken);
   const code = prelude.split("\n").filter((l) => !l.trimStart().startsWith("//")).join("\n");
   // The worker part is the function `pool`. Its own rules are in test/twitch-break-pool.test.js.
-  const start = code.indexOf("  function pool(self) {");
+  const start = code.indexOf("  function pool(self, tag) {");
   const end = code.indexOf("\n  }\n", start);
   assert(start !== -1 && end > start && code.slice(end).includes("pool.toString()"), "the worker part is one function, used as text");
   const pagePart = code.slice(0, start) + code.slice(end + 5);
@@ -55,7 +55,15 @@ Deno.test("prelude: a page without storage gives no error; outside the worker pa
   assert((pagePart.match(/XMLHttpRequest/g) || []).length === 1, "one XMLHttpRequest");
   const guard = pagePart.indexOf('if (typeof url !== "string" || !url.startsWith("blob:")) return url;');
   assert(guard !== -1 && guard < pagePart.indexOf("XMLHttpRequest") && pagePart.includes('request.open("GET", url, false);'), "it reads blob: addresses only");
-  assert(!/\beval\s*\(|new Function|innerHTML|document\./.test(code), "no eval and no DOM use");
+  assert(!/\beval\s*\(|new Function|innerHTML/.test(code), "no eval and no HTML");
+  // The one DOM use: the catch-up after a covered break reads the page's <video> elements,
+  // and only the video it speeds up gets a speed property, removed again at the end
+  // (test/twitch-break-pool.test.js, "catch-up").
+  assert((code.match(/document\./g) || []).length === 1 && code.includes('win.document.querySelectorAll("video")'), "the page part reads the video elements, nothing else of the DOM");
+  const defines = code.match(/Object\.defineProperty\(([a-z]+), "([A-Za-z]+)"/g) || [];
+  assert(defines.length === 1 && defines[0] === 'Object.defineProperty(v, "playbackRate"' && code.includes("delete v.playbackRate;"), "one property, on the video, removed again: " + defines.join());
+  // It listens on one channel of its own, with a new random name for each page; never to the page's messages.
+  assert(/const tag = "gk-twitch-" \+ Math\.random\(\)/.test(pagePart) && pagePart.includes("new win.BroadcastChannel(name)") && !/addEventListener\(|window\.onmessage|\.postMessage\(/.test(pagePart), "its own channel only");
 });
 
 Deno.test("manifest: the prelude is listed right before the vendored script, in the same entry", () => {
