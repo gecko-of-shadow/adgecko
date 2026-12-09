@@ -32,11 +32,15 @@
 
     <section class="card" aria-labelledby="import-title">
       <p id="import-title" class="card-title">Import from NoScript</p>
-      <p class="note">In NoScript: Options, General, Backup, Export. Choose the file here, or paste its text. Trusted sites become "allowed everywhere", untrusted sites "blocked everywhere".</p>
+      <p class="note">In NoScript: Options, General, Backup, Export. Choose the file here, or paste its text. A part of it or a plain list of sites works too. Trusted sites become "allowed everywhere", untrusted sites "blocked everywhere"; what is not a website is skipped. You see what was imported and can undo it.</p>
       <input id="file" type="file" accept=".txt,.json,application/json,text/plain">
       <textarea id="paste" aria-label="NoScript export text" placeholder="Or paste the export here"></textarea>
       <button id="import" type="button" class="primary">Import</button>
       <p id="import-result" class="note" role="status" aria-live="polite"></p>
+      <div id="import-details" hidden>
+        <ul id="import-list" class="rows"></ul>
+        <button id="import-undo" type="button" class="secondary">Undo this import</button>
+      </div>
     </section>
 
     <section class="card" aria-labelledby="sites-title">
