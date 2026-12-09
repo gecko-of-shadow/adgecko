@@ -48,7 +48,7 @@ Deno.test("packaging: the derived list includes every manifest, importScripts an
   // The files the review found missing from the old hand-kept list.
   want.push("src/settings.html", "src/settings.js", "src/settings/features.js", "src/settings/flags.js",
     "src/guards/clipboard.js", "src/guards/popups.js", "src/guards/fake-replies.js", "src/threat/compile.js", "src/threat/protected-hosts.js",
-    "src/feed/client.js", "src/rules/threat-network.json", "src/rules/threat-snapshot.json");
+    "src/feed/client.js", "src/rules/threat-network.json", "src/general/list-store.js");
   for (const p of want) assert(FILES.includes(p), "not packed: " + p);
   for (const p of FILES) assert(/^(manifest\.json|src\/|icons\/)/.test(p), "outside the zip roots: " + p);
 });

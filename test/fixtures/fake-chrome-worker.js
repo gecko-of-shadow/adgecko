@@ -133,6 +133,8 @@ export function loadWorker(opts = {}) {
     fetched.push(url);
     if (opts.onFetch) opts.onFetch(url);
     const prefix = "chrome-extension://" + EXT + "/";
+    // opts.noFile(path): true = this build has not that package file.
+    if (url.startsWith(prefix) && opts.noFile && opts.noFile(url.slice(prefix.length))) throw new TypeError("Failed to fetch");
     if (url.startsWith(prefix) && files[url.slice(prefix.length)]) return new Response(files[url.slice(prefix.length)]());
     if (opts.listFetch) return opts.listFetch(url, init);
     throw new TypeError("Failed to fetch");
@@ -160,9 +162,13 @@ export function loadWorker(opts = {}) {
   // opts.expose(api): called one time with { listDeps } of this worker, so a
   // test can call the list storage functions (getListData, setListData)
   // directly, for example a read at the moment of a write.
-  if (opts.expose) source += "\n;__expose({ listDeps });\n";
+  if (opts.expose) source += "\n;__expose({ listDeps, feedDeps });\n";
+  // opts.indexedDB: the worker has IndexedDB (fakeIndexedDB of
+  // fixtures/fake-firefox.js), so it keeps the parsed lists there
+  // (src/general/list-store.js). Without it, as in the older tests, the
+  // worker has none and keeps them in chrome.storage.local.
   // Startup timer suppressed like the repo tests.
-  new Function("chrome", "importScripts", "setTimeout", "fetch", "console", "__expose", source)(chrome, importScripts, opts.setTimeout || (() => 0), fakeFetch, workerConsole, opts.expose);
+  new Function("chrome", "importScripts", "setTimeout", "fetch", "console", "__expose", "indexedDB", source)(chrome, importScripts, opts.setTimeout || (() => 0), fakeFetch, workerConsole, opts.expose, opts.indexedDB);
   const send = (message, sender) => new Promise((resolve) => {
     const keep = onMessage(message, sender || { id: EXT, url: "chrome-extension://" + EXT + "/src/popup.html" }, resolve);
     if (keep !== true) resolve(undefined);
