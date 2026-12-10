@@ -11,7 +11,7 @@ The Firefox build is made from the same files as the Chrome extension. It is not
 | Manifest | Version 3, service worker | Version 3, background page that unloads when idle. Firefox has no extension service worker. |
 | Network blocking | The browser's rule tables (declarativeNetRequest) | The matcher of Adgecko (`firefox/src/engine.js`) on the blocking `webRequest` API |
 | Rule objects | declarativeNetRequest rules | The same objects. The matcher reads them. |
-| List engine, threat tier, settings, popup, settings page, site scripts, page guards | `src/` | The same files, not changed |
+| List engine, threat tier, settings, popup, settings page, site scripts, page guards | `src/` | The same files, not changed. Three of them notice the Firefox build by the `moz-extension:` address of their own files: `src/cosmetic.js` reads its hide rules from the background page (section 4), and `src/popup.js` and `src/settings.js` name Firefox and `about:addons` where the Chrome build names Chrome and `chrome://extensions` (`test/firefox-ui-words.test.js`). |
 | Permissions | `storage`, `alarms`, `declarativeNetRequest`, the list hosts | `storage`, `alarms`, `webRequest`, `webRequestBlocking`, `webRequestFilterResponse`, the list hosts, `<all_urls>` |
 | Script control | None | Off by default. Balanced: a site's own scripts run, other sites' scripts and frames need an allow (known services, or the user's click in the address-bar panel). Strict: no script until allowed, as NoScript. Section 9. |
 | Pop-ups | The page guard (`src/guards/popups.js`) stops `window.open` in the page | The same page guard, and the background page closes pop-up tabs: the empty tab of a blocked page, a pop-up after a click on plain page content whatever opened it, a pop-up to an ad site. Section 11. |
@@ -58,7 +58,7 @@ Why Manifest V3: Firefox keeps the blocking `webRequest` API and response rewrit
 | `scripts/amo-sign.py` | `sign`: submits the build zip to addons.mozilla.org (unlisted), with the source and the notes, waits, downloads the signed file and checks it. `updates`: writes the update manifest. Python standard library only (section 8). |
 | `firefox/amo-review-notes.md` | The notes for Mozilla's reviewer, sent with each version. |
 | `.github/workflows/firefox-sign.yml` | Signs each release for Firefox and attaches the signed file (section 8). |
-| `test/firefox-engine.test.js`, `test/firefox-platform.test.js`, `test/firefox-build.test.js`, `test/firefox-responses.test.js`, `test/firefox-scripts.test.js`, `test/firefox-own-owners.test.js`, `test/firefox-popups.test.js`, `test/firefox-gestures.test.js`, `test/amo-sign.test.js` | Tests. `test/fixtures/fake-firefox.js` is the model of the Firefox background page; `test/fixtures/fake-amo.py` is a fake addons.mozilla.org API. |
+| `test/firefox-engine.test.js`, `test/firefox-platform.test.js`, `test/firefox-build.test.js`, `test/firefox-responses.test.js`, `test/firefox-scripts.test.js`, `test/firefox-own-owners.test.js`, `test/firefox-popups.test.js`, `test/firefox-gestures.test.js`, `test/firefox-ui-words.test.js`, `test/amo-sign.test.js` | Tests. `test/fixtures/fake-firefox.js` is the model of the Firefox background page; `test/fixtures/fake-amo.py` is a fake addons.mozilla.org API. |
 
 `dist/` is not in git.
 

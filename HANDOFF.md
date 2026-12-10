@@ -1,5 +1,14 @@
 # Handoff
 
+Last update: 2026-12-10, split-review thread (the line between the Chrome and the Firefox build). The paragraphs below are older.
+
+## Split-review thread (2026-12-10): Chrome and Firefox build, one repository
+
+- **Ask.** The owner: are the Chrome and Firefox features split properly; should they be two projects?
+- **Found:** the split is sound (one shared core, a thin Firefox layer, four named seams). One leak fixed: the shared popup and settings page said `chrome://extensions` and "Chrome" in the Firefox build. Record and open points: `docs/chrome-firefox-split-review-2026-12.md`.
+- **Checked:** the Deno suite, the release gate, the privacy check. **Not checked:** the new words in a real Firefox (UNVERIFIED).
+- **No version.** Goes out with the next bundled release; add a CHANGELOG line then.
+
 Last update: 2026-12-09, Firefox thread (pop-ups in the Firefox build; release 0.3.28). The paragraphs below are older.
 
 ## Firefox thread (2026-12-09): pop-ups got through in Firefox; release 0.3.28
