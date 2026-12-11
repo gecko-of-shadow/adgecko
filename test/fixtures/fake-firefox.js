@@ -136,12 +136,19 @@ export function loadFirefoxBackground(opts = {}) {
   const tabTable = new Map();
   const closedTabs = [];
   let lastError;
-  const later = (fn) => setTimeout(fn, 1);
+  // Calls of the fake API, storage events and the pop-up module's timers that
+  // have not finished yet: idle() below waits until there are none, so a test
+  // needs no fixed wait (audit of 0.3.28, LOW-04: 30 ms was too short for four
+  // 1 ms ticks with Windows' 15.6 ms timer).
+  let pending = 0;
+  const track = (p) => { pending++; return p.finally(() => { pending--; }); };
+  const trackedTimeout = (fn, ms, ...args) => { pending++; return setTimeout(() => { pending--; fn(...args); }, ms); };
+  const later = (fn) => trackedTimeout(fn, 1);
   const withErr = (err, cb, ...args) => { lastError = err; try { cb(...args); } finally { lastError = undefined; } };
   // A callback when the caller gave one, else a promise.
   const reply = (cb, value) => {
     if (typeof cb === "function") { later(() => withErr(undefined, cb, value)); return undefined; }
-    return tick(1).then(() => value);
+    return track(tick(1)).then(() => value);
   };
   function area(store, name) {
     return {
@@ -215,17 +222,17 @@ export function loadFirefoxBackground(opts = {}) {
       onRemoved: { addListener(f) { tabRemovedListeners.push(f); } },
       onCreated: { addListener(f) { tabCreatedListeners.push(f); } },
       get(id) {
-        return tick(1).then(() => {
+        return track(tick(1)).then(() => {
           if (!tabTable.has(id)) throw new Error("Invalid tab ID: " + id);
           return Object.assign({}, tabTable.get(id));
         });
       },
       query(q) {
         const want = q && q.windowId;
-        return tick(1).then(() => Array.from(tabTable.values()).filter((t) => want === undefined || t.windowId === want).map((t) => Object.assign({}, t)));
+        return track(tick(1)).then(() => Array.from(tabTable.values()).filter((t) => want === undefined || t.windowId === want).map((t) => Object.assign({}, t)));
       },
       remove(id) {
-        return tick(1).then(() => {
+        return track(tick(1)).then(() => {
           if (!tabTable.has(id)) throw new Error("Invalid tab ID: " + id);
           tabTable.delete(id);
           closedTabs.push(id);
@@ -235,14 +242,14 @@ export function loadFirefoxBackground(opts = {}) {
     },
     windows: {
       getAll() {
-        return tick(1).then(() => Array.from(new Set(Array.from(tabTable.values()).map((t) => t.windowId))).map((id) => ({ id, type: "normal" })));
+        return track(tick(1)).then(() => Array.from(new Set(Array.from(tabTable.values()).map((t) => t.windowId))).map((id) => ({ id, type: "normal" })));
       },
     },
     permissions: {
       contains(p) {
         permissionChecks.push(p);
         const all = (p.origins || []).includes("<all_urls>");
-        return tick(1).then(() => (all ? hostAccess : true));
+        return track(tick(1)).then(() => (all ? hostAccess : true));
       },
       onAdded: { addListener(f) { permissionListeners.added.push(f); } },
       onRemoved: { addListener(f) { permissionListeners.removed.push(f); } },
@@ -303,7 +310,7 @@ export function loadFirefoxBackground(opts = {}) {
   const scripts = installScripts(root, api, platform);
   root.GeckoFxScripts = scripts;
   scripts.start();
-  const installPopups = new Function("fetch", "console", "setTimeout", popupsSource + "\nreturn installGeckoFxPopups;")(fakeFetch, quietConsole, setTimeout);
+  const installPopups = new Function("fetch", "console", "setTimeout", popupsSource + "\nreturn installGeckoFxPopups;")(fakeFetch, quietConsole, trackedTimeout);
   const popups = installPopups(root, api, platform);
   root.GeckoFxPopups = popups;
   popups.start();
@@ -385,5 +392,17 @@ export function loadFirefoxBackground(opts = {}) {
     },
     install: (details = { reason: "install" }) => { for (const f of installListeners) f(details); },
     startup: () => { for (const f of startupListeners) f(); },
+    // Waits until no fake API call, storage event or pop-up timer is under
+    // way, on three turns of the event loop in a row (LOW-04).
+    get pending() { return pending; },
+    idle: async (label = "idle", ms = 15000) => {
+      const end = Date.now() + ms;
+      let calm = 0;
+      while (Date.now() < end) {
+        await tick(0);
+        if (pending === 0) { if (++calm >= 3) return; } else calm = 0;
+      }
+      throw new Error("waited " + ms + " ms in vain for: " + label + " (" + pending + " still under way)");
+    },
   };
 }
