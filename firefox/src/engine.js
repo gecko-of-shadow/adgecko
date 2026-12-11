@@ -55,6 +55,18 @@
     return h;
   }
 
+  // The URL that urlFilter and regexFilter test: without a user name and
+  // password ("https://allowed.example@ads.example/x" -> "https://ads.example/x").
+  // In Chrome a "||" filter matches the host only, and Chrome refuses a
+  // request for a page part with a user name in its URL; here the whole URL
+  // is tested, so "||allowed.example^" matched the user name in front of an
+  // ad host, and its allow rule won over the block of that host (audit of
+  // 0.3.28, HIGH-02; test/firefox-engine-userinfo.test.js).
+  const USERINFO_RE = /^([a-z][a-z0-9+.-]*:\/\/)[^/?#@]*@/i;
+  function matchUrl(url) {
+    return typeof url === "string" && url.includes("@") ? url.replace(USERINFO_RE, "$1") : url;
+  }
+
   function lastTwoLabels(host) {
     return String(host || "").split(".").slice(-2).join(".");
   }
@@ -81,7 +93,8 @@
     let s = filter;
     let prefix = "";
     let suffix = "";
-    if (s.startsWith("||")) { prefix = "^[a-z][a-z0-9+.-]*://(?:[^/?#]*\\.)?"; s = s.slice(2); }
+    // "||": the scheme, then subdomains (no "/", "?", "#" or "@" in them), then the filter.
+    if (s.startsWith("||")) { prefix = "^[a-z][a-z0-9+.-]*://(?:[^/?#@]*\\.)?"; s = s.slice(2); }
     else if (s.startsWith("|")) { prefix = "^"; s = s.slice(1); }
     if (s.endsWith("|")) { suffix = "$"; s = s.slice(0, -1); }
     let body = "";
@@ -278,7 +291,7 @@
     const host = hostOf(request && request.url);
     if (!store || !host) return [];
     const req = {
-      url: request.url,
+      url: matchUrl(request.url),
       host,
       type: request.type,
       method: String(request.method || "get").toLowerCase(),
@@ -323,7 +336,7 @@
       for (let i = 0; i < frames.length; i++) {
         const host = hostOf(frames[i]);
         if (!host) continue;
-        const docReq = { url: frames[i], host, type: i === 0 ? "main_frame" : "sub_frame", method: "get", initiator: parent || null, third: undefined, tokens: null, site };
+        const docReq = { url: matchUrl(frames[i]), host, type: i === 0 ? "main_frame" : "sub_frame", method: "get", initiator: parent || null, third: undefined, tokens: null, site };
         const top = best(docReq);
         if (top && top.action === "allowAllRequests" && (!out || top.priority > out.priority)) out = top;
         if (top && top.action === "block") break; // that frame does not load
@@ -342,7 +355,7 @@
       if (!host) return { action: "none", rule: null };
       const initiator = request.initiator ? String(request.initiator).toLowerCase() : null;
       const req = {
-        url: request.url,
+        url: matchUrl(request.url),
         host,
         type: request.type,
         method: String(request.method || "get").toLowerCase(),

@@ -195,7 +195,7 @@ export function urlFilterToRegExp(f) {
   let s = f;
   let prefix = "";
   let suffix = "";
-  if (s.startsWith("||")) { prefix = "^[a-z][a-z0-9+.-]*://(?:[^/?#]*\\.)?"; s = s.slice(2); }
+  if (s.startsWith("||")) { prefix = "^[a-z][a-z0-9+.-]*://(?:[^/?#@]*\\.)?"; s = s.slice(2); }
   else if (s.startsWith("|")) { prefix = "^"; s = s.slice(1); }
   if (s.endsWith("|")) { suffix = "$"; s = s.slice(0, -1); }
   const body = s.split("").map((c) => (c === "*" ? ".*" : c === "^" ? "(?:[^a-zA-Z0-9_\\-.%]|$)" : c.replace(/[.+?${}()|[\]\\/]/g, "\\$&"))).join("");
