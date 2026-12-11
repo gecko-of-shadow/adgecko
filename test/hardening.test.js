@@ -6,10 +6,26 @@ function assert(c, l) { if (!c) throw new Error(l); }
 const read = (p) => Deno.readTextFileSync(new URL("../" + p, import.meta.url));
 const code = (src) => src.split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
 
-// Project-owned scripts that run in pages (MAIN or ISOLATED world).
-const OWNED_PAGE = ["src/youtube.js", "src/kick.js", "src/cosmetic.js", "src/twitch-directory-ads.js", "src/settings/flags.js", "src/settings/features.js", "src/general/cosmetic-parse.js", "src/guards/clipboard.js", "src/guards/popups.js", "src/guards/fake-replies.js"];
+// Project-owned scripts that run in pages (MAIN or ISOLATED world): every
+// content script of the Chrome manifest and of the Firefox overlay, except the
+// vendored files. Read from the manifests, so a new page script is checked
+// without an edit here (audit of 0.3.28, MEDIUM-02: the Twitch prelude was
+// missing from a hand-written list).
+const fxOverlay = JSON.parse(read("firefox/manifest.overlay.json"));
+const OWNED_PAGE = [...new Set(
+  manifest.content_scripts.flatMap((c) => c.js || [])
+    .concat((fxOverlay.content_scripts_add || []).flatMap((c) => c.js || []).map((f) => f.replace(/^fx\//, "firefox/src/")))
+    .filter((f) => !f.startsWith("src/vendor/")),
+)].sort();
 // Generated from uBO by scripts/sync-ubo-youtube.mjs (never hand-edited).
 const GENERATED = ["src/vendor/ubo-youtube.js", "src/vendor/ubo-youtube-isolated.js"];
+
+Deno.test("the page-script list comes from the manifests and holds every owned page script", () => {
+  for (const f of ["src/youtube.js", "src/kick.js", "src/cosmetic.js", "src/twitch-directory-ads.js", "src/settings/flags.js", "src/settings/features.js", "src/general/cosmetic-parse.js", "src/guards/clipboard.js", "src/guards/popups.js", "src/guards/fake-replies.js", "src/twitch-vendor-prelude.js", "firefox/src/noscript.js", "firefox/src/gestures.js"]) {
+    assert(OWNED_PAGE.includes(f), f + " missing from the page-script list");
+  }
+  for (const f of OWNED_PAGE) assert(read(f).length > 0, f + " is empty");
+});
 
 Deno.test("no options are read from page-writable localStorage (owned scripts and the generated uBO bundle)", () => {
   for (const f of OWNED_PAGE.concat(GENERATED)) {
@@ -55,6 +71,15 @@ Deno.test("diagnostic logging is off by default in the page", () => {
   const kick = code(read("src/kick.js"));
   assert(/const DEBUG = false;/.test(kick), "kick.js DEBUG off");
   assert((kick.match(/console\.log\(/g) || []).length === 1, "kick.js logs only through debugLog");
+  // Kept on purpose: the Twitch prelude's "[Adgecko]" lines (one per ad
+  // break, one per catch-up). The owner's field reports from his own browser
+  // are read from them, and the vendored Twitch script beside it logs and
+  // writes its own localStorage keys anyway, so they tell Twitch nothing new
+  // (audit of 0.3.28, MEDIUM-02, decision in docs/security-audit-0.3.28.md).
+  // They go only through the two `say` helpers.
+  const prelude = code(read("src/twitch-vendor-prelude.js"));
+  const logs = prelude.split("\n").filter((l) => /console\.(log|info|warn|error|debug)\(/.test(l));
+  assert(logs.length === 2 && logs.every((l) => /const say = \(text\) => \{ try \{ (self|win)\.console\.log\("\[Adgecko\] " \+ text\); \}/.test(l)), "prelude logs outside say(): " + logs.join(" | "));
 });
 
 Deno.test("the vendored Twitch file is untouched (its AuthorizationHeader switch is listed for the owner)", () => {

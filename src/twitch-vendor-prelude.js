@@ -32,17 +32,17 @@
 //    player's own stream. If anything fails, the player's own answer passes
 //    unchanged and the vendored script works as before.
 //
-//    Switch for the owner: localStorage "gk.twitch.breakPool" = "off".
+//    The pool has no switch in the page. Until 0.3.29 the page's localStorage
+//    key "gk.twitch.breakPool" = "off" turned it off, and any script of the
+//    page could write that key (audit of 0.3.28, MEDIUM-02).
 //
-// No global is added.
+// No global is added. The page built-ins that the worker hook needs are taken
+// here, at document_start, before any script of the page runs: a page that
+// replaces them later neither sees the pool's text nor stops it.
 (() => {
-  let on = true;
   try {
-    if (localStorage.getItem("twitchAdSolutions_updateCheck") !== "false") {
-      localStorage.setItem("twitchAdSolutions_updateCheck", "false");
-    }
+    localStorage.setItem("twitchAdSolutions_updateCheck", "false");
     localStorage.removeItem("twitchAdSolutions_updateCheckCache");
-    on = localStorage.getItem("gk.twitch.breakPool") !== "off";
   } catch {
     // storage is blocked for this page
   }
@@ -94,6 +94,23 @@
     let goneEnd = 0;          // the end of the last break's pod, as Twitch told it
     let turn = 0;             // changes with the channel: a late answer for the old one is dropped
     let page = null;          // the page's channel (catchUp below)
+    let adFree = false;       // the player's own token says this viewer gets no ads (Turbo, a subscription)
+    let adsSeen = false;      // an ad came on this channel anyway: the token is not trusted then
+
+    // The player's token (a JSON text in the master playlist's address) says
+    // whether Twitch shows this viewer ads. With "hide_ads": true or
+    // "show_ads": false no session is prepared (audit of 0.3.28, LOW-03):
+    // about 60 requests each 8 minutes saved. Only these two fields are read,
+    // and nothing of the token leaves the worker. On any doubt: false, and the
+    // pool works as before.
+    function tokenSaysAdFree(url) {
+      try {
+        const t = JSON.parse(url.searchParams.get("token") || "");
+        return !!t && typeof t === "object" && (t.hide_ads === true || t.show_ads === false);
+      } catch {
+        return false;
+      }
+    }
 
     // rendition -> playlist address, from a master playlist. A rendition is
     // its name and its video codec: "1080p60 avc1", "1080p60 hev1", "audio_only mp4a".
@@ -179,8 +196,10 @@
         ads = null;
         gone = new Set();
         goneEnd = 0;
+        adsSeen = false;
         turn++;
       }
+      adFree = !adsSeen && tokenSaysAdFree(url);
       base = url.origin + url.pathname;
       query = KEEP.filter((k) => url.searchParams.has(k)).map((k) => k + "=" + encodeURIComponent(url.searchParams.get(k))).join("&");
       if (known.size > KNOWN) known = new Map();
@@ -286,7 +305,7 @@
       anchor = shape(text) || anchor;
       clean++;
       ready = ready.filter((s) => t - s.born < TTL);
-      if (clean < WATCH || busy) return;
+      if (adFree || clean < WATCH || busy) return;
       const due = ready.find((s) => s.again && t >= s.again);
       if (due) {
         reread(due);
@@ -346,6 +365,9 @@
     async function onAds(rendition, text) {
       const t = now();
       const ids = adIds(text);
+      if (adFree) say("an ad on " + channel + " although the player's token says no ads: sessions are prepared from now on");
+      adFree = false;
+      adsSeen = true;
       if (!ads) {
         // The break that just ended, still listed by the player's session while the vendored
         // script plays a clean backup: its ads, or a later ad of its pod. No new break.
@@ -527,33 +549,73 @@
   // The vendored script starts the player's worker from a text of its own
   // (it holds the function hookWorkerFetch). That call ends here: the worker
   // gets the same text with `pool` in front. Any other worker is not touched.
-  if (!on || typeof window === "undefined" || !window || typeof window.Worker !== "function") return;
+  if (typeof window === "undefined" || !window || typeof window.Worker !== "function") return;
   const Native = window.Worker;
+  // Taken now (see the head of this file). Without one of them the hook is
+  // not set and the vendored script works as before.
+  let own;
+  try {
+    const apply = Reflect.apply;
+    const XHR = window.XMLHttpRequest;
+    const xp = XHR.prototype;
+    const getter = (o, k) => { const d = Object.getOwnPropertyDescriptor(o, k); return d && d.get; };
+    own = {
+      apply,
+      XHR,
+      open: xp.open,
+      send: xp.send,
+      mime: xp.overrideMimeType,
+      status: getter(xp, "status"),
+      text: getter(xp, "responseText"),
+      Blob: window.Blob,
+      create: window.URL.createObjectURL,
+      revoke: window.URL.revokeObjectURL,
+      URL: window.URL,
+      later: window.setTimeout,
+      startsWith: String.prototype.startsWith,
+      includes: String.prototype.includes,
+    };
+    for (const k of ["XHR", "open", "send", "mime", "status", "text", "Blob", "create", "startsWith", "includes"]) {
+      if (typeof own[k] !== "function") return;
+    }
+  } catch {
+    return;
+  }
   // A new name for each page, so a message never reaches another tab.
   const tag = "gk-twitch-" + Math.random().toString(36).slice(2, 12);
   const part = "(" + pool.toString() + ")(self, " + JSON.stringify(tag) + ");\n";
+  // The worker has read its start text well before this: then the address of
+  // our copy is given back, so the page cannot read it later.
+  const KEEP_URL = 10000;
   let listening = false;
   const withPool = (url) => {
+    const { apply } = own;
     try {
-      if (typeof url !== "string" || !url.startsWith("blob:")) return url;
-      const request = new window.XMLHttpRequest();
-      request.open("GET", url, false);
-      request.overrideMimeType("text/javascript");
-      request.send();
-      const text = request.responseText;
-      if (request.status !== 200 || typeof text !== "string" || !text.includes("hookWorkerFetch")) return url;
+      if (typeof url !== "string" || !apply(own.startsWith, url, ["blob:"])) return null;
+      const request = new own.XHR();
+      apply(own.open, request, ["GET", url, false]);
+      apply(own.mime, request, ["text/javascript"]);
+      apply(own.send, request, []);
+      const text = apply(own.text, request, []);
+      if (apply(own.status, request, []) !== 200 || typeof text !== "string" || !apply(own.includes, text, ["hookWorkerFetch"])) return null;
       if (!listening) {
         listening = true;
         catchUp(window, tag);
       }
-      return window.URL.createObjectURL(new window.Blob([part, text], { type: "text/javascript" }));
+      return apply(own.create, own.URL, [new own.Blob([part, text], { type: "text/javascript" })]);
     } catch {
-      return url;
+      return null;
     }
   };
   window.Worker = class Worker extends Native {
     constructor(url, options) {
-      super(withPool(url), options);
+      const mine = withPool(url);
+      super(mine === null ? url : mine, options);
+      if (mine !== null && typeof own.later === "function" && typeof own.revoke === "function") {
+        try {
+          own.apply(own.later, window, [() => { try { own.apply(own.revoke, own.URL, [mine]); } catch { /* stays until the page ends */ } }, KEEP_URL]);
+        } catch { /* stays until the page ends */ }
+      }
     }
   };
 })();

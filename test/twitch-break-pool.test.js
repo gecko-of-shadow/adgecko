@@ -37,15 +37,20 @@ function page({ ls = storage(), blobs = {}, extra = {} } = {}) {
   class NativeWorker { constructor(url, options) { this.url = url; this.options = options; created.push(this); } }
   class Blob { constructor(parts, options) { this.text = parts.join(""); this.type = options && options.type; } }
   const made = new Map();
-  const URLx = { createObjectURL(b) { const u = "blob:https://www.twitch.tv/gk-" + (made.size + 1); made.set(u, b); return u; }, revokeObjectURL() {} };
+  const revoked = [];
+  const later = [];
+  const URLx = { createObjectURL(b) { const u = "blob:https://www.twitch.tv/gk-" + (made.size + 1); made.set(u, b); return u; }, revokeObjectURL(u) { revoked.push(u); } };
+  // As in the browser: status and responseText are getters of the prototype.
   class XMLHttpRequest {
     open(method, url, isAsync) { this.method = method; this.url = url; this.isAsync = isAsync; }
     overrideMimeType() {}
-    send() { if (!(this.url in blobs)) throw new Error("NetworkError"); this.status = 200; this.responseText = blobs[this.url]; }
+    send() { if (!(this.url in blobs)) throw new Error("NetworkError"); this._status = 200; this._text = blobs[this.url]; }
+    get status() { return this._status || 0; }
+    get responseText() { return this._text || ""; }
   }
-  const win = { Worker: NativeWorker, Blob, URL: URLx, XMLHttpRequest, ...extra };
+  const win = { Worker: NativeWorker, Blob, URL: URLx, XMLHttpRequest, setTimeout: (fn, ms) => { later.push({ fn, ms }); return later.length; }, ...extra };
   new Function("localStorage", "window", prelude)(ls, win);
-  return { win, NativeWorker, created, made, ls };
+  return { win, NativeWorker, created, made, ls, revoked, later };
 }
 
 const PLAYER_BLOB = "blob:https://www.twitch.tv/11111111-2222-3333-4444-555555555555";
@@ -191,8 +196,8 @@ function worker(twitch, part = workerPart()) {
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); };
 
 // The player: master with the viewer's token, then one playlist request each 2 s.
-async function player(twitch, w, { key = "1080p60" } = {}) {
-  const token = JSON.stringify({ channel: twitch.o.channel, n: 0, viewer: true });
+async function player(twitch, w, { key = "1080p60", token: more = {} } = {}) {
+  const token = JSON.stringify({ channel: twitch.o.channel, n: 0, viewer: true, ...more });
   const masterUrl = USHER + twitch.o.channel + ".m3u8?acmb=e30%3D&allow_source=true&allow_audio_only=true&cdm=wv&fast_bread=true&p=3141592&play_session_id=abcdef0123456789&player_backend=mediaplayer&playlist_include_framerate=true&reassignments_supported=true&sig=viewersig&supported_codecs=av1,h265,h264&transcode_mode=cbr_v1&token=" + encodeURIComponent(token);
   const master = await (await w.self.fetch(masterUrl)).text();
   const lines = master.split("\n");
@@ -273,9 +278,61 @@ Deno.test("worker hook: the vendored script keeps our class under its own (its c
   assert(vendor.includes("const newWorker = class Worker extends cleanWorker {") && vendor.includes("const alreadyHooked = prefetchedWorkerJs.includes('hookWorkerFetch');"), "the vendored hook as tested");
 });
 
-Deno.test("worker hook: the owner's switch gk.twitch.breakPool=off, a page without Worker, and no window leave everything as it is", () => {
-  const off = page({ ls: storage({ "gk.twitch.breakPool": "off" }), blobs: { [PLAYER_BLOB]: VENDOR_WORKER_TEXT } });
-  assert(off.win.Worker === off.NativeWorker, "switched off: the browser's Worker");
+Deno.test("worker hook: the page cannot switch the pool off; it reads no option from the page's storage (audit 0.3.28 MEDIUM-02)", () => {
+  const ls = storage({ "gk.twitch.breakPool": "off" });
+  const reads = [];
+  const get = ls.getItem;
+  ls.getItem = (k) => { reads.push(k); return get(k); };
+  const p = page({ ls, blobs: { [PLAYER_BLOB]: VENDOR_WORKER_TEXT } });
+  assert(p.win.Worker !== p.NativeWorker, "the old page switch no longer turns the pool off");
+  new p.win.Worker(PLAYER_BLOB);
+  assert(p.made.get(p.created[0].url).text.includes("hookWorkerFetch"), "the worker gets the pool");
+  assert(reads.length === 0, "options read from the page's storage: " + reads.join());
+  assert(ls.map.get("twitchAdSolutions_updateCheck") === "false", "the vendored update check stays off");
+  assert(!/gk\.twitch\.breakPool/.test(prelude.split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n")), "no page switch in the code");
+});
+
+Deno.test("worker hook: built-ins the page replaces after the start neither see the pool's text nor stop it (audit 0.3.28 MEDIUM-02)", () => {
+  const p = page({ blobs: { [PLAYER_BLOB]: VENDOR_WORKER_TEXT } });
+  const seen = [];
+  // The page's code runs after the prelude and replaces what it can reach.
+  p.win.XMLHttpRequest = class { open() { seen.push("xhr"); } send() { seen.push("xhr"); } };
+  p.win.Blob = class { constructor(parts) { seen.push("blob:" + parts.join("").length); } };
+  const create = p.win.URL.createObjectURL;
+  p.win.URL.createObjectURL = (b) => { seen.push("create"); return create(b); };
+  p.win.URL.revokeObjectURL = () => { seen.push("revoke"); };
+  p.win.setTimeout = () => { seen.push("timer"); };
+  const saved = {};
+  for (const k of ["includes", "startsWith"]) {
+    saved[k] = String.prototype[k];
+    String.prototype[k] = function () { seen.push("string." + k); return saved[k].apply(this, arguments); };
+  }
+  try {
+    new p.win.Worker(PLAYER_BLOB, { name: "x" });
+  } finally {
+    for (const k of Object.keys(saved)) String.prototype[k] = saved[k];
+  }
+  assert(seen.length === 0, "the page saw: " + seen.join());
+  const text = p.made.get(p.created[0].url).text;
+  assert(text.includes("hookWorkerFetch") && text.indexOf(VENDOR_WORKER_TEXT) > 0, "the worker still gets the pool");
+});
+
+Deno.test("worker hook: the address of the pool's copy is given back 10 s after the worker starts; the player's own one is left alone", () => {
+  const p = page({ blobs: { [PLAYER_BLOB]: VENDOR_WORKER_TEXT } });
+  new p.win.Worker(PLAYER_BLOB);
+  const mine = p.created[0].url;
+  assert(mine !== PLAYER_BLOB && p.made.has(mine), "the worker starts from our copy");
+  assert(p.later.length === 1 && p.later[0].ms === 10000, "one timer of 10 s");
+  assert(p.revoked.length === 0, "nothing given back at once");
+  p.later[0].fn();
+  assert(p.revoked.length === 1 && p.revoked[0] === mine, "our copy given back: " + p.revoked.join());
+  // A worker that is not the player's: no copy, no timer.
+  const q = page({ blobs: { "blob:https://www.twitch.tv/other": "self.onmessage = () => {};" } });
+  new q.win.Worker("blob:https://www.twitch.tv/other");
+  assert(q.created[0].url === "blob:https://www.twitch.tv/other" && q.later.length === 0, "other workers untouched");
+});
+
+Deno.test("worker hook: a page without Worker, and no window leave everything as it is", () => {
   const win = {};
   new Function("localStorage", "window", prelude)(storage(), win);
   assert(!("Worker" in win), "no Worker: nothing is added");
@@ -294,6 +351,36 @@ Deno.test("worker part: requests that are no Twitch stream playlist pass unchang
   }
   assert(seen.length === 4, "one request each");
   void twitch;
+});
+
+Deno.test("pool: no session is prepared when the player's token says the viewer gets no ads (audit 0.3.28 LOW-03)", async () => {
+  for (const more of [{ hide_ads: true, show_ads: false }, { hide_ads: true }, { show_ads: false }]) {
+    const twitch = new Twitch();
+    const w = worker(twitch);
+    const p = await player(twitch, w, { token: more });
+    await p.poll(240);
+    assert(poolSessions(twitch).length === 0 && !twitch.requests.some((r) => r.kind === "token"), "prepared for an ad-free viewer: " + JSON.stringify(more));
+  }
+  // A token that says ads, or one that cannot be read: the pool as before.
+  for (const more of [{ hide_ads: false, show_ads: true }, { hide_ads: "true" }]) {
+    const twitch = new Twitch();
+    const w = worker(twitch);
+    const p = await player(twitch, w, { token: more });
+    await p.poll(60);
+    assert(poolSessions(twitch).length === 20, "pool for " + JSON.stringify(more) + ": " + poolSessions(twitch).length);
+  }
+});
+
+Deno.test("pool: when an ad comes although the token said none, sessions are prepared for the next break of that channel (LOW-03)", async () => {
+  const twitch = new Twitch();
+  const w = worker(twitch);
+  const p = await player(twitch, w, { token: { hide_ads: true } });
+  await p.poll(30);
+  assert(poolSessions(twitch).length === 0, "nothing before the ad");
+  twitch.startBreak();
+  await p.poll(420);
+  assert(w.logs.some((l) => l.includes("although the player's token says no ads")), "one line about it: " + w.logs.join(" | "));
+  assert(poolSessions(twitch).length === 20, "prepared after the break: " + poolSessions(twitch).length);
 });
 
 Deno.test("pool: nothing is prepared for a stream that is only glanced at; after 6 s of watching 20 sessions are prepared, each read one time", async () => {
