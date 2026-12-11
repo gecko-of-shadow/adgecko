@@ -84,10 +84,10 @@ function dnrExclusive(op) {
 // `siteOverrides`, through legacyMirror (the same derivation that writes the
 // generalEnabled / generalAllowedOrigins mirrors). The mirror values are not
 // read, so a stale mirror cannot give wrong rules (CONCERNS M3). The rule
-// update still starts from the mirror write (storage.onChanged): a failed
-// mirror write delays it until the next apply (a popup click, a browser
-// start). Before the first migration (no `settings` key) the old keys
-// decide, as before.
+// update starts from the mirror write (storage.onChanged); when that write
+// fails, syncFromSettings starts it itself (audit of 0.3.28, MEDIUM-05).
+// Before the first migration (no `settings` key) the old keys decide, as
+// before.
 function readListsState() {
   return new Promise((resolve) => {
     chrome.storage.local.get(["settings", "siteOverrides", KEYS.enabled, KEYS.allowedOrigins], (got) => {
@@ -364,7 +364,18 @@ function syncFromSettings() {
     if (JSON.stringify(stored.generalAllowedOrigins || []) !== JSON.stringify(mirror.generalAllowedOrigins)) patch.generalAllowedOrigins = mirror.generalAllowedOrigins;
     const paused = !(s.enabled && s.features.threatFeed);
     if ((stored.feedPaused === true) !== paused) patch.feedPaused = paused;
-    if (Object.keys(patch).length) await localSet(patch).catch(() => {});
+    if (Object.keys(patch).length) {
+      // The mirror write starts the rule update (storage.onChanged). When it
+      // fails (a full storage.local), the update runs from here: it reads
+      // `settings` itself, so the rules follow the new choice anyway (audit
+      // of 0.3.28, MEDIUM-05). localSet records the error for the popup.
+      const wrote = await localSet(patch).then(() => true, () => false);
+      if (!wrote) {
+        console.warn("adgecko: mirror sync failed, applying from settings:", Object.keys(patch).join(", "));
+        if ("generalEnabled" in patch || "generalAllowedOrigins" in patch) applyGeneralState();
+        if ("feedPaused" in patch) applyCachedFeed();
+      }
+    }
     const nextThreat = s.enabled && s.features.threatTier;
     if (nextThreat !== threatOn) {
       // One DNR queue section: a list swap running now finishes first (and
@@ -437,7 +448,17 @@ function feedDeps() {
     },
     getCache: async () => (await getKey(FC.CACHE_KEY)) || {},
     setCache: (cache) => localSet({ [FC.CACHE_KEY]: cache }),
-    getPaused: async () => (await getKey(FC.PAUSE_KEY)) === true,
+    // From `settings` (the source of the feedPaused mirror), so a failed
+    // mirror write cannot leave the feed in the old state (audit of 0.3.28,
+    // MEDIUM-05). Before the first migration the old key decides.
+    getPaused: async () => {
+      const set = await getKey("settings");
+      if (set && typeof set === "object") {
+        const s = FEAT.normalizeSettings(set);
+        return !(s.enabled && s.features.threatFeed);
+      }
+      return (await getKey(FC.PAUSE_KEY)) === true;
+    },
     // The packed snapshot is the packed threat set: not used with the threat
     // tier off (review 2026-11-16 WP-20).
     // Since 0.3.29 the snapshot file is not in the package while the feed is
