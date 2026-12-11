@@ -123,10 +123,32 @@ function installGeckoFxScripts(root, api, platform) {
 
   config = normalize(null);
 
-  // The host or one of its parent domains is in the list.
+  // Why an entry would cover many sites of different people, or null: a
+  // public suffix (co.uk, github.io, a.run.app) or the parent of a shared
+  // platform whose subdomains belong to others (googleusercontent.com,
+  // amazonaws.com). A single-service platform (live.com, github.com) is one
+  // owner and is not wide. Audit of 0.3.28, MEDIUM-03: an imported or chosen
+  // "github.io" allowed the scripts of every github.io site.
+  const wideMemo = new Map();
+  function wideReason(h) {
+    if (!h) return null;
+    if (wideMemo.has(h)) return wideMemo.get(h);
+    const P = root.GeckoPublicSuffix;
+    let why = null;
+    if (P && typeof P.isPublicSuffix === "function" && P.DATA) {
+      if (P.isPublicSuffix(h)) why = "a public suffix";
+      else if (P.DATA.platforms.includes(h) && !P.DATA.servicePlatforms.includes(h)) why = "a shared platform";
+    }
+    if (wideMemo.size > 4096) wideMemo.clear();
+    wideMemo.set(h, why);
+    return why;
+  }
+
+  // The host or one of its parent domains is in the list. A wide entry
+  // (wideReason) stands for that one host only, never for the sites under it.
   function listed(list, host) {
     if (!list || !list.length || !host) return false;
-    for (const e of list) if (host === e || host.endsWith("." + e)) return true;
+    for (const e of list) if (host === e || (host.endsWith("." + e) && !wideReason(e))) return true;
     return false;
   }
 
@@ -446,6 +468,9 @@ function installGeckoFxScripts(root, api, platform) {
       case "allow":
       case "block": {
         if (!target) throw new Error("no host");
+        // A bare public suffix serves no scripts of its own: a choice for it
+        // could only mean every site under it.
+        if (wideReason(target) === "a public suffix") throw new Error(target + " is a public suffix: choose the sites under it one by one");
         if (o.scope === "tab") {
           if (o.op !== "allow" || !Number.isInteger(o.tabId) || !topSite) throw new Error("tab allow needs a tab and a site");
           if (!temp.has(o.tabId)) temp.set(o.tabId, new Set());
@@ -542,7 +567,9 @@ function installGeckoFxScripts(root, api, platform) {
   // "§:example.com", "*.example.com", "https://www.example.com:8443/path" and
   // "example.com" all become the host and its subdomains (script control has
   // no rule per scheme or port). An entry that is not a web site (about:,
-  // file:, an add-on page, a name without a dot) is skipped. Your own choices
+  // file:, an add-on page, a name without a dot) is skipped, and so is a public
+  // suffix or a shared platform's parent (github.io, co.uk,
+  // googleusercontent.com): it would cover the sites of many owners. Your own choices
   // win over the file: a host you allow or block already keeps that choice.
   // The result names what was added, so the settings page can show it and
   // undo it ("undo-import").
@@ -573,6 +600,10 @@ function installGeckoFxScripts(root, api, platform) {
     if (!h || !looksLikeHost(h)) return { why: "not a website" };
     // The URL parser reads a number such as "11.4" as an IPv4 address: an address counts only when written out in full.
     if (/^\d+(\.\d+){3}$/.test(h) && !s.includes(h)) return { why: "not a website" };
+    // "github.io", "co.uk", "googleusercontent.com": every site under it
+    // belongs to someone else (audit of 0.3.28, MEDIUM-03).
+    const wide = wideReason(h);
+    if (wide) return { why: wide + ", which covers the sites of many owners: add those sites one by one" };
     return { host: h };
   }
 
