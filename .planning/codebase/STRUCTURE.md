@@ -116,7 +116,7 @@ Do not read the large JSON files in full. `general-network.json` has 5,168,730 b
 | Group | Content |
 |---|---|
 | Current user documents | `how-it-works.md`, `allow-a-page.md`, `permissions-and-privacy.md`, `threat-tier.md`, `credits.md` |
-| Current owner documents | `UPDATING-DEPENDENCIES.md`, `feed-setup.md`, `STORE-REVIEW-NOTES.md`, `youtube-expire-window.md`, `firefox.md` (the Firefox build: design, files, build, tests, signing) |
+| Current owner documents | `UPDATING-DEPENDENCIES.md`, `feed-setup.md`, `STORE-REVIEW-NOTES.md`, `youtube-expire-window.md`, `firefox.md` (the Firefox build: design, files, build, tests, signing), `chrome-firefox-split-review-2026-12.md` (review of the line between the two builds, 2026-12-10) |
 | `design/` | `DESIGN-RULES.md`, `README.md`, images, `rejected/`, `screenshots/`. Tests refer to it. |
 | `review-2026-11-16/` | Record of the 0.3.6 code review: `PLAN.md`, `RESULTS.md`, `findings.json`, `repros/`. |
 | `proposals/` | `kick-0.3.5-fixes.patch`: Kick corrections. The owner approved them on 2026-11-20, and they are applied to `src/kick.js`. The file stays as a record. `stand-ins.md`: the plan for fake replies (Part A, built) and stand-in files (Part B), with its patches. `stand-ins-measure-2026-12-02.md`: the results of `scripts/stand-in-probe.mjs` (PR 5). |

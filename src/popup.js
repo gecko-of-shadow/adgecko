@@ -56,7 +56,18 @@
   const SCOPE_FIX_STREAM = "Off here now: Adgecko's hiding helpers. The built-in ad blocking still runs.";
   const NOTE_FIX_NO = "Turned back on. If the site still breaks, use Allow this site.";
   const NOTE_FIX_NO_NEXT = "Turned back on. Still broken? Test with the ad lists off too.";
-  const NOTE_LISTS_NO = "Blocking is back on. The problem stayed with these filters off on this page, so they are likely not the cause. Frames from addresses outside {host} kept their own filters. To rule out Adgecko fully, turn it off in chrome://extensions and reload the page.";
+  // The Firefox build shows this same page (docs/firefox.md, section 1). There
+  // the add-ons page is about:addons, and the browser is not Chrome.
+  // UNVERIFIED in Firefox. Test: test/firefox-ui-words.test.js.
+  const IN_FIREFOX = (() => {
+    try {
+      return String(chrome.runtime.getURL("")).startsWith("moz-extension:");
+    } catch {
+      return false;
+    }
+  })();
+  const ADDONS_PAGE = IN_FIREFOX ? "about:addons" : "chrome://extensions";
+  const NOTE_LISTS_NO = "Blocking is back on. The problem stayed with these filters off on this page, so they are likely not the cause. Frames from addresses outside {host} kept their own filters. To rule out Adgecko fully, turn it off in {addons} and reload the page.";
   const FEED_STATE_KEY = "feedState";
   const FEED_PAUSE_KEY = "feedPaused";
 
@@ -99,6 +110,7 @@
   const undoFixButton = el("undo-fix");
   const reloadPage = el("reload-page");
   const openAllowDomain = el("open-allow-domain");
+  if (IN_FIREFOX && openAllowDomain) openAllowDomain.textContent = "Firefox blocked the page? Allow its domain";
   const fixScope = el("fix-scope");
   const fixLists = el("fix-lists");
   const popupCard = el("popup-card");
@@ -754,7 +766,7 @@
     await refreshInfo();
     const origin = currentOrigin();
     offerLists = saved && !lists && listsTestable(origin, pageHost());
-    if (lists) note = saved && changed ? NOTE_LISTS_NO.replace("{host}", host) : "";
+    if (lists) note = saved && changed ? NOTE_LISTS_NO.replace("{host}", host).replace("{addons}", ADDONS_PAGE) : "";
     else note = saved && changed ? (offerLists ? NOTE_FIX_NO_NEXT : NOTE_FIX_NO) : "";
     render();
     applyRules();

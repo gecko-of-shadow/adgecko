@@ -85,6 +85,9 @@ Deno.test("second test: the page guards stay installed whatever the switches say
   for (const [name, src] of [["clipboard", clipboardSource], ["popups", popupsSource]]) {
     assert(/read at use time/.test(src), name + ": the guard reads its flag at use time (its header says so)");
   }
-  assert(VERDICT.includes("likely not the cause") && VERDICT.includes("chrome://extensions"), "the verdict hedges and names the last step: " + VERDICT);
+  assert(VERDICT.includes("likely not the cause") && VERDICT.includes("turn it off in {addons}"), "the verdict hedges and names the last step: " + VERDICT);
+  // {addons} is chrome://extensions in the Chrome build (about:addons in the
+  // Firefox build, test/firefox-ui-words.test.js).
+  assert(popupSource.includes('IN_FIREFOX ? "about:addons" : "chrome://extensions"') && popupSource.includes('.replace("{addons}", ADDONS_PAGE)'), "the last step is the browser's add-ons page");
   assert(!/is not the cause|not Adgecko/i.test(VERDICT), "no claim that Adgecko is cleared");
 });
