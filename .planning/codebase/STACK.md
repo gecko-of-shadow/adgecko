@@ -83,7 +83,7 @@ Remote module: four test files import `jsr:@std/assert@1`. Deno must download it
 
 | Script | Runtime | Function | Network |
 |---|---|---|---|
-| `scripts/pack-filter-lists.py` | Python 3; starts Deno | Downloads the eight lists and the four lists read for URL rules only (`scripts/url-rule-sources.json`), packs the files in `src/rules/`, then runs `scripts/pack-url-rules.mjs` and the next three scripts. `--lists-from <folder>` reads each list from `<folder>/<list name>.txt` (a download made on another machine) and downloads nothing. Cache: `scripts/.list-cache/`. | Yes |
+| `scripts/pack-filter-lists.py` | Python 3; starts Deno | Downloads the nine lists and the four lists read for URL rules only (`scripts/url-rule-sources.json`), packs the files in `src/rules/`, then runs `scripts/pack-url-rules.mjs` and the next three scripts. `--lists-from <folder>` reads each list from `<folder>/<list name>.txt` (a download made on another machine) and downloads nothing. Cache: `scripts/.list-cache/`. | Yes |
 | `scripts/merge-dnr-rules.py` | Python 3 | Merges the stream-site allow rules, the list block rules and the URL rules into `src/rules/general-network.json`. `--reuse-blocks` takes the domain rules from the shipped file; `--no-url-rules` merges without URL rules. | No |
 | `scripts/pack-url-rules.mjs`, `scripts/lib/url-rules.mjs` | Deno | Builds the URL rules (`scripts/.dnr-cache/url-rules.json`, and `url_rules` in `meta.json`) from the list cache and the packed domain blocks. It stops when the rules are over the budget of `scripts/url-rule-sources.json`. | No |
 | `scripts/pack-cosmetic.mjs` | Deno | Builds `src/rules/cosmetic-rules.json` from the list cache. | No |
@@ -108,6 +108,7 @@ Remote module: four test files import `jsr:@std/assert@1`. Deno must download it
 | `scripts/chrome-smoke.mjs` | Node.js, Chrome for Testing | Smoke test of the unpacked extension in a headless browser, with a local server for every host. Not in CI. | No |
 | `scripts/chrome-live.mjs` | Node.js, Chrome for Testing | Run of the unpacked extension on live sites, next to a baseline browser. Not in CI. | Yes |
 | `scripts/walls-live-harness.js` | A Playwright session with a `page` object | Live survey for the wall remover: opens news sites with the packed blocks and the wall part of `src/cosmetic.js` copied into the pages, and reports walls, scroll locks and what the script changed. One function expression, read as text and evaluated by the caller. Not in CI. | No |
+| `scripts/chrome-storage-probe.mjs` | Node.js 22, Chrome for Testing | A measurement, not a check: where the build keeps its downloaded lists and how long a list refresh stops the open pages, for an older build and then the newer one on the same profile. Not in CI. | Yes |
 | `scripts/dnr-probe.mjs` | Node.js, Chrome for Testing | Asks the browser's own rule matcher which rule decides each request of `test/fixtures/dnr-corpus.json`. Not in CI. | Yes (the extension downloads the lists); no with `--wait-dynamic-ms 0` |
 | `scripts/stand-in-probe.mjs` | Node.js 22, Chrome for Testing | Measurement for Part B of `docs/proposals/stand-ins.md` (PR 5). Loads changed copies of the extension from the OS temp folder. Pure parts: `scripts/lib/stand-in-probe-core.mjs`. | No (local server only) |
 
@@ -124,7 +125,7 @@ Each script starts with a header that gives its purpose and its command line. Re
 | uBlock Origin scriptlets (GPLv3) | `src/vendor/ubo-youtube.js`, `ubo-youtube-isolated.js` | Tag 1.75.0, commit `21f0e686506bb21b514b451c8c6cb9bf8c82d232` | `src/vendor/ubo-youtube-meta.json`; the default tag in `scripts/sync-ubo-youtube.mjs` |
 | uAssets YouTube filters (GPLv3) | The two files above, `src/vendor/ubo-youtube.css`, `src/rules/ubo-youtube-network.json` | uAssets commit `1a9e21a6373694c338ffa34e66ec9d41ca0c5939`, generated 2026-12-02 | `src/vendor/ubo-youtube-meta.json` |
 | Public Suffix List subset (MPL 2.0) | `src/threat/psl.js` | List version `2026-12-01_11-48-35_UTC`, commit `5859c65f0bb9644f1e1c885281644491d08fd776`; 5,500 ICANN and 3,253 private suffixes; 120 hand-kept platform parents; 12 exact shared service hosts | Header of `src/threat/psl.js` |
-| Packed filter lists (data) | `src/rules/*.json` | Packed 2026-11-14T22:00:32Z; one SHA-256 for each of eight sources | `src/rules/meta.json`, `threat-meta.json`, `dnr-merge-meta.json` |
+| Packed filter lists (data) | `src/rules/*.json` | Packed 2026-12-08T20:45:07Z; one SHA-256 for each of nine sources | `src/rules/meta.json`, `threat-meta.json`, `dnr-merge-meta.json` |
 
 - The uBlock Origin port covers `www.youtube.com`, `m.youtube.com` and `youtube.com`. The meta file lists the ported filters, the skipped filters with a reason, and the local additions.
 - Licence files: `LICENSE` (the zip holds the copy `src/LICENSE.txt`), `src/LICENSE-EasyList.txt`, `src/rules/CREDIT-EasyList.txt`, `src/rules/LICENSES.md`, `src/vendor/LICENSE-uBlock.md`, `src/vendor/LICENSE-uBlock-GPLv3.txt`, `src/vendor/LICENSE-TwitchAdSolutions`.
@@ -138,7 +139,7 @@ Each script starts with a header that gives its purpose and its command line. Re
 | `.gitattributes` | `* text=auto eol=lf`. `*.png`, `*.ico` and `*.zip` are binary. |
 | `.gitignore` | `.DS_Store`, `Thumbs.db`, `*.zip`, the two packer caches, Python cache files, `.playwright-mcp/`, `_metadata/` (Chrome writes it when it loads the unpacked folder), `*.crx` (packed extension files). |
 | `scripts/vendor-pins.json`, `scripts/frozen-pins.json` | Pin records (section 7). |
-| `src/rules/never-block-captcha.json` | Source list of captcha host suffixes. Not in the zip. |
+| `src/rules/never-block-captcha.json` | Source list of captcha host suffixes and of essential hosts. Not in the zip. |
 | `src/feed/config.js`, `src/feed/keys.js` | Feed origin and public keys. Both are empty. |
 
 Run-time settings are not in a file. They are in `chrome.storage.local` (`ARCHITECTURE.md` section 9).

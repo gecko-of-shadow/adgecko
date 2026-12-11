@@ -20,6 +20,7 @@ import settingsSource from "../firefox/src/scripts-settings.js" with { type: "te
 import panelPage from "../firefox/src/scripts.html" with { type: "text" };
 import settingsPage from "../firefox/src/scripts-settings.html" with { type: "text" };
 import { firefoxManifest, firefoxVersion, PART_BYTES, plan, rulesetList, splitRules, workerImports } from "../scripts/build-firefox.mjs";
+import { pythonCommand } from "./fixtures/python-bin.mjs";
 
 function assert(c, l) { if (!c) throw new Error(l); }
 const M = firefoxManifest(chromeManifest, overlay, workerSource);
@@ -105,7 +106,7 @@ Deno.test("firefox build: the plan has every Chrome package file at the same pat
   const p = plan();
   const to = p.files.map((f) => f.to);
   assert(new Set(to).size === to.length, "no path two times");
-  const out = new Deno.Command("python3", { args: ["-I", "scripts/lib/package_files.py", "--root", "."], cwd: new URL("../", import.meta.url) }).outputSync();
+  const out = pythonCommand(["-I", "scripts/lib/package_files.py", "--root", "."], { cwd: new URL("../", import.meta.url) }).outputSync();
   const chromeFiles = new TextDecoder().decode(out.stdout).split(/\r?\n/).filter(Boolean);
   assert(chromeFiles.length > 50, "package list: " + chromeFiles.length);
   // A ruleset file over the size limit of addons.mozilla.org is in parts instead.

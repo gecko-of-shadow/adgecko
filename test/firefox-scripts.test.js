@@ -114,10 +114,15 @@ Deno.test("firefox scripts: strict blocks the site's own and inline scripts, kee
   assert(JSON.stringify(cspOf(r)) === JSON.stringify(["script-src 'none'"]), "policy header: " + JSON.stringify(cspOf(r)));
   const own = r.answer.responseHeaders.filter((h) => /^content-type$/i.test(h.name));
   assert(own.length === 1, "the response's own headers stay");
-  const fr = await w.respond({ url: "https://js.stripe.com/v3/elements-inner.html", type: "sub_frame", frameAncestors: [{ url: PAGE, frameId: 0 }], documentUrl: PAGE }, "");
+  const fr = await w.respond({ url: "https://js.stripe.com/v3/elements-inner.html", type: "sub_frame", frameId: 7, parentFrameId: 0, frameAncestors: [{ url: PAGE, frameId: 0 }], documentUrl: PAGE }, "");
   assert(cspOf(fr).length === 0, "an allowed service frame keeps its scripts");
-  const tabPage = { id: "@adgecko.test", url: PAGE, tab: { id: 1, url: PAGE } };
+  const tabPage = { id: "@adgecko.test", url: PAGE, tab: { id: 1, url: PAGE }, frameId: 0 };
   assert((await w.send({ source: "adgecko-fx", type: "scripts-noscript" }, tabPage)).scriptsOff === true, "fx/noscript.js shows <noscript>");
+  // Audit of 0.3.28, MEDIUM-04: only a document that got the policy header.
+  assert((await w.send({ source: "adgecko-fx", type: "scripts-noscript" }, { ...tabPage, frameId: 3 })).scriptsOff === false, "another frame got no header: no");
+  assert((await w.send({ source: "adgecko-fx", type: "scripts-noscript" }, { ...tabPage, url: PAGE + "?other" })).scriptsOff === false, "another document in the frame: no");
+  assert((await w.send({ source: "adgecko-fx", type: "scripts-noscript" }, { ...tabPage, url: PAGE + "#part" })).scriptsOff === true, "the same document with a #part: yes");
+  assert((await w.send({ source: "adgecko-fx", type: "scripts-noscript" }, { id: tabPage.id, url: PAGE, tab: tabPage.tab })).scriptsOff === false, "no frame id: no");
   const res = await w.send({ source: "adgecko-fx", type: "scripts-change", change: { op: "site-mode", site: "news.example", mode: "balanced" }, tabId: 1, url: PAGE }, PANEL);
   assert(res.ok && res.view.mode === "balanced" && res.view.siteMode === "balanced", JSON.stringify(res));
   await settle();
@@ -291,4 +296,22 @@ Deno.test("firefox scripts: a request before the settings are read waits for the
   const r = w.request(script("https://cdn.unknown-widgets.example/w.js"));
   assert(r && typeof r.then === "function", "a promise");
   assert(blocked(await r), "decided after the load");
+});
+
+// Audit of 0.3.28, MEDIUM-04: a page that never got the policy header (served
+// by a service worker from its cache, so webRequest saw no response; or
+// strict was chosen after it loaded) gets no <noscript> content: it could
+// hold scripts that would run there.
+Deno.test("firefox scripts: <noscript> is shown only in a document that got the policy header", async () => {
+  const w = await load({ v: 1, mode: "balanced" });
+  const tabPage = { id: "@adgecko.test", url: PAGE, tab: { id: 1, url: PAGE }, frameId: 0 };
+  assert(cspOf(await w.respond({ url: PAGE, type: "main_frame" }, "")).length === 0, "balanced: no header");
+  const res = await w.send({ source: "adgecko-fx", type: "scripts-change", change: { op: "default-mode", mode: "strict" } }, PANEL);
+  assert(res.ok, JSON.stringify(res));
+  await settle();
+  assert((await w.send({ source: "adgecko-fx", type: "scripts-noscript" }, tabPage)).scriptsOff === false, "strict now, but this document has no header: no");
+  assert(JSON.stringify(cspOf(await w.respond({ url: PAGE, type: "main_frame" }, ""))) === JSON.stringify(["script-src 'none'"]), "a reload gets the header");
+  assert((await w.send({ source: "adgecko-fx", type: "scripts-noscript" }, tabPage)).scriptsOff === true, "then yes");
+  w.scripts.onTabRemoved(1);
+  assert((await w.send({ source: "adgecko-fx", type: "scripts-noscript" }, tabPage)).scriptsOff === false, "a closed tab forgets it");
 });

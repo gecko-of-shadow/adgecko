@@ -85,7 +85,7 @@ A higher priority has precedence. Use a new id range only after you read this ta
 | 2,000,000 | allowAllRequests, allow | Stream-site allow rules | 1 to 3 | static `general` |
 | same as source | same as source | Copies of the bundled rules that are not list rules (`KEPT_RULE_ID_BASE`) | 800000 and up | dynamic |
 | 2,000,001 | block | `doubleclick.net` from YouTube initiators | 4 | static `general` |
-| 2,000,010 | block | Packed threat hosts, 80 hosts maximum for each rule | 1 to 199 | static `threat` |
+| 2,000,010 | block | Packed threat hosts, 80 hosts maximum for each rule | 1 to 326 | static `threat` |
 | 2,000,010 | block | Refreshed threat hosts | 600000 to 609999 | dynamic |
 | 2,000,010 | block | Signed-feed rules (dormant) | 700001 to 704500 | session |
 | 2,000,011 | block | uBlock Origin YouTube rules | 1 to 4 | static `ubo-youtube` |
@@ -171,7 +171,7 @@ The engine is `src/general/update.js` (`GeneralAdblockUpdate`, alias `GU`). It c
 4. `shouldRun` applies the throttle. A manual run always runs.
 5. The engine removes the data of retired lists.
 6. For each source in `SOURCES` that is due: download, then `parseEntriesFull()`, then `checkListChange()`. A rejected list keeps its last good copy.
-7. Storage: `listData:<name>` gets the parsed payload. `listState` gets the small metadata. The worker can also read a gzip-compressed copy under `listData:z:<name>`, but this build does not write it (section 9, "Packed list payloads").
+7. Storage: `listData:<name>` gets the parsed payload, in the list store (the IndexedDB database `adgecko-lists`, `src/general/list-store.js`, since 0.3.29; `chrome.storage.local` only when the database does not open). `listState` gets the small metadata. The worker can also read a gzip-compressed copy under `listData:z:<name>`, but this build does not write it (section 9, "Packed list payloads").
 8. If all `cosmetic: true` sources have a parsed copy: `mergeCosmetic()`, then `writeCosmetic()` writes the hide-rule keys.
 9. `swap()` runs in one `dnrExclusive` section. `crossListRules()` applies `$badfilter` cancels and unconditional exceptions across all lists. One `updateDynamicRules` call removes the `isOurRule` ids and adds the new rules and the kept rules.
 10. `applyThreatRules()` rebuilds the threat range in a second call.
@@ -203,7 +203,7 @@ All keys are in `chrome.storage.local`, but `tabSignals` is in `chrome.storage.s
 | `generalEnabled`, `generalAllowedOrigins` | Legacy mirrors (section 10). Their change starts `applyGeneralState()`. When `settings` exists, no code reads their values. | worker |
 | `threatAllowDomains` | The **Allow this domain** list. | settings page |
 | `listState` | Small run metadata: lists, times, counts, errors, threat state. | worker |
-| `listData:<list>` | Parsed payload of one list, plain. | worker |
+| `listData:<list>` | Parsed payload of one list, plain. Since 0.3.29 a key of the IndexedDB database `adgecko-lists` (`GeneralListStore`, `src/general/list-store.js`), not of `storage.local`. The worker starts the store at its start; the store moves what an older version left in `storage.local`, one list at a time, and removes it there. In `storage.local` only when the database does not open. Rule: nothing large in `storage.local`. Measured in Chromium: `CHANGELOG.md`, 0.3.29. | worker |
 | (Firefox build) | The Firefox build keeps `listData:<list>`, the hide-rule keys (all `cos` keys but `cosMeta`; `GeckoCosStore`) and its dynamic rules in an IndexedDB database of the background page, not in `storage.local` (`GeckoListStore`, `docs/firefox.md` section 4). Firefox sends each `storage.local` change to every document with a content script that listens; keep large values out of it. | worker |
 | `listData:z:<list>` | The same payload gzip-compressed as base64 text, `{ z: "gzip-b64", d }`. This build reads and removes it but does not write it. See "Packed list payloads" below. | worker (a later build) |
 | `generalListRefresh` | Old single key. The worker migrates it one time, then removes it. | worker |
@@ -292,6 +292,7 @@ Stream sites are Twitch, YouTube, Kick and their player and media hosts. The lis
 | The hide-rule parser keeps no rule for a stream host. | `src/general/cosmetic-parse.js` |
 | Static allow rules at 2,000,000, and dynamic copies after a list swap. The merger checks its host lists against `STREAM_SITES` (`check_stream_hosts`); four stream hosts have no static allow (`STREAM_SITES_NOT_ALLOWED`). | `scripts/merge-dnr-rules.py`, `src/general/update.js` |
 | Never-block hosts in the list tier (`NEVER_BLOCK_SUFFIXES`; one exception: `imasdk.googleapis.com`). | `src/general/update.js` |
+| Not stream hosts, same guard: the captcha host and the essential hosts (payment forms, sign-in pages, captcha widgets, code libraries; section 13). A list line for one of them, or for a host below it, makes no rule. | `src/rules/never-block-captcha.json`, `src/general/update.js`, `scripts/pack-filter-lists.py` |
 | One stream host is blocked: the extra tracker rule blocks the Twitch ad host `ads.twitch.tv`. The Twitch allow rule excludes it. | `scripts/merge-dnr-rules.py` (`EXTRA_TRACKER_DOMAINS`) |
 | No **Allow this site** rule and no allowed origin for a stream host. | `src/general-background.js`, `src/general-settings.js`, `src/settings/features.js` |
 | A threat rule can never name a stream host. | `src/threat/protected-hosts.js` |
@@ -344,7 +345,7 @@ A page with no content script gives no reply. The popup then shows its "open a n
 | Refreshed | dynamic rules | `applyThreatRules()` in `src/general/update.js` |
 | Signed feed (dormant) | session rules | `src/feed/compile.js` |
 
-- `THREAT_LISTS` names three of the eight sources: `urlhaus_hosts`, `ublock_badware`, `dandelion_antimalware`.
+- `THREAT_LISTS` (`src/threat/compile.js`) names four of the nine sources: `urlhaus_hosts`, `ublock_badware`, `dandelion_antimalware`, `hagezi_fake`.
 - Only whole-domain entries and navigation-scope entries become threat hosts. Popup-only filters become `main_frame`-only rules.
 - The threat tier is the feature `threatTier`. It is not a per-site feature.
 - The lists switch, **Allow this site** and a failed list swap do not remove threat rules. With the lists off, a refresh still rebuilds the threat range.
@@ -353,12 +354,14 @@ A page with no content script gives no reply. The popup then shows its "open a n
 `protectedReason(host)` in `src/threat/protected-hosts.js` returns a reason if a threat rule must not name the host:
 
 - The host is empty, not a plain host name, one label, or a non-public IPv4 address.
-- The host is equal to, below or a parent of a stream, Google API or captcha entry.
+- The host is equal to, below or a parent of a stream, Google API, captcha or essential entry.
 - The host is a public suffix, a shared platform or a parent of one (`src/threat/psl.js`).
 - The host is below a single-service platform (for example `www.facebook.com`) or is an exact shared service host (for example `raw.githubusercontent.com`).
 
 The same function checks the signed feed. `userDomainReason()` applies the public-suffix check to the **Allow this domain** input.
 The captcha list has one source: `src/rules/never-block-captcha.json`. The packer generates `src/general/never-block-captcha.js` from it.
+
+The same file has the essential hosts in the key `essential` (24 entries on 2026-12-08: payment forms, sign-in pages, captcha widgets, code libraries). The generated file gives them as `ESSENTIAL`. The list tier (`isNeverBlock`, `is_never_block`) and the threat tier (`protectedReason`) read them; the merger, the YouTube sync and `meta.json` do not. No DNR allow rule exists for them: the entry only stops a block rule. Each entry is an exact function host with a vendor page as its source, because the tracker hosts of the same companies (`r.stripe.com`, `t.paypal.com`) must stay blockable. `test/essential-never-block.test.js` holds the rules for an entry. The two entries of the group `libraries` (`cdn.jsdelivr.net`, `unpkg.com`) are shared hosts: the URL-rule converter keeps a block there when it names a path of its own (`namesOwnPath`, `isSharedHost` in `scripts/lib/url-rules.mjs` and `scripts/pack-url-rules.mjs`; 57 shipped rules on 2026-12-09), and drops a block of the host or of a folder. UNVERIFIED in Chrome. On 2026-12-08 no shipped rule named an entry, so the list changes no shipped rule.
 If the public-suffix data is not loaded, each threat host is rejected and no domain is accepted.
 
 The signed feed design, limits and switches are in `INTEGRATIONS.md`, section 4.
@@ -376,7 +379,7 @@ The signed feed design, limits and switches are in `INTEGRATIONS.md`, section 4.
 - The watchdog does not reload pages that cannot play (premieres, sign-in or age-check pages).
 - The static `ubo-youtube` ruleset and the two CSS files are part of the same layer. The master switch disables the ruleset. The scriptlets and the CSS files keep running.
 
-The Twitch script `src/vendor/vaft.user.js` is a byte-for-byte upstream copy. It has no flag port and no connection to other extension code. `src/twitch-vendor-prelude.js` runs right before it in the same manifest entry. It sets one option of the script in the page's `localStorage` (`twitchAdSolutions_updateCheck` = `false`), so the script does not send its update check. Since 0.3.16 it also holds the break pool: it replaces `window.Worker` with a subclass that, for the worker that the vendored script starts (a `blob:` text with `hookWorkerFetch`), puts the function `pool` in front of the worker text. `pool` replaces `fetch` in that worker, keeps 20 prepared stream sessions for the watched channel and answers the player's playlist requests from them during an ad break (`docs/how-it-works.md`, `docs/twitch-ad-breaks-2026-12.md`). The page part makes no global name and sends no request to the network (one synchronous read of the script's own `blob:` text); the worker part sends requests to Twitch only. Since 0.3.24 the worker part tells the page part, on a `BroadcastChannel` with a random name for each page, when a break that the pool covered ended; the page part then plays the video at 1.1x until the distance to the newest video from before the break is back, with an own `playbackRate` property on the video for that time, because Twitch's player sets any other speed back (`docs/twitch-ad-breaks-2026-12.md`, section 9). It is fail-open: on any error the player's own answer passes and the vendored script works alone. It has no flag port; the owner's test switch is the page's `localStorage` key `gk.twitch.breakPool` = `off`.
+The Twitch script `src/vendor/vaft.user.js` is a byte-for-byte upstream copy. It has no flag port and no connection to other extension code. `src/twitch-vendor-prelude.js` runs right before it in the same manifest entry. It sets one option of the script in the page's `localStorage` (`twitchAdSolutions_updateCheck` = `false`), so the script does not send its update check. Since 0.3.16 it also holds the break pool: it replaces `window.Worker` with a subclass that, for the worker that the vendored script starts (a `blob:` text with `hookWorkerFetch`), puts the function `pool` in front of the worker text. `pool` replaces `fetch` in that worker, keeps 20 prepared stream sessions for the watched channel and answers the player's playlist requests from them during an ad break (`docs/how-it-works.md`, `docs/twitch-ad-breaks-2026-12.md`). The page part makes no global name and sends no request to the network (one synchronous read of the script's own `blob:` text); the worker part sends requests to Twitch only. Since 0.3.24 the worker part tells the page part, on a `BroadcastChannel` with a random name for each page, when a break that the pool covered ended; the page part then plays the video at 1.1x until the distance to the newest video from before the break is back, with an own `playbackRate` property on the video for that time, because Twitch's player sets any other speed back (`docs/twitch-ad-breaks-2026-12.md`, section 9). It is fail-open: on any error the player's own answer passes and the vendored script works alone. It has no flag port and, since 0.3.29, no switch: the page's `localStorage` key `gk.twitch.breakPool` that turned it off until 0.3.28 could be written by any page script (audit of 0.3.28, MEDIUM-02). The page built-ins it needs (`XMLHttpRequest` and its methods, `Blob`, `URL.createObjectURL`, `URL.revokeObjectURL`, `setTimeout`, two string methods) are taken at document_start, and the `blob:` address of its worker copy is given back 10 s after the worker starts.
 
 ## 16. Error policy
 

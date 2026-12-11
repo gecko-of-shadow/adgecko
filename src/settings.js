@@ -400,6 +400,25 @@
     if (area !== "local") return;
     if (KEYS.some((k) => changes[k])) load();
   });
+  // The Firefox build shows this same page (docs/firefox.md, section 1): its
+  // notes name Firefox and about:addons there, not Chrome. Only notes that are
+  // plain text are changed. UNVERIFIED in Firefox.
+  // Test: test/firefox-ui-words.test.js.
+  const IN_FIREFOX = (() => {
+    try {
+      return String(chrome.runtime.getURL("")).startsWith("moz-extension:");
+    } catch {
+      return false;
+    }
+  })();
+  if (IN_FIREFOX && typeof document !== "undefined" && typeof document.querySelectorAll === "function") {
+    for (const p of document.querySelectorAll("p.note")) {
+      if (p.children && p.children.length) continue;
+      const text = String(p.textContent || "");
+      const next = text.replace(/chrome:\/\/extensions/g, "about:addons").replace("when Chrome shows a blocked page (\"blocked by an extension\")", "when Firefox shows a blocked or error page");
+      if (next !== text) p.textContent = next;
+    }
+  }
   // settings.html#allow (the popup's "Chrome says the page is blocked?"):
   // bring the Allow this domain box into view and put the cursor in it. Once,
   // after the first load: later loads come from storage writes and must not

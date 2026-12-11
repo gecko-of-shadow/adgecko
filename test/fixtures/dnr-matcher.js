@@ -27,16 +27,36 @@ export function urlFilterToRegExp(f) {
   let s = f;
   let prefix = "";
   let suffix = "";
-  if (s.startsWith("||")) { prefix = "^[a-z][a-z0-9+.-]*://(?:[^/?#]*\\.)?"; s = s.slice(2); }
+  // "||" anchors to the host: the label run may not cross "@", so a host
+  // named in the userinfo part never matches (audit 0.3.28 HIGH-02).
+  if (s.startsWith("||")) { prefix = "^[a-z][a-z0-9+.-]*://(?:[^/?#@]*\\.)?"; s = s.slice(2); }
   else if (s.startsWith("|")) { prefix = "^"; s = s.slice(1); }
   if (s.endsWith("|")) { suffix = "$"; s = s.slice(0, -1); }
   const body = s.split("").map((c) => (c === "*" ? ".*" : c === "^" ? "(?:[^a-zA-Z0-9_\\-.%]|$)" : c.replace(/[.+?${}()|[\]\\/]/g, "\\$&"))).join("");
   return new RegExp(prefix + body + suffix, "i");
 }
 
+// Rules are tested against the URL without its userinfo part, the same way
+// as firefox/src/engine.js (audit 0.3.28 HIGH-02). Chrome anchors "||" to the
+// real host, so a host named before "@" never matches there either.
+const USERINFO_RE = /^([a-z][a-z0-9+.-]*:\/\/)[^/?#@]*@/i;
+export function stripUserinfo(url) {
+  return typeof url === "string" && url.includes("@") ? url.replace(USERINFO_RE, "$1") : url;
+}
+
+// One compiled regex per filter string: the oracle runs millions of checks
+// in the list tests (audit 0.3.28 LOW-02).
+const compiled = new Map();
+function compiledRegex(key, make) {
+  let re = compiled.get(key);
+  if (!re) { re = make(); compiled.set(key, re); }
+  return re;
+}
+
 export function ruleMatches(rule, req) {
   const c = rule.condition || {};
-  const host = new URL(req.url).hostname;
+  const url = stripUserinfo(req.url);
+  const host = new URL(url).hostname;
   const type = req.type;
   if (c.requestDomains && !anyUnder(host, c.requestDomains)) return false;
   if (c.excludedRequestDomains && anyUnder(host, c.excludedRequestDomains)) return false;
@@ -51,8 +71,8 @@ export function ruleMatches(rule, req) {
   }
   if (c.requestMethods && !c.requestMethods.includes(req.method || "get")) return false;
   if (c.excludedRequestMethods && c.excludedRequestMethods.includes(req.method || "get")) return false;
-  if (c.regexFilter && !new RegExp(c.regexFilter).test(req.url)) return false;
-  if (c.urlFilter && !urlFilterToRegExp(c.urlFilter).test(req.url)) return false;
+  if (c.regexFilter && !compiledRegex("r:" + c.regexFilter, () => new RegExp(c.regexFilter)).test(url)) return false;
+  if (c.urlFilter && !compiledRegex("u:" + c.urlFilter, () => urlFilterToRegExp(c.urlFilter)).test(url)) return false;
   return true;
 }
 

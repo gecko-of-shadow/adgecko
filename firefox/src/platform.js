@@ -276,16 +276,18 @@ function installGeckoFxPlatform(root, api) {
     },
   };
 
-  // The rules of one ruleset: its file, or its parts in order.
+  // The rules of one ruleset: its file, or its parts in order. The parts are
+  // added to one array in place (concat made a new array of up to 19,000
+  // rules for each part: audit of 0.3.28, LOW-01).
   async function readRuleset(entry) {
     const paths = Array.isArray(entry.parts) && entry.parts.length ? entry.parts : [entry.path];
-    let out = [];
+    const out = [];
     for (const p of paths) {
       const res = await realFetch(api.runtime.getURL(p));
       if (!res.ok) throw new Error(p + ": HTTP " + res.status);
       const rules = await res.json();
       if (!Array.isArray(rules)) throw new Error(p + ": not a rule array");
-      out = out.concat(rules);
+      for (let i = 0; i < rules.length; i++) out.push(rules[i]);
     }
     return out;
   }
@@ -305,7 +307,23 @@ function installGeckoFxPlatform(root, api) {
     const entry = rulesets.find((r) => Array.isArray(r.parts) && r.parts.length && api.runtime.getURL(r.path) === url);
     if (!entry) return realFetch(input, init);
     const rules = await readRuleset(entry);
-    return new Response(JSON.stringify(rules), { status: 200, headers: { "Content-Type": "application/json" } });
+    // The worker reads it with json(): the parsed array is given back as it
+    // is, not written to text (7 MB) and parsed again (LOW-01). text(),
+    // arrayBuffer() and the rest still work, from the text, made when asked.
+    const response = new Response(null, { status: 200, headers: { "Content-Type": "application/json" } });
+    let text = null;
+    const body = () => (text === null ? (text = JSON.stringify(rules)) : text);
+    let used = false;
+    const once = () => { if (used) throw new TypeError("body already used"); used = true; };
+    Object.defineProperties(response, {
+      json: { value: async () => { once(); return rules; } },
+      text: { value: async () => { once(); return body(); } },
+      arrayBuffer: { value: async () => { once(); return new TextEncoder().encode(body()).buffer; } },
+      blob: { value: async () => { once(); return new Blob([body()], { type: "application/json" }); } },
+      bodyUsed: { get: () => used },
+      clone: { value: () => { throw new TypeError("not cloned: read it once"); } },
+    });
+    return response;
   }
   const rulesetOn = (r) => (Object.prototype.hasOwnProperty.call(rulesetState, r.id) ? rulesetState[r.id] === true : r.enabled !== false);
 
@@ -353,10 +371,21 @@ function installGeckoFxPlatform(root, api) {
     return undefined;
   }
 
+  // Returns false when the update leaves every rule as it was (the worker
+  // removes and adds the same rules again at each "apply": at a start, and
+  // each time the popup opens).
   function applyUpdate(map, opts) {
     const o = opts || {};
-    for (const id of Array.isArray(o.removeRuleIds) ? o.removeRuleIds : []) map.delete(id);
-    for (const r of Array.isArray(o.addRules) ? o.addRules : []) if (r && Number.isInteger(r.id)) map.set(r.id, r);
+    const remove = Array.isArray(o.removeRuleIds) ? o.removeRuleIds : [];
+    const add = (Array.isArray(o.addRules) ? o.addRules : []).filter((r) => r && Number.isInteger(r.id));
+    const text = (id) => (map.has(id) ? JSON.stringify(map.get(id)) : "");
+    const before = new Map();
+    for (const id of remove) if (!before.has(id)) before.set(id, text(id));
+    for (const r of add) if (!before.has(r.id)) before.set(r.id, text(r.id));
+    for (const id of remove) map.delete(id);
+    for (const r of add) map.set(r.id, r);
+    for (const [id, was] of before) if (text(id) !== was) return true;
+    return false;
   }
 
   const facade = {
@@ -365,7 +394,10 @@ function installGeckoFxPlatform(root, api) {
     },
     updateDynamicRules(opts, cb) {
       return answer(exclusive(async () => {
-        applyUpdate(dynamic, opts);
+        // Nothing changed: no new index and no write. Until 0.3.28 each
+        // open of the popup wrote all dynamic rules (megabytes) again,
+        // several times.
+        if (!applyUpdate(dynamic, opts)) return;
         const all = Array.from(dynamic.values());
         engine.setRules("dynamic", all);
         // The matcher has the rules now. A failed write only means that the
@@ -378,7 +410,7 @@ function installGeckoFxPlatform(root, api) {
     },
     updateSessionRules(opts, cb) {
       return answer(exclusive(async () => {
-        applyUpdate(session, opts);
+        if (!applyUpdate(session, opts)) return;
         const all = Array.from(session.values());
         engine.setRules("session", all);
         const area = sessionArea();
@@ -443,6 +475,14 @@ function installGeckoFxPlatform(root, api) {
       // A typed address or a bookmark has no initiator.
     } else {
       if (!initiator) initiator = E.hostOf(details.documentUrl);
+      // A frame with no address of its own (about:srcdoc, data:, blob:, also
+      // in a sandbox): the nearest document above it that has one. Until
+      // 0.3.28 such a request passed the lists and the script control.
+      // UNVERIFIED in Firefox: what originUrl and documentUrl hold there.
+      if (!initiator) {
+        const up = Array.isArray(details.frameAncestors) ? details.frameAncestors : [];
+        for (let i = 0; !initiator && i < up.length; i++) initiator = E.hostOf(up[i] && up[i].url);
+      }
       // A request that no web page sent (the browser itself): not ours to block.
       if (!initiator) return {};
     }
@@ -490,9 +530,13 @@ function installGeckoFxPlatform(root, api) {
       if (state.ready) return decide(details);
       // The background page has just started: hold the request until the
       // rules are loaded, for READY_WAIT_MS at most.
+      // After the limit the request went on: decide() must not run for it
+      // any more (it would count it, and tell the deciders of a block that
+      // never happened).
+      let over = false;
       return Promise.race([
-        ready.then(() => (state.ready ? decide(details) : {})),
-        new Promise((resolve) => setTimeout(() => resolve({}), READY_WAIT_MS)),
+        ready.then(() => (state.ready && !over ? decide(details) : {})),
+        new Promise((resolve) => setTimeout(() => { over = true; resolve({}); }, READY_WAIT_MS)),
       ]).catch(() => ({}));
     } catch (e) {
       noteError("request check", e);

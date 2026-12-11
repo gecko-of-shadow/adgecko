@@ -458,7 +458,7 @@
     if (st.status === "killed") return "Threat feed: switched off by its publisher (packed threat list still on).";
     const err = st.lastError ? " Last problem: " + st.lastError + "." : "";
     if (st.source === "snapshot") return "Threat feed: using the packed snapshot (" + (st.ruleCount || 0) + " rules)." + err;
-    if (st.source === "none") return "Threat feed: no valid feed file yet; the packed snapshot is not used because the threat tier is off." + err;
+    if (st.source === "none") return "Threat feed: no valid feed file yet; no packed snapshot is used (the threat tier is off, or this build has none)." + err;
     return "Threat feed: serial " + (st.appliedSerial || st.serial || 0) + ", " + (st.ruleCount || 0) + " rules." + err;
   }
 

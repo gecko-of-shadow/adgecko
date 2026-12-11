@@ -427,7 +427,10 @@ function installCosmeticHide(api) {
   // each storage.local change, with its values, to this script in every frame
   // of every tab (docs/firefox.md, section 4). There the small keys come from
   // storage.local and the hide-rule keys from the background page, by one
-  // message. No answer: the page gets the bundled generic sheet only.
+  // message. No answer, or an answer with no rules: the page gets the bundled
+  // generic sheet only. For that, cosMeta is taken out of the result: with
+  // it, applyState builds the page's sheet from the stored keys, and with
+  // none of them here that sheet is empty (0.3.25 to 0.3.28 hid nothing then).
   const FIREFOX_BUILD = (() => {
     try {
       return typeof chrome !== "undefined" && !!chrome.runtime && String(chrome.runtime.getURL("")).startsWith("moz-extension:");
@@ -442,14 +445,18 @@ function installCosmeticHide(api) {
       void chrome.runtime.lastError;
       const out = Object.assign({}, a || {});
       if (!big.length) return cb(out);
+      const done = (items) => {
+        if (items && typeof items === "object" && Object.keys(items).length) Object.assign(out, items);
+        else delete out.cosMeta;
+        cb(out);
+      };
       try {
         chrome.runtime.sendMessage({ source: "adgecko-fx", type: "cos", keys: big }, (r) => {
           void chrome.runtime.lastError;
-          if (r && r.ok && r.items && typeof r.items === "object") Object.assign(out, r.items);
-          cb(out);
+          done(r && r.ok ? r.items : null);
         });
       } catch {
-        cb(out);
+        done(null);
       }
       return undefined;
     });
@@ -1061,7 +1068,7 @@ function startAdblockWalls() {
     window,
     document,
   });
-  if (!top) return reportFrameWall(api, guard);
+  if (!top) return reportFrameWall(api, guard, F);
 
   let on = false;
   let last = 0;
@@ -1183,9 +1190,37 @@ function startAdblockWalls() {
 }
 
 // In a direct child frame: when the whole text of the frame is a wall text,
-// tell the top frame, one time. The switch is the top frame's: it ignores the
-// message while the feature is off for its site.
-function reportFrameWall(api, guard) {
+// tell the top frame, one time. The switch is the top frame's, and this frame
+// reads it too: while the feature is off for the top site (master switch,
+// the feature's switch, "Allow this site"), or the top site is not known, the
+// frame looks at nothing and sends nothing. Until 0.3.28 it sent the message
+// in every case, so a page could find the extension with a frame of its own,
+// also on an allowed site. Fail closed: no answer from storage, no message.
+function reportFrameWall(api, guard, F) {
+  let topHost = "";
+  try {
+    const list = location.ancestorOrigins;
+    const o = list && list.length ? String(list[list.length - 1]) : "";
+    if (/^https?:\/\//.test(o)) topHost = new URL(o).hostname.toLowerCase();
+  } catch {
+    topHost = "";
+  }
+  if (!topHost) return;
+  try {
+    chrome.storage.local.get(["settings", "siteOverrides"], (s) => {
+      void chrome.runtime.lastError;
+      try {
+        if (F.resolve(s && s.settings, s && s.siteOverrides, topHost).adblockWalls === true) watchFrameWall(api, guard);
+      } catch {
+        // stays silent
+      }
+    });
+  } catch {
+    // stays silent
+  }
+}
+
+function watchFrameWall(api, guard) {
   let sent = false;
   let tries = 0;
   const check = () => {

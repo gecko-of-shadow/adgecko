@@ -108,7 +108,7 @@ Deno.test("ordinary list tier: public suffixes and non-public IPs never become r
     "m = importlib.util.module_from_spec(s); s.loader.exec_module(m)",
     "print(json.dumps([m.looks_like_domain(h) for h in json.loads(sys.argv[1])]))",
   ].join("\n");
-  const out = await new Deno.Command("python3", { args: ["-B", "-c", script, JSON.stringify(hosts)], cwd: ROOT, stdout: "piped", stderr: "piped" }).output();
+  const out = await pythonCommand(["-B", "-c", script, JSON.stringify(hosts)], { cwd: ROOT, stdout: "piped", stderr: "piped" }).output();
   assert(out.code === 0, new TextDecoder().decode(out.stderr));
   const py = JSON.parse(new TextDecoder().decode(out.stdout));
   const js = hosts.map((h) => U.parseEntries("||" + h + "^").domains.length === 1);
@@ -127,7 +127,7 @@ Deno.test("psl.js: the generated data is small, MPL-attributed and names its PSL
   assert(!manifest.content_scripts.some((c) => (c.js || []).includes("src/threat/psl.js")), "psl.js must not be a content script");
   assert(/Mozilla Public License 2\.0/.test(pslSource) && /VERSION \d{4}-\d{2}-\d{2}/.test(pslSource), "attribution + version");
   const d = PS.DATA;
-  assert(d.generic.includes("co") && d.generic.includes("com") && !d.generic.includes("t"), "generic labels (popup guard data)");
+  assert(!("generic" in d), "no rule-of-thumb labels: the popup guard reads the explicit names (audit of 0.3.28, MEDIUM-01)");
   assert(d.suffixes.includes("co.uk") && !d.suffixes.includes("github.io") && d.privateSuffixes.includes("github.io") && d.privateSuffixes.includes("ru.com"), "ICANN and private parts");
   assert(PS.isIcannSuffix("co.uk") && !PS.isIcannSuffix("github.io") && PS.isPublicSuffix("github.io") && !PS.isPublicSuffix("web.de"), "ICANN vs public");
   assert(["github.io", "amazonaws.com", "blogspot.com", "pages.dev"].every((x) => d.platforms.includes(x)), "platform list");
@@ -197,10 +197,18 @@ Deno.test("feed-sign.mjs loads psl.js before protected-hosts.js (follow-up revie
 // survives poisoned built-ins.
 import popupsSource from "../src/guards/popups.js" with { type: "text" };
 import { unwrapMain } from "./fixtures/main-source.mjs";
+import { pythonCommand } from "./fixtures/python-bin.mjs";
 Deno.test("popup guard: registrable-domain same-site check, copy of psl.js data, poisoned built-ins, shadow-DOM clicks", () => {
   const m = /\/\*POPUP-PSL-START\*\/([\s\S]*?)\/\*POPUP-PSL-END\*\//.exec(popupsSource);
   const copy = JSON.parse(m[1]);
-  assert(JSON.stringify(copy) === JSON.stringify({ generic: PS.DATA.generic, wildcardTlds: PS.DATA.wildcardTlds, platforms: PS.DATA.platforms }), "popups.js copy differs from psl.js (re-run scripts/build-psl-subset.mjs)");
+  // The same sets as psl.js (re-run scripts/build-psl-subset.mjs when this fails).
+  const d = PS.DATA;
+  const expand = (list, deep) => list.concat(Object.entries(deep).flatMap(([p, ls]) => ls.split(" ").map((l) => l + "." + p))).sort();
+  const fromLine = (line) => line.split(";").flatMap((g) => { const [p, ls] = g.split(":"); return ls.split(" ").map((l) => l + "." + p); }).sort();
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  assert(same(fromLine(copy.icann), expand(d.suffixes, d.icannDeep)), "popups.js ICANN names differ from psl.js");
+  assert(same(fromLine(copy.priv), expand(d.privateSuffixes, d.privateDeep)), "popups.js PRIVATE names differ from psl.js");
+  for (const k of ["wildcardTlds", "wildcardBases", "icannExceptions", "privateWildcardBases", "platforms"]) assert(same(copy[k], d[k]), "popups.js " + k + " differs from psl.js");
   const g = {};
   new Function(`${unwrapMain(popupsSource)}\nreturn installPopupGuard;`)()(g);
   const loc = (h) => ({ href: "https://" + h + "/", hostname: h });

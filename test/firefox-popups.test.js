@@ -51,7 +51,7 @@ async function popup(w, url, o = {}) {
   const details = { url, type: "main_frame", tabId: id, frameId: 0, requestId: "r" + id };
   if (o.originUrl !== null) details.originUrl = o.originUrl || PAGE;
   const answer = await w.request(details);
-  await settle(30);
+  await w.idle();
   return { id, answer };
 }
 // What firefox/src/gestures.js sends for a click in tab 1.
@@ -75,7 +75,7 @@ Deno.test("firefox popups: the empty tab of a pop-up that the lists block is clo
   assert(blocked(typed.answer) && !closed(w, typed), "a typed address: blocked, the tab stays");
   // And in a tab that is not new: an ordinary link to it.
   const r = await w.request({ url: "https://landing.example/win", type: "main_frame", tabId: 1, frameId: 0, originUrl: PAGE, requestId: "old" });
-  await settle(30);
+  await w.idle();
   assert(blocked(r) && !w.closedTabs.includes(1), "the page's own tab is never closed");
 });
 
@@ -85,12 +85,12 @@ Deno.test("firefox popups: a pop-up that is redirected to a blocked page is clos
   assert(!blocked(p.answer) && !closed(w, p), "the first address is an ordinary one");
   // The server redirects: the same request, the next address.
   const hop = await w.request({ url: "https://landing.example/win", type: "main_frame", tabId: p.id, frameId: 0, originUrl: PAGE, requestId: "r" + p.id });
-  await settle(30);
+  await w.idle();
   assert(blocked(hop) && closed(w, p), "the redirect of a still empty tab: closed");
   // Another new tab loads a page; that page then goes to a blocked address.
   const q = await popup(w, "https://blog.example/post");
   const next = await w.request({ url: "https://landing.example/win", type: "main_frame", tabId: q.id, frameId: 0, originUrl: "https://blog.example/post", requestId: "second" });
-  await settle(30);
+  await w.idle();
   assert(blocked(next) && !closed(w, q), "a tab that shows a page keeps it");
 });
 
@@ -238,12 +238,12 @@ Deno.test("firefox popups: where the blocker is off, a new tab is not held back 
 Deno.test("firefox popups: the settings count from the moment they change", async () => {
   const w = await world();
   await w.api.storage.local.set({ siteOverrides: { "news.example": { features: { guardPopups: false } } } });
-  await settle(30);
+  await w.idle();
   await gesture(w, "plain");
   const p = await popup(w, "https://casino.example/welcome");
   assert(!blocked(p.answer) && !closed(w, p), "allowed after the change");
   await w.api.storage.local.set({ siteOverrides: {} });
-  await settle(30);
+  await w.idle();
   await gesture(w, "plain");
   const q = await popup(w, "https://casino.example/welcome");
   assert(blocked(q.answer) && closed(w, q), "blocked again");
@@ -262,7 +262,7 @@ Deno.test("firefox popups: a pop-up window is found by the page that opened it, 
   await solo.platform.facade.updateDynamicRules({ addRules: RULES });
   solo.openTab({ id: 50, windowId: 9 });
   const r = await solo.request({ url: "https://landing.example/win", type: "main_frame", tabId: 50, frameId: 0, originUrl: PAGE, requestId: "solo" });
-  await settle(30);
+  await solo.idle();
   assert(blocked(r) && solo.closedTabs.length === 0, "the last tab of the last window stays");
 });
 
@@ -272,7 +272,7 @@ Deno.test("firefox popups: a click in the new tab makes it the person's own; a c
   w.openTab({ id, openerTabId: 1 });
   await gesture(w, "control", [], { tabId: id, tabUrl: "about:blank", url: "about:blank" });
   const r = await w.request({ url: "https://landing.example/win", type: "main_frame", tabId: id, frameId: 0, originUrl: PAGE, requestId: "own" });
-  await settle(30);
+  await w.idle();
   assert(blocked(r) && !w.closedTabs.includes(id), "after a click inside it, the tab is not a fresh pop-up");
   w.openTab({ id: 301, openerTabId: 1 });
   w.removeTab(301);

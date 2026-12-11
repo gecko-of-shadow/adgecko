@@ -20,8 +20,11 @@
 // Order of a decision (the first that matches wins):
 //   1. the filter lists (firefox/src/platform.js asks them first; an allow
 //      here never lifts a list block);
-//   2. the user's block (this site, then everywhere);
-//   3. the user's allow (this site, this tab, everywhere);
+//   2. the user's choice for this site (block, then allow), then for this
+//      tab (allow);
+//   3. the user's choice for everywhere (block, then allow). The nearer
+//      choice wins: "Allow" on one site works for a host that is blocked
+//      everywhere, and a block on one site for a host allowed everywhere;
 //   4. own site and same owner (balanced only; a frame of the same site
 //      always loads);
 //   5. the known services (firefox/rules/script-allow.json, HTTPS only);
@@ -64,6 +67,13 @@ function installGeckoFxScripts(root, api, platform) {
   const temp = new Map(); // tabId -> Set("<top site> <site>")
   const tabs = new Map(); // tabId -> { top, items: Map }
 
+  // "moz-extension://<uuid>", from the address of a file of this add-on.
+  const ownOrigin = (() => {
+    try {
+      const m = /^[a-z-]+:\/\/[^/]+/.exec(String(api.runtime.getURL("")));
+      return m ? m[0] : "";
+    } catch { return ""; }
+  })();
   const site = (host) => (platform && typeof platform.site === "function" ? platform.site(host) : String(host || "").split(".").slice(-2).join("."));
 
   function noteError(where, e) {
@@ -113,10 +123,32 @@ function installGeckoFxScripts(root, api, platform) {
 
   config = normalize(null);
 
-  // The host or one of its parent domains is in the list.
+  // Why an entry would cover many sites of different people, or null: a
+  // public suffix (co.uk, github.io, a.run.app) or the parent of a shared
+  // platform whose subdomains belong to others (googleusercontent.com,
+  // amazonaws.com). A single-service platform (live.com, github.com) is one
+  // owner and is not wide. Audit of 0.3.28, MEDIUM-03: an imported or chosen
+  // "github.io" allowed the scripts of every github.io site.
+  const wideMemo = new Map();
+  function wideReason(h) {
+    if (!h) return null;
+    if (wideMemo.has(h)) return wideMemo.get(h);
+    const P = root.GeckoPublicSuffix;
+    let why = null;
+    if (P && typeof P.isPublicSuffix === "function" && P.DATA) {
+      if (P.isPublicSuffix(h)) why = "a public suffix";
+      else if (P.DATA.platforms.includes(h) && !P.DATA.servicePlatforms.includes(h)) why = "a shared platform";
+    }
+    if (wideMemo.size > 4096) wideMemo.clear();
+    wideMemo.set(h, why);
+    return why;
+  }
+
+  // The host or one of its parent domains is in the list. A wide entry
+  // (wideReason) stands for that one host only, never for the sites under it.
   function listed(list, host) {
     if (!list || !list.length || !host) return false;
-    for (const e of list) if (host === e || host.endsWith("." + e)) return true;
+    for (const e of list) if (host === e || (host.endsWith("." + e) && !wideReason(e))) return true;
     return false;
   }
 
@@ -208,11 +240,14 @@ function installGeckoFxScripts(root, api, platform) {
     const reqSite = site(q.host);
     const docSite = site(q.doc || q.top);
     const rules = config.sites[topSite] || {};
+    // The nearer choice first: this site, this tab, then everywhere. (Until
+    // 0.3.28 a block everywhere came before an allow for the site or the tab,
+    // so the panel's Allow buttons did nothing on such a row.)
     if (listed(rules.block, q.host)) return { block: true, reason: "your-block" };
-    if (listed(config.blockEverywhere, q.host)) return { block: true, reason: "your-block" };
     if (listed(rules.allow, q.host)) return { block: false, reason: "rule" };
     const t = temp.get(q.tabId);
     if (t && t.has(topSite + " " + reqSite)) return { block: false, reason: "tab" };
+    if (listed(config.blockEverywhere, q.host)) return { block: true, reason: "your-block" };
     if (listed(config.allowEverywhere, q.host)) return { block: false, reason: "everywhere" };
     const own = reqSite === docSite;
     if (own && q.type === "sub_frame") return { block: false, reason: "own" };
@@ -230,7 +265,11 @@ function installGeckoFxScripts(root, api, platform) {
   function where(details) {
     const up = Array.isArray(details.frameAncestors) ? details.frameAncestors : [];
     const topUrl = up.length && up[up.length - 1] && up[up.length - 1].url ? up[up.length - 1].url : details.documentUrl;
-    return { top: E.hostOf(topUrl), doc: E.hostOf(details.documentUrl || details.originUrl) };
+    let doc = E.hostOf(details.documentUrl) || E.hostOf(details.originUrl);
+    // A document with no address of its own (about:srcdoc, data:, blob:): the
+    // nearest document above it that has one.
+    for (let i = 0; !doc && i < up.length; i++) doc = E.hostOf(up[i] && up[i].url);
+    return { top: E.hostOf(topUrl) || doc, doc };
   }
 
   // ---- the log of each tab, for the panel ----------------------------------
@@ -285,14 +324,31 @@ function installGeckoFxScripts(root, api, platform) {
 
   // ---- the request hooks --------------------------------------------------------
 
+  // The answer of work() once the settings are read, or `late` after
+  // READY_WAIT_MS. After the limit the request went on without us, so work()
+  // does not run at all then (it would count and log a block that never was).
+  function afterReady(work, late) {
+    if (state.ready) return work();
+    let over = false;
+    return Promise.race([
+      ready.then(() => (over ? late : work())),
+      new Promise((resolve) => setTimeout(() => { over = true; resolve(late); }, READY_WAIT_MS)),
+    ]).catch(() => late);
+  }
+
   // Called by firefox/src/platform.js for each request after the filter lists.
   // info.listBlocked: the lists cancel it already (logged only).
   function onRequest(details, info) {
     const type = details.type;
     if (type === "main_frame") {
       if (Number.isInteger(details.tabId) && details.tabId >= 0) {
-        tabs.delete(details.tabId);
-        tabLog(details.tabId, E.hostOf(details.url));
+        const id = details.tabId;
+        tabs.delete(id);
+        tabLog(id, E.hostOf(details.url));
+        // The button of a new page: "active" on a controlled site, also when
+        // nothing is blocked there (it stayed grey until the first item).
+        if (state.ready) showButton(id);
+        else ready.then(() => showButton(id));
       }
       return undefined;
     }
@@ -317,40 +373,54 @@ function installGeckoFxScripts(root, api, platform) {
         return undefined;
       }
     };
-    if (state.ready) return run();
-    return Promise.race([
-      ready.then(run),
-      new Promise((resolve) => setTimeout(() => resolve(undefined), READY_WAIT_MS)),
-    ]).catch(() => undefined);
+    return afterReady(run, undefined);
   }
 
   // Strict mode: the inline scripts of a document that is not allowed are
   // stopped by a Content-Security-Policy header. Firefox applies every CSP
   // header of a response, so the site's own policy stays as it is.
-  function documentBlocked(details) {
+  // Returns null (no policy) or { top, host, reason }.
+  function documentVerdict(details) {
     const host = E.hostOf(details.url);
-    if (!host) return false;
-    let top;
-    let doc;
-    if (details.type === "main_frame") { top = host; doc = host; }
-    else {
-      const w = where(details);
-      top = w.top;
-      doc = w.doc;
-    }
-    if (!top || !controlled(top, host)) return false;
-    if (modeFor(site(top)) !== "strict") return false;
+    if (!host) return null;
+    const top = details.type === "main_frame" ? host : where(details).top;
+    if (!top || !controlled(top, host)) return null;
+    if (modeFor(site(top)) !== "strict") return null;
     // The document's own scripts are judged as one of its scripts.
     const v = judge({ url: details.url, host, type: "script", doc: host, top, tabId: details.tabId });
-    return v.block;
+    return v.block ? { top, host, reason: v.reason } : null;
   }
+  const documentBlocked = (details) => !!documentVerdict(details);
+
+  // The documents that got the policy header: "<tabId>:<frameId>" -> the
+  // document's address without its #part. fx/noscript.js shows <noscript>
+  // only in such a document (audit of 0.3.28, MEDIUM-04): a page that a
+  // service worker served from its cache, or that loaded while the background
+  // page was still starting, never got the header, and its <noscript> content
+  // could hold scripts that would run. A new response in the frame takes the
+  // old entry away before anything else.
+  const CSP_SENT_MAX = 2000;
+  const cspSent = new Map();
+  const frameKey = (tabId, frameId) => (Number.isInteger(tabId) && Number.isInteger(frameId) ? tabId + ":" + frameId : "");
+  const docAddress = (url) => String(url || "").split("#")[0];
 
   function onHeadersReceived(details) {
     if (!details || (details.type !== "main_frame" && details.type !== "sub_frame")) return undefined;
+    const key = frameKey(details.tabId, details.frameId);
+    if (key) cspSent.delete(key);
     const go = () => {
       try {
-        if (!documentBlocked(details)) return undefined;
+        const v = documentVerdict(details);
+        if (!v) return undefined;
+        if (key) {
+          if (cspSent.size >= CSP_SENT_MAX) cspSent.delete(cspSent.keys().next().value);
+          cspSent.set(key, docAddress(details.url));
+        }
         state.csp++;
+        // One item for the document's own (inline) scripts, so the button and
+        // the panel show that something is blocked on a page with no script
+        // files, and the panel has a row to allow it from.
+        note(details.tabId, v.top, { type: "inline", host: v.host, doc: v.host, block: true, reason: v.reason });
         const headers = Array.isArray(details.responseHeaders) ? details.responseHeaders.slice() : [];
         headers.push({ name: "Content-Security-Policy", value: CSP_VALUE });
         return { responseHeaders: headers };
@@ -359,11 +429,7 @@ function installGeckoFxScripts(root, api, platform) {
         return undefined;
       }
     };
-    if (state.ready) return go();
-    return Promise.race([
-      ready.then(go),
-      new Promise((resolve) => setTimeout(() => resolve(undefined), READY_WAIT_MS)),
-    ]).catch(() => undefined);
+    return afterReady(go, undefined);
   }
 
   // ---- changes --------------------------------------------------------------
@@ -396,7 +462,9 @@ function installGeckoFxScripts(root, api, platform) {
     if (!Object.keys(e).length) delete config.sites[topSite];
   }
 
-  const without = (list, h) => (Array.isArray(list) ? list.filter((x) => x !== h) : []);
+  // The list without the site and without each host of it (an imported entry
+  // can be one host, bad.example.com, where the panel names example.com).
+  const without = (list, h) => (Array.isArray(list) ? list.filter((x) => x !== h && !x.endsWith("." + h)) : []);
 
   // One change from the panel or the settings page. Returns the new config.
   async function change(op) {
@@ -418,6 +486,9 @@ function installGeckoFxScripts(root, api, platform) {
       case "allow":
       case "block": {
         if (!target) throw new Error("no host");
+        // A bare public suffix serves no scripts of its own: a choice for it
+        // could only mean every site under it.
+        if (wideReason(target) === "a public suffix") throw new Error(target + " is a public suffix: choose the sites under it one by one");
         if (o.scope === "tab") {
           if (o.op !== "allow" || !Number.isInteger(o.tabId) || !topSite) throw new Error("tab allow needs a tab and a site");
           if (!temp.has(o.tabId)) temp.set(o.tabId, new Set());
@@ -441,12 +512,16 @@ function installGeckoFxScripts(root, api, platform) {
         break;
       }
       case "forget": {
-        // Every entry for the host, its site, a parent or a child of it: an
-        // imported entry can be a host (ajax.googleapis.com) where the panel
-        // names the site (googleapis.com).
+        // Every entry for the host, a parent or a child of it: an imported
+        // entry can be a host (ajax.googleapis.com) where the panel names the
+        // site (googleapis.com). Never another host of the same site: until
+        // 0.3.28 "Remove" on static.example.com also took cdn.example.com and
+        // ads.example.com away, from both lists. exact (the settings page,
+        // which shows each entry): that one entry only.
         const h = cleanHost(o.host);
         if (!h) throw new Error("no host");
-        const keep = (list) => (Array.isArray(list) ? list.filter((e) => !(e === h || e === target || h.endsWith("." + e) || e.endsWith("." + h) || e.endsWith("." + target))) : []);
+        const hit = o.exact === true ? (e) => e === h : (e) => e === h || h.endsWith("." + e) || e.endsWith("." + h);
+        const keep = (list) => (Array.isArray(list) ? list.filter((e) => !hit(e)) : []);
         if (topSite && config.sites[topSite]) {
           const e = config.sites[topSite];
           e.allow = keep(e.allow);
@@ -510,7 +585,9 @@ function installGeckoFxScripts(root, api, platform) {
   // "§:example.com", "*.example.com", "https://www.example.com:8443/path" and
   // "example.com" all become the host and its subdomains (script control has
   // no rule per scheme or port). An entry that is not a web site (about:,
-  // file:, an add-on page, a name without a dot) is skipped. Your own choices
+  // file:, an add-on page, a name without a dot) is skipped, and so is a public
+  // suffix or a shared platform's parent (github.io, co.uk,
+  // googleusercontent.com): it would cover the sites of many owners. Your own choices
   // win over the file: a host you allow or block already keeps that choice.
   // The result names what was added, so the settings page can show it and
   // undo it ("undo-import").
@@ -541,6 +618,10 @@ function installGeckoFxScripts(root, api, platform) {
     if (!h || !looksLikeHost(h)) return { why: "not a website" };
     // The URL parser reads a number such as "11.4" as an IPv4 address: an address counts only when written out in full.
     if (/^\d+(\.\d+){3}$/.test(h) && !s.includes(h)) return { why: "not a website" };
+    // "github.io", "co.uk", "googleusercontent.com": every site under it
+    // belongs to someone else (audit of 0.3.28, MEDIUM-03).
+    const wide = wideReason(h);
+    if (wide) return { why: wide + ", which covers the sites of many owners: add those sites one by one" };
     return { host: h };
   }
 
@@ -716,22 +797,29 @@ function installGeckoFxScripts(root, api, platform) {
     if (!msg || msg.source !== "adgecko-fx" || typeof msg.type !== "string" || !msg.type.startsWith("scripts-")) return undefined;
     if (sender && sender.id && api.runtime.id && sender.id !== api.runtime.id) return undefined;
     const fromPage = !!(sender && sender.tab && typeof sender.url === "string" && !sender.url.startsWith("moz-extension:"));
+    // The rest is for the pages of this add-on only. Fail closed: a sender
+    // whose address is missing or is not under this add-on's own origin gets
+    // no answer.
+    const fromOwnPage = !!(ownOrigin && sender && typeof sender.url === "string" && sender.url.startsWith(ownOrigin + "/"));
     if (msg.type === "scripts-noscript") {
-      // fx/noscript.js asks for its own document only.
+      // fx/noscript.js asks for its own document only. Yes only when this
+      // document got the policy header (cspSent) and is still blocked now.
       if (!fromPage) return undefined;
       ready.then(() => {
         let off = false;
         try {
+          const key = frameKey(sender.tab.id, sender.frameId);
           const top = E.hostOf(sender.tab.url);
           const host = E.hostOf(sender.url);
-          off = !!(top && host && controlled(top, host) && modeFor(site(top)) === "strict" &&
+          off = !!(key && cspSent.get(key) === docAddress(sender.url) &&
+            top && host && controlled(top, host) && modeFor(site(top)) === "strict" &&
             judge({ url: sender.url, host, type: "script", doc: host, top, tabId: sender.tab.id }).block);
         } catch { off = false; }
         sendResponse({ scriptsOff: off });
       });
       return true;
     }
-    if (fromPage) return undefined; // the rest is for the pages of this add-on
+    if (fromPage || !fromOwnPage) return undefined;
     if (msg.type === "scripts-view") {
       ready.then(() => sendResponse(view(msg.tabId, msg.url)));
       return true;
@@ -752,6 +840,7 @@ function installGeckoFxScripts(root, api, platform) {
 
   function onTabRemoved(tabId) {
     tabs.delete(tabId);
+    for (const k of Array.from(cspSent.keys())) if (k.startsWith(tabId + ":")) cspSent.delete(k);
     if (temp.delete(tabId)) saveTemp();
   }
 

@@ -4,6 +4,95 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## 0.3.29 (2026-12-11)
+
+Fixes after an outside review of 0.3.27 (the owner pasted it on 2026-12-09), and the three follow-ups that the owner approved the same day: the Chrome extension keeps its downloaded lists in a database, the unused threat snapshot leaves the package, and the essential hosts (a draft since 2026-12-08) are in. Each claim of the review was first reproduced as a failing test against the code; all nine reproduced. Most of the fixes are in the Firefox build.
+
+The same release takes the findings of a second outside review, of 0.3.28 (the owner uploaded it on 2026-12-11 and asked for all of them in one release): 2 high, 5 medium and 5 low. Each claim was checked against the code first; the parts the review got wrong are named below and were not changed.
+
+Checked: the Deno suite, the release gate and the privacy check. Measured in Chromium 158 in the cloud test machine (not the owner's Chrome): the list store, see below. UNVERIFIED: a real Firefox and the owner's Chrome (the other tests use models of the browsers), and the test suite on Windows (it ran on Linux only).
+
+### Fixed: the review of 0.3.28
+
+- **Same site on a shared cloud shard (high; Chrome and Firefox).** Two services on one shard of a cloud (`svc1.a.run.app` and `svc2.a.run.app`; also Google App Engine regions, DigitalOcean Spaces, Amazon EC2 names, Firebase App Hosting, API Gateway, Azure containers) counted as one site, because the wildcard rules of the public suffix list for those shards (`*.a.run.app`) were not read. Each service is now a site of its own: for third-party rules, for the script control of the Firefox build and for the pop-up guard. Not taken from the review: "no site" for a bare suffix. The callers compare sites, and two unrelated suffixes would then be one site; a bare suffix stays its own site.
+- **The pop-up guard's site table (medium).** The guard in the page carried a short copy of the suffix list, checked in alphabetical order: `onedrive.live.com` counted as `live.com`, and S3 buckets, `eu.org`, `uk.com`, `tokyo.jp` and names like `shop.io` were cut wrong. It now carries the full suffix data in a compact form and judges exactly like the worker (compared on 26,549 names: no difference). The file grows from 18 KB to 99 KB; reading the data the first time takes about 0.2 ms.
+- **A user name in an address (high; Firefox only).** `https://allowed.example@ads.example/x.js` matched an allow rule for `allowed.example`, and that allow won over the block of the ad host. The matcher now tests the address without its user name. Chrome was not affected.
+- **Twitch page switch (medium).** The page's `localStorage` key `gk.twitch.breakPool` = `off` (a test switch since 0.3.16) turned the break pool off, and any script of Twitch's page could write it. The switch is gone; the prelude reads nothing from the page's storage. The page functions that the worker hook needs (`XMLHttpRequest`, `Blob`, `URL.createObjectURL` and others) are taken before Twitch's scripts run, and the address of the pool's worker copy is given back 10 s after the worker starts. The `[Adgecko]` lines in the console stay on purpose: the owner's field reports are read from them, and the vendored script beside them logs too. Not changed, because the review got them wrong: a "1 s timer in every frame" (the catch-up timer starts only in the frame that makes the player's worker), and hiding the hook from `toString` (the vendored script wraps `Worker` again after ours).
+- **Twitch pool for viewers without ads (low).** With Turbo or a subscription, Twitch's own token says `hide_ads`; the pool still prepared 20 sessions, about 60 requests every 8 minutes. It now prepares none, until an ad comes on that channel anyway. Only those two fields of the token are read, in the worker.
+- **Firefox script control and public suffixes (medium).** A NoScript import or a choice of `github.io`, `co.uk` or `googleusercontent.com` allowed (or blocked) the scripts of every site under it. The import now skips such entries and names why, a choice for a bare public suffix is refused, and such an entry saved before stands for that one host only. A single-service platform such as `live.com` (in NoScript's own defaults) works as before.
+- **Firefox `<noscript>` in strict mode (medium).** The background page said yes from the mode alone, also for a page that never got the header that stops its scripts (a page that a service worker served from its cache, or strict chosen after the page loaded); scripts in the `<noscript>` content could then run. It now says yes only for the frame and document that got the header, and the content script takes out script elements, event attributes (`onerror`) and `javascript:` addresses before it moves the content in. XHTML pages are left alone.
+- **Chrome storage (medium).** The review read 0.3.28, where the lists still filled `storage.local`; this release moves them to a database (below). What was left: when the write of the settings' mirror keys failed (a full storage), the rule update waited until the next apply. The worker now starts it itself, from the settings, and logs the failure; the threat feed's pause also follows the settings. The review's "write errors are dropped silently" was wrong: each write error was already logged and shown in the popup. Packed (gzip) list writes stay off (the owner's choice of 2026-12-11: with the lists in the database there is little left to compress).
+- **Firefox list loading (low).** The cut general ruleset was joined part by part into new arrays, and handed to the worker as 7 MB of text that the worker parsed again. Now one array, handed over as it is.
+- **Documents (low).** `README.md` and `docs/permissions-and-privacy.md` said eight lists (nine since 0.3.21); `docs/firefox.md` and `docs/credits.md` said the Firefox build was not released; several counts in `.planning/codebase/`. A test now ties the number in the text to the code.
+
+### Fixed (Firefox only)
+
+- Script control, settings page: **Remove** on one host took every other host of the same site out of both lists (`static.example.com` removed, `cdn.example.com` and `ads.example.com` gone too). It now removes that one entry. **Undo** in the panel still removes the site with its hosts.
+- Script control: **Allow** and **For this tab** did nothing on a host that is blocked everywhere, because a block everywhere came before every allow. The nearer choice now wins: this site (block, then allow), this tab, then everywhere (block, then allow). The block everywhere stays for all other sites.
+- Script control: **Allow everywhere** for a site left an imported block of one of its hosts (`bad.example.com`) in place, so it stayed blocked; **Block everywhere** the same way round. Both now take the site's single hosts out of the other list.
+- A script or frame request from a frame with no address of its own (`about:srcdoc`, `data:`, `blob:`) passed the filter lists and the script control. It is now judged with the nearest document above it that has an address. UNVERIFIED in Firefox what such a request reports.
+- Hide rules: when the background page did not answer a page's read of its hide rules, the page got no hide rule at all instead of the bundled generic sheet (0.3.25 to 0.3.28). It now gets the bundled sheet.
+- Strict mode: a page with inline scripts only kept the grey "not controlled" button and an empty panel. The stopped scripts of the page are now one row ("the page's own scripts") with the **Allow** buttons, the button shows the block, and a controlled page shows the active button from its start.
+- The pages of the add-on: the background page answered a sender without an address. It now answers only a sender under the add-on's own origin.
+- Start of the background page: a request that went on after the 5 second wait was still judged when the load ended. It was counted, listed as blocked in the panel, or got a response filter that had nothing to filter. Nothing runs for such a request now.
+- `<noscript>` content shown in strict mode: a redirect for no-script visitors (`<meta http-equiv="refresh">`) inside it is not moved into the page.
+- YouTube response rewrite: a body that is not valid UTF-8 now passes byte for byte. Before, each bad byte became a replacement character in the rewritten body.
+- Opening the popup wrote all dynamic rules (megabytes) to the background page's database again, several times, with no rule changed. A rule update that changes nothing is now skipped.
+- Signing workflow: it runs every `test/firefox-*.test.js` file before it signs (the file added in 0.3.27 was not in its list), and its Firefox version agrees with the build script for a two-part version with a revision.
+- The popup and the settings page told Firefox users to use `chrome://extensions` and spoke of Chrome's blocked page. They now name Firefox and `about:addons` (review of the line between the two builds: `docs/chrome-firefox-split-review-2026-12.md`).
+
+### Fixed (Chrome and Firefox)
+
+- Wall remover: a child frame told its parent of a wall text (`gk-w1`) also while the feature, the master switch or the site was off, so a page could find the extension with a frame of its own. The frame now reads the switch for the top site first, and sends and looks at nothing while it is off or the top site is not known.
+- Twitch, catch-up after a covered ad break: a speed the viewer picked in the player's menu waited until the catch-up ended (up to 2 minutes). It now plays at once and ends the catch-up. A pick of 1x cannot be told from the player's own reset and still waits.
+
+### Tests
+
+- Windows: six test files started Python by the name `python3`, which is a Microsoft Store stub on Windows 11. They take the command from `test/fixtures/python-bin.mjs` now (`py -3`, `python`, `python3`). `test/release-tooling.test.js` loads when `bash` is not on PATH, so its pure-Deno tests run.
+- New `test/essential-never-block.test.js` (7 tests): the form of each entry; no public suffix, no overlap, no whole company domain without a reason; the same list in the packer, the generated file, the list refresh and the threat tier; lookalikes and the tracker hosts stay blockable; no shipped block rule names an entry; a bad entry stops the packer.
+- New `test/list-store.test.js` (the store, the one-time move, the worker with and without a database) and `test/threat-snapshot-package.test.js` (the package list, a worker without the file).
+- New: `test/firefox-script-choices.test.js`, `test/firefox-start-wait.test.js`, `test/firefox-cosmetic-read.test.js`, `test/firefox-noscript.test.js`, `test/firefox-sign-workflow.test.js`, `test/python-bin.test.js`, and one test in `test/twitch-break-pool.test.js`.
+- Review of 0.3.28: new `test/same-site-tenants.test.js`, `test/firefox-engine-userinfo.test.js`, `test/firefox-script-wide-entries.test.js` and `test/storage-quota.test.js` (it runs in CI, with synthetic lists larger than the 10 MB quota: `storage.local` peaks at about 1 MB). `test/hardening.test.js` reads the page scripts from both manifests (the Twitch prelude and the Firefox content scripts were missing). The Firefox pop-up tests waited a fixed 30 ms; with Windows' 15.6 ms timer 8 of 16 failed (reproduced here with every timer at 16 ms). They now wait until the model is idle. The test matcher compiles each filter once.
+
+### Changed (Chrome): the downloaded lists are kept in a database, not in `storage.local`
+
+- Why. The parsed lists are megabytes (about 9 MB after a full refresh), `chrome.storage.local` holds 10 MB, and the browser sends each change of that storage to every open page in which a script of the extension listens for setting changes. The Firefox build moved its lists in 0.3.25 for that reason (there it froze the browser). In Chrome the cost was a short stop of the open pages at each list refresh.
+- What. The worker keeps the parsed lists in a database of the extension (IndexedDB, `adgecko-lists`; new file `src/general/list-store.js`). What an older version stored is moved one time at the start of the worker, one list at a time, and then removed from `storage.local`. No list is downloaded again for it. When the database does not open, the lists stay in `storage.local` as before. No new permission. The settings, the allowed sites and the hide rules stay where they were.
+- Measured with `scripts/chrome-storage-probe.mjs` (new) in Chromium 158, a new profile, 12 open pages of 4 documents each, the real list refresh. Only 3 of the 9 lists could be downloaded there (the test machine's network refuses the other list hosts), so the full numbers are larger:
+
+| Build | `storage.local` after the refresh | Lists in `storage.local` | Longest stop of an open page in the refresh |
+|---|---|---|---|
+| 0.3.28 | 5,053,949 bytes | 4,007,673 bytes | 332 ms |
+| 0.3.29, new install | 1,046,276 bytes | 0 | 15 ms |
+| 0.3.29, updated from 0.3.28 | 1,046,293 bytes | 0 (3 lists moved) | 19 ms while the lists moved |
+
+- The measurement found a fault of the first build of this change, fixed before the release: the move only ran when a list was read, and an updated worker with unchanged lists never read one. The move now starts with the worker (`test/list-store.test.js`).
+- Not moved: the hide rules (the `cos` keys, about 1 MB in the table above). The page scripts read them from `storage.local` directly in Chrome.
+- UNVERIFIED in the owner's Chrome, and with all 9 lists.
+
+### Changed: the package no longer has the unused threat snapshot
+
+- `src/rules/threat-snapshot.json` (537,624 bytes) is read only by the signed threat feed, which has no feed address and no key in this build and does nothing. The file stays in the repository and the packer still writes it; `scripts/lib/package_files.py` leaves it out of the package (`NOT_PACKED`), and the gate no longer asks for it. The package is 10,243,884 bytes (was 10.77 MB; the gate's limit stays 11,000,000).
+- The worker asks whether the file is there before it uses it. Without it the feed applies no snapshot rule and says so in its status; the threat tier itself (the `threat` ruleset and the rules of the downloaded lists) does not use the file and blocks as before.
+- When the feed is set up, take the file out of `NOT_PACKED` again (`docs/feed-setup.md`).
+
+### Added: essential hosts
+
+- Essential hosts (the owner's decision of 2026-12-08): 24 hosts that payment forms, sign-in pages, captcha widgets and code libraries load from can no longer become a block rule, with each of their subdomains. The list is the new key `essential` in `src/rules/never-block-captcha.json`: 3 captcha hosts (`challenges.cloudflare.com`, `recaptcha.net`, `arkoselabs.com`), 14 payment hosts (Stripe, PayPal, Braintree, Square, Plaid), 5 sign-in hosts (Google, Microsoft) and 2 code-library hosts (`cdn.jsdelivr.net`, `unpkg.com`). Each entry has a vendor page that names the host as its source.
+  - The packer (`is_never_block`) and the list refresh (`isNeverBlock`) drop a list line that names an entry. The threat tier (`protectedReason`) refuses an entry, a host below it and a parent of it.
+  - No allow rule is added and no priority changes. The packed rule files are the same: no shipped rule blocks one of the 24 hosts as a host. The list is a guard against a wrong line in an upstream list.
+  - The entries are exact function hosts. The tracker hosts of the same companies (`r.stripe.com`, `t.paypal.com`, `c.paypal.com`) stay blocked.
+  - The two code-library hosts serve the files of anyone who publishes there, and the shipped URL rules (since 0.3.14) block 57 ad, pop-up and anti-adblock scripts on them by their path. Those blocks stay: on these two hosts a rule may block a file that it names (at least 8 characters of path), never the host or a folder of it (`namesOwnPath` in `scripts/lib/url-rules.mjs`). On the other 22 hosts no URL rule blocks anything.
+  - `src/general/never-block-captcha.js` (generated) now also carries `ESSENTIAL`. `src/general/update.js` and `src/threat/protected-hosts.js` do not load without it.
+  - UNVERIFIED in Chrome.
+- Not part of this change: no list of trusted websites (banks, government), and the blocked anti-fraud and anti-bot hosts (ThreatMetrix, iovation, Sift, Signifyd, Forter, Riskified, PerimeterX, DataDome) stay blocked.
+
+### Pull requests
+
+- In this release: #81 (the fixes of the review of 0.3.27 and the follow-ups), #82 (the second pop-up run in Firefox, in `docs/firefox.md`), #85 (Firefox words in the popup and the settings page) and #63 (the essential hosts).
+- Closed: #51 (a draft of the Twitch script vaft 37.0.0; 0.3.11 took vaft 68.19.1).
+- Left open: #18, #19, #28 and #29 (the Android app "Adgecko Shield": plan, milestone 1, DoH, icon). Nothing replaced them; whether to go on with them or close them is the owner's choice.
+
 ## 0.3.28 (2026-12-09)
 
 Firefox: pop-up tabs are stopped and closed (the owner's report of 2026-12-09: the Firefox build lets pop-ups open). The Chrome extension behaves as before.

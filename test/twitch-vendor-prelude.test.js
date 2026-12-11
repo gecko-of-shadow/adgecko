@@ -31,11 +31,13 @@ Deno.test("prelude: it turns the update check of the vendored script off and rem
   assert(ls.map.get(KEY) === "false", "option set");
   assert(!ls.map.has(CACHE), "old answer removed");
   assert(ls.map.get("other") === "kept" && ls.map.size === 2, "no other key is touched");
-  // A second run changes nothing.
-  let writes = 0;
-  const again = { ...ls, setItem: (k, v) => { writes++; ls.setItem(k, v); } };
+  // A second run keeps the same value (a write of the same value fires no
+  // storage event). Since 0.3.29 the prelude reads no key of the page's
+  // storage: it has no option there (audit of 0.3.28, MEDIUM-02).
+  let reads = 0;
+  const again = { ...ls, getItem: (k) => { reads++; return ls.getItem(k); } };
   new Function("localStorage", prelude)(again);
-  assert(writes === 0 && ls.map.get(KEY) === "false", "no second write");
+  assert(reads === 0 && ls.map.get(KEY) === "false" && ls.map.size === 2, "same value, nothing read");
 });
 
 Deno.test("prelude: a page without storage gives no error; outside the worker part it sends no request and changes only window.Worker", () => {
@@ -52,9 +54,11 @@ Deno.test("prelude: a page without storage gives no error; outside the worker pa
   assert(sets.length === 1 && sets[0].startsWith("window.Worker ="), "the only change to the page: " + sets.join());
   assert(!/\bfetch\s*\(|sendBeacon|WebSocket|\bchrome\.|\bbrowser\./.test(pagePart), "no request and no extension API");
   // One synchronous read, and only of a blob: address (a text the page made itself, no network).
-  assert((pagePart.match(/XMLHttpRequest/g) || []).length === 1, "one XMLHttpRequest");
-  const guard = pagePart.indexOf('if (typeof url !== "string" || !url.startsWith("blob:")) return url;');
-  assert(guard !== -1 && guard < pagePart.indexOf("XMLHttpRequest") && pagePart.includes('request.open("GET", url, false);'), "it reads blob: addresses only");
+  // The XMLHttpRequest it uses is the one taken at document_start.
+  assert((pagePart.match(/XMLHttpRequest/g) || []).length === 1 && pagePart.includes("const XHR = window.XMLHttpRequest;"), "one XMLHttpRequest, taken at the start");
+  assert((pagePart.match(/new own\.XHR\(\)/g) || []).length === 1, "one request object");
+  const guard = pagePart.indexOf('if (typeof url !== "string" || !apply(own.startsWith, url, ["blob:"])) return null;');
+  assert(guard !== -1 && guard < pagePart.indexOf("new own.XHR()") && pagePart.includes('apply(own.open, request, ["GET", url, false]);'), "it reads blob: addresses only");
   assert(!/\beval\s*\(|new Function|innerHTML/.test(code), "no eval and no HTML");
   // The one DOM use: the catch-up after a covered break reads the page's <video> elements,
   // and only the video it speeds up gets a speed property, removed again at the end

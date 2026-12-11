@@ -4,7 +4,7 @@
  * Filter lists: refreshed from the "gecko-refresh" alarm (every 3 h, at most
  * one real run per 12 h, per-list expiry respected) and on popup Update.
  */
-importScripts("settings/features.js", "general-settings.js", "general/filter-options.js", "general/never-block-captcha.js", "threat/psl.js", "threat/protected-hosts.js", "threat/compile.js", "general/update.js", "general/cosmetic-parse.js",
+importScripts("settings/features.js", "general-settings.js", "general/filter-options.js", "general/never-block-captcha.js", "threat/psl.js", "threat/protected-hosts.js", "threat/compile.js", "general/update.js", "general/cosmetic-parse.js", "general/list-store.js",
   "feed/config.js", "feed/keys.js", "feed/canonical.js", "feed/schema.js", "feed/verify.js", "feed/compile.js", "feed/client.js");
 const TC = self.GeckoThreatCompile;
 const FC = self.GeckoFeedClient;
@@ -84,10 +84,10 @@ function dnrExclusive(op) {
 // `siteOverrides`, through legacyMirror (the same derivation that writes the
 // generalEnabled / generalAllowedOrigins mirrors). The mirror values are not
 // read, so a stale mirror cannot give wrong rules (CONCERNS M3). The rule
-// update still starts from the mirror write (storage.onChanged): a failed
-// mirror write delays it until the next apply (a popup click, a browser
-// start). Before the first migration (no `settings` key) the old keys
-// decide, as before.
+// update starts from the mirror write (storage.onChanged); when that write
+// fails, syncFromSettings starts it itself (audit of 0.3.28, MEDIUM-05).
+// Before the first migration (no `settings` key) the old keys decide, as
+// before.
 function readListsState() {
   return new Promise((resolve) => {
     chrome.storage.local.get(["settings", "siteOverrides", KEYS.enabled, KEYS.allowedOrigins], (got) => {
@@ -364,7 +364,18 @@ function syncFromSettings() {
     if (JSON.stringify(stored.generalAllowedOrigins || []) !== JSON.stringify(mirror.generalAllowedOrigins)) patch.generalAllowedOrigins = mirror.generalAllowedOrigins;
     const paused = !(s.enabled && s.features.threatFeed);
     if ((stored.feedPaused === true) !== paused) patch.feedPaused = paused;
-    if (Object.keys(patch).length) await localSet(patch).catch(() => {});
+    if (Object.keys(patch).length) {
+      // The mirror write starts the rule update (storage.onChanged). When it
+      // fails (a full storage.local), the update runs from here: it reads
+      // `settings` itself, so the rules follow the new choice anyway (audit
+      // of 0.3.28, MEDIUM-05). localSet records the error for the popup.
+      const wrote = await localSet(patch).then(() => true, () => false);
+      if (!wrote) {
+        console.warn("adgecko: mirror sync failed, applying from settings:", Object.keys(patch).join(", "));
+        if ("generalEnabled" in patch || "generalAllowedOrigins" in patch) applyGeneralState();
+        if ("feedPaused" in patch) applyCachedFeed();
+      }
+    }
     const nextThreat = s.enabled && s.features.threatTier;
     if (nextThreat !== threatOn) {
       // One DNR queue section: a list swap running now finishes first (and
@@ -437,12 +448,26 @@ function feedDeps() {
     },
     getCache: async () => (await getKey(FC.CACHE_KEY)) || {},
     setCache: (cache) => localSet({ [FC.CACHE_KEY]: cache }),
-    getPaused: async () => (await getKey(FC.PAUSE_KEY)) === true,
+    // From `settings` (the source of the feedPaused mirror), so a failed
+    // mirror write cannot leave the feed in the old state (audit of 0.3.28,
+    // MEDIUM-05). Before the first migration the old key decides.
+    getPaused: async () => {
+      const set = await getKey("settings");
+      if (set && typeof set === "object") {
+        const s = FEAT.normalizeSettings(set);
+        return !(s.enabled && s.features.threatFeed);
+      }
+      return (await getKey(FC.PAUSE_KEY)) === true;
+    },
     // The packed snapshot is the packed threat set: not used with the threat
     // tier off (review 2026-11-16 WP-20).
+    // Since 0.3.29 the snapshot file is not in the package while the feed is
+    // dormant (owner decision 48; scripts/lib/package_files.py NOT_PACKED).
+    // A build without the file has no fallback: not allowed, so the feed
+    // installs no rules from it and says "none".
     snapshotAllowed: async () => {
       const s = FEAT.normalizeSettings(await getKey("settings"));
-      return s.enabled && s.features.threatTier;
+      return !!(s.enabled && s.features.threatTier) && await snapshotPacked();
     },
     getSessionRules: () => new Promise((resolve) => dnr.getSessionRules((r) => {
       void chrome.runtime.lastError;
@@ -455,8 +480,26 @@ function feedDeps() {
       if (r === DNR_TIMED_OUT) throw new Error(r.reason);
       return r;
     }),
-    loadSnapshot: async () => (await fetch(chrome.runtime.getURL("src/rules/threat-snapshot.json"))).json(),
+    loadSnapshot: async () => {
+      const res = await fetch(chrome.runtime.getURL(SNAPSHOT_PATH));
+      if (!res.ok) throw new Error("no packed snapshot in this build");
+      return res.json();
+    },
   };
+}
+
+// Is the snapshot file in this build? Asked one time for each worker start,
+// and only by a feed that is set up. The body is not kept (0.5 MB).
+const SNAPSHOT_PATH = "src/rules/threat-snapshot.json";
+let snapshotHere = null;
+function snapshotPacked() {
+  if (!snapshotHere) {
+    snapshotHere = fetch(chrome.runtime.getURL(SNAPSHOT_PATH)).then((res) => {
+      try { if (res.body && typeof res.body.cancel === "function") res.body.cancel().catch(() => {}); } catch { /* not a stream */ }
+      return res.ok === true;
+    }, () => false);
+  }
+  return snapshotHere;
 }
 
 // One feed operation at a time (alarm check, startup re-apply, pause switch).
@@ -746,9 +789,50 @@ const listDataKeys = (n) => [LIST_DATA_Z_PREFIX + n, LIST_DATA_PREFIX + n];
 // (firefox/src/platform.js, IndexedDB of the background page): Firefox sends
 // each storage.local change, with the old and the new value, to every open
 // document where a content script listens, so megabytes written there cost
-// every tab. Without the object (the Chrome build) the payloads stay in
-// chrome.storage.local, as before.
-const LIST_STORE = typeof globalThis !== "undefined" && globalThis.GeckoListStore ? globalThis.GeckoListStore : null;
+// every tab. The Chrome build makes its store here, from
+// src/general/list-store.js (IndexedDB of the extension, since 0.3.29): the
+// payloads are megabytes, and chrome.storage.local holds 10 MB. That store
+// also moves what an older version left in storage.local. Only a worker with
+// no IndexedDB, or whose database does not open (usable() false), keeps the
+// payloads in chrome.storage.local, as before.
+function makeListStore() {
+  if (typeof globalThis !== "undefined" && globalThis.GeckoListStore) return globalThis.GeckoListStore;
+  const L = typeof self !== "undefined" ? self.GeneralListStore : null;
+  if (!L || typeof indexedDB === "undefined" || !indexedDB) return null;
+  const local = chrome.storage.local;
+  return L.create({
+    indexedDB,
+    oldNames: () => GU.SOURCES.map((s) => s.name).concat(GU.RETIRED_LISTS),
+    oldBytes: (keys) => new Promise((resolve) => {
+      // No size call: say "something is there", so the move looks itself.
+      if (typeof local.getBytesInUse !== "function") return resolve(1);
+      return local.getBytesInUse(keys, (b) => {
+        void chrome.runtime.lastError;
+        resolve(b || 0);
+      });
+    }),
+    oldGet: (keys) => localGet(keys),
+    oldRemove: (keys) => cb((done) => local.remove(keys, done)),
+    warn: (text) => console.warn("adgecko: " + text),
+  });
+}
+const LIST_STORE_MADE = makeListStore();
+// The store to use now, or null for chrome.storage.local.
+async function listStore() {
+  const s = LIST_STORE_MADE;
+  if (!s) return null;
+  if (typeof s.usable !== "function") return s;
+  try {
+    return (await s.usable()) ? s : null;
+  } catch {
+    return null;
+  }
+}
+// The move of an older version's lists starts with the worker. It must not
+// wait for the first read of a list: a worker that gets no message and whose
+// refresh finds every list unchanged never reads one (seen in Chromium with
+// scripts/chrome-storage-probe.mjs).
+listStore();
 const isQuotaError = (e) => /quota/i.test(String(e && e.message || e));
 // One read, write or clean-up of list payloads at a time. A write has both
 // keys of a list in storage for a moment (new copy written, other copy not
@@ -818,6 +902,7 @@ function listDeps() {
     setState: setListState,
     getListData: (names) => listDataExclusive(async () => {
       await storageReady();
+      const LIST_STORE = await listStore();
       if (LIST_STORE) return (await LIST_STORE.get(names)) || {};
       const got = await localGet([].concat(...names.map(listDataKeys)));
       const out = {};
@@ -859,6 +944,7 @@ function listDeps() {
     // the list, localSet records it for the popup).
     setListData: (name, payload) => listDataExclusive(async () => {
       await storageReady();
+      const LIST_STORE = await listStore();
       if (LIST_STORE) {
         try {
           await LIST_STORE.set(name, payload);
@@ -889,12 +975,14 @@ function listDeps() {
     }),
     removeListData: async (names) => {
       await storageReady();
+      const LIST_STORE = await listStore();
       if (LIST_STORE) return void (await LIST_STORE.remove(names));
       await localRemove([].concat(...names.map(listDataKeys)));
     },
     // Size only, so checking for a payload does not read megabytes.
     listDataPresent: async (names) => {
       await storageReady();
+      const LIST_STORE = await listStore();
       if (LIST_STORE) return (await LIST_STORE.present(names)) || [];
       const local = chrome.storage.local;
       if (typeof local.getBytesInUse !== "function") {

@@ -51,6 +51,17 @@ EXTRA_OPTIONAL = [
     "src/vendor/ubo-youtube-meta.json",
 ]
 
+# Named in packaged code, but not packed. Each entry needs code that works
+# without the file.
+#   threat-snapshot.json (0.54 MB): the offline fallback of the signed threat
+#   feed. The feed is dormant (src/feed/config.js), so nothing reads it; the
+#   worker treats a missing file as "no snapshot" (snapshotPacked in
+#   src/general-background.js). Owner decision 48, 2026-12-09. Take it out of
+#   this list when the feed is set up (docs/feed-setup.md).
+NOT_PACKED = [
+    "src/rules/threat-snapshot.json",
+]
+
 LOCAL_REF = re.compile(r"""["'`]((?:\.\./|\./)*(?:src|icons)/[A-Za-z0-9_./-]+\.(?:js|json|css|html|png|txt|md))["'`]""")
 REL_REF = re.compile(r"""["'`]((?:\.\./)+icons/[A-Za-z0-9_./-]+\.png)["'`]""")
 HTML_REF = re.compile(r"""<(?:script|img)\b[^>]*\bsrc\s*=\s*["']([^"']+)["']|<link\b[^>]*\bhref\s*=\s*["']([^"']+)["']""", re.I)
@@ -95,6 +106,8 @@ def derive(root: Path) -> tuple[list[str], list[str]]:
     m = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
 
     def add(p: str, why: str) -> None:
+        if p in NOT_PACKED:
+            return
         if p not in files:
             files.add(p)
             if not (root / p).is_file():

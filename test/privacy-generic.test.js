@@ -4,6 +4,7 @@
 // never holds a real-looking address, path or token.
 import workflow from "../.github/workflows/checks.yml" with { type: "text" };
 import retiredWorkflow from "../.github/workflows/refresh-release-notes.yml" with { type: "text" };
+import { pythonCommand } from "./fixtures/python-bin.mjs";
 function assert(c, l) { if (!c) throw new Error(l); }
 const ROOT = new URL("..", import.meta.url);
 const dec = new TextDecoder();
@@ -27,7 +28,7 @@ async function pyCall(expr, input) {
     "data = json.loads(sys.stdin.read())",
     "print(json.dumps(" + expr + "))",
   ].join("\n");
-  const child = new Deno.Command("python3", { args: ["-B", "-c", code], cwd: ROOT, stdin: "piped", stdout: "piped", stderr: "piped" }).spawn();
+  const child = pythonCommand(["-B", "-c", code], { cwd: ROOT, stdin: "piped", stdout: "piped", stderr: "piped" }).spawn();
   const w = child.stdin.getWriter();
   await w.write(new TextEncoder().encode(JSON.stringify(input)));
   await w.close();
@@ -70,7 +71,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     r = subprocess.run([sys.executable, "-B", "-I", checker] + spec.get("args", []), cwd=d, env=env, capture_output=True)
     print(json.dumps({"code": r.returncode, "out": r.stdout.decode("utf-8", "replace"), "err": r.stderr.decode("utf-8", "replace")}))
 `;
-  const child = new Deno.Command("python3", { args: ["-B", "-c", code], cwd: ROOT, stdin: "piped", stdout: "piped", stderr: "piped" }).spawn();
+  const child = pythonCommand(["-B", "-c", code], { cwd: ROOT, stdin: "piped", stdout: "piped", stderr: "piped" }).spawn();
   const w = child.stdin.getWriter();
   await w.write(new TextEncoder().encode(JSON.stringify(spec)));
   await w.close();
@@ -191,8 +192,8 @@ Deno.test("privacy check: image metadata (EXIF, XMP, comments, PNG text) is foun
 Deno.test("privacy check: a missing secret fails a push to main (REQUIRE_PATTERNS) and only warns otherwise", async () => {
   const head = dec.decode((await new Deno.Command("git", { args: ["rev-parse", "HEAD"], cwd: ROOT }).output()).stdout).trim();
   const run = async (require) => {
-    const out = await new Deno.Command("python3", {
-      args: ["-u", "-B", "scripts/privacy-check.py"], cwd: ROOT, clearEnv: true,
+    const out = await pythonCommand(["-u", "-B", "scripts/privacy-check.py"], {
+      cwd: ROOT, clearEnv: true,
       env: { PATH: Deno.env.get("PATH") ?? "", SYSTEMROOT: Deno.env.get("SYSTEMROOT") ?? "", PRIVACY_PATTERNS: "", REQUIRE_PATTERNS: require, GITHUB_EVENT_NAME: "push", BASE_SHA: head, HEAD_SHA: head, GITHUB_STEP_SUMMARY: "" },
     }).output();
     return { code: out.code, text: dec.decode(out.stdout) };

@@ -93,7 +93,6 @@ REQUIRED=(
   src/rules/general-network.json
   src/rules/ubo-youtube-network.json
   src/rules/threat-network.json
-  src/rules/threat-snapshot.json
   src/rules/cosmetic-rules.json
   src/rules/dnr-merge-meta.json
   src/rules/CREDIT-EasyList.txt
@@ -107,6 +106,7 @@ REQUIRED=(
   src/general/never-block-captcha.js
   src/general/update.js
   src/general/cosmetic-parse.js
+  src/general/list-store.js
   src/settings/features.js
   src/settings/flags.js
   src/settings.html
@@ -143,7 +143,7 @@ REQUIRED=(
 # Shippable paths. Cosmetic hide, popup worker, list rules, and stream exclusion module.
 # Must cover every path scripts/lib/package_files.py derives (test/packaging.test.js
 # checks that); settings page, guards, threat tier and signed-feed client added 2026-11-02.
-ALLOWED_RE='^(manifest\.json|src/popup\.html|src/popup\.js|src/popup\.css|src/settings\.html|src/settings\.js|src/settings/(features|flags)\.js|src/guards/(clipboard|popups|fake-replies)\.js|src/threat/(psl|protected-hosts|compile)\.js|src/feed/(config|keys|canonical|schema|verify|compile|client)\.js|src/rules/threat-(network|snapshot|meta)\.json|src/general-settings\.js|src/general-background\.js|src/general/(cosmetic-parse|filter-options|never-block-captcha|update)\.js|src/vendor/vaft\.user\.js|src/twitch-vendor-prelude\.js|src/vendor/LICENSE-TwitchAdSolutions|src/vendor/README\.md|src/vendor/ubo-youtube(-isolated)?\.js|src/vendor/ubo-youtube\.css|src/vendor/ubo-youtube-meta\.json|src/vendor/LICENSE-uBlock\.md|src/vendor/LICENSE-uBlock-GPLv3\.txt|src/rules/ubo-youtube-network\.json|src/youtube\.js|src/kick\.js|src/rules/general-network\.json|src/rules/CREDIT-EasyList\.txt|src/rules/LICENSES\.md|src/rules/README\.md|src/rules/meta\.json|src/rules/dnr-merge-meta\.json|src/rules/packed-cross\.json|src/rules/cosmetic-rules\.json|src/cosmetic\.js|src/cosmetic\.css|src/cosmetic-hide\.css|src/youtube-ads\.css|src/twitch-directory-ads\.js|src/LICENSE-EasyList\.txt|src/LICENSE\.txt|icons/icon(16|48|128)(-working|-off)?\.png)$'
+ALLOWED_RE='^(manifest\.json|src/popup\.html|src/popup\.js|src/popup\.css|src/settings\.html|src/settings\.js|src/settings/(features|flags)\.js|src/guards/(clipboard|popups|fake-replies)\.js|src/threat/(psl|protected-hosts|compile)\.js|src/feed/(config|keys|canonical|schema|verify|compile|client)\.js|src/rules/threat-(network|snapshot|meta)\.json|src/general-settings\.js|src/general-background\.js|src/general/(cosmetic-parse|filter-options|list-store|never-block-captcha|update)\.js|src/vendor/vaft\.user\.js|src/twitch-vendor-prelude\.js|src/vendor/LICENSE-TwitchAdSolutions|src/vendor/README\.md|src/vendor/ubo-youtube(-isolated)?\.js|src/vendor/ubo-youtube\.css|src/vendor/ubo-youtube-meta\.json|src/vendor/LICENSE-uBlock\.md|src/vendor/LICENSE-uBlock-GPLv3\.txt|src/rules/ubo-youtube-network\.json|src/youtube\.js|src/kick\.js|src/rules/general-network\.json|src/rules/CREDIT-EasyList\.txt|src/rules/LICENSES\.md|src/rules/README\.md|src/rules/meta\.json|src/rules/dnr-merge-meta\.json|src/rules/packed-cross\.json|src/rules/cosmetic-rules\.json|src/cosmetic\.js|src/cosmetic\.css|src/cosmetic-hide\.css|src/youtube-ads\.css|src/twitch-directory-ads\.js|src/LICENSE-EasyList\.txt|src/LICENSE\.txt|icons/icon(16|48|128)(-working|-off)?\.png)$'
 
 # YouTube is the beta script (spinner + search cards). The Twitch vendor stays at main.
 PLAYBACK_FILES=(
@@ -264,6 +264,8 @@ echo "  package bytes: $SIZE"
 # 2026-12-08 (owner decision 45): URL-path rules from EasyList, AdGuard and the uBlock
 # Origin lists (~2.1MB in general-network.json) bring it to ~10.2MB; 11MB keeps the
 # runaway-pack check.
+# 2026-12-09 (owner decision 48): the threat snapshot of the dormant feed (0.54MB) is no
+# longer packed (scripts/lib/package_files.py NOT_PACKED), so the package is ~10.2MB.
 if [[ "$SIZE" -gt 11000000 ]]; then fail "package unexpectedly large (>11MB)"; else pass "package size sane"; fi
 
 section "1b. Playback files untouched"

@@ -219,9 +219,25 @@ Deno.test("firefox platform: a ruleset in parts loads as one, and the worker's f
   assert(parts.length > 3 && s.ready && !s.error, "parts " + parts.length + ", error " + s.error);
   assert(s.rules.stores["static:general"].applied === general.length, "every rule of the parts is loaded");
   assert(blocked(await w.request(page("news.example"))), "the lists block from the parts");
-  const res = await w.root.fetch(ORIGIN + "/" + g.path);
-  const rules = await res.json();
+  // Audit of 0.3.28, LOW-01: json() gives the parsed array back, with no
+  // write to text (7 MB) and no second parse.
+  const realStringify = JSON.stringify;
+  let bigTexts = 0;
+  JSON.stringify = function (...a) { const out = realStringify.apply(this, a); if (typeof out === "string" && out.length > 1e6) bigTexts++; return out; };
+  let res, rules;
+  try {
+    res = await w.root.fetch(ORIGIN + "/" + g.path);
+    rules = await res.json();
+  } finally {
+    JSON.stringify = realStringify;
+  }
+  assert(bigTexts === 0, "the array was written to text " + bigTexts + " times");
   assert(res.ok && rules.length === general.length && rules[0].id === general[0].id && rules[rules.length - 1].id === general[general.length - 1].id, "the whole array for the worker");
+  let twice = null;
+  try { await res.json(); } catch (e) { twice = e; }
+  assert(res.bodyUsed === true && twice instanceof TypeError, "the body reads once, as a real one");
+  const asText = await (await w.root.fetch(ORIGIN + "/" + g.path)).text();
+  assert(JSON.parse(asText).length === general.length, "text() still gives the whole array");
   const other = await w.root.fetch(ORIGIN + "/src/rules/threat-network.json");
   assert((await other.json()).length === threat.length, "another file goes to the browser's fetch");
 });

@@ -1,5 +1,39 @@
 # Handoff
 
+Last update: 2026-12-11, audit session (the findings of an outside review of 0.3.28, in release 0.3.29 with the work of 2026-12-09 and 2026-12-10). The paragraphs below are older.
+
+## Audit session (2026-12-11): review of 0.3.28, all twelve findings; release 0.3.29
+
+- **Ask.** The owner uploaded a review of `main` at 0.3.28 (2 high, 5 medium, 5 low) and asked for all of it in one release, built on pull request 81, with pull requests 82 and 85 in it, and packed (gzip) list writes left off. Record of each finding, what was true, what was wrong and what changed: `docs/security-audit-0.3.28.md`.
+- **Changed:** same site for the tenants of a shared cloud shard (`src/threat/psl.js` regenerated, same list version); the pop-up guard carries the full suffix data; the Firefox matcher ignores a user name in an address; the Twitch page switch `gk.twitch.breakPool` is gone and the prelude takes its built-ins at the start; no Twitch pool for ad-free viewers; the Firefox script control refuses public suffixes; `<noscript>` content only where the policy header went out; the worker updates the rules itself when a mirror write fails; Firefox reads the cut ruleset once; tests wait for idle instead of 30 ms; documents.
+- **Checked:** the Deno suite, the release gate, the privacy check; each fix first as a test that failed on the old code. **Not checked:** a real Chrome or Firefox (UNVERIFIED), the suite on Windows (the timer case was reproduced with 16 ms timers on Linux).
+- **Note for Twitch tests:** a run without the break pool now needs a test build; the page switch is gone.
+- **Next:** `TODO.md`, section F, items 10 and 11; close pull request 63 with a comment once this release is out (done in this session if the merge went through).
+
+## Review session (2026-12-09): nine findings of an outside review, all reproduced and fixed; release 0.3.29
+
+- **Ask.** The owner pasted a review of `main` at 0.3.27 made by another tool. Rule of the session: a claim counts only when a failing test against the real code shows it. All nine claims in scope reproduced.
+- **Fixed (Firefox):** script control (**Remove** on one host no longer takes its sibling hosts; the nearer choice wins, so **Allow** works on a host blocked everywhere; **Allow everywhere** clears an imported block of one host; a row and the button for a strict page's own scripts; only the add-on's own pages are answered), requests from frames with no address (`about:srcdoc`, `data:`), the bundled hide sheet when the background page does not answer, no late work for a request that went on after the 5 second start wait, no redirect in shown `<noscript>` content, invalid UTF-8 passes unchanged, no rule write when the popup opens, the signing workflow's test list and version line.
+- **Fixed (both builds):** the wall remover's frame message is sent only while the feature is on for the top site; a speed picked during the Twitch catch-up plays at once.
+- **Tests:** `test/fixtures/python-bin.mjs` in place of the bare `python3` (Windows), `test/release-tooling.test.js` loads without `bash`. List of new test files: `CHANGELOG.md`, 0.3.29.
+- **Checked:** the Deno suite, the release gate, the privacy check.
+- **Not checked:** a real Firefox, a real Chrome, the suite on Windows (all UNVERIFIED). What Firefox reports as `originUrl` and `documentUrl` for a request from an `about:srcdoc` or `data:` frame is not known; the fix is safe in both cases.
+- **Follow-ups, approved by the owner on 2026-12-09 (decision 48):**
+  - Chrome's parsed lists are in an IndexedDB database (`src/general/list-store.js`, `GeneralListStore`), with a one-time move at the start of the worker. Measured in Chromium 158 with `scripts/chrome-storage-probe.mjs` (12 pages, 3 of 9 lists reachable): `storage.local` 5.05 MB to 1.05 MB, longest stop of a page in a refresh 332 ms to 15 ms, the update from 0.3.28 moved its 3 lists (`CHANGELOG.md`, 0.3.29). The probe found that the move did not start without a list read; fixed.
+  - `src/rules/threat-snapshot.json` is not packed (`NOT_PACKED` in `scripts/lib/package_files.py`; the gate's required list and comment changed with the owner's approval). Package 10,243,884 bytes. The file stays in the repository.
+  - The essential hosts (pull request 63) are merged into this release; its side-session note is below.
+  - Pull request 51 is closed (replaced by vaft 68.19.1 in 0.3.11). The Android drafts 18, 19, 28 and 29 are open: nothing replaced them, the owner decides.
+- **Not checked for the follow-ups:** the owner's Chrome (UNVERIFIED), a refresh with all 9 lists, the update of a profile whose `storage.local` is near its 10 MB limit.
+- **Possible next step:** the hide rules (`cos` keys, about 1 MB) are still in `storage.local` in Chrome; the Firefox build reads them by message since 0.3.25.
+- **Next:** `TODO.md`, section F, item 10.
+
+## Split-review thread (2026-12-10): Chrome and Firefox build, one repository
+
+- **Ask.** The owner: are the Chrome and Firefox features split properly; should they be two projects?
+- **Found:** the split is sound (one shared core, a thin Firefox layer, four named seams). One leak fixed: the shared popup and settings page said `chrome://extensions` and "Chrome" in the Firefox build. Record and open points: `docs/chrome-firefox-split-review-2026-12.md`.
+- **Checked:** the Deno suite, the release gate, the privacy check. **Not checked:** the new words in a real Firefox (UNVERIFIED).
+- **Released in 0.3.29** (CHANGELOG line under "Fixed (Firefox only)").
+
 Last update: 2026-12-09, Firefox thread (pop-ups in the Firefox build; release 0.3.28). The paragraphs below are older.
 
 ## Firefox thread (2026-12-09): pop-ups got through in Firefox; release 0.3.28
@@ -8,7 +42,8 @@ Last update: 2026-12-09, Firefox thread (pop-ups in the Firefox build; release 0
 - **Found** (22 test pages with real clicks, Firefox 162 on the owner's PC, build 0.3.27): the pop-up guard in the page works, but (a) a pop-up to a page that the lists block leaves an empty tab, and (b) after a click on plain page content a made link, a form and the `window.open` of a new empty frame go around the guard. Record: `docs/firefox.md`, section 6, entry of 2026-12-09.
 - **Built (0.3.28), Firefox only:** `firefox/src/popups.js` (the pop-up blocker of the background page: three rules, the closing, the relay for the dot), `firefox/src/gestures.js` (a content script that reports the kind of each real click), one seam in `src/general-background.js` (`GeckoGuardRelay`; the Chrome build has none). Design, what stays open and the limits: `docs/firefox.md`, section 11.
 - **Checked:** the Deno suite, the release gate, the privacy check. In the test Firefox 162.0 on the owner's PC (commit be254ba, the code of 0.3.28 before the version number was set): `node scripts/firefox-smoke.mjs --popups`, 45 of 45 checks (16 smoke checks, 29 pop-up checks with real clicks), no Firefox warning; the blocker counted 5 `listed`, 5 `popunder`, 2 `adsite`, no error. Record: `docs/firefox.md`, section 6.
-- **Not checked:** two of the 29 pop-up cases proved nothing (a click in a frame of another site: the test's click never reached the frame). The script is corrected (the click is made inside the frame; a case fails when its opener did not run): run `--popups` once more and record it. Also not checked: the owner's own Firefox on real pop-up sites (UNVERIFIED); a signed 0.3.28.
+- **Checked after the release notes were written** (commit d01d9d4, build 0.3.28, the corrected script): 45 of 45 again; the two cases with a click in a frame of another site ran this time and passed. In that run the page guard missed one `window.open` after a click on plain content, and the background page closed the tab. One Firefox warning (a script timeout in `src/settings/features.js` from `src/settings/flags.js`), also seen before this change. Record: `docs/firefox.md`, section 6, the third entry of 2026-12-09.
+- **Not checked:** the owner's own Firefox on real pop-up sites (UNVERIFIED); a signed 0.3.28; why the page guard was late once, and what the script timeout is (`TODO.md`, section F, item 9).
 - **Rule for later work:** a rule that closes more tabs needs a measurement against real addresses first. A first idea ("the lists block the host as a frame of another site") would have closed affiliate links and `t.co` (`docs/firefox.md`, section 11).
 - **Next:** `TODO.md`, section F, item 9.
 
@@ -53,7 +88,7 @@ Last update: 2026-12-09, Twitch session 3 (sound and picture after a break measu
 - **Built (0.3.24), only in `src/twitch-vendor-prelude.js`:** the worker part tells the page part when a covered break ended (`BroadcastChannel`, random name per page); the page part plays the video at 1.1x until the distance from before the break is back, with an own `playbackRate` property on the video so Twitch cannot undo it. Tests: `test/twitch-break-pool.test.js`.
 - **Checked:** two real breaks with the final code (30 and 35 s at 1.1x, 3 s closer each, no seek). Full suite, gate, privacy check.
 - **Not checked:** the installed build, signed in (UNVERIFIED). The owner's sound drift has no cause found in Adgecko; the owner's freeze report was a Chrome display stall on a non-Twitch page (cleared by switching windows).
-- **Next:** if the owner still hears drift: a run with `gk.twitch.breakPool` = `off` tells whether the pool matters at all. Possible: also catch up after a player's own gap jump (seen once: it stayed about 5 s behind).
+- **Next:** if the owner still hears drift: a run without the pool tells whether it matters at all (since 0.3.29 that needs a test build: the page switch `gk.twitch.breakPool` is gone). Possible: also catch up after a player's own gap jump (seen once: it stayed about 5 s behind).
 
 ## General-sites session, part 2 (2026-12-08): false-positive check on popular sites; release 0.3.20 (owner decision 46: yes)
 
@@ -190,6 +225,17 @@ Next steps:
 - The owner's check in Chrome (`TODO.md`, section 0f).
 - After the next pack: `meta.json` gets `popup_landing_entries`, and block cases for some of these hosts can join `test/fixtures/dnr-corpus.json`.
 - Not done, possible later: close the blocked pop-under tab (needs a new permission); pop-up filters with a path (the general-sites session converts them to URL rules); a subdomain exception as `excludedRequestDomains` in place of dropping the host (`exosrv.com`); the pop-up guard is still off by default (`guardPopups`, an owner decision).
+
+## Side session (2026-12-08): essential hosts that no list can block
+
+The owner asked for research on a built-in allowlist and then chose "Build the never-block list" (2026-12-08). Released with 0.3.29 (`CHANGELOG.md`).
+
+- **Built:** the key `essential` in `src/rules/never-block-captcha.json` (24 exact hosts: payment forms, sign-in pages, captcha widgets, code libraries). The packer, the list refresh and the threat tier read it. No allow rule, no new file, no gate change, no repack. `ARCHITECTURE.md` section 13 has the design.
+- **Why 24 and not the 38 of the research:** an entry needs a vendor page that names the host, opened by the author. 14 hosts had none that could be opened (Adyen, Klarna, Google Pay, Cardinal, Apple, Auth0, Okta, login.gov, ID.me, cdnjs, jQuery, ASP.NET CDN, `funcaptcha.com`, `login.live.com`). Add them with a source.
+- **Not built:** a list of trusted websites (research advice: no). The anti-fraud and anti-bot hosts that the lists block (ThreatMetrix, iovation, Sift, Signifyd, Forter, Riskified, PerimeterX, DataDome) stay blocked; they are the likely cause of real checkout and login breakage, and a change needs a test on the owner's PC.
+- **The file name is now too narrow** (`never-block-captcha.*` also holds the essential hosts). A rename removes two files, changes the gate and about 60 test imports, so it needs the owner's approval.
+
+Checked: the full Deno suite, the release gate and the privacy check, locally. Not checked: anything in Chrome (UNVERIFIED).
 
 ## Last session (2026-12-07, third): the Twitch stream script is replaced; release 0.3.11
 

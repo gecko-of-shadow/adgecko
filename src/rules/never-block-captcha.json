@@ -2,5 +2,176 @@
   "_note": "The ONE list of captcha widget host suffixes no tier may block (the entry and every subdomain; lookalikes such as nothcaptcha.com or hcaptcha.com.evil stay blockable). Read by scripts/pack-filter-lists.py (NEVER_BLOCK_CAPTCHA, meta.json never_block_suffixes and the generated src/general/never-block-captcha.js), scripts/merge-dnr-rules.py and scripts/lib/youtube-local-patches.mjs. The runtime (src/threat/protected-hosts.js, src/general/update.js) reads the generated file. After editing: python3 scripts/pack-filter-lists.py --never-block-captcha-js (test/hcaptcha-never-block.test.js fails while the generated file is stale). Not shipped in the zip.",
   "suffixes": [
     "hcaptcha.com"
+  ],
+  "_note_essential": "Hosts of payment forms, sign-in pages, captcha widgets and code libraries that no list tier and no threat rule may block (the entry and every subdomain). Kept apart from \"suffixes\": the merger, the YouTube sync and meta.json read only \"suffixes\". Read by scripts/pack-filter-lists.py (NEVER_BLOCK_ESSENTIAL, is_never_block and the generated src/general/never-block-captcha.js, property ESSENTIAL); the runtime (src/threat/protected-hosts.js, src/general/update.js) reads the generated file. Rules for an entry (test/essential-never-block.test.js): an exact function host, not a company domain with tracker subdomains (paypal.com, stripe.com); not a public suffix or a shared platform; no shipped block rule names it or a host below it; \"source\" is a vendor page that names the host and that the author opened; \"added\" is the date. After editing: python3 scripts/pack-filter-lists.py --never-block-captcha-js.",
+  "essential": [
+    {
+      "host": "challenges.cloudflare.com",
+      "group": "captcha",
+      "reason": "Cloudflare Turnstile widget and challenge frame",
+      "source": "https://developers.cloudflare.com/turnstile/reference/content-security-policy/",
+      "added": "2026-12-08"
+    },
+    {
+      "host": "recaptcha.net",
+      "group": "captcha",
+      "reason": "reCAPTCHA on its alternative host www.recaptcha.net",
+      "source": "https://developers.google.com/recaptcha/docs/faq",
+      "added": "2026-12-08"
+    },
+    {
+      "host": "arkoselabs.com",
+      "group": "captcha",
+      "reason": "Arkose Labs challenge (each customer has its own subdomain)",
+      "source": "https://developer.arkoselabs.com/docs/domain-policy",
+      "added": "2026-12-08"
+    },
+    {
+      "host": "js.stripe.com",
+      "group": "payments",
+      "reason": "Stripe.js script and payment frames",
+      "source": "https://docs.stripe.com/security/guide",
+      "added": "2026-12-08"
+    },
+    {
+      "host": "checkout.stripe.com",
+      "group": "payments",
+      "reason": "Stripe Checkout",
+      "source": "https://docs.stripe.com/security/guide",
+      "added": "2026-12-08"
+    },
+    {
+      "host": "hooks.stripe.com",
+      "group": "payments",
+      "reason": "Stripe redirect and 3D Secure frames",
+      "source": "https://docs.stripe.com/security/guide",
+      "added": "2026-12-08"
+    },
+    {
+      "host": "api.stripe.com",
+      "group": "payments",
+      "reason": "Stripe API calls from the payment form",
+      "source": "https://docs.stripe.com/security/guide",
+      "added": "2026-12-08"
+    },
+    {
+      "host": "www.paypal.com",
+      "group": "payments",
+      "reason": "PayPal JavaScript SDK and checkout window",
+      "source": "https://developer.paypal.com/sdk/js/csp/",
+      "added": "2026-12-08"
+    },
+    {
+      "host": "www.paypalobjects.com",
+      "group": "payments",
+      "reason": "PayPal checkout script and assets",
+      "source": "https://developer.paypal.com/sdk/js/csp/",
+      "added": "2026-12-08"
+    },
+    {
+      "host": "checkout.paypal.com",
+      "group": "payments",
+      "reason": "PayPal checkout images in the Braintree form",
+      "source": "https://developer.paypal.com/braintree/docs/reference/client-reference/javascript/v2/best-practices/",
+      "added": "2026-12-08"
+    },
+    {
+      "host": "js.braintreegateway.com",
+      "group": "payments",
+      "reason": "Braintree client script",
+      "source": "https://developer.paypal.com/braintree/docs/reference/client-reference/javascript/v2/best-practices/",
+      "added": "2026-12-08"
+    },
+    {
+      "host": "assets.braintreegateway.com",
+      "group": "payments",
+      "reason": "Braintree hosted fields frames",
+      "source": "https://developer.paypal.com/braintree/docs/reference/client-reference/javascript/v2/best-practices/",
+      "added": "2026-12-08"
+    },
+    {
+      "host": "api.braintreegateway.com",
+      "group": "payments",
+      "reason": "Braintree API calls from the payment form",
+      "source": "https://developer.paypal.com/braintree/docs/reference/client-reference/javascript/v2/best-practices/",
+      "added": "2026-12-08"
+    },
+    {
+      "host": "web.squarecdn.com",
+      "group": "payments",
+      "reason": "Square Web Payments SDK script and card frame",
+      "source": "https://developer.squareup.com/docs/web-payments/content-security-policy",
+      "added": "2026-12-08"
+    },
+    {
+      "host": "pci-connect.squareup.com",
+      "group": "payments",
+      "reason": "Square card data endpoint",
+      "source": "https://developer.squareup.com/docs/web-payments/content-security-policy",
+      "added": "2026-12-08"
+    },
+    {
+      "host": "cdn.plaid.com",
+      "group": "payments",
+      "reason": "Plaid Link script and frame",
+      "source": "https://plaid.com/docs/link/web/",
+      "added": "2026-12-08"
+    },
+    {
+      "host": "production.plaid.com",
+      "group": "payments",
+      "reason": "Plaid Link API calls",
+      "source": "https://plaid.com/docs/link/web/",
+      "added": "2026-12-08"
+    },
+    {
+      "host": "accounts.google.com",
+      "group": "sign-in",
+      "reason": "Sign in with Google script and frames",
+      "source": "https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid",
+      "added": "2026-12-08"
+    },
+    {
+      "host": "login.microsoftonline.com",
+      "group": "sign-in",
+      "reason": "Microsoft work and school sign-in",
+      "source": "https://learn.microsoft.com/microsoft-365/enterprise/urls-and-ip-address-ranges",
+      "added": "2026-12-08"
+    },
+    {
+      "host": "login.microsoft.com",
+      "group": "sign-in",
+      "reason": "Microsoft sign-in",
+      "source": "https://learn.microsoft.com/microsoft-365/enterprise/urls-and-ip-address-ranges",
+      "added": "2026-12-08"
+    },
+    {
+      "host": "aadcdn.msauth.net",
+      "group": "sign-in",
+      "reason": "Scripts of the Microsoft sign-in page (source lists *.msauth.net)",
+      "source": "https://learn.microsoft.com/microsoft-365/enterprise/urls-and-ip-address-ranges",
+      "added": "2026-12-08"
+    },
+    {
+      "host": "aadcdn.msftauth.net",
+      "group": "sign-in",
+      "reason": "Scripts of the Microsoft sign-in page (source lists *.msftauth.net)",
+      "source": "https://learn.microsoft.com/microsoft-365/enterprise/urls-and-ip-address-ranges",
+      "added": "2026-12-08"
+    },
+    {
+      "host": "cdn.jsdelivr.net",
+      "group": "libraries",
+      "reason": "jsDelivr code library host; a host-level block would break many sites",
+      "source": "https://www.jsdelivr.com/",
+      "added": "2026-12-08"
+    },
+    {
+      "host": "unpkg.com",
+      "group": "libraries",
+      "reason": "unpkg code library host; a host-level block would break many sites",
+      "source": "https://unpkg.com/",
+      "added": "2026-12-08"
+    }
   ]
 }

@@ -5,8 +5,8 @@
 <img src="icons/icon128-working.png" width="128" height="128" alt="Adgecko icon: a neon purple gecko head on a dark rounded square, its tongue snapping a cluster of pixel squares (an ad)">
 
 **A Chrome extension (Manifest V3), with a Firefox build since 0.3.22, that blocks ads on Twitch, YouTube, Kick and other websites, blocks known malware sites, and stops pages from copying shell commands into your clipboard.**<br>
-Current version: 0.3.28. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
-Get it: download `adgecko-0.3.28.zip` from the newest release, [Adgecko 0.3.28](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.28). Then load it into Chrome (see [Install](#install)).<br>
+Current version: 0.3.29. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
+Get it: download `adgecko-0.3.29.zip` from the newest release, [Adgecko 0.3.29](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.29). Then load it into Chrome (see [Install](#install)).<br>
 Firefox (148 or newer): `adgecko-firefox-<version>.xpi` from a release that has it (see [Install in Firefox](#install-in-firefox)).
 
 [Features](#features) · [Install](#install) · [How to use](#how-to-use) · [Privacy and permissions](#privacy-and-permissions) · [Troubleshooting](#troubleshooting) · [Development](#development) · [License](#license-and-brand)
@@ -22,6 +22,7 @@ Firefox (148 or newer): `adgecko-firefox-<version>.xpi` from a release that has 
 - ✅ Stops pages from putting a shell command into your clipboard (the "paste this into Run to verify you" trick).
 - ✅ Takes away "turn off your ad blocker" walls: it hides the wall, gives the page its scrolling back and clears a blur (since 0.3.14). It leaves walls for subscribers alone.
 - ✅ Pop-up guard (on by default since 0.3.15): blocks pop-ups opened without a click. When it blocks one, a magenta dot shows on the Adgecko icon of that tab. Click the icon: the window says that a pop-up was blocked, and **Allow pop-ups on this site** lets pop-ups open on that site (click the link or button on the page again). **Block pop-ups again** takes that back. UNVERIFIED in Chrome as an installed build.
+- ✅ Never blocks a fixed set of payment, sign-in, captcha and code-library hosts, so a wrong line in a public list cannot break a checkout or a login. [Details](docs/how-it-works.md#other-websites)
 
 ### Limits
 
@@ -51,7 +52,7 @@ Removing the extension, or loading a copy from a different folder, forgets your 
 
 ### Install in Firefox
 
-Since 0.3.22 there is a Firefox build, signed by Mozilla but not listed on Mozilla's add-on site. It has the same blocking, plus script control in the address bar (off by default; NoScript-style, with an import of a NoScript backup or a list of sites that shows what it imported and can be undone). In its balanced mode a site also runs the scripts of its owner's other domains; since 0.3.27 that list has 31 groups that Adgecko collected itself for popular sites ([how](docs/same-owner-pairs-2026-12.md)). Details: [docs/firefox.md](docs/firefox.md).
+Since 0.3.22 there is a Firefox build, signed by Mozilla but not listed on Mozilla's add-on site. It has the same blocking, plus script control in the address bar (off by default; NoScript-style, with an import of a NoScript backup or a list of sites that shows what it imported and can be undone). In its balanced mode a site also runs the scripts of its owner's other domains; since 0.3.27 that list has 31 groups that Adgecko collected itself for popular sites ([how](docs/same-owner-pairs-2026-12.md)). Since 0.3.29 a choice for one site wins over a choice for everywhere, so **Allow** works on a host you blocked everywhere; a public suffix such as `github.io` or `co.uk` is never taken as one site (an import skips it and says why); and in strict mode a page's `<noscript>` content shows only where the add-on really stopped the page's scripts. Details: [docs/firefox.md](docs/firefox.md).
 
 Since 0.3.28 the Firefox build also closes pop-up tabs, which Chrome does not let an extension do in the same way: the empty tab of an ad page that the lists block; a tab that a page opens to another site after a click on plain page content, whatever the page used to open it; and a tab to an ad site after a click on a button. A link that you click, a tab on the same site, and sign-in, payment and share windows open as before. The magenta dot and **Allow pop-ups on this site** work for it as for the pop-up guard. Checked in Firefox 162 on test pages with real clicks; UNVERIFIED on real pop-up sites.
 
@@ -89,12 +90,12 @@ How the art was chosen: [docs/design](docs/design/README.md).
 ## Privacy and permissions
 
 - No tracking, no account and no analytics. Settings stay in Chrome's storage in this browser.
-- Every 3 hours it checks eight public filter lists over HTTPS without cookies (a real download at most every 12 hours). A fresh install downloads the lists at once, and **Update lists** on the settings page downloads them when you click it.
+- Every 3 hours it checks nine public filter lists over HTTPS without cookies (a real download at most every 12 hours). A fresh install downloads the lists at once, and **Update lists** on the settings page downloads them when you click it. Since 0.3.29 the downloaded lists are kept in a database of the extension in this browser, not in Chrome's small settings storage.
 - The sites it contacts are `easylist.to`, `pgl.yoyo.org`, `malware-filter.gitlab.io`, `ublockorigin.github.io`, `easylist-downloads.adblockplus.org` and `secure.fanboy.co.nz` (EasyList mirrors, only if the first try fails), `raw.githubusercontent.com` (HaGeZi and Dandelion Sprout lists only) and `filters.adtidy.org`. Those sites see the list address and your IP address, not the page you visit.
 - The clipboard guard checks text inside your browser only. Nothing is sent anywhere.
 - **YouTube start times** on the settings page is off by default. When you turn it on, it keeps a log of how long each YouTube video took to start (time to the minute, version, wait, ad, popup, timeout; no video, address or account) in this browser only. [Details](docs/permissions-and-privacy.md#local-only)
 - Only one list comes from Curben's malware-filter project: curbengh's urlhaus-filter (abuse.ch URLhaus malware hosts, CC0). His phishing list and every OpenPhish source are not used. [Details](docs/threat-tier.md#where-the-hosts-come-from)
-- On Twitch, it asks Twitch for ad-free copies of the stream, and while you watch a stream it keeps up to 20 spare copies ready for the next ad break. Those requests go to Twitch.
+- On Twitch, it asks Twitch for ad-free copies of the stream, and while you watch a stream it keeps up to 20 spare copies ready for the next ad break. Those requests go to Twitch. With Twitch Turbo or a channel subscription (Twitch's own player says no ads) it keeps no spare copies (since 0.3.29).
 - **Permissions:** the API permissions `storage`, `declarativeNetRequest` and `alarms`, and host permissions for the list sites above only (to download the lists). The content scripts also run on all http and https websites (hide rules and page guards), so Chrome shows "Read and change all your data on all websites". Page content stays in your browser. [Site access](docs/permissions-and-privacy.md#site-access)
 
 Full details: [docs/permissions-and-privacy.md](docs/permissions-and-privacy.md)

@@ -5,6 +5,7 @@
 import manifest from "../manifest.json" with { type: "json" };
 import workerSource from "../src/general-background.js" with { type: "text" };
 import gateSource from "../scripts/release-gate.sh" with { type: "text" };
+import { pythonCommand } from "./fixtures/python-bin.mjs";
 function assert(c, l) { if (!c) throw new Error(l); }
 
 const ROOT = new URL("..", import.meta.url);
@@ -12,7 +13,7 @@ const dec = new TextDecoder();
 
 async function py(args, stdin = "") {
   // -B: no __pycache__ written into the repo.
-  const child = new Deno.Command("python3", { args: ["-B", ...args], cwd: ROOT, stdin: "piped", stdout: "piped", stderr: "piped" }).spawn();
+  const child = pythonCommand(["-B", ...args], { cwd: ROOT, stdin: "piped", stdout: "piped", stderr: "piped" }).spawn();
   const w = child.stdin.getWriter();
   await w.write(new TextEncoder().encode(stdin));
   await w.close();
@@ -47,7 +48,7 @@ Deno.test("packaging: the derived list includes every manifest, importScripts an
   // The files the review found missing from the old hand-kept list.
   want.push("src/settings.html", "src/settings.js", "src/settings/features.js", "src/settings/flags.js",
     "src/guards/clipboard.js", "src/guards/popups.js", "src/guards/fake-replies.js", "src/threat/compile.js", "src/threat/protected-hosts.js",
-    "src/feed/client.js", "src/rules/threat-network.json", "src/rules/threat-snapshot.json");
+    "src/feed/client.js", "src/rules/threat-network.json", "src/general/list-store.js");
   for (const p of want) assert(FILES.includes(p), "not packed: " + p);
   for (const p of FILES) assert(/^(manifest\.json|src\/|icons\/)/.test(p), "outside the zip roots: " + p);
 });

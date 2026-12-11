@@ -86,8 +86,9 @@ jobs:
             echo "::error::Tag v$VERSION has version $TAGGED or no Firefox build."
             exit 1
           fi
-          # The Firefox version: a revision in the overlay adds a fourth number (docs/firefox.md section 3).
-          FXVERSION="$(python3 -I -c 'import json; r = int(json.load(open("firefox/manifest.overlay.json")).get("revision", 0)); print(json.load(open("manifest.json"))["version"] + ("." + str(r) if r else ""))')"
+          # The Firefox version: a revision in the overlay adds a fourth number (docs/firefox.md section 3),
+          # after a 0 when the version has two numbers, as firefoxVersion() in scripts/build-firefox.mjs.
+          FXVERSION="$(python3 -I -c 'import json; r = int(json.load(open("firefox/manifest.overlay.json")).get("revision", 0)); p = json.load(open("manifest.json"))["version"].split("."); p += ["0"] * (3 - len(p)) if r else []; print(".".join(p + ([str(r)] if r else [])))')"
           echo "fxversion=$FXVERSION" >> "$GITHUB_OUTPUT"
           ASSETS="$(gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
           if printf '%s\n' "$ASSETS" | grep -Fxq "adgecko-firefox-$FXVERSION.xpi"; then
@@ -105,7 +106,7 @@ jobs:
 
       - name: Firefox tests
         if: steps.pick.outputs.ready == 'true'
-        run: deno test --no-lock --allow-read --allow-run --allow-env test/firefox-build.test.js test/firefox-engine.test.js test/firefox-platform.test.js test/firefox-responses.test.js test/firefox-scripts.test.js test/amo-sign.test.js
+        run: deno test --no-lock --allow-read --allow-run --allow-env test/firefox-*.test.js test/amo-sign.test.js
 
       - name: Build and pack
         if: steps.pick.outputs.ready == 'true'

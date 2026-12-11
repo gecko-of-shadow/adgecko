@@ -13,6 +13,7 @@ import packerSource from "../scripts/pack-filter-lists.py" with { type: "text" }
 import licenses from "../src/rules/LICENSES.md" with { type: "text" };
 import meta from "../src/rules/meta.json" with { type: "json" };
 import manifest from "../manifest.json" with { type: "json" };
+import { pythonCommand } from "./fixtures/python-bin.mjs";
 function assert(c, l) { if (!c) throw new Error(l); }
 
 const U = {};
@@ -27,7 +28,7 @@ const CP = "curben" + "_phishing";
 async function runCheck(extra = [], overrides = null) {
   const args = ["scripts/lib/curben_check.py", "--root", ".", "--packer", "scripts/pack-filter-lists.py", "--gate", "scripts/release-gate.sh", ...extra];
   if (overrides) args.push("--overrides-stdin");
-  const child = new Deno.Command("python3", { args, cwd: ROOT, stdin: "piped", stdout: "piped", stderr: "piped" }).spawn();
+  const child = pythonCommand(args, { cwd: ROOT, stdin: "piped", stdout: "piped", stderr: "piped" }).spawn();
   const w = child.stdin.getWriter();
   await w.write(new TextEncoder().encode(overrides ? JSON.stringify(overrides) : ""));
   await w.close();
@@ -218,7 +219,7 @@ Deno.test("OpenPhish section: the packer drops the same entries", async () => {
     "mod = importlib.util.module_from_spec(spec); sys.modules['pack'] = mod; spec.loader.exec_module(mod)",
     `print(json.dumps(mod.extract_entries(${JSON.stringify(SECTION_LIST)})))`,
   ].join("\n");
-  const out = await new Deno.Command("python3", { args: ["-c", code], cwd: ROOT, stdout: "piped", stderr: "piped" }).output();
+  const out = await pythonCommand(["-c", code], { cwd: ROOT, stdout: "piped", stderr: "piped" }).output();
   const dec = new TextDecoder();
   assert(out.code === 0, dec.decode(out.stderr));
   const parsed = U.parseEntries(SECTION_LIST);
@@ -246,7 +247,7 @@ Deno.test("OpenPhish guard: no configured source is an OpenPhish or Curben phish
     "mod = importlib.util.module_from_spec(spec); sys.modules['pack'] = mod; spec.loader.exec_module(mod)",
     "print(json.dumps({'sources': [[n, s['url']] for n, s in mod.SOURCES.items()], 'sentinels': list(mod.SENTINEL_HOSTS)}))",
   ].join("\n");
-  const out = await new Deno.Command("python3", { args: ["-c", code], cwd: ROOT, stdout: "piped", stderr: "piped" }).output();
+  const out = await pythonCommand(["-c", code], { cwd: ROOT, stdout: "piped", stderr: "piped" }).output();
   const dec = new TextDecoder();
   assert(out.code === 0, dec.decode(out.stderr));
   const packer = JSON.parse(dec.decode(out.stdout));
@@ -271,7 +272,7 @@ Deno.test("OpenPhish section: the shipped rule files hold none of its hosts with
     "mod = importlib.util.module_from_spec(spec); sys.modules['pack'] = mod; spec.loader.exec_module(mod)",
     "print(json.dumps({'sources': list(mod.SOURCES.keys()), 'sentinels': list(mod.SENTINEL_HOSTS)}))",
   ].join("\n");
-  const out = await new Deno.Command("python3", { args: ["-c", code], cwd: ROOT, stdout: "piped", stderr: "piped" }).output();
+  const out = await pythonCommand(["-c", code], { cwd: ROOT, stdout: "piped", stderr: "piped" }).output();
   const dec = new TextDecoder();
   assert(out.code === 0, dec.decode(out.stderr));
   const { sources, sentinels } = JSON.parse(dec.decode(out.stdout));

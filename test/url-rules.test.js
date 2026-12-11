@@ -16,9 +16,10 @@ import generalRules from "../src/rules/general-network.json" with { type: "json"
 import mergeMeta from "../src/rules/dnr-merge-meta.json" with { type: "json" };
 import meta from "../src/rules/meta.json" with { type: "json" };
 import table from "../scripts/url-rule-sources.json" with { type: "json" };
+import neverBlock from "../src/rules/never-block-captcha.json" with { type: "json" };
 import {
   activeLines, buildUrlRules, cleanPattern, MIN_GENERIC, MIN_NAV_GENERIC, parseLine, preprocessorValue,
-  ruleProblem, splitOptions, toRule, urlFilterToRegExp,
+  namesOwnPath, ruleProblem, splitOptions, toRule, urlFilterToRegExp,
 } from "../scripts/lib/url-rules.mjs";
 import { evaluate, urlFilterToRegExp as matcherRegExp } from "./fixtures/dnr-matcher.js";
 
@@ -30,6 +31,10 @@ const F = globalThis.GeckoFeatures;
 function assert(c, l) { if (!c) throw new Error(l); }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+// The shared code-library hosts of the essential list (group "libraries").
+const SHARED = neverBlock.essential.filter((e) => e.group === "libraries").map((e) => e.host);
+const isSharedHost = (h) => SHARED.some((s) => h === s || h.endsWith("." + s));
+
 // An environment as scripts/pack-url-rules.mjs builds it, with a small set
 // of packed domain blocks.
 const WHOLE = new Set(["adhost.example", "popads.example"]);
@@ -38,6 +43,7 @@ const covered = (h, set) => { for (let d = h; d;) { if (set.has(d)) return true;
 const env = {
   isNeverBlock: (h) => U.isNeverBlock(h),
   isNavBlocked: (h) => FO.isNavExempt(h) || FO.isNavProtected(h),
+  isSharedHost,
   blockedWhole: (h) => covered(h, WHOLE),
   blockedAny: (h) => covered(h, ANY),
   isHostName: (h) => /\.(?:com|net|org|example)$/.test(h),
@@ -262,9 +268,31 @@ Deno.test("shipped url rules: no block names a never-block, stream or captcha ho
     if (r.action.type !== "block") continue;
     const h = filterHost(r.condition.urlFilter);
     if (!h) continue;
+    // A file of its own on a shared code-library host may be blocked (the test below).
+    if (isSharedHost(h) && namesOwnPath(r.condition.urlFilter, h)) continue;
     assert(!U.isNeverBlock(h), `rule ${r.id} blocks on the never-block host ${h}`);
     assert(!stream.some((s) => h === s || h.endsWith("." + s)), `rule ${r.id} blocks on the stream host ${h}`);
   }
+});
+
+// The essential hosts (0.3.29) name two code-library hosts where anyone can
+// publish a file (jsDelivr, unpkg). The guard is against a line that blocks
+// the host: an ad script there, named by its path, stays blockable. Without
+// this the next list pack would drop the shipped blocks of such scripts.
+Deno.test("url rules: on a shared code-library host a named file is blocked, the host and its folders are not; other essential hosts take no block", () => {
+  assert(SHARED.includes("cdn.jsdelivr.net") && SHARED.includes("unpkg.com"), "the shared hosts: " + SHARED.join());
+  const r = rule("||cdn.jsdelivr.net/npm/prebid-universal-creative@latest/dist/creative.js$script");
+  assert(r && r.action.type === "block" && r.condition.urlFilter.includes("prebid-universal-creative"), "a named file: " + JSON.stringify(r));
+  assert(rule("||unpkg.com/videojs-vast-vpaid@") !== null, "a named package on unpkg");
+  for (const wide of ["||cdn.jsdelivr.net/npm/", "||cdn.jsdelivr.net/gh/*", "||cdn.jsdelivr.net/", "||unpkg.com/*.js", "||cdn.jsdelivr.net^*ads"]) {
+    assert(rule(wide) === null, "too wide for a shared host: " + wide);
+  }
+  for (const pay of ["||js.stripe.com/v3/fingerprinted/js/checkout-app.js", "||www.paypal.com/sdk/js-loader-file", "||accounts.google.com/gsi/client-library"]) {
+    assert(rule(pay) === null, "an essential host that is not shared takes no block: " + pay);
+  }
+  assert(namesOwnPath("||cdn.jsdelivr.net/gh/cnmseo/LookMother", "cdn.jsdelivr.net") === true, "names a path");
+  assert(namesOwnPath("||cdn.jsdelivr.net/gh/", "cdn.jsdelivr.net") === false, "a folder only");
+  assert(namesOwnPath("||cdn.jsdelivr.net", "cdn.jsdelivr.net") === false, "the host only");
 });
 
 Deno.test("shipped url rules: a block without a host that is wide enough for any address leaves the never-block hosts out", () => {
