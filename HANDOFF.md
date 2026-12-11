@@ -1,6 +1,14 @@
 # Handoff
 
-Last update: 2026-12-09, review session (fixes after an outside review of 0.3.27, and the owner's three follow-ups; release 0.3.29). The paragraphs below are older.
+Last update: 2026-12-11, audit session (the findings of an outside review of 0.3.28, in release 0.3.29 with the work of 2026-12-09 and 2026-12-10). The paragraphs below are older.
+
+## Audit session (2026-12-11): review of 0.3.28, all twelve findings; release 0.3.29
+
+- **Ask.** The owner uploaded a review of `main` at 0.3.28 (2 high, 5 medium, 5 low) and asked for all of it in one release, built on pull request 81, with pull requests 82 and 85 in it, and packed (gzip) list writes left off. Record of each finding, what was true, what was wrong and what changed: `docs/security-audit-0.3.28.md`.
+- **Changed:** same site for the tenants of a shared cloud shard (`src/threat/psl.js` regenerated, same list version); the pop-up guard carries the full suffix data; the Firefox matcher ignores a user name in an address; the Twitch page switch `gk.twitch.breakPool` is gone and the prelude takes its built-ins at the start; no Twitch pool for ad-free viewers; the Firefox script control refuses public suffixes; `<noscript>` content only where the policy header went out; the worker updates the rules itself when a mirror write fails; Firefox reads the cut ruleset once; tests wait for idle instead of 30 ms; documents.
+- **Checked:** the Deno suite, the release gate, the privacy check; each fix first as a test that failed on the old code. **Not checked:** a real Chrome or Firefox (UNVERIFIED), the suite on Windows (the timer case was reproduced with 16 ms timers on Linux).
+- **Note for Twitch tests:** a run without the break pool now needs a test build; the page switch is gone.
+- **Next:** `TODO.md`, section F, items 10 and 11; close pull request 63 with a comment once this release is out (done in this session if the merge went through).
 
 ## Review session (2026-12-09): nine findings of an outside review, all reproduced and fixed; release 0.3.29
 
@@ -24,7 +32,7 @@ Last update: 2026-12-09, review session (fixes after an outside review of 0.3.27
 - **Ask.** The owner: are the Chrome and Firefox features split properly; should they be two projects?
 - **Found:** the split is sound (one shared core, a thin Firefox layer, four named seams). One leak fixed: the shared popup and settings page said `chrome://extensions` and "Chrome" in the Firefox build. Record and open points: `docs/chrome-firefox-split-review-2026-12.md`.
 - **Checked:** the Deno suite, the release gate, the privacy check. **Not checked:** the new words in a real Firefox (UNVERIFIED).
-- **No version.** Goes out with the next bundled release; add a CHANGELOG line then.
+- **Released in 0.3.29** (CHANGELOG line under "Fixed (Firefox only)").
 
 Last update: 2026-12-09, Firefox thread (pop-ups in the Firefox build; release 0.3.28). The paragraphs below are older.
 
@@ -80,7 +88,7 @@ Last update: 2026-12-09, Twitch session 3 (sound and picture after a break measu
 - **Built (0.3.24), only in `src/twitch-vendor-prelude.js`:** the worker part tells the page part when a covered break ended (`BroadcastChannel`, random name per page); the page part plays the video at 1.1x until the distance from before the break is back, with an own `playbackRate` property on the video so Twitch cannot undo it. Tests: `test/twitch-break-pool.test.js`.
 - **Checked:** two real breaks with the final code (30 and 35 s at 1.1x, 3 s closer each, no seek). Full suite, gate, privacy check.
 - **Not checked:** the installed build, signed in (UNVERIFIED). The owner's sound drift has no cause found in Adgecko; the owner's freeze report was a Chrome display stall on a non-Twitch page (cleared by switching windows).
-- **Next:** if the owner still hears drift: a run with `gk.twitch.breakPool` = `off` tells whether the pool matters at all. Possible: also catch up after a player's own gap jump (seen once: it stayed about 5 s behind).
+- **Next:** if the owner still hears drift: a run without the pool tells whether it matters at all (since 0.3.29 that needs a test build: the page switch `gk.twitch.breakPool` is gone). Possible: also catch up after a player's own gap jump (seen once: it stayed about 5 s behind).
 
 ## General-sites session, part 2 (2026-12-08): false-positive check on popular sites; release 0.3.20 (owner decision 46: yes)
 

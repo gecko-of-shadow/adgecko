@@ -85,7 +85,7 @@ A higher priority has precedence. Use a new id range only after you read this ta
 | 2,000,000 | allowAllRequests, allow | Stream-site allow rules | 1 to 3 | static `general` |
 | same as source | same as source | Copies of the bundled rules that are not list rules (`KEPT_RULE_ID_BASE`) | 800000 and up | dynamic |
 | 2,000,001 | block | `doubleclick.net` from YouTube initiators | 4 | static `general` |
-| 2,000,010 | block | Packed threat hosts, 80 hosts maximum for each rule | 1 to 199 | static `threat` |
+| 2,000,010 | block | Packed threat hosts, 80 hosts maximum for each rule | 1 to 326 | static `threat` |
 | 2,000,010 | block | Refreshed threat hosts | 600000 to 609999 | dynamic |
 | 2,000,010 | block | Signed-feed rules (dormant) | 700001 to 704500 | session |
 | 2,000,011 | block | uBlock Origin YouTube rules | 1 to 4 | static `ubo-youtube` |
@@ -345,7 +345,7 @@ A page with no content script gives no reply. The popup then shows its "open a n
 | Refreshed | dynamic rules | `applyThreatRules()` in `src/general/update.js` |
 | Signed feed (dormant) | session rules | `src/feed/compile.js` |
 
-- `THREAT_LISTS` names three of the eight sources: `urlhaus_hosts`, `ublock_badware`, `dandelion_antimalware`.
+- `THREAT_LISTS` (`src/threat/compile.js`) names four of the nine sources: `urlhaus_hosts`, `ublock_badware`, `dandelion_antimalware`, `hagezi_fake`.
 - Only whole-domain entries and navigation-scope entries become threat hosts. Popup-only filters become `main_frame`-only rules.
 - The threat tier is the feature `threatTier`. It is not a per-site feature.
 - The lists switch, **Allow this site** and a failed list swap do not remove threat rules. With the lists off, a refresh still rebuilds the threat range.

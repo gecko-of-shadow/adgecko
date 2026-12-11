@@ -10,7 +10,7 @@ UNVERIFIED: all behaviour in Chrome. No list URL and no upstream repository was 
 
 | Integration | Direction | Active | Main files |
 |---|---|---|---|
-| Eight public filter lists (eight hosts, nine host patterns in the manifest) | The worker downloads | Yes | `src/general/update.js`, `src/general-background.js` |
+| Nine public filter lists (eight hosts, nine host patterns in the manifest) | The worker downloads | Yes | `src/general/update.js`, `src/general-background.js` |
 | Signed threat feed | The worker downloads | No (dormant) | `src/feed/*` |
 | Twitch (GraphQL, playlists, media) | A page script sends requests | On Twitch pages only | `src/vendor/vaft.user.js` |
 | YouTube and Kick | No request to a host of the extension | On those pages only | `src/vendor/ubo-youtube*.js`, `src/youtube.js`, `src/kick.js` |
@@ -170,7 +170,7 @@ Tools: `scripts/feed-keygen.mjs` makes a key pair and refuses an output path in 
 | `scripts/update-twitch-vendor.mjs` | `Helli24/TwitchAdSolutions` (a fork of the archived `pixeltris/TwitchAdSolutions`) | `api.github.com`, `raw.githubusercontent.com` only | Finds the newest commit that changed the file, downloads the file at that commit, reads it as text and does not run it. Writes the file and `scripts/vendor-pins.json`. `--check` writes nothing and gives exit code 1 when upstream is different. It does not update `scripts/frozen-pins.json` and the gate. |
 | `scripts/sync-ubo-youtube.mjs` | `uBlockOrigin/uAssets` (filters) and `gorhill/uBlock` at a release tag (scriptlets) | `raw.githubusercontent.com`, and `git` for the clone | It imports and runs uBlock Origin code. It stops if the clone is not the commit in `ublock_commit` of `src/vendor/ubo-youtube-meta.json`. A new tag needs `--ubo-commit` after a review of that commit. A `PATCHES` or `ARG_PATCHES` text patch that matches nothing stops the sync with an error before it writes a file (`unmatchedPatchErrors` in `scripts/lib/youtube-local-patches.mjs`). A failure of `ensurePlayerAdsPruned` or `widenYoutubeExpireWindow` also stops the sync with an error. |
 | `scripts/build-psl-subset.mjs` | Public Suffix List (MPL 2.0) | None. You download the file. | Also keeps the hand-kept platform lists. |
-| `scripts/pack-filter-lists.py` | The eight list URLs | Yes | See section 2. |
+| `scripts/pack-filter-lists.py` | The nine list URLs | Yes | See section 2. |
 
 Pins and versions: `STACK.md` section 7. Procedures: `docs/UPDATING-DEPENDENCIES.md`.
 

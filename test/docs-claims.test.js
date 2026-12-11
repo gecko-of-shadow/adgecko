@@ -172,3 +172,26 @@ Deno.test("no file points to the build notes that are not in the repository", ()
   assert(/Evidence: redirectingat\.com \(Skimlinks\)/.test(fo) && /linksprf\.com is the redirect that deal sites/.test(fo), "the navigation exemptions keep their evidence in the comment");
 });
 
+
+// Audit of 0.3.28, LOW-05: README and the privacy page said "eight" lists
+// after HaGeZi Fake made it nine (0.3.21). The number in the text follows the
+// SOURCES list of src/general/update.js.
+Deno.test("README and the privacy page name as many filter lists as the worker downloads", () => {
+  const holder = {};
+  new Function("self", "globalThis", read("src/general/never-block-captcha.js"))(holder, holder);
+  const U = {};
+  new Function("globalThis", read("src/general/update.js") + "\nreturn installGeneralAdblockUpdate;")(holder)(U);
+  const n = U.SOURCES.length;
+  const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+  assert(n >= 1 && n < WORDS.length, "code fact: " + n + " lists");
+  const word = WORDS[n];
+  const readme = read("README.md");
+  assert(readme.includes("checks " + word + " public filter lists"), "README.md: " + word + " lists");
+  assert(read("docs/permissions-and-privacy.md").includes("downloads the " + word + " public lists"), "docs/permissions-and-privacy.md: " + word + " lists");
+  for (const other of WORDS.filter((w) => w !== word)) {
+    assert(!readme.includes("checks " + other + " public filter lists"), "README.md still says " + other);
+  }
+  // The Firefox build is released and signed since 0.3.22.
+  assert(!/Not released\. Not signed\./.test(read("docs/firefox.md")), "docs/firefox.md still says not released");
+  assert(!/Firefox build only \(not released\)/.test(read("docs/credits.md")), "docs/credits.md still says not released");
+});

@@ -4,11 +4,26 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
-## 0.3.29 (2026-12-09)
+## 0.3.29 (2026-12-11)
 
 Fixes after an outside review of 0.3.27 (the owner pasted it on 2026-12-09), and the three follow-ups that the owner approved the same day: the Chrome extension keeps its downloaded lists in a database, the unused threat snapshot leaves the package, and the essential hosts (a draft since 2026-12-08) are in. Each claim of the review was first reproduced as a failing test against the code; all nine reproduced. Most of the fixes are in the Firefox build.
 
+The same release takes the findings of a second outside review, of 0.3.28 (the owner uploaded it on 2026-12-11 and asked for all of them in one release): 2 high, 5 medium and 5 low. Each claim was checked against the code first; the parts the review got wrong are named below and were not changed.
+
 Checked: the Deno suite, the release gate and the privacy check. Measured in Chromium 158 in the cloud test machine (not the owner's Chrome): the list store, see below. UNVERIFIED: a real Firefox and the owner's Chrome (the other tests use models of the browsers), and the test suite on Windows (it ran on Linux only).
+
+### Fixed: the review of 0.3.28
+
+- **Same site on a shared cloud shard (high; Chrome and Firefox).** Two services on one shard of a cloud (`svc1.a.run.app` and `svc2.a.run.app`; also Google App Engine regions, DigitalOcean Spaces, Amazon EC2 names, Firebase App Hosting, API Gateway, Azure containers) counted as one site, because the wildcard rules of the public suffix list for those shards (`*.a.run.app`) were not read. Each service is now a site of its own: for third-party rules, for the script control of the Firefox build and for the pop-up guard. Not taken from the review: "no site" for a bare suffix. The callers compare sites, and two unrelated suffixes would then be one site; a bare suffix stays its own site.
+- **The pop-up guard's site table (medium).** The guard in the page carried a short copy of the suffix list, checked in alphabetical order: `onedrive.live.com` counted as `live.com`, and S3 buckets, `eu.org`, `uk.com`, `tokyo.jp` and names like `shop.io` were cut wrong. It now carries the full suffix data in a compact form and judges exactly like the worker (compared on 26,549 names: no difference). The file grows from 18 KB to 99 KB; reading the data the first time takes about 0.2 ms.
+- **A user name in an address (high; Firefox only).** `https://allowed.example@ads.example/x.js` matched an allow rule for `allowed.example`, and that allow won over the block of the ad host. The matcher now tests the address without its user name. Chrome was not affected.
+- **Twitch page switch (medium).** The page's `localStorage` key `gk.twitch.breakPool` = `off` (a test switch since 0.3.16) turned the break pool off, and any script of Twitch's page could write it. The switch is gone; the prelude reads nothing from the page's storage. The page functions that the worker hook needs (`XMLHttpRequest`, `Blob`, `URL.createObjectURL` and others) are taken before Twitch's scripts run, and the address of the pool's worker copy is given back 10 s after the worker starts. The `[Adgecko]` lines in the console stay on purpose: the owner's field reports are read from them, and the vendored script beside them logs too. Not changed, because the review got them wrong: a "1 s timer in every frame" (the catch-up timer starts only in the frame that makes the player's worker), and hiding the hook from `toString` (the vendored script wraps `Worker` again after ours).
+- **Twitch pool for viewers without ads (low).** With Turbo or a subscription, Twitch's own token says `hide_ads`; the pool still prepared 20 sessions, about 60 requests every 8 minutes. It now prepares none, until an ad comes on that channel anyway. Only those two fields of the token are read, in the worker.
+- **Firefox script control and public suffixes (medium).** A NoScript import or a choice of `github.io`, `co.uk` or `googleusercontent.com` allowed (or blocked) the scripts of every site under it. The import now skips such entries and names why, a choice for a bare public suffix is refused, and such an entry saved before stands for that one host only. A single-service platform such as `live.com` (in NoScript's own defaults) works as before.
+- **Firefox `<noscript>` in strict mode (medium).** The background page said yes from the mode alone, also for a page that never got the header that stops its scripts (a page that a service worker served from its cache, or strict chosen after the page loaded); scripts in the `<noscript>` content could then run. It now says yes only for the frame and document that got the header, and the content script takes out script elements, event attributes (`onerror`) and `javascript:` addresses before it moves the content in. XHTML pages are left alone.
+- **Chrome storage (medium).** The review read 0.3.28, where the lists still filled `storage.local`; this release moves them to a database (below). What was left: when the write of the settings' mirror keys failed (a full storage), the rule update waited until the next apply. The worker now starts it itself, from the settings, and logs the failure; the threat feed's pause also follows the settings. The review's "write errors are dropped silently" was wrong: each write error was already logged and shown in the popup. Packed (gzip) list writes stay off (the owner's choice of 2026-12-11: with the lists in the database there is little left to compress).
+- **Firefox list loading (low).** The cut general ruleset was joined part by part into new arrays, and handed to the worker as 7 MB of text that the worker parsed again. Now one array, handed over as it is.
+- **Documents (low).** `README.md` and `docs/permissions-and-privacy.md` said eight lists (nine since 0.3.21); `docs/firefox.md` and `docs/credits.md` said the Firefox build was not released; several counts in `.planning/codebase/`. A test now ties the number in the text to the code.
 
 ### Fixed (Firefox only)
 
@@ -24,6 +39,7 @@ Checked: the Deno suite, the release gate and the privacy check. Measured in Chr
 - YouTube response rewrite: a body that is not valid UTF-8 now passes byte for byte. Before, each bad byte became a replacement character in the rewritten body.
 - Opening the popup wrote all dynamic rules (megabytes) to the background page's database again, several times, with no rule changed. A rule update that changes nothing is now skipped.
 - Signing workflow: it runs every `test/firefox-*.test.js` file before it signs (the file added in 0.3.27 was not in its list), and its Firefox version agrees with the build script for a two-part version with a revision.
+- The popup and the settings page told Firefox users to use `chrome://extensions` and spoke of Chrome's blocked page. They now name Firefox and `about:addons` (review of the line between the two builds: `docs/chrome-firefox-split-review-2026-12.md`).
 
 ### Fixed (Chrome and Firefox)
 
@@ -36,6 +52,7 @@ Checked: the Deno suite, the release gate and the privacy check. Measured in Chr
 - New `test/essential-never-block.test.js` (7 tests): the form of each entry; no public suffix, no overlap, no whole company domain without a reason; the same list in the packer, the generated file, the list refresh and the threat tier; lookalikes and the tracker hosts stay blockable; no shipped block rule names an entry; a bad entry stops the packer.
 - New `test/list-store.test.js` (the store, the one-time move, the worker with and without a database) and `test/threat-snapshot-package.test.js` (the package list, a worker without the file).
 - New: `test/firefox-script-choices.test.js`, `test/firefox-start-wait.test.js`, `test/firefox-cosmetic-read.test.js`, `test/firefox-noscript.test.js`, `test/firefox-sign-workflow.test.js`, `test/python-bin.test.js`, and one test in `test/twitch-break-pool.test.js`.
+- Review of 0.3.28: new `test/same-site-tenants.test.js`, `test/firefox-engine-userinfo.test.js`, `test/firefox-script-wide-entries.test.js` and `test/storage-quota.test.js` (it runs in CI, with synthetic lists larger than the 10 MB quota: `storage.local` peaks at about 1 MB). `test/hardening.test.js` reads the page scripts from both manifests (the Twitch prelude and the Firefox content scripts were missing). The Firefox pop-up tests waited a fixed 30 ms; with Windows' 15.6 ms timer 8 of 16 failed (reproduced here with every timer at 16 ms). They now wait until the model is idle. The test matcher compiles each filter once.
 
 ### Changed (Chrome): the downloaded lists are kept in a database, not in `storage.local`
 
@@ -72,7 +89,8 @@ Checked: the Deno suite, the release gate and the privacy check. Measured in Chr
 
 ### Pull requests
 
-- Closed: #51 (a draft of the Twitch script vaft 37.0.0; 0.3.11 took vaft 68.19.1). #63 (the essential hosts) is in this release.
+- In this release: #81 (the fixes of the review of 0.3.27 and the follow-ups), #82 (the second pop-up run in Firefox, in `docs/firefox.md`), #85 (Firefox words in the popup and the settings page) and #63 (the essential hosts).
+- Closed: #51 (a draft of the Twitch script vaft 37.0.0; 0.3.11 took vaft 68.19.1).
 - Left open: #18, #19, #28 and #29 (the Android app "Adgecko Shield": plan, milestone 1, DoH, icon). Nothing replaced them; whether to go on with them or close them is the owner's choice.
 
 ## 0.3.28 (2026-12-09)

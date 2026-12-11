@@ -216,7 +216,7 @@ DONE in the packer (site-breakage job, 0.3.8): `RULES_README_ROWS` and `rules_re
 
 | Subject | Result |
 |---|---|
-| Static rule count | 3,059 enabled static rules (2,856 + 199 + 4) of the 30,000 that the gate permits |
+| Static rule count | 19,410 enabled static rules (19,080 `general` + 326 `threat` + 4 `ubo-youtube`, 0.3.29) of the 30,000 that the gate permits |
 | Dynamic rule caps in code | `MAX_LIST_RULES` 25,000, `DYNAMIC_RULE_LIMIT` 30,000, threat ids 600000 to 609999 |
 | Rule metadata against rule files | The counts agree. Guard: `test/meta-counts.test.js` |
 | Numbers in `docs/how-it-works.md` | They agree with `meta.json`. Guard: `test/docs-claims.test.js` |

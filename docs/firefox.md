@@ -1,6 +1,6 @@
 # Adgecko for Firefox
 
-Status: first build, 2026-12-08. Not released. Not signed. UNVERIFIED in Firefox: each statement about behaviour in this document, until `scripts/firefox-smoke.mjs` or a test on the owner's PC proves it. The section "Checked in Firefox" names what was run.
+Status: released since 0.3.22 as an add-on that Mozilla signs for self-distribution (unlisted on addons.mozilla.org; `.github/workflows/firefox-sign.yml`). First build 2026-12-08. UNVERIFIED in Firefox: each statement about behaviour in this document, until `scripts/firefox-smoke.mjs` or a test on the owner's PC proves it. The section "Checked in Firefox" names what was run.
 
 The Firefox build is made from the same files as the Chrome extension. It is not a copy with small changes: the network layer is different, because Firefox permits a different one.
 
@@ -58,7 +58,7 @@ Why Manifest V3: Firefox keeps the blocking `webRequest` API and response rewrit
 | `scripts/amo-sign.py` | `sign`: submits the build zip to addons.mozilla.org (unlisted), with the source and the notes, waits, downloads the signed file and checks it. `updates`: writes the update manifest. Python standard library only (section 8). |
 | `firefox/amo-review-notes.md` | The notes for Mozilla's reviewer, sent with each version. |
 | `.github/workflows/firefox-sign.yml` | Signs each release for Firefox and attaches the signed file (section 8). |
-| `test/firefox-engine.test.js`, `test/firefox-platform.test.js`, `test/firefox-build.test.js`, `test/firefox-responses.test.js`, `test/firefox-scripts.test.js`, `test/firefox-own-owners.test.js`, `test/firefox-popups.test.js`, `test/firefox-gestures.test.js`, `test/firefox-script-choices.test.js`, `test/firefox-start-wait.test.js`, `test/firefox-cosmetic-read.test.js`, `test/firefox-noscript.test.js`, `test/firefox-ui-words.test.js`, `test/firefox-sign-workflow.test.js`, `test/amo-sign.test.js` | Tests. `test/fixtures/fake-firefox.js` is the model of the Firefox background page; `test/fixtures/fake-amo.py` is a fake addons.mozilla.org API. |
+| `test/firefox-engine.test.js`, `test/firefox-platform.test.js`, `test/firefox-build.test.js`, `test/firefox-responses.test.js`, `test/firefox-scripts.test.js`, `test/firefox-own-owners.test.js`, `test/firefox-popups.test.js`, `test/firefox-gestures.test.js`, `test/firefox-script-choices.test.js`, `test/firefox-start-wait.test.js`, `test/firefox-cosmetic-read.test.js`, `test/firefox-noscript.test.js`, `test/firefox-ui-words.test.js`, `test/firefox-engine-userinfo.test.js`, `test/firefox-script-wide-entries.test.js`, `test/firefox-sign-workflow.test.js`, `test/amo-sign.test.js` | Tests. `test/fixtures/fake-firefox.js` is the model of the Firefox background page; `test/fixtures/fake-amo.py` is a fake addons.mozilla.org API. |
 
 `dist/` is not in git.
 
@@ -238,7 +238,7 @@ Modes (for the site in the address bar; a site can have its own mode, the defaul
 
 - **Off** (default): every script runs.
 - **Balanced**: scripts and frames of the site of the document run, and of a site of the same owner; other sites' scripts and frames run only when allowed: a known service, or the user's allow.
-- **Strict**: no script runs until allowed, also not the site's own and not inline. Only captcha, payment and sign-in services are known. Inline scripts are stopped by a `Content-Security-Policy: script-src 'none'` header that the add-on adds to the document's response (Firefox applies every policy header, so the site's own policy stays). `fx/noscript.js` then shows the page's `<noscript>` content. **Trust this site** in the panel is "Balanced" for that site.
+- **Strict**: no script runs until allowed, also not the site's own and not inline. Only captcha, payment and sign-in services are known. Inline scripts are stopped by a `Content-Security-Policy: script-src 'none'` header that the add-on adds to the document's response (Firefox applies every policy header, so the site's own policy stays). `fx/noscript.js` then shows the page's `<noscript>` content, but only in a document that got that header (a page that a service worker served from its cache gets none, since 0.3.29), and without script elements, event attributes or `javascript:` addresses (audit of 0.3.28, MEDIUM-04). **Trust this site** in the panel is "Balanced" for that site.
 
 Order of a decision (scripts and frames; the first that matches wins):
 
@@ -265,7 +265,7 @@ Messy files (the owner's answer of 2026-12-09: "imports might be messy with no c
 
 - JSON: the first object with a `trusted`, `untrusted` or `custom` list, wherever it is (a part of a backup works); a JSON array is a list of trusted sites. A file that starts like JSON but does not parse is refused as cut off.
 - Other text: a list of sites, one per line or separated by spaces or commas; `#` comments; a line `[UNTRUSTED]` or `blocked:` starts blocked sites, `[TRUSTED]` or `allowed:` allowed ones; in `name=value` only the value is read.
-- Skipped and named in the result: entries that are not a web site (`about:`, `file:`, add-on pages, a name without a dot, an e-mail address, a version number), a `custom` site without scripts, NoScript's temporary sites. The user's own choices win over the file. A list holds 500 sites; the rest is counted as not added.
+- Skipped and named in the result: entries that are not a web site (`about:`, `file:`, add-on pages, a name without a dot, an e-mail address, a version number), a `custom` site without scripts, NoScript's temporary sites, and (since 0.3.29, audit of 0.3.28, MEDIUM-03) a public suffix or the parent of a shared platform (`github.io`, `co.uk`, `a.run.app`, `googleusercontent.com`): each would cover the sites of many owners. A single-service platform such as `live.com` (in NoScript's own defaults) is imported. A choice for a bare public suffix in the panel or on the settings page is refused, and such an entry saved before 0.3.29 stands for that one host only. The user's own choices win over the file. A list holds 500 sites; the rest is counted as not added.
 - The settings page shows the sites added and up to 20 skipped entries with the reason, and **Undo this import** removes exactly the sites that import added. Checked in the Deno suite (`test/firefox-scripts.test.js`); UNVERIFIED in Firefox and with a real NoScript backup.
 
 Storage, all Firefox only: `fxScripts` (`storage.local`: `{ v, mode, sites: { "<site>": { mode, allow, block } }, allowEverywhere, blockEverywhere }`), `fxScriptsTemp` (`storage.session`: the allows for a tab). No data leaves the browser.

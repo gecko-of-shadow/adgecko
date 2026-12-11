@@ -83,7 +83,7 @@ Remote module: four test files import `jsr:@std/assert@1`. Deno must download it
 
 | Script | Runtime | Function | Network |
 |---|---|---|---|
-| `scripts/pack-filter-lists.py` | Python 3; starts Deno | Downloads the eight lists and the four lists read for URL rules only (`scripts/url-rule-sources.json`), packs the files in `src/rules/`, then runs `scripts/pack-url-rules.mjs` and the next three scripts. `--lists-from <folder>` reads each list from `<folder>/<list name>.txt` (a download made on another machine) and downloads nothing. Cache: `scripts/.list-cache/`. | Yes |
+| `scripts/pack-filter-lists.py` | Python 3; starts Deno | Downloads the nine lists and the four lists read for URL rules only (`scripts/url-rule-sources.json`), packs the files in `src/rules/`, then runs `scripts/pack-url-rules.mjs` and the next three scripts. `--lists-from <folder>` reads each list from `<folder>/<list name>.txt` (a download made on another machine) and downloads nothing. Cache: `scripts/.list-cache/`. | Yes |
 | `scripts/merge-dnr-rules.py` | Python 3 | Merges the stream-site allow rules, the list block rules and the URL rules into `src/rules/general-network.json`. `--reuse-blocks` takes the domain rules from the shipped file; `--no-url-rules` merges without URL rules. | No |
 | `scripts/pack-url-rules.mjs`, `scripts/lib/url-rules.mjs` | Deno | Builds the URL rules (`scripts/.dnr-cache/url-rules.json`, and `url_rules` in `meta.json`) from the list cache and the packed domain blocks. It stops when the rules are over the budget of `scripts/url-rule-sources.json`. | No |
 | `scripts/pack-cosmetic.mjs` | Deno | Builds `src/rules/cosmetic-rules.json` from the list cache. | No |
@@ -125,7 +125,7 @@ Each script starts with a header that gives its purpose and its command line. Re
 | uBlock Origin scriptlets (GPLv3) | `src/vendor/ubo-youtube.js`, `ubo-youtube-isolated.js` | Tag 1.75.0, commit `21f0e686506bb21b514b451c8c6cb9bf8c82d232` | `src/vendor/ubo-youtube-meta.json`; the default tag in `scripts/sync-ubo-youtube.mjs` |
 | uAssets YouTube filters (GPLv3) | The two files above, `src/vendor/ubo-youtube.css`, `src/rules/ubo-youtube-network.json` | uAssets commit `1a9e21a6373694c338ffa34e66ec9d41ca0c5939`, generated 2026-12-02 | `src/vendor/ubo-youtube-meta.json` |
 | Public Suffix List subset (MPL 2.0) | `src/threat/psl.js` | List version `2026-12-01_11-48-35_UTC`, commit `5859c65f0bb9644f1e1c885281644491d08fd776`; 5,500 ICANN and 3,253 private suffixes; 120 hand-kept platform parents; 12 exact shared service hosts | Header of `src/threat/psl.js` |
-| Packed filter lists (data) | `src/rules/*.json` | Packed 2026-11-14T22:00:32Z; one SHA-256 for each of eight sources | `src/rules/meta.json`, `threat-meta.json`, `dnr-merge-meta.json` |
+| Packed filter lists (data) | `src/rules/*.json` | Packed 2026-12-08T20:45:07Z; one SHA-256 for each of nine sources | `src/rules/meta.json`, `threat-meta.json`, `dnr-merge-meta.json` |
 
 - The uBlock Origin port covers `www.youtube.com`, `m.youtube.com` and `youtube.com`. The meta file lists the ported filters, the skipped filters with a reason, and the local additions.
 - Licence files: `LICENSE` (the zip holds the copy `src/LICENSE.txt`), `src/LICENSE-EasyList.txt`, `src/rules/CREDIT-EasyList.txt`, `src/rules/LICENSES.md`, `src/vendor/LICENSE-uBlock.md`, `src/vendor/LICENSE-uBlock-GPLv3.txt`, `src/vendor/LICENSE-TwitchAdSolutions`.

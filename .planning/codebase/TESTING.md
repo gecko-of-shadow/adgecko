@@ -89,7 +89,7 @@ The worker model `loadWorker(opts)`:
 
 ## 4. Test inventory
 
-`test/` has 158 test files, all in one directory, and 27 fixture files.
+`test/` has 185 test files, all in one directory, and 29 fixture files (0.3.29).
 
 | Subject | Test files (each name has the suffix `.test.js`) |
 |---|---|
