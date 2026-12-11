@@ -276,16 +276,18 @@ function installGeckoFxPlatform(root, api) {
     },
   };
 
-  // The rules of one ruleset: its file, or its parts in order.
+  // The rules of one ruleset: its file, or its parts in order. The parts are
+  // added to one array in place (concat made a new array of up to 19,000
+  // rules for each part: audit of 0.3.28, LOW-01).
   async function readRuleset(entry) {
     const paths = Array.isArray(entry.parts) && entry.parts.length ? entry.parts : [entry.path];
-    let out = [];
+    const out = [];
     for (const p of paths) {
       const res = await realFetch(api.runtime.getURL(p));
       if (!res.ok) throw new Error(p + ": HTTP " + res.status);
       const rules = await res.json();
       if (!Array.isArray(rules)) throw new Error(p + ": not a rule array");
-      out = out.concat(rules);
+      for (let i = 0; i < rules.length; i++) out.push(rules[i]);
     }
     return out;
   }
@@ -305,7 +307,23 @@ function installGeckoFxPlatform(root, api) {
     const entry = rulesets.find((r) => Array.isArray(r.parts) && r.parts.length && api.runtime.getURL(r.path) === url);
     if (!entry) return realFetch(input, init);
     const rules = await readRuleset(entry);
-    return new Response(JSON.stringify(rules), { status: 200, headers: { "Content-Type": "application/json" } });
+    // The worker reads it with json(): the parsed array is given back as it
+    // is, not written to text (7 MB) and parsed again (LOW-01). text(),
+    // arrayBuffer() and the rest still work, from the text, made when asked.
+    const response = new Response(null, { status: 200, headers: { "Content-Type": "application/json" } });
+    let text = null;
+    const body = () => (text === null ? (text = JSON.stringify(rules)) : text);
+    let used = false;
+    const once = () => { if (used) throw new TypeError("body already used"); used = true; };
+    Object.defineProperties(response, {
+      json: { value: async () => { once(); return rules; } },
+      text: { value: async () => { once(); return body(); } },
+      arrayBuffer: { value: async () => { once(); return new TextEncoder().encode(body()).buffer; } },
+      blob: { value: async () => { once(); return new Blob([body()], { type: "application/json" }); } },
+      bodyUsed: { get: () => used },
+      clone: { value: () => { throw new TypeError("not cloned: read it once"); } },
+    });
+    return response;
   }
   const rulesetOn = (r) => (Object.prototype.hasOwnProperty.call(rulesetState, r.id) ? rulesetState[r.id] === true : r.enabled !== false);
 
