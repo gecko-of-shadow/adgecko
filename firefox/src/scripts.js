@@ -392,12 +392,30 @@ function installGeckoFxScripts(root, api, platform) {
   }
   const documentBlocked = (details) => !!documentVerdict(details);
 
+  // The documents that got the policy header: "<tabId>:<frameId>" -> the
+  // document's address without its #part. fx/noscript.js shows <noscript>
+  // only in such a document (audit of 0.3.28, MEDIUM-04): a page that a
+  // service worker served from its cache, or that loaded while the background
+  // page was still starting, never got the header, and its <noscript> content
+  // could hold scripts that would run. A new response in the frame takes the
+  // old entry away before anything else.
+  const CSP_SENT_MAX = 2000;
+  const cspSent = new Map();
+  const frameKey = (tabId, frameId) => (Number.isInteger(tabId) && Number.isInteger(frameId) ? tabId + ":" + frameId : "");
+  const docAddress = (url) => String(url || "").split("#")[0];
+
   function onHeadersReceived(details) {
     if (!details || (details.type !== "main_frame" && details.type !== "sub_frame")) return undefined;
+    const key = frameKey(details.tabId, details.frameId);
+    if (key) cspSent.delete(key);
     const go = () => {
       try {
         const v = documentVerdict(details);
         if (!v) return undefined;
+        if (key) {
+          if (cspSent.size >= CSP_SENT_MAX) cspSent.delete(cspSent.keys().next().value);
+          cspSent.set(key, docAddress(details.url));
+        }
         state.csp++;
         // One item for the document's own (inline) scripts, so the button and
         // the panel show that something is blocked on a page with no script
@@ -784,14 +802,17 @@ function installGeckoFxScripts(root, api, platform) {
     // no answer.
     const fromOwnPage = !!(ownOrigin && sender && typeof sender.url === "string" && sender.url.startsWith(ownOrigin + "/"));
     if (msg.type === "scripts-noscript") {
-      // fx/noscript.js asks for its own document only.
+      // fx/noscript.js asks for its own document only. Yes only when this
+      // document got the policy header (cspSent) and is still blocked now.
       if (!fromPage) return undefined;
       ready.then(() => {
         let off = false;
         try {
+          const key = frameKey(sender.tab.id, sender.frameId);
           const top = E.hostOf(sender.tab.url);
           const host = E.hostOf(sender.url);
-          off = !!(top && host && controlled(top, host) && modeFor(site(top)) === "strict" &&
+          off = !!(key && cspSent.get(key) === docAddress(sender.url) &&
+            top && host && controlled(top, host) && modeFor(site(top)) === "strict" &&
             judge({ url: sender.url, host, type: "script", doc: host, top, tabId: sender.tab.id }).block);
         } catch { off = false; }
         sendResponse({ scriptsOff: off });
@@ -819,6 +840,7 @@ function installGeckoFxScripts(root, api, platform) {
 
   function onTabRemoved(tabId) {
     tabs.delete(tabId);
+    for (const k of Array.from(cspSent.keys())) if (k.startsWith(tabId + ":")) cspSent.delete(k);
     if (temp.delete(tabId)) saveTemp();
   }
 

@@ -5,13 +5,19 @@
 // Runs at document_end in each frame; asks the background page about its own
 // document only, and changes nothing when the answer is not a clear yes.
 // The content is parsed as an inert document (DOMParser) and moved in as
-// nodes; the page's policy (script-src 'none') still stops every script in it.
+// nodes. The background page says yes only for a document that got the
+// policy header (script-src 'none'), which stops every script in it; on top
+// of that, script elements, event attributes (onerror=...) and javascript:
+// addresses are taken out before the nodes are moved in (audit of 0.3.28,
+// MEDIUM-04). Only an HTML document: in XHTML the <noscript> holds elements,
+// not markup text.
 // <noscript> in <head> (a redirect or a style for no-script visitors) is left
 // alone, and a redirect (<meta http-equiv="refresh">) in the content of a
 // <noscript> in <body> is not moved in. UNVERIFIED in Firefox.
 (function () {
   const api = typeof browser !== "undefined" ? browser : chrome;
   if (!api || !api.runtime || typeof api.runtime.sendMessage !== "function") return;
+  if (document.contentType !== "text/html") return;
   if (!document.body || !document.body.querySelector("noscript")) return;
   let answer;
   try {
@@ -27,6 +33,16 @@
       // moved in (a <meta http-equiv="refresh"> works wherever it is put).
       for (const m of Array.from(doc.querySelectorAll("meta[http-equiv]"))) {
         if (/^\s*refresh\s*$/i.test(m.getAttribute("http-equiv") || "")) m.remove();
+      }
+      // Nothing that could run: script elements and the like, event
+      // attributes, javascript: addresses, frames with their own text.
+      for (const x of Array.from(doc.querySelectorAll("script, object, embed, base, iframe[srcdoc], frame, frameset"))) x.remove();
+      for (const x of Array.from(doc.body.querySelectorAll("*"))) {
+        for (const a of Array.from(x.attributes)) {
+          const name = a.name.toLowerCase();
+          const value = String(a.value || "").replace(/[\u0000-\u0020]/g, "").toLowerCase();
+          if (name.startsWith("on") || name === "srcdoc" || (/^(?:javascript|vbscript|data):/.test(value) && !(name === "src" && /^data:image\//.test(value)))) x.removeAttribute(a.name);
+        }
       }
       const box = document.createElement("span");
       box.setAttribute("data-adgecko-noscript", "");
