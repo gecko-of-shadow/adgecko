@@ -94,6 +94,7 @@ A higher priority has precedence. Use a new id range only after you read this ta
 
 - The three stream-site allow rules: `allowAllRequests` for YouTube and Kick frames, `allow` for `twitch.tv` without `ads.twitch.tv`, `allow` for seven player CDN hosts.
 - The extra tracker rule blocks `ads.twitch.tv` and its subdomains (owner decision 2026-11-20). It is the only block rule in `general` that names a stream host. UNVERIFIED in Chrome: the Twitch player with this host blocked.
+- The extra tracker rule also blocks ClickAdu's backup host `qkuodcarb.in` (0.3.30; no list named it on 2026-12-14).
 - A threat block is above the stream-site allow rules. Thus a threat host is blocked on stream pages also.
 - **Allow this site** (10,000) does not release a threat host. **Allow this domain** (2,000,020) does.
 - Threat rules list eight resource types. Stylesheet, image and font are not in the list.

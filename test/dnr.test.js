@@ -295,3 +295,17 @@ Deno.test("merger: main() stops before it reads or writes anything when the stre
   assert(out.stderr.includes("newstream.example") && !out.stderr.includes("missing block rules"), "stopped at the host check: " + out.stderr);
 });
 
+
+// Owner's report of 2026-12-14 (Chrome, 0.3.29): ClickAdu's banners, in-video
+// ads and pop-unders still showed on adult forum and file-host sites. The
+// lists block adv.clickadu.io and clickadu.tech; the ad code then loads
+// everything from a backup host that no list named. The merger's extra rule
+// blocks it in every packed state (the worker keeps that rule next to
+// refreshed lists: extraIds in src/general-background.js).
+Deno.test("ClickAdu's backup host is blocked by the extra rule", () => {
+  const extra = rules.find((r) => r.id === mergeMeta.extra_tracker_rule_id);
+  assert(extra && extra.action.type === "block", "extra rule blocks");
+  assert(extra.condition.requestDomains.includes("qkuodcarb.in"), "extra rule names the ClickAdu backup host");
+  assert(!extra.condition.resourceTypes && !extra.condition.domainType, "all sub-resource types, first and third party");
+  assert(mergeMeta.extra_tracker_domains.includes("qkuodcarb.in"), "merge meta names it");
+});
