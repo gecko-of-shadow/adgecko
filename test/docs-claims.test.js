@@ -192,7 +192,7 @@ Deno.test("README and the privacy page name as many filter lists as the worker d
   for (const other of WORDS.filter((w) => w !== word)) {
     assert(!readme.includes("checks " + other + " public filter lists"), "README.md still says " + other);
   }
-  // Adgecko's own list (0.3.31) is named in both texts, with its address.
+  // Adgecko's own list (0.3.30) is named in both texts, with its address.
   assert(U.SOURCES.some((s) => s.own), "code fact: an own list");
   for (const f of ["README.md", "docs/permissions-and-privacy.md"]) {
     const t = read(f);

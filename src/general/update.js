@@ -103,7 +103,7 @@ function installGeneralAdblockUpdate(target) {
     // for `cosmetic: "sites"` sources stays. A payload stored with hide rules
     // by an earlier build loses them on the next refresh (dropRetiredCosmetic).
     { name: "adguard_base", url: "https://filters.adtidy.org/extension/ublock/filters/2_without_easylist.txt", minDomains: 1000, mirrors: [] },
-    // Adgecko's own list (0.3.31): filters/adgecko.txt of this repository,
+    // Adgecko's own list (0.3.30): filters/adgecko.txt of this repository,
     // kept by hand, so a new block ships by a commit to main, with no
     // release. Data only, parsed like any other list. `own`: small, so the
     // 25% size-change check does not apply, and one protected host rejects

@@ -1,6 +1,6 @@
 # Adgecko's own list
 
-`adgecko.txt` is a filter list that this project keeps by hand. Since 0.3.31
+`adgecko.txt` is a filter list that this project keeps by hand. Since 0.3.30
 the extension downloads it from
 `https://raw.githubusercontent.com/gecko-of-shadow/adgecko/main/filters/adgecko.txt`
 (source `adgecko_own` in `src/general/update.js`), in Chrome and in Firefox.

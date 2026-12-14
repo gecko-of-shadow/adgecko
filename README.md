@@ -5,8 +5,8 @@
 <img src="icons/icon128-working.png" width="128" height="128" alt="Adgecko icon: a neon purple gecko head on a dark rounded square, its tongue snapping a cluster of pixel squares (an ad)">
 
 **A Chrome extension (Manifest V3), with a Firefox build since 0.3.22, that blocks ads on Twitch, YouTube, Kick and other websites, blocks known malware sites, and stops pages from copying shell commands into your clipboard.**<br>
-Current version: 0.3.31. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
-Get it: download `adgecko-0.3.31.zip` from the newest release, [Adgecko 0.3.31](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.31). Then load it into Chrome (see [Install](#install)).<br>
+Current version: 0.3.30. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
+Get it: download `adgecko-0.3.30.zip` from the newest release, [Adgecko 0.3.30](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.30). Then load it into Chrome (see [Install](#install)).<br>
 Firefox (148 or newer): `adgecko-firefox-<version>.xpi` from a release that has it (see [Install in Firefox](#install-in-firefox)).
 
 [Features](#features) · [Install](#install) · [How to use](#how-to-use) · [Privacy and permissions](#privacy-and-permissions) · [Troubleshooting](#troubleshooting) · [Development](#development) · [License](#license-and-brand)
@@ -17,7 +17,7 @@ Firefox (148 or newer): `adgecko-firefox-<version>.xpi` from a release that has 
 
 - ✅ Blocks video ads on Twitch, YouTube and Kick (see the limits below).
 - ✅ Blocks ads on other websites with public ad lists (EasyList, uBlock Origin, AdGuard and others), including filters for single addresses and the lists' exceptions that keep sites working, and hides the empty boxes that the ads leave behind. A short list of Adgecko's own exceptions keeps a site's own files loading where a hosts list blocked them. [Details](docs/how-it-works.md#other-websites)
-- ✅ **Adgecko's own block list** (new in 0.3.31): [`filters/adgecko.txt`](filters/adgecko.txt). Hosts that the public lists miss, such as ClickAdu's backup ad host, go into this file. The extension checks it every 3 hours, so a new block reaches you without a new version, and a wrong one is taken back the same way. It can never block a protected host (streams, captcha, payment, sign-in). [Rules for the file](filters/README.md)
+- ✅ **Adgecko's own block list** (new in 0.3.30): [`filters/adgecko.txt`](filters/adgecko.txt). Hosts that the public lists miss, such as ClickAdu's backup ad host, go into this file. The extension checks it every 3 hours, so a new block reaches you without a new version, and a wrong one is taken back the same way. It can never block a protected host (streams, captcha, payment, sign-in). [Rules for the file](filters/README.md)
 - ✅ Blocks the ad pages that pop-unders and forced redirects open (common on adult, streaming and download sites), when a list names the ad host, and hides ClickAdu's banner boxes on every site. The tab can still open, but it shows Chrome's "blocked by an extension" page in place of the ad. In Firefox the empty tab is closed. [Details](docs/how-it-works.md#other-websites)
 - ✅ Blocks sites that public malware lists name as known-bad, on every page, plus about 10,000 scam shops, fake streaming sites and subscription traps (HaGeZi Fake), without blocking the servers of Twitch, YouTube and Kick themselves. [Details](docs/threat-tier.md)
 - ✅ Stops pages from putting a shell command into your clipboard (the "paste this into Run to verify you" trick).

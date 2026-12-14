@@ -1,4 +1,4 @@
-// Adgecko's own list (0.3.31): filters/adgecko.txt, source `adgecko_own` of
+// Adgecko's own list (0.3.30): filters/adgecko.txt, source `adgecko_own` of
 // src/general/update.js. The file is live as soon as it is on main, so each
 // rule of filters/README.md is checked here, and the refresh path that reads
 // it between the 12 h runs (fastDue, the `fast` run) is tested.
