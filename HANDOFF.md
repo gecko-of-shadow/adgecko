@@ -1,5 +1,14 @@
 # Handoff
 
+Last update: 2026-12-14, own-list thread (Adgecko's own live list; release 0.3.30). The paragraphs below are older.
+
+## Own-list thread (2026-12-14): Adgecko's own live list; release 0.3.30
+
+- **Ask.** The owner: why is there no list of our own, to push blocks live? (ClickAdu's backup host `qkuodcarb.in` was in no public list; 0.3.30 packed it.)
+- **Built:** `filters/adgecko.txt` (rules in `filters/README.md`), list `adgecko_own` in `src/general/update.js` (`own`, `fast`), `fastDue` and the fast run in `refresh`, `test/own-list.test.js`. Not packed; no new permission; no gate change. The dormant signed feed (`docs/feed-setup.md`) stays as it is; this list is the simple path.
+- **To add a block:** a pull request that adds `! <date>: <what, how found>` and `||host^` to `filters/adgecko.txt`. After the merge to `main` users get it within about 3 hours. A new ClickAdu backup host (see the ad-leak entry below) goes here, with no release.
+- **Checked:** the Deno suite, the release gate, the privacy check; in Chromium (cloud) a worker fetch of a `raw.githubusercontent.com/gecko-of-shadow/adgecko/main/` file without a host permission. **Not checked:** the owner's Chrome and Firefox (UNVERIFIED); the file answers 404 until this is merged.
+
 Last update: 2026-12-14, ad-leak thread (ClickAdu's backup host; release 0.3.30). The paragraphs below are older.
 
 ## Ad-leak thread (2026-12-14): ClickAdu ads and pop-unders got through; release 0.3.30

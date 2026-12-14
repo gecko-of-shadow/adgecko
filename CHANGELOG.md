@@ -8,7 +8,15 @@ Dates in this file are the owner's local date (UTC-6). The dates stored on packe
 
 The owner's report of 2026-12-14 (three screen recordings and a screenshot, Chrome with 0.3.29): banner ads, ads inside embedded videos and pop-under tabs still showed on an adult forum, on its video host and on a file host. One cause for all of them: the sites load ClickAdu's ad code. The lists block ClickAdu's own hosts (`adv.clickadu.io`, `clickadu.tech`), and the ad code then loads everything (scripts, ad frames, the pop-under redirect) from a backup host that no list named on that day.
 
+Adgecko also gets its own block list, so the next host like this one is blocked without a new version (the owner asked the same day why there was none).
+
 Checked: the Deno suite, the release gate, the privacy check; in Chromium 158 in the cloud test machine, the browser's own rule matcher (`scripts/dnr-probe.mjs`, packed rules: the backup host's script, frame and picture blocked, the forum page allowed) and `scripts/chrome-smoke.mjs` (7 of 7; the ClickAdu slot box hidden). In the owner's Chrome with 0.3.29 (read only, before the fix): the backup host loaded on all three sites, ClickAdu's own hosts and the other ad hosts of those pages were already blocked. UNVERIFIED: the owner's Chrome with 0.3.30.
+
+### Added
+
+- **Adgecko's own list (Chrome and Firefox).** `filters/adgecko.txt` in this repository, downloaded from `raw.githubusercontent.com/gecko-of-shadow/adgecko/main/filters/adgecko.txt` (list `adgecko_own` in `src/general/update.js`). A block added to the file on `main` reaches users without a new version: the 3-hour alarm checks the file when its copy is older than 2.5 hours (a conditional request, so an unchanged file costs a 304), and the rules are rebuilt only when it changed. It also comes with the 12-hour list refresh and **Update lists**. Such a check moves neither the 12-hour schedule nor its retry, and it does not run before the first 12-hour refresh fetched the list or after **Revert lists**. First entry: `qkuodcarb.in` (ClickAdu's backup host; also packed, below).
+- **Guards.** One `||host^` per line with a dated comment above it, no protected host (stream, captcha, payment, sign-in, library hosts), no public suffix, at most 5,000 hosts: `test/own-list.test.js` checks each line on every pull request. In the browser, a copy that names a protected host is rejected whole and the last good copy stays. The 25% size-change check of the public lists does not apply to this small list. The file is not packed into the release rules, so a wrong line is taken back by removing it, with no release. Data only: no code is downloaded.
+- No new permission: the address sends `Access-Control-Allow-Origin: *`. Checked in Chromium in the cloud test machine: the worker reads a file at that address without a host permission, and a real **Update lists** put a test host of the own list into the rules. UNVERIFIED: the owner's Chrome and Firefox.
 
 ### Fixed
 

@@ -1,0 +1,15 @@
+! Title: Adgecko own list
+! Description: Blocks that Adgecko adds itself, between releases. The extension downloads this file and checks it every 3 hours.
+! Homepage: https://github.com/gecko-of-shadow/adgecko
+! License: GPL-3.0 (the license of this repository)
+! Expires: 12 hours
+!
+! Rules for this file (test/own-list.test.js checks them; read filters/README.md):
+! - One rule per line: ||host^ blocks the host and its subdomains everywhere.
+! - Only hosts that serve ads, pop-unders, trackers or malware. Never a site's own name.
+! - Each rule gets a comment line above it: the date, what it is and how it was found.
+! - Never a protected host (stream, captcha, payment, sign-in): the extension rejects the whole file.
+!
+! 2026-12-14: ClickAdu backup host (ad scripts, ad frames, pop-under redirects /sklnk/),
+! seen on simpcity.cr, turbo.cr and filester.me in the owner's recordings.
+||qkuodcarb.in^

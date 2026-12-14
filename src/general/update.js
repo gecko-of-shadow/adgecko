@@ -103,7 +103,24 @@ function installGeneralAdblockUpdate(target) {
     // for `cosmetic: "sites"` sources stays. A payload stored with hide rules
     // by an earlier build loses them on the next refresh (dropRetiredCosmetic).
     { name: "adguard_base", url: "https://filters.adtidy.org/extension/ublock/filters/2_without_easylist.txt", minDomains: 1000, mirrors: [] },
+    // Adgecko's own list (0.3.30): filters/adgecko.txt of this repository,
+    // kept by hand, so a new block ships by a commit to main, with no
+    // release. Data only, parsed like any other list. `own`: small, so the
+    // 25% size-change check does not apply, and one protected host rejects
+    // the whole copy (the last good copy stays). `fast`: checked on every
+    // 3 h alarm, not only in the 12 h run (refresh, FAST_MIN_MS).
+    // Not packed into the release rules: a wrong line is taken back by the
+    // next check, with no release.
+    // test/own-list.test.js checks each line of the file.
+    { name: "adgecko_own", url: "https://raw.githubusercontent.com/gecko-of-shadow/adgecko/main/filters/adgecko.txt", minDomains: 1, maxDomains: 5000, mirrors: [], own: true, fast: true },
   ];
+  // Adgecko's own lists (see adgecko_own above).
+  const OWN_LISTS = new Set(SOURCES.filter((s) => s.own).map((s) => s.name));
+  // A `fast` list is fetched (conditional request) on an alarm tick between
+  // the 12 h runs when its last copy is older than this. Under the 3 h alarm
+  // period, so the alarm's jitter does not skip a tick.
+  const FAST_MIN_MS = 150 * 60 * 1000;
+  const FAST_SOURCES = SOURCES.filter((s) => s.fast);
   // Lists that feed only the threat tier, and the lists of the ordinary list rules.
   const THREAT_ONLY = new Set(SOURCES.filter((s) => s.threatOnly).map((s) => s.name));
   const LIST_TIER_SOURCES = SOURCES.filter((s) => !s.threatOnly);
@@ -915,6 +932,21 @@ function installGeneralAdblockUpdate(target) {
     return !(now - attempt < RETRY_MIN_MS);
   }
 
+  // A `fast` list is due between the 12 h runs when its copy is older than
+  // FAST_MIN_MS, and no fast check started within FAST_MIN_MS (also after a
+  // failed one). Only a list that a 12 h run already fetched: the first copy,
+  // and the copy after "Revert lists", come with the 12 h run. Times later
+  // than now + CLOCK_SKEW_MS count as not set.
+  function fastDue(state, now) {
+    if (!FAST_SOURCES.length || !state || !state.dynamicActive) return false;
+    if (now - pastTime(state.lastFastAt, now) < FAST_MIN_MS) return false;
+    const lists = state.lists || {};
+    return FAST_SOURCES.some((src) => {
+      const m = lists[src.name];
+      return !!(m && m.fetchedAt) && now - pastTime(m.fetchedAt, now) >= FAST_MIN_MS;
+    });
+  }
+
   // `present`: the list's payload is actually stored (validators are useless,
   // and a 304 would leave the list empty, when it is not).
   function listDue(meta, now, manual, present) {
@@ -987,14 +1019,16 @@ function installGeneralAdblockUpdate(target) {
   // `hits` may be passed in when the caller already computed protectedHits(parsed).
   function checkListChange(prev, parsed, cosmetic, listName, hits) {
     const total = parsed.domains.length + parsed.scoped.length;
-    if (prev && prev.parser === PARSER_VERSION && prev.count > 0) {
+    const own = OWN_LISTS.has(listName);
+    if (!own && prev && prev.parser === PARSER_VERSION && prev.count > 0) {
       const ratio = Math.abs(total - prev.count) / prev.count;
       if (ratio > MAX_CHANGE_RATIO && !confirmed(total, prev.rejectedCount)) {
         return "size changed by " + Math.round(ratio * 100) + "% in one refresh (" + prev.count + " -> " + total + ")";
       }
     }
     if (!hits) hits = protectedHits(parsed);
-    const cap = protectedHitsCap(listName, prev);
+    // Our own list never names a protected host: one is a mistake.
+    const cap = own ? 0 : protectedHitsCap(listName, prev);
     if (hits.length > cap) return "names " + hits.length + " protected stream hosts (e.g. " + hits.slice(0, 3).join(", ") + ")";
     return checkCosmeticChange(prev, cosmetic);
   }
@@ -1124,7 +1158,18 @@ function installGeneralAdblockUpdate(target) {
       state = {};
     }
     const now = deps.now();
-    if (!shouldRun(state, now, manual)) return { ok: true, ran: false, reason: "throttled" };
+    // Between the 12 h runs an alarm tick checks only the `fast` lists (our
+    // own list): a conditional request each, a rebuild only when one changed.
+    // Such a run never moves lastRunAt or lastAttemptAt, so the 12 h run and
+    // its retry keep their own times.
+    let fastOnly = false;
+    if (!shouldRun(state, now, manual)) {
+      if (!fastDue(state, now)) return { ok: true, ran: false, reason: "throttled" };
+      fastOnly = true;
+    }
+    const markRun = async () => {
+      if (!fastOnly) await deps.setState({ lastRunAt: now });
+    };
     const fresh = {};
     const rejections = {};
     let retired = [];
@@ -1142,7 +1187,7 @@ function installGeneralAdblockUpdate(target) {
     let allFailed = false;
     let listsOffBefore = false;
     try {
-      await deps.setState({ lastAttemptAt: now });
+      await deps.setState(fastOnly ? { lastFastAt: now } : { lastAttemptAt: now });
       const lists = {};
       for (const [k, v] of Object.entries(state.lists || {})) lists[k] = listMeta(v);
       // Hide data of a list that is no longer a hide-rule source is dropped
@@ -1154,17 +1199,17 @@ function installGeneralAdblockUpdate(target) {
       // from scratch (no validators) and count as missing until then.
       const stale = staleParserLists({ lists });
       for (const k of Object.keys(lists)) if (!present.has(k) || stale.includes(k)) delete lists[k];
-      let changed = !state.dynamicActive || retired.length > 0 || stale.length > 0;
+      let changed = !fastOnly && (!state.dynamicActive || retired.length > 0 || stale.length > 0);
       // A swap installed list rules (ruleCount), but none is installed now
       // (review 2026-11-16 WP-06): rebuild the set, else 304 and not-due runs
       // never repair it.
-      if (!changed && state.ruleCount > 0 && deps.enabled() && !(await dynamicLooksActive(deps, state))) changed = true;
+      if (!fastOnly && !changed && state.ruleCount > 0 && deps.enabled() && !(await dynamicLooksActive(deps, state))) changed = true;
       const errors = {};
       const mirrorNotes = {};
       const CP = deps.cosmeticParse || (typeof globalThis !== "undefined" && globalThis.GeneralCosmeticParse);
-      for (const src of SOURCES) {
+      for (const src of fastOnly ? FAST_SOURCES : SOURCES) {
         const meta = lists[src.name];
-        if (!listDue(meta, now, manual, !!meta)) continue;
+        if (!fastOnly && !listDue(meta, now, manual, !!meta)) continue;
         attempted += 1;
         try {
           let res = null;
@@ -1272,7 +1317,18 @@ function installGeneralAdblockUpdate(target) {
       }
       const usable = SOURCES.filter((x) => lists[x.name]);
       if (!usable.length) throw new Error(Object.values(errors).join("; ") || "no lists");
-      await deps.setState({ lists, lastErrors: errors, lastRejected: rejections, lastNotes: mirrorNotes, lastErrorAt: Object.keys(errors).length ? now : 0 });
+      if (fastOnly) {
+        // Only the fast lists' entries change; the 12 h run's notes stay.
+        const merged = (old, part) => {
+          const out = Object.assign({}, old);
+          for (const x of FAST_SOURCES) delete out[x.name];
+          return Object.assign(out, part);
+        };
+        const lastErrors = merged(state.lastErrors, errors);
+        await deps.setState({ lists, lastErrors, lastRejected: merged(state.lastRejected, rejections), lastNotes: merged(state.lastNotes, mirrorNotes), lastErrorAt: Object.keys(errors).length ? now : (Object.keys(lastErrors).length ? state.lastErrorAt || 0 : 0) });
+      } else {
+        await deps.setState({ lists, lastErrors: errors, lastRejected: rejections, lastNotes: mirrorNotes, lastErrorAt: Object.keys(errors).length ? now : 0 });
+      }
       // Write the hide list only when every required cosmetic source
       // (cosmetic: true) has a parsed copy: EasyPrivacy alone would replace
       // the whole EasyList sheet with a couple of selectors, and the bundled
@@ -1298,10 +1354,14 @@ function installGeneralAdblockUpdate(target) {
         }
       }
       allFailed = attempted > 0 && reached === 0;
+      if (!changed && fastOnly) {
+        // Not a run of the 12 h schedule: no status text, no retry alarm.
+        return { ok: true, ran: false, reason: allFailed ? "fast lists: " + Object.values(errors).join("; ") : "fast lists unchanged" };
+      }
       if (!changed) {
         // Nothing to rebuild. The per-list errors are already recorded above.
         if (allFailed) return { ok: false, ran: true, reason: Object.values(errors).join("; ") || "no list reached" };
-        await deps.setState({ lastRunAt: now });
+        await markRun();
         return { ok: true, ran: true, reason: "unchanged" };
       }
       // Lists switched off: no list rules, but the threat tier is its own
@@ -1345,18 +1405,18 @@ function installGeneralAdblockUpdate(target) {
               // applyThreatRules records its own errors; the packed tier stays
             }
           }
-          if (!allFailed) await deps.setState({ lastRunAt: now });
+          if (!allFailed) await markRun();
           return { ok: !allFailed, ran: true, reason: "lists off; cached" };
         }
         // The lists switch went off during the downloads (its own run already
         // removed the list rules): keep the cache, add no rules.
         if (!deps.enabled()) {
-          if (!allFailed) await deps.setState({ lastRunAt: now });
+          if (!allFailed) await markRun();
           return { ok: !allFailed, ran: true, reason: "lists off; cached" };
         }
         try {
           const result = await swap(deps, (await deps.getState()).lists, now, fresh);
-          if (!allFailed) await deps.setState({ lastRunAt: now });
+          if (!allFailed) await markRun();
           return result;
         } catch (e) {
           await fallback(deps);
@@ -1697,7 +1757,7 @@ function installGeneralAdblockUpdate(target) {
     LIST_RULE_ID_BASE, KEPT_RULE_ID_BASE, ALLOW_RULE_ID_BASE, SOURCES, LIST_TIER_SOURCES, THREAT_ONLY, LIST_HOSTS,
     isNeverBlock, NEVER_BLOCK_SUFFIXES, NEVER_BLOCK_EXCEPTIONS, parseList, parseExpires, mergeDomains, hostsListSites, isSiteDomain, THIRD_PARTY_SCOPE, buildListRules, keptBundledRules, isPackedUrlRule, keepsWholeDomain,
     popupLandingEntries, POPUP_LANDING_LISTS, POPUP_AGREE_LISTS, MAX_POPUP_LANDING_HOSTS,
-    shouldRun, listDue, refresh, describeError, LIST_ALLOW_RULE_ID, listAllowRule, applyEnabled, isListUrl,
+    shouldRun, fastDue, FAST_MIN_MS, OWN_LISTS, listDue, refresh, describeError, LIST_ALLOW_RULE_ID, listAllowRule, applyEnabled, isListUrl,
   });
 }
 
