@@ -1418,6 +1418,33 @@
    "type": "script",
    "initiator": "https://example.com",
    "expect": "block"
+  },
+  {
+   "url": "https://qkuodcarb.in/oxtppia/milqidow",
+   "type": "script",
+   "initiator": "https://simpcity.cr",
+   "expect": "block",
+   "note": "ClickAdu's backup host (owner's report of 2026-12-14): its scripts, ad frames and pictures on the sites where the lists block adv.clickadu.io."
+  },
+  {
+   "url": "https://qkuodcarb.in/sn/pr/2086449",
+   "type": "sub_frame",
+   "initiator": "https://simpcity.cr",
+   "expect": "block",
+   "note": "ClickAdu's backup host (owner's report of 2026-12-14): its scripts, ad frames and pictures on the sites where the lists block adv.clickadu.io."
+  },
+  {
+   "url": "https://www.qkuodcarb.in/static/a.png",
+   "type": "image",
+   "initiator": "https://simpcity.cr",
+   "expect": "block",
+   "note": "ClickAdu's backup host (owner's report of 2026-12-14): its scripts, ad frames and pictures on the sites where the lists block adv.clickadu.io."
+  },
+  {
+   "url": "https://simpcity.cr/threads/a.1/",
+   "type": "main_frame",
+   "expect": "allow",
+   "note": "The forum page itself stays open."
   }
  ]
 }

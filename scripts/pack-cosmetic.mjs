@@ -3,6 +3,12 @@
 // src/cosmetic-hide.css.
 //
 //   deno run --allow-read --allow-write scripts/pack-cosmetic.mjs [--packed-at <ISO time>] [--cache <dir>] [--out <file>] [list.txt ...]
+//   deno run --allow-read --allow-write scripts/pack-cosmetic.mjs --extras-only [--out <file>]
+//
+// --extras-only: no lists are read. Only the "extras" of the bundle that is
+// already in --out are written again, from src/cosmetic-hide.css (for a new
+// hand-picked selector between two list packs). Every other field stays as it
+// is, the pack time too.
 //
 // With no list files it reads the packer's cache,
 // scripts/.list-cache/<name>.txt for every name in COSMETIC_LISTS (the
@@ -35,12 +41,44 @@ let packedAt = "";
 let cacheDir = path.join(root, "scripts", ".list-cache");
 let outPath = path.join(root, "src", "rules", "cosmetic-rules.json");
 const files = [];
+let extrasOnly = false;
 for (let i = 0; i < args.length; i++) {
-  if (args[i] === "--packed-at") packedAt = args[++i] || "";
+  if (args[i] === "--extras-only") extrasOnly = true;
+  else if (args[i] === "--packed-at") packedAt = args[++i] || "";
   else if (args[i] === "--cache") cacheDir = path.resolve(args[++i] || cacheDir);
   else if (args[i] === "--out") outPath = path.resolve(args[++i] || outPath);
   else files.push(args[i]);
 }
+await import(pathToFileURL(path.join(root, "src", "general", "cosmetic-parse.js")).href);
+const P = globalThis.GeneralCosmeticParse;
+
+// The hand-picked selectors of src/cosmetic-hide.css that the generic rules do
+// not already have, in the sheet's order.
+function sheetExtras(generic) {
+  const sheet = fs.readFileSync(path.join(root, "src/cosmetic-hide.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const extras = [];
+  const have = new Set(generic);
+  for (const block of sheet.split(/\{[^}]*\}/)) {
+    for (const raw of block.split(/,\s*\n/)) {
+      const sel = P.sanitizeSelector(raw);
+      if (sel && !have.has(sel)) { have.add(sel); extras.push(sel); }
+    }
+  }
+  return extras;
+}
+
+if (extrasOnly) {
+  if (files.length) {
+    console.error("--extras-only reads no lists");
+    process.exit(2);
+  }
+  const old = JSON.parse(fs.readFileSync(outPath, "utf8"));
+  const extras = sheetExtras(old.generic || []);
+  fs.writeFileSync(outPath, JSON.stringify({ ...old, extras }));
+  console.log(JSON.stringify({ extrasOnly: true, extras: extras.length, before: (old.extras || []).length }));
+  process.exit(0);
+}
+
 if (!files.length) {
   for (const name of BUNDLED_LISTS) {
     const f = path.join(cacheDir, name + ".txt");
@@ -52,8 +90,6 @@ if (!files.length) {
   }
 }
 
-await import(pathToFileURL(path.join(root, "src", "general", "cosmetic-parse.js")).href);
-const P = globalThis.GeneralCosmeticParse;
 const listName = (f) => path.basename(f).replace(/\.txt$/i, "");
 const sitesOnly = (f) => SITES_ONLY_LISTS.includes(listName(f));
 const parts = files.map((f) => P.parseCosmetic(fs.readFileSync(f, "utf8"), sitesOnly(f) ? { sitesOnly: true } : undefined));
@@ -92,15 +128,7 @@ const merged = P.mergeCosmetic(parts);
 for (const bucket of [merged.sites, merged.exceptions, merged.exclusions, merged.noHide]) {
   for (const host of Object.keys(bucket || {})) if (STREAM_SITE_RE.test(host)) delete bucket[host];
 }
-const sheet = fs.readFileSync(path.join(root, "src/cosmetic-hide.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-const extras = [];
-const have = new Set(merged.generic);
-for (const block of sheet.split(/\{[^}]*\}/)) {
-  for (const raw of block.split(/,\s*\n/)) {
-    const sel = P.sanitizeSelector(raw);
-    if (sel && !have.has(sel)) { have.add(sel); extras.push(sel); }
-  }
-}
+const extras = sheetExtras(merged.generic);
 const out = { format: 1, packed_at_utc: packedAt || new Date().toISOString(), extras, ...merged };
 fs.writeFileSync(outPath, JSON.stringify(out));
 console.log(JSON.stringify({ lists: files.map((f) => path.basename(f)), generic: merged.generic.length, sites: Object.keys(merged.sites).length, exceptions: Object.keys(merged.exceptions).length, noHide: Object.keys(merged.noHide || {}).length, extras: extras.length, bytes: JSON.stringify(out).length }));

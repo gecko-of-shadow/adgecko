@@ -4209,6 +4209,10 @@
 .cornerstone_slot,
 [aria-label="Sponsored Content"],
 [aria-label="Bottom Sponsored Advertisement"],
-[class*="DesktopAdhesionAdSlot_shell"] {
+[class*="DesktopAdhesionAdSlot_shell"],
+/* ClickAdu banner and in-page slots: the ad code names each slot box
+   "__clb-spot_<spot id>_..." (uBlock filters: balbums.st##[id^="__clb-spot_"]).
+   Hides them when ClickAdu serves from a host the lists do not know yet. */
+[id^="__clb-spot_"] {
   display: none !important;
 }

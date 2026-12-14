@@ -4,6 +4,23 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## 0.3.30 (2026-12-14)
+
+The owner's report of 2026-12-14 (three screen recordings and a screenshot, Chrome with 0.3.29): banner ads, ads inside embedded videos and pop-under tabs still showed on an adult forum, on its video host and on a file host. One cause for all of them: the sites load ClickAdu's ad code. The lists block ClickAdu's own hosts (`adv.clickadu.io`, `clickadu.tech`), and the ad code then loads everything (scripts, ad frames, the pop-under redirect) from a backup host that no list named on that day.
+
+Checked: the Deno suite, the release gate, the privacy check; in Chromium 158 in the cloud test machine, the browser's own rule matcher (`scripts/dnr-probe.mjs`, packed rules: the backup host's script, frame and picture blocked, the forum page allowed) and `scripts/chrome-smoke.mjs` (7 of 7; the ClickAdu slot box hidden). In the owner's Chrome with 0.3.29 (read only, before the fix): the backup host loaded on all three sites, ClickAdu's own hosts and the other ad hosts of those pages were already blocked. UNVERIFIED: the owner's Chrome with 0.3.30.
+
+### Fixed
+
+- **ClickAdu's backup host is blocked** (`qkuodcarb.in`, every request type below the page itself, on every site). It is in the merger's extra rule (`scripts/merge-dnr-rules.py`), which the worker keeps next to refreshed lists, so a list update does not take it away. This stops the banners, the ads inside embedded videos and the pop-unders that this ad code opens.
+- **ClickAdu's slot boxes are hidden on every site** (`[id^="__clb-spot_"]`, the name ClickAdu gives each banner box; uBlock filters hide it on one site). This holds when ClickAdu moves to a new backup host that no list knows yet. In an installed Chrome the new hide rule arrives with the next list update that changes EasyList (or **Update lists** on the settings page); a new install has it at once.
+- `scripts/pack-cosmetic.mjs --extras-only` writes the hand-picked selectors of `src/cosmetic-hide.css` into the bundled hide rules without a list pack.
+
+### Not changed
+
+- A pop-under to a host that the lists block shows Chrome's "blocked by an extension" page in the new tab; Chrome's build cannot close such a tab without a new permission (`TODO.md`, section F, item 9d).
+- The site's own ad links in its menu bar stay; their destinations are blocked.
+
 ## 0.3.29 (2026-12-11)
 
 Fixes after an outside review of 0.3.27 (the owner pasted it on 2026-12-09), and the three follow-ups that the owner approved the same day: the Chrome extension keeps its downloaded lists in a database, the unused threat snapshot leaves the package, and the essential hosts (a draft since 2026-12-08) are in. Each claim of the review was first reproduced as a failing test against the code; all nine reproduced. Most of the fixes are in the Firefox build.

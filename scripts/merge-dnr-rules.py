@@ -383,6 +383,11 @@ EXTRA_TRACKER_DOMAINS = [
     # test/dnr.test.js permits it only in this rule. UNVERIFIED in Chrome: the
     # Twitch player with this host blocked.
     "ads.twitch.tv",
+    # ClickAdu's backup host: its page code loads the ads (banners, in-video
+    # ads, pop-unders) from here when the lists block adv.clickadu.io and
+    # clickadu.tech. No list named it on 2026-12-14; seen on three adult
+    # forum and file-host sites in the owner's Chrome with 0.3.29.
+    "qkuodcarb.in",
 ]
 
 

@@ -184,3 +184,7 @@ Deno.test("top frame answers the popup's pageOrigin question; subframes and stre
   assertEquals(listen({ hostname: "ads.example.com", href: "https://ads.example.com/", isTop: false }), null, "subframes don't answer");
   assertEquals(listen({ hostname: "www.twitch.tv", href: "https://www.twitch.tv/", isTop: true }), null, "stream sites don't answer");
 });
+
+Deno.test("ClickAdu slot boxes are in the ordinary-site hide sheet", () => {
+  assert(css.includes('[id^="__clb-spot_"]'), "ClickAdu slot prefix");
+});
