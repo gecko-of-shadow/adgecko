@@ -60,7 +60,8 @@ Deno.test("Curben rule: licence strings are clean UTF-8 and LICENSES.md matches 
   assert(!MOJIBAKE.test(licenses), "LICENSES.md mojibake");
   assert(!MOJIBAKE.test(packerSource), "packer mojibake");
   const strings = [...packerSource.matchAll(/"license":\s*"((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse('"' + m[1] + '"'));
-  assert(strings.length === U.SOURCES.length, "one licence string per source: " + strings.length);
+  // Our own list (`own`, filters/adgecko.txt) is not packed: it has no entry in the packer.
+  assert(strings.length === U.SOURCES.filter((s) => !s.own).length, "one licence string per packed source: " + strings.length);
   for (const s of strings) assert(licenses.includes("- License / terms: " + s), "LICENSES.md lacks: " + s.slice(0, 60));
 });
 

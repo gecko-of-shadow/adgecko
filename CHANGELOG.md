@@ -4,6 +4,16 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## 0.3.31 (not released yet)
+
+Adgecko has its own block list. The owner asked on 2026-12-14 why there was none: the ClickAdu backup host found that day was in no public list, so blocking it took a new version.
+
+### Added
+
+- **Adgecko's own list (Chrome and Firefox).** `filters/adgecko.txt` in this repository, downloaded from `raw.githubusercontent.com/gecko-of-shadow/adgecko/main/filters/adgecko.txt` (list `adgecko_own` in `src/general/update.js`). A block added to the file on `main` reaches users without a new version: the 3-hour alarm checks the file when its copy is older than 2.5 hours (a conditional request, so an unchanged file costs a 304), and the rules are rebuilt only when it changed. It also comes with the 12-hour list refresh and **Update lists**. Such a check moves neither the 12-hour schedule nor its retry, and it does not run before the first 12-hour refresh fetched the list or after **Revert lists**. First entry: `qkuodcarb.in` (ClickAdu's backup host; also packed in 0.3.30).
+- **Guards.** One `||host^` per line with a dated comment above it, no protected host (stream, captcha, payment, sign-in, library hosts), no public suffix, at most 5,000 hosts: `test/own-list.test.js` checks each line on every pull request. In the browser, a copy that names a protected host is rejected whole and the last good copy stays. The 25% size-change check of the public lists does not apply to this small list. The file is not packed into the release rules, so a wrong line is taken back by removing it, with no release. Data only: no code is downloaded.
+- No new permission: the address sends `Access-Control-Allow-Origin: *`. Checked in Chromium in the cloud test machine: the worker reads a file at that address without a host permission. UNVERIFIED: the owner's Chrome and Firefox.
+
 ## 0.3.29 (2026-12-11)
 
 Fixes after an outside review of 0.3.27 (the owner pasted it on 2026-12-09), and the three follow-ups that the owner approved the same day: the Chrome extension keeps its downloaded lists in a database, the unused threat snapshot leaves the package, and the essential hosts (a draft since 2026-12-08) are in. Each claim of the review was first reproduced as a failing test against the code; all nine reproduced. Most of the fixes are in the Firefox build.

@@ -17,6 +17,7 @@ This document tells you where each file is, what its function is, and where to a
 | `scripts/` | Maintainer tools. See `STACK.md` section 6. | No |
 | `test/` | 185 Deno test files and 29 fixture files (0.3.29). See `TESTING.md`. | No |
 | `docs/` | Documents, images and the review record. See section 4. | No |
+| `filters/` | `adgecko.txt`, Adgecko's own list (0.3.31): the extension downloads it from `main` (list `adgecko_own`), so a change is live without a release. `README.md`: the rules for a line. | No (downloaded, not packed) |
 | `.github/workflows/` | GitHub Actions. See `INTEGRATIONS.md` section 8. | No |
 | `.planning/codebase/` | This codebase map. | No |
 | Root files | `README.md`, `CHANGELOG.md`, `TODO.md`, `HANDOFF.md`, `CLAUDE.md`, `LICENSE`, `.gitignore`, `.gitattributes` | No |

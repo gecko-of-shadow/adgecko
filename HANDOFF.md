@@ -1,5 +1,12 @@
 # Handoff
 
+## Own-list thread (2026-12-14): Adgecko's own live list; release 0.3.31
+
+- **Ask.** The owner: why is there no list of our own, to push blocks live? (ClickAdu's backup host `qkuodcarb.in` was in no public list; 0.3.30 packed it.)
+- **Built:** `filters/adgecko.txt` (rules in `filters/README.md`), list `adgecko_own` in `src/general/update.js` (`own`, `fast`), `fastDue` and the fast run in `refresh`, `test/own-list.test.js`. Not packed; no new permission; no gate change. The dormant signed feed (`docs/feed-setup.md`) stays as it is; this list is the simple path.
+- **To add a block:** a pull request that adds `! <date>: <what, how found>` and `||host^` to `filters/adgecko.txt`. After the merge to `main` users get it within about 3 hours.
+- **Checked:** the Deno suite, the release gate, the privacy check; in Chromium (cloud) a worker fetch of a `raw.githubusercontent.com/gecko-of-shadow/adgecko/main/` file without a host permission. **Not checked:** the owner's Chrome and Firefox (UNVERIFIED); the file answers 404 until this is merged.
+
 Last update: 2026-12-11, audit session (the findings of an outside review of 0.3.28, in release 0.3.29 with the work of 2026-12-09 and 2026-12-10). The paragraphs below are older.
 
 ## Audit session (2026-12-11): review of 0.3.28, all twelve findings; release 0.3.29

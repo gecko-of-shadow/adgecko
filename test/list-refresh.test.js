@@ -106,7 +106,9 @@ Deno.test("errors fall back to the bundled ruleset silently", async () => {
   for (const [name, d] of [
     ["offline", fakeDeps({ responses: () => new Error("offline") })],
     ["quota", fakeDeps({ responses: ok, failUpdate: true })],
-    ["tiny", fakeDeps({ responses: () => ({ ok: true, status: 200, headers: new Headers(), text: async () => "||a.com^\n" }) })],
+    // Our own list (adgecko_own) is small by design: it is down here, so
+    // only the tiny bodies of the other lists are in play.
+    ["tiny", fakeDeps({ responses: (url) => (url.includes("/gecko-of-shadow/adgecko/") ? new Error("offline") : { ok: true, status: 200, headers: new Headers(), text: async () => "||a.com^\n" }) })],
     ["429", fakeDeps({ responses: () => ({ ok: false, status: 429, headers: new Headers() }) })],
   ]) {
     const r = await U.refresh(d, {});
@@ -205,7 +207,8 @@ Deno.test("parser skips non-blocking options; merge drops live-video.net", () =>
   assert(!U.isNeverBlock("not-live-video.net") && !U.isNeverBlock("live-video.net.evil.test"), "lookalikes stay blockable");
   for (const src of U.SOURCES) {
     assert(src.url.startsWith("https://"), src.name);
-    assert(src.minDomains >= 50, src.name + " min");
+    // Our own list is small by design (one line is a good copy).
+    assert(src.own ? src.minDomains >= 1 : src.minDomains >= 50, src.name + " min");
   }
 });
 

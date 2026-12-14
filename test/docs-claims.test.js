@@ -181,7 +181,8 @@ Deno.test("README and the privacy page name as many filter lists as the worker d
   new Function("self", "globalThis", read("src/general/never-block-captcha.js"))(holder, holder);
   const U = {};
   new Function("globalThis", read("src/general/update.js") + "\nreturn installGeneralAdblockUpdate;")(holder)(U);
-  const n = U.SOURCES.length;
+  // Public lists only: Adgecko's own list (`own`, filters/adgecko.txt) is named apart.
+  const n = U.SOURCES.filter((s) => !s.own).length;
   const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
   assert(n >= 1 && n < WORDS.length, "code fact: " + n + " lists");
   const word = WORDS[n];
@@ -190,6 +191,12 @@ Deno.test("README and the privacy page name as many filter lists as the worker d
   assert(read("docs/permissions-and-privacy.md").includes("downloads the " + word + " public lists"), "docs/permissions-and-privacy.md: " + word + " lists");
   for (const other of WORDS.filter((w) => w !== word)) {
     assert(!readme.includes("checks " + other + " public filter lists"), "README.md still says " + other);
+  }
+  // Adgecko's own list (0.3.31) is named in both texts, with its address.
+  assert(U.SOURCES.some((s) => s.own), "code fact: an own list");
+  for (const f of ["README.md", "docs/permissions-and-privacy.md"]) {
+    const t = read(f);
+    assert(t.includes("Adgecko's own list") && t.includes("filters/adgecko.txt"), f + ": the own list");
   }
   // The Firefox build is released and signed since 0.3.22.
   assert(!/Not released\. Not signed\./.test(read("docs/firefox.md")), "docs/firefox.md still says not released");

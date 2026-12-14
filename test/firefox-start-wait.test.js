@@ -119,6 +119,10 @@ Deno.test("firefox popup: opening the popup (applyGeneralState with nothing chan
   const w = loadFirefoxBackground({ local, db });
   w.install({ reason: "install" });
   await until(() => !!local.cosMeta, "the worker's first start");
+  // The install-time list refresh (every list fails here) ends with its
+  // status text; its own rule writes are not popup opens (0.3.31: one more
+  // list made that refresh end inside the count now and then).
+  await until(() => local.generalListStatus !== undefined, "the install refresh");
   const APPLY = { source: "adgecko-general", type: "applyGeneralState" };
   const first = await w.send(APPLY);
   assert(first && first.ok, "applied: " + JSON.stringify(first));
