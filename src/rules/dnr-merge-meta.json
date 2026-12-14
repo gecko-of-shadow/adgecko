@@ -1,5 +1,5 @@
 {
-  "merged_at_utc": "2026-12-08T20:45:11Z",
+  "merged_at_utc": "2026-12-14T17:47:54Z",
   "ruleset_id": "general",
   "path": "src/rules/general-network.json",
   "allow_rules": 3,
@@ -36,6 +36,7 @@
     "facebook.net",
     "fundingchoicesmessages.google.com",
     "imasdk.googleapis.com",
-    "ads.twitch.tv"
+    "ads.twitch.tv",
+    "qkuodcarb.in"
   ]
 }

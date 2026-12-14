@@ -1,11 +1,24 @@
 # Handoff
 
+Last update: 2026-12-14, own-list thread (Adgecko's own live list; release 0.3.31). The paragraphs below are older.
+
 ## Own-list thread (2026-12-14): Adgecko's own live list; release 0.3.31
 
 - **Ask.** The owner: why is there no list of our own, to push blocks live? (ClickAdu's backup host `qkuodcarb.in` was in no public list; 0.3.30 packed it.)
 - **Built:** `filters/adgecko.txt` (rules in `filters/README.md`), list `adgecko_own` in `src/general/update.js` (`own`, `fast`), `fastDue` and the fast run in `refresh`, `test/own-list.test.js`. Not packed; no new permission; no gate change. The dormant signed feed (`docs/feed-setup.md`) stays as it is; this list is the simple path.
-- **To add a block:** a pull request that adds `! <date>: <what, how found>` and `||host^` to `filters/adgecko.txt`. After the merge to `main` users get it within about 3 hours.
+- **To add a block:** a pull request that adds `! <date>: <what, how found>` and `||host^` to `filters/adgecko.txt`. After the merge to `main` users get it within about 3 hours. A new ClickAdu backup host (see the ad-leak entry below) goes here, with no release.
 - **Checked:** the Deno suite, the release gate, the privacy check; in Chromium (cloud) a worker fetch of a `raw.githubusercontent.com/gecko-of-shadow/adgecko/main/` file without a host permission. **Not checked:** the owner's Chrome and Firefox (UNVERIFIED); the file answers 404 until this is merged.
+
+Last update: 2026-12-14, ad-leak thread (ClickAdu's backup host; release 0.3.30). The paragraphs below are older.
+
+## Ad-leak thread (2026-12-14): ClickAdu ads and pop-unders got through; release 0.3.30
+
+- **Report.** The owner sent three screen recordings and a screenshot (Chrome, 0.3.29): banners on an adult forum, ads inside its embedded videos (video host), pop-under tabs (a file host and the forum), "ads getting through".
+- **Found** (the owner's Chrome through the browser tools, read only): all three sites load ClickAdu's ad code. Its own hosts were blocked; its backup host `qkuodcarb.in` (no list named it) loaded the scripts, the ad frames and the pop-under redirect (`/sklnk/<spot>`). The other ad hosts of those pages were already blocked. The pop-under landing pages (`epicgameshubham.com`, an AI-image site) came through ClickAdu's redirect.
+- **Built (0.3.30):** `qkuodcarb.in` in the merger's extra rule (`scripts/merge-dnr-rules.py`, regenerated with `--reuse-blocks` and the shipped URL rules: one rule changed); the hide rule `[id^="__clb-spot_"]` in `src/cosmetic-hide.css` and, by the new `scripts/pack-cosmetic.mjs --extras-only`, in the bundled hide rules; tests in `test/dnr.test.js`, `test/cosmetic.test.js`, four cases in `test/fixtures/dnr-corpus.json`, a ClickAdu box in `scripts/chrome-smoke.mjs`.
+- **Checked:** the Deno suite, the release gate, the privacy check; Chromium 158 (cloud): `dnr-probe.mjs` packed rules 234 cases 0 failed, `chrome-smoke.mjs` 7 of 7. **Not checked:** the owner's Chrome with 0.3.30 (UNVERIFIED). An installed Chrome gets the hide rule with the next EasyList change (the bundled hide rules keep their pack time).
+- **Watch:** ClickAdu changes backup hosts. A new one shows as a box hidden but pop-unders back; find it in the page's scripts (`data-cfasync` scripts with random paths) and add it to `EXTRA_TRACKER_DOMAINS`.
+- **Next:** `TODO.md`, section F, item 9d (Chrome: close pop-up tabs), unchanged.
 
 Last update: 2026-12-11, audit session (the findings of an outside review of 0.3.28, in release 0.3.29 with the work of 2026-12-09 and 2026-12-10). The paragraphs below are older.
 

@@ -33,6 +33,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ADS_PAGE = `<!doctype html><html><head><title>smoke</title></head><body>
 <p id="article">Article text.</p>
 <div class="ad-slot" id="box1" style="width:300px;height:90px;background:red">ad</div>
+<div id="__clb-spot_2086817_sdt_1" style="width:300px;height:100px;background:red">ClickAdu slot</div>
 <div id="taboola-below-article-thumbnails" style="width:300px;height:90px;background:red">ad</div>
 <div class="article-body" id="keep" style="width:300px;height:40px;background:green">keep</div>
 <script>
@@ -147,8 +148,8 @@ async function main() {
     const want = { adsense: "blocked", gpt: "blocked", taboola: "blocked", gtm: "blocked", jquery: "loaded", same: "loaded" };
     const wrong = Object.keys(want).filter((k) => net[k] !== want[k]);
     check("network rules: 4 ad and tracker scripts blocked, 2 ordinary scripts loaded", wrong.length === 0, wrong.length ? wrong.map((k) => k + "=" + net[k]).join(", ") : "");
-    const shown = await evalIn(ads.sessionId, "['box1', 'taboola-below-article-thumbnails', 'keep'].map((id) => getComputedStyle(document.getElementById(id)).display)");
-    check("hide sheet: 2 ad boxes hidden, the article box shown", shown[0] === "none" && shown[1] === "none" && shown[2] !== "none", shown.join(", "));
+    const shown = await evalIn(ads.sessionId, "['box1', 'taboola-below-article-thumbnails', '__clb-spot_2086817_sdt_1', 'keep'].map((id) => getComputedStyle(document.getElementById(id)).display)");
+    check("hide sheet: 3 ad boxes hidden (one a ClickAdu slot), the article box shown", shown[0] === "none" && shown[1] === "none" && shown[2] === "none" && shown[3] !== "none", shown.join(", "));
     await shot(ads, "ads");
 
     // 4. Compact generic hides in a same-origin iframe (cosGF).

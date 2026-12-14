@@ -4,7 +4,7 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
-## 0.3.31 (not released yet)
+## 0.3.31 (2026-12-14)
 
 Adgecko has its own block list. The owner asked on 2026-12-14 why there was none: the ClickAdu backup host found that day was in no public list, so blocking it took a new version.
 
@@ -13,6 +13,23 @@ Adgecko has its own block list. The owner asked on 2026-12-14 why there was none
 - **Adgecko's own list (Chrome and Firefox).** `filters/adgecko.txt` in this repository, downloaded from `raw.githubusercontent.com/gecko-of-shadow/adgecko/main/filters/adgecko.txt` (list `adgecko_own` in `src/general/update.js`). A block added to the file on `main` reaches users without a new version: the 3-hour alarm checks the file when its copy is older than 2.5 hours (a conditional request, so an unchanged file costs a 304), and the rules are rebuilt only when it changed. It also comes with the 12-hour list refresh and **Update lists**. Such a check moves neither the 12-hour schedule nor its retry, and it does not run before the first 12-hour refresh fetched the list or after **Revert lists**. First entry: `qkuodcarb.in` (ClickAdu's backup host; also packed in 0.3.30).
 - **Guards.** One `||host^` per line with a dated comment above it, no protected host (stream, captcha, payment, sign-in, library hosts), no public suffix, at most 5,000 hosts: `test/own-list.test.js` checks each line on every pull request. In the browser, a copy that names a protected host is rejected whole and the last good copy stays. The 25% size-change check of the public lists does not apply to this small list. The file is not packed into the release rules, so a wrong line is taken back by removing it, with no release. Data only: no code is downloaded.
 - No new permission: the address sends `Access-Control-Allow-Origin: *`. Checked in Chromium in the cloud test machine: the worker reads a file at that address without a host permission. UNVERIFIED: the owner's Chrome and Firefox.
+
+## 0.3.30 (2026-12-14)
+
+The owner's report of 2026-12-14 (three screen recordings and a screenshot, Chrome with 0.3.29): banner ads, ads inside embedded videos and pop-under tabs still showed on an adult forum, on its video host and on a file host. One cause for all of them: the sites load ClickAdu's ad code. The lists block ClickAdu's own hosts (`adv.clickadu.io`, `clickadu.tech`), and the ad code then loads everything (scripts, ad frames, the pop-under redirect) from a backup host that no list named on that day.
+
+Checked: the Deno suite, the release gate, the privacy check; in Chromium 158 in the cloud test machine, the browser's own rule matcher (`scripts/dnr-probe.mjs`, packed rules: the backup host's script, frame and picture blocked, the forum page allowed) and `scripts/chrome-smoke.mjs` (7 of 7; the ClickAdu slot box hidden). In the owner's Chrome with 0.3.29 (read only, before the fix): the backup host loaded on all three sites, ClickAdu's own hosts and the other ad hosts of those pages were already blocked. UNVERIFIED: the owner's Chrome with 0.3.30.
+
+### Fixed
+
+- **ClickAdu's backup host is blocked** (`qkuodcarb.in`, every request type below the page itself, on every site). It is in the merger's extra rule (`scripts/merge-dnr-rules.py`), which the worker keeps next to refreshed lists, so a list update does not take it away. This stops the banners, the ads inside embedded videos and the pop-unders that this ad code opens.
+- **ClickAdu's slot boxes are hidden on every site** (`[id^="__clb-spot_"]`, the name ClickAdu gives each banner box; uBlock filters hide it on one site). This holds when ClickAdu moves to a new backup host that no list knows yet. In an installed Chrome the new hide rule arrives with the next list update that changes EasyList (or **Update lists** on the settings page); a new install has it at once.
+- `scripts/pack-cosmetic.mjs --extras-only` writes the hand-picked selectors of `src/cosmetic-hide.css` into the bundled hide rules without a list pack.
+
+### Not changed
+
+- A pop-under to a host that the lists block shows Chrome's "blocked by an extension" page in the new tab; Chrome's build cannot close such a tab without a new permission (`TODO.md`, section F, item 9d).
+- The site's own ad links in its menu bar stay; their destinations are blocked.
 
 ## 0.3.29 (2026-12-11)
 
