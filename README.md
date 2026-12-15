@@ -7,7 +7,7 @@
 **A Chrome extension (Manifest V3), with a Firefox build since 0.3.22, that blocks ads on Twitch, YouTube, Kick and other websites, blocks known malware sites, and stops pages from copying shell commands into your clipboard.**<br>
 Current version: 0.3.30. It runs inside Chrome (version 137 or newer): no separate program, no account.<br>
 Get it: download `adgecko-0.3.30.zip` from the newest release, [Adgecko 0.3.30](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.30). Then load it into Chrome (see [Install](#install)).<br>
-Firefox (148 or newer): `adgecko-firefox-<version>.xpi` from a release that has it (see [Install in Firefox](#install-in-firefox)).
+Firefox (148 or newer): `adgecko-firefox-0.3.30.xpi` from the same release (see [Install in Firefox](#install-in-firefox)).
 
 [Features](#features) · [Install](#install) · [How to use](#how-to-use) · [Privacy and permissions](#privacy-and-permissions) · [Troubleshooting](#troubleshooting) · [Development](#development) · [License](#license-and-brand)
 
@@ -42,7 +42,7 @@ Firefox (148 or newer): `adgecko-firefox-<version>.xpi` from a release that has 
 Adgecko is not on the Chrome Web Store. You load it into Chrome yourself:
 
 1. Get the files and unzip them. Pick one:
-   - **Release zip:** `adgecko-<version>.zip` from the [latest release](https://github.com/gecko-of-shadow/adgecko/releases/latest) ([all releases](https://github.com/gecko-of-shadow/adgecko/releases)).
+   - **Release zip:** `adgecko-<version>.zip` from the [latest release](https://github.com/gecko-of-shadow/adgecko/releases/latest).
    - **Newest code:** the green **Code** button on this page, then **Download ZIP**. This can be newer than the last release; Chrome shows the version from `manifest.json`.
 2. In Chrome, open `chrome://extensions`. If an older copy is loaded, remove it first.
 3. Turn on **Developer mode** (top right).
@@ -60,8 +60,6 @@ The Firefox build also closes pop-up tabs, which Chrome does not let an extensio
 1. Download `adgecko-firefox-<version>.xpi` from the [latest release](https://github.com/gecko-of-shadow/adgecko/releases/latest). The file appears once Mozilla has signed that version; a release without it is not signed for Firefox yet.
 2. Drag the file into a Firefox window, or open `about:addons`, click the gear, then **Install Add-on From File**. Confirm **Add**.
 3. Firefox updates the add-on by itself from later releases.
-
-Use 0.3.25 or later. The Firefox builds of 0.3.22 and 0.3.24 could stop Firefox for many seconds after install when many tabs were open (fixed in 0.3.25, see the [changelog](CHANGELOG.md)).
 
 The signed install works (0.3.22 on the owner's PC). UNVERIFIED: the automatic update from one signed version to the next.
 
