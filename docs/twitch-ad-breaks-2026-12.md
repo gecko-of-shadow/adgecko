@@ -156,3 +156,27 @@ The owner reported sound out of step with the picture after one to two hours of 
 - Twitch's player tried to set its own speed during both runs; the hold kept 1.1x, and at the end Twitch had its speed back (1.03x bursts and 1x afterwards, as before).
 - Dropped frames over the 40 minutes: 1.3 %.
 - Limits: one channel, two breaks, not signed in, not the installed build (UNVERIFIED). The catch-up brings back the distance from before the break, not always the 1 to 2 s of a fresh channel: when the player's own jump leaves it farther behind, that is the new normal for the next break.
+
+## 10. Prerolls at a reload: the stream of the last visit (2026-12-16)
+
+The owner's screen recording of 2026-12-15 (Chrome, 0.3.30, a channel with about 500 viewers): the player was black with the vendored script's notice "Twitch has ads on every stream right now. Waiting for an ad-free one", and a reload of the page started the wait again.
+
+### Measured (Chrome on the owner's PC, not signed in)
+
+- Raw requests, 5 player types (`site`, `embed`, `popout`, `autoplay`, `picture-by-picture`): each new session started with a `PREROLL` pod of one ad of 30 s. Live segments came after about 30 s; the ad marker was gone after about 60 s. A session that was past its ad and then left alone for 10 minutes still answered with a clean, current playlist.
+- The code of 0.3.30 in the real player: black for 33 s, live from 35 s, then the vendored script's hard player reload at 41 s. So the wait is Twitch's ad, plus about 5 s and one reload. A reload of the page makes a new session, and the 30 s start again.
+- Not every page load gets a preroll: two later page loads in a new browser profile got none, while raw sessions of the same minute still did.
+- Nothing on the client shortens the first wait: every new session, of every player type, has the ad.
+
+### The change: kept sessions
+
+- At a clean playlist of the player (at most once a minute) the pool's worker tells the page, on its `BroadcastChannel`, the playlist addresses of the player's own session. The page keeps them in its `localStorage` under `gk.twitch.warm`: per channel, the time and the pairs of rendition and address; 8 channels, 8 minutes. No message for a viewer whose token says no ads.
+- The next player's worker gets the kept sessions in its start text. An ad playlist of the player before any clean one is answered from the kept session of that channel, which is read again at each request of the player while it stays clean. The player then never shows the ad and the vendored script sees no ad, so there is also no reload. When the player's own session is clean (its ad and the marker over), the pool hands over to it, with the player's numbers (taken from its ad playlist).
+- Checks: an address is used only when it is `https` on a host that ends with `.ttvnw.net` or `.live-video.net` and ends with `.m3u8`; older than 8 minutes, from the future, of another channel, or not JSON: not used. What a page script writes under the key can only give the player another Twitch playlist, or none. It cannot switch the pool off (audit of 0.3.28, MEDIUM-02): this key is data, read once when the worker starts.
+- Tests: `test/twitch-break-pool.test.js`, "reload on a channel with prerolls" and "kept sessions".
+
+### Live check (2026-12-16, the code loaded into the page, not signed in)
+
+Twitch gave the test browser no preroll in this hour, so the ad was simulated: for the first 30 s after the reload a network route marked the new session's playlists as a preroll (ad marker, segment titles not `live`). Result: video from 4 s after the reload, no notice, no reload, steady time across the hand-over at 32 s ("ad break over after 29 s: live stream shown from 15 prepared streams"). Without the change the same page waits until the ad is over.
+
+UNVERIFIED: a real preroll (the numbers of a real ad playlist at the hand-over), the installed build, signed in. The first visit to a channel still waits for Twitch's ad.
