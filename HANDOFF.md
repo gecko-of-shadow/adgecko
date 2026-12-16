@@ -1,5 +1,15 @@
 # Handoff
 
+Last update: 2026-12-16, preroll thread (Twitch: a reload plays at once on a channel with prerolls; not released). The paragraphs below are older.
+
+## Preroll thread (2026-12-16): the Twitch wait at a reload
+
+- **Report.** The owner's screen recording (Chrome, 0.3.30): a Twitch channel stayed black with "Waiting for an ad-free one", and a reload started the wait again. "Can you try and fix the loading?"
+- **Found:** the channel gives each new session a 30 s preroll on every player type; with 0.3.30 the player is black for about 33 s, then a player reload. A reload makes a new session and a new ad. Record: `docs/twitch-ad-breaks-2026-12.md`, section 10.
+- **Built (unreleased, `CHANGELOG.md`):** kept sessions in `src/twitch-vendor-prelude.js` (`gk.twitch.warm`): the next page of a channel plays from the last page's session, which is past its ad. Tests in `test/twitch-break-pool.test.js`.
+- **Checked:** the Deno suite, the release gate, the privacy check; in Chrome on the owner's PC with the code loaded into the page, a simulated preroll: video 4 s after the reload, no notice, no reload. **Not checked:** a real preroll, the installed build, signed in (UNVERIFIED).
+- **Open (owner):** the vendored script's hard reload after a preroll it handled (frozen file). The first visit to a channel still waits for Twitch's ad.
+
 Last update: 2026-12-14, own-list thread (Adgecko's own live list; release 0.3.30). The paragraphs below are older.
 
 ## Own-list thread (2026-12-14): Adgecko's own live list; release 0.3.30

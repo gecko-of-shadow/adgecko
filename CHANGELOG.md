@@ -4,6 +4,12 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## Unreleased
+
+### Fixed
+
+- **Twitch: a reload no longer starts the preroll wait again (Chrome and Firefox).** On a channel with prerolls every new stream session starts with its own 30 s ad (measured 2026-12-16, every player type), and Adgecko shows a black player with "Waiting for an ad-free one" for that time. A reload, or the channel opened again in a new tab, made a new session and a new wait. Now the player's own session, once it is past its ad, is kept for 8 minutes (`localStorage` key `gk.twitch.warm` on twitch.tv, 8 channels, Twitch playlist addresses only), and the next page of that channel plays from it at once until its own session is past the ad; the vendored script then also skips its player reload. The first visit to a channel still waits for Twitch's ad: no client can avoid it. Record: `docs/twitch-ad-breaks-2026-12.md`, section 10. Checked with the code loaded into a test Chrome and a simulated preroll; UNVERIFIED with a real preroll, the installed build and signed in.
+
 ## 0.3.30 (2026-12-14)
 
 The owner's report of 2026-12-14 (three screen recordings and a screenshot, Chrome with 0.3.29): banner ads, ads inside embedded videos and pop-under tabs still showed on an adult forum, on its video host and on a file host. One cause for all of them: the sites load ClickAdu's ad code. The lists block ClickAdu's own hosts (`adv.clickadu.io`, `clickadu.tech`), and the ad code then loads everything (scripts, ad frames, the pop-under redirect) from a backup host that no list named on that day.

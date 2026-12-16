@@ -278,7 +278,7 @@ Deno.test("worker hook: the vendored script keeps our class under its own (its c
   assert(vendor.includes("const newWorker = class Worker extends cleanWorker {") && vendor.includes("const alreadyHooked = prefetchedWorkerJs.includes('hookWorkerFetch');"), "the vendored hook as tested");
 });
 
-Deno.test("worker hook: the page cannot switch the pool off; it reads no option from the page's storage (audit 0.3.28 MEDIUM-02)", () => {
+Deno.test("worker hook: the page cannot switch the pool off; of the page's storage it reads only the kept sessions (audit 0.3.28 MEDIUM-02)", () => {
   const ls = storage({ "gk.twitch.breakPool": "off" });
   const reads = [];
   const get = ls.getItem;
@@ -287,7 +287,8 @@ Deno.test("worker hook: the page cannot switch the pool off; it reads no option 
   assert(p.win.Worker !== p.NativeWorker, "the old page switch no longer turns the pool off");
   new p.win.Worker(PLAYER_BLOB);
   assert(p.made.get(p.created[0].url).text.includes("hookWorkerFetch"), "the worker gets the pool");
-  assert(reads.length === 0, "options read from the page's storage: " + reads.join());
+  // The one key read: the player's sessions of earlier pages (data, no switch), at the worker's start.
+  assert(reads.length === 1 && reads[0] === "gk.twitch.warm", "keys read from the page's storage: " + reads.join());
   assert(ls.map.get("twitchAdSolutions_updateCheck") === "false", "the vendored update check stays off");
   assert(!/gk\.twitch\.breakPool/.test(prelude.split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n")), "no page switch in the code");
 });
@@ -777,7 +778,10 @@ Deno.test("the worker part keeps to Twitch: same ad markers and token request as
   assert(part.includes('"usher.ttvnw.net"'), "the playlist host is checked by name");
   assert(!/XMLHttpRequest|sendBeacon|WebSocket|importScripts|\beval\s*\(|new Function|addEventListener|localStorage|indexedDB|\bchrome\.|\bbrowser\./.test(part), "no other API");
   // One message, on the page's own channel: that a covered break ended (catch-up, below).
-  assert((part.match(/postMessage\(/g) || []).length === 1 && part.includes("page.postMessage({ covered: true, at: ads.at });") && part.includes("new self.BroadcastChannel(tag)"), "one message, to the page's channel only");
+  // Messages, on the page's own channel only: that a covered break ended (catch-up, below), and the
+  // player's clean session for the next page of the channel (kept sessions, below).
+  assert((part.match(/postMessage\(/g) || []).length === 1 && part.includes("page.postMessage(data);") && part.includes("new self.BroadcastChannel(tag)"), "one place that sends, to the page's channel only");
+  assert((part.match(/\btell\(\{/g) || []).length === 2 && part.includes("tell({ covered: true, at: ads.at })") && part.includes("tell({ warm: { channel, at: t, urls } })"), "two kinds of message");
   assert(!/Authorization|Device-Id|Client-Integrity|credentials: ?"include"/.test(part), "no identity header");
 });
 
@@ -790,7 +794,8 @@ Deno.test("the worker part keeps to Twitch: same ad markers and token request as
 // part plays the video a little faster (1.1x, as the vendored script does after
 // its own reloads) until the usual distance is back: no seek, so no jump.
 
-const tagOf = (part) => (/\)\(self, "(gk-twitch-[a-z0-9]+)"\);/.exec(part) || [])[1];
+const tagOf = (part) => (/\)\(self, "(gk-twitch-[a-z0-9]+)", /.exec(part) || [])[1];
+const covered = (w) => w.told.filter((m) => m.data && m.data.covered);
 
 Deno.test("after a break the pool covered, the worker part tells the page one time, on the page's own channel", async () => {
   const twitch = new Twitch({ pod: 180, window: 180 });
@@ -802,8 +807,8 @@ Deno.test("after a break the pool covered, the worker part tells the page one ti
   const at = twitch.now;
   await p.poll(240);
   assert(adSegments(p) === 0, "the pool covered the break");
-  assert(w.told.length === 1, "messages: " + w.told.length);
-  const m = w.told[0];
+  assert(covered(w).length === 1, "messages: " + covered(w).length);
+  const m = covered(w)[0];
   assert(tagOf(part) && m.name === tagOf(part), "on the channel named in the part: " + m.name);
   assert(JSON.stringify(Object.keys(m.data).sort()) === '["at","covered"]' && m.data.covered === true, "only that a covered break ended, and when it began");
   assert(m.data.at >= at && m.data.at <= at + 4000, "when the break began");
@@ -820,7 +825,7 @@ Deno.test("after a break the vendored script handled, the page is not told (the 
   await p1.poll(4);
   early.startBreak();
   await p1.poll(150);
-  assert(w1.told.length === 0, "no pool, no message");
+  assert(covered(w1).length === 0, "no pool, no message");
   // Twitch closes the gap: the pool stops after two bad reads.
   const closed = new Twitch({ oneShot: false, pod: 60, window: 60 });
   const w2 = worker(closed);
@@ -829,7 +834,7 @@ Deno.test("after a break the vendored script handled, the page is not told (the 
   closed.startBreak();
   await p2.poll(150);
   assert(w2.logs.some((l) => /stream script handles it/.test(l)), "the pool stopped");
-  assert(w2.told.length === 0, "pool stopped, no message");
+  assert(covered(w2).length === 0, "pool stopped, no message");
 });
 
 // The player's <video>: like the browser's, its speed is a getter and setter on the prototype.
@@ -886,8 +891,9 @@ function stage({ usual = 1.2, twitch = false } = {}) {
 
 Deno.test("catch-up: 7 s further behind after a covered break: 1.1x until the usual distance is back, then 1x; no seek, one line each way", () => {
   const s = stage({ usual: 1.2 });
-  assert(s.channels.length === 1 && s.timers.length === 1 && s.timers[0].ms === 1000, "one channel and one timer of 1 s, made with the player's worker");
-  assert(s.channels[0].name === tagOf(s.pg.made.get(s.pg.created[0].url).text), "the page listens on the name its worker part uses");
+  // Two listeners on the page's one channel: the catch-up, and the kept sessions (below).
+  assert(s.channels.length === 2 && s.timers.length === 1 && s.timers[0].ms === 1000, "two listeners and one timer of 1 s, made with the player's worker");
+  assert(s.channels.every((c) => c.name === tagOf(s.pg.made.get(s.pg.created[0].url).text)), "the page listens on the name its worker part uses");
   s.run(120);
   s.coveredBreak(200, 8.2);
   s.run(5);
@@ -1034,4 +1040,109 @@ Deno.test("catch-up: without BroadcastChannel, timers or a document the page par
   const p = page({ blobs: { [PLAYER_BLOB]: VENDOR_WORKER_TEXT } });
   const made = new p.win.Worker(PLAYER_BLOB);
   assert(made.url.startsWith("blob:") && p.made.get(made.url).text.endsWith(VENDOR_WORKER_TEXT), "the pool is still put in");
+});
+
+// ---- a reload of a channel with prerolls: the stream of the last page ----
+//
+// Measured on 2026-12-16 (docs/twitch-ad-breaks-2026-12.md, section 10): on a
+// channel with prerolls each new session starts with an ad of 30 s, on every
+// player type. A reload makes a new session, so the wait starts again. The
+// player's session of the page before is past its ad, and its reads are
+// clean. The worker part tells the page that session; the page keeps it under
+// "gk.twitch.warm" and gives it to the next player's worker.
+
+// A page whose channel listeners get the worker part's messages, with the model's clock.
+function linkedPage(twitch, ls) {
+  const listeners = [];
+  class BroadcastChannel { constructor(name) { this.name = name; listeners.push(this); } postMessage() {} }
+  const pg = page({ ls, blobs: { [PLAYER_BLOB]: VENDOR_WORKER_TEXT }, extra: { BroadcastChannel, Date: { now: () => twitch.now } } });
+  new pg.win.Worker(PLAYER_BLOB);
+  const text = pg.made.get(pg.created[0].url).text;
+  const part = text.slice(0, text.indexOf(VENDOR_WORKER_TEXT));
+  const w = worker(twitch, part);
+  // The worker's messages reach the page's listeners of the same name.
+  w.deliver = () => {
+    for (const m of w.told.splice(0)) for (const c of listeners) if (c.name === m.name && typeof c.onmessage === "function") c.onmessage({ data: m.data });
+  };
+  return { pg, part, w };
+}
+
+Deno.test("reload on a channel with prerolls: the new page shows the last page's session from its first request, no ad, no gap, and moves to its own stream after its ad", async () => {
+  const twitch = new Twitch({ preroll: 30 });
+  const ls = storage();
+  const one = linkedPage(twitch, ls);
+  const p1 = await player(twitch, one.w);
+  await p1.poll(90); // its own ad, and the 30 s its marker stays listed
+  one.w.deliver();
+  const kept = JSON.parse(ls.getItem("gk.twitch.warm"));
+  assert(kept && kept.streamer && kept.streamer.urls.length === 3 && kept.streamer.urls.every(([, u]) => u.includes("/s1_")), "the player's own session is kept: " + ls.getItem("gk.twitch.warm"));
+  // The reload, 20 s later.
+  twitch.now += 20000;
+  const two = linkedPage(twitch, ls);
+  assert(/"streamer":\{"at":\d+,"urls":/.test(two.part), "the new worker gets the kept session in its start text");
+  const p2 = await player(twitch, two.w);
+  const own = [...twitch.sessions.values()].at(-1);
+  assert(own.token.viewer, "the new page has a session of its own");
+  await p2.poll(80);
+  assert(twitch.requests.find((r) => r.kind === "playlist" && r.session === own).ads, "Twitch gave the new session its own preroll");
+  assert(adSegments(p2) === 0 && p2.problems.length === 0, "no ad and no gap: " + adSegments(p2) + " ad segments, " + p2.problems.join("; "));
+  assert(p2.texts[0].includes("/s1_") && p2.longestWait <= 4000, "the first answer is the last page's session, and video keeps coming: longest wait " + p2.longestWait + " ms");
+  assert(p2.text.includes("/" + own.id + "_"), "after its ad the player gets its own stream again");
+  assert(two.w.logs.filter((l) => /stream of the last visit/.test(l)).length === 1, "one console line: " + two.w.logs.join(" | "));
+  assert(covered(two.w).length === 0, "no catch-up after the start (the player started on that session)");
+});
+
+Deno.test("reload on a channel with prerolls: without a kept session, or with an old, foreign or broken one, the ad passes to the vendored script as before", async () => {
+  const good = (t) => ({ streamer: { at: t, urls: [["1080p60 avc1", WEAVER + "s1_1080p60.m3u8"]] } });
+  const cases = {
+    none: () => null,
+    old: (t) => good(t - 9 * 60000),
+    future: (t) => good(t + 60000),
+    otherChannel: (t) => ({ another: good(t).streamer }),
+    otherHost: (t) => ({ streamer: { at: t, urls: [["1080p60 avc1", "https://evil.example/s1_1080p60.m3u8"]] } }),
+    http: (t) => ({ streamer: { at: t, urls: [["1080p60 avc1", WEAVER.replace("https:", "http:") + "s1_1080p60.m3u8"]] } }),
+    notJson: () => "{not json",
+    array: () => [1, 2],
+  };
+  for (const [name, make] of Object.entries(cases)) {
+    const twitch = new Twitch({ preroll: 30 });
+    // A finished session s1 that would be clean.
+    twitch.sessions.set("s1", { id: "s1", token: { viewer: true }, born: twitch.now - 600000, reads: 5, pod: null, main: true, offset: 0 });
+    const value = make(twitch.now);
+    const ls = storage(value == null ? {} : { "gk.twitch.warm": typeof value === "string" ? value : JSON.stringify(value) });
+    const { w } = linkedPage(twitch, ls);
+    const p = await player(twitch, w);
+    await p.poll(6);
+    assert(MARKS.test(p.texts[0]) && !p.texts.some((t) => t.includes("/s1_")), name + ": the player's own ad playlist passes");
+    assert(!twitch.requests.some((r) => r.url.includes("/s1_")), name + ": the kept address is not read");
+  }
+});
+
+Deno.test("kept sessions: the page keeps at most 8 channels for 8 minutes, the newest first; the worker tells it at most once a minute, never for an ad-free viewer", async () => {
+  const twitch = new Twitch();
+  const ls = storage();
+  const { w } = linkedPage(twitch, ls);
+  const p = await player(twitch, w);
+  await p.poll(180);
+  const warm = w.told.filter((m) => m.data && m.data.warm);
+  assert(warm.length === 3 && warm[1].t - warm[0].t >= 60000, "once a minute: " + warm.map((m) => m.t - T0).join());
+  w.deliver();
+  // Ten more channels, one each minute: only the 8 newest stay; then all are 8 minutes old.
+  const listeners = linkedPage(twitch, ls);
+  for (let i = 0; i < 10; i++) {
+    twitch.now += 60000;
+    listeners.w.told.push({ name: tagOf(listeners.part), data: { warm: { channel: "c" + i, at: twitch.now, urls: [["720p60 avc1", WEAVER + "x_720p60.m3u8"]] } } });
+    listeners.w.deliver();
+  }
+  const kept = Object.keys(JSON.parse(ls.getItem("gk.twitch.warm")));
+  assert(kept.length === 8 && kept.includes("c9") && !kept.includes("streamer") && !kept.includes("c0") && !kept.includes("c1"), "the 8 newest: " + kept.join());
+  twitch.now += 8 * 60000;
+  const late = linkedPage(twitch, ls);
+  assert(/, \{\}\);\n$/.test(late.part), "all too old: the next worker gets none");
+  // An ad-free viewer: no session is kept.
+  const free = new Twitch();
+  const f = linkedPage(free, storage());
+  const fp = await player(free, f.w, { token: { hide_ads: true } });
+  await fp.poll(120);
+  assert(!f.w.told.some((m) => m.data && m.data.warm), "nothing told for an ad-free viewer");
 });
