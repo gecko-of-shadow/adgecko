@@ -24,6 +24,7 @@ const NOT_STORAGE = Object.freeze({
   "general/filter-options.js DOCUMENT_KEY": "a rule signature",
   "feed/schema.js ENTRY_KEYS": "fields of a feed entry",
   "feed/schema.js KILL_KEYS": "fields of a kill document",
+  "twitch-vendor-prelude.js WARM_KEY": "a key of the Twitch page's own localStorage (kept stream sessions), not chrome.storage",
 });
 
 // ---- the scanner ----
