@@ -44,7 +44,7 @@ Deno.test("prelude: a page without storage gives no error; outside the worker pa
   new Function("localStorage", prelude)(broken);
   const code = prelude.split("\n").filter((l) => !l.trimStart().startsWith("//")).join("\n");
   // The worker part is the function `pool`. Its own rules are in test/twitch-break-pool.test.js.
-  const start = code.indexOf("  function pool(self, tag) {");
+  const start = code.indexOf("  function pool(self, tag, warm) {");
   const end = code.indexOf("\n  }\n", start);
   assert(start !== -1 && end > start && code.slice(end).includes("pool.toString()"), "the worker part is one function, used as text");
   const pagePart = code.slice(0, start) + code.slice(end + 5);

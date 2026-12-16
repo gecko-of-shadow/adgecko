@@ -717,7 +717,7 @@
         keepWarm(window, localStorage, tag);
       }
       // JSON of plain data only; "<" is escaped so the text cannot end a script.
-      const warm = JSON.stringify(warmList(localStorage, Date)).replace(/</g, "\\u003c");
+      const warm = JSON.stringify(warmList(localStorage, window.Date || Date)).replace(/</g, "\\u003c");
       return apply(own.create, own.URL, [new own.Blob([poolText + warm + ");\n", text], { type: "text/javascript" })]);
     } catch {
       return null;
