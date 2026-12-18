@@ -1,5 +1,15 @@
 # Handoff
 
+Last update: 2026-12-18, handoff thread (state summary for a new session; no code change). The paragraphs below are older.
+
+## State on 2026-12-18
+
+- **Latest release:** v0.3.30 (2026-12-14). `main` has only a README change after it.
+- **Open pull requests:** 90 (draft, Twitch kept sessions: a reload on a channel with prerolls plays at once; checks passed; owed: a live check with a real preroll, then the next batch release). 84 (draft, probe for issue 83; no fix). 18, 19, 28, 29 (Android drafts; the owner decides, do not merge or close).
+- **Open issue:** 83 (window frozen until Alt+Tab). Paused by the owner on 2026-12-11: no tests or code until the owner resumes it. Cause unknown (record: issue 83 and pull request 84; hypotheses: page thread, Chrome occlusion after a snap, GPU video overlay).
+- **Owner rules that steer the next work:** release when the Deno suite, the gate and the privacy check pass; batch related changes into fewer releases, early only for user-hurting bugs; release notes and README at each release; nothing large in `storage.local`; packed list writes stay off; anti-adblock walls in scope, paywalls out.
+- **Next:** pull request 90; a new ClickAdu backup host goes to `filters/adgecko.txt` (no release); the checks on the owner's PC in `TODO.md` (sections F, 0c, 0e, 0f); Chrome still writes the hide-rule keys (about 1 MB) to `storage.local`; package about 10.24 of 11 MB.
+
 Last update: 2026-12-14, own-list thread (Adgecko's own live list; release 0.3.30). The paragraphs below are older.
 
 ## Own-list thread (2026-12-14): Adgecko's own live list; release 0.3.30
