@@ -26,6 +26,7 @@ This candidate combines the local browser fixes and the Twitch reload change. Th
 
 ### Fixed (Firefox only)
 
+- **Popup settings.** On ordinary sites Firefox now loads the page guards before it sends their settings. This prevents a missed popup setting when Firefox closes the private request channel between script groups. The popup defaults and site exceptions stay the same.
 - **Engine and platform:** fixed ruleset toggle race, userinfo URL bypass, `blob:` origins, `wideReason` checks, `<noscript>` `data:` URL and `<template>` handling, `sender.id` verification, and balanced-mode `ownerSite` matching (`firefox/src/engine.js`, `platform.js`, `noscript.js`, `popups.js`, `scripts.js`).
 - **Script control:** expanded `USER_CONTENT` and added subdomain matching in `scripts/sync-firefox-owners.mjs`, regenerating `firefox/rules/script-owners.json` (475 groups, 6,494 domains, 37 multi-tenant cloud/storage/tracker hosts removed); added 24 verified entries to `firefox/rules/script-allow.json`.
 

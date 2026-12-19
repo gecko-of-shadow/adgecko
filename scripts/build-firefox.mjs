@@ -123,6 +123,16 @@ export function firefoxManifest(chromeManifest, overlay, workerText) {
   // Firefox has no extension service worker: a background page that unloads
   // when idle, with the files in the order the worker asks for them.
   m.background = { scripts: (overlay.background_first || []).concat(workerImports(workerText, worker), [worker]) };
+  // Firefox can run the zero-delay timer in flags.js between two
+  // document_start groups. Register the ordinary-site guards first so
+  // they receive the initial port before the request window closes.
+  const scripts = m.content_scripts || [];
+  const guards = scripts.findIndex((c) => (c.js || []).includes("src/guards/popups.js"));
+  const flags = scripts.findIndex((c) => c.matches.includes("http://*/*") && (c.js || []).includes("src/settings/flags.js"));
+  if (flags >= 0 && guards > flags) {
+    const [group] = scripts.splice(guards, 1);
+    scripts.splice(flags, 0, group);
+  }
   // Content scripts of the Firefox build only, after the shared ones.
   if (Array.isArray(overlay.content_scripts_add) && overlay.content_scripts_add.length) {
     m.content_scripts = (m.content_scripts || []).concat(JSON.parse(JSON.stringify(overlay.content_scripts_add)));

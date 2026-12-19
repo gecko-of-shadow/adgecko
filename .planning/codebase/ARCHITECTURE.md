@@ -48,6 +48,7 @@ The manifest has 14 entries. All run at `document_start`. No `world` key means t
 
 - CS-7: `src/cosmetic.js` has two parts with their own switches. The first part is the hide rules (feature `cosmetic`). The last part (`installAdblockWalls`, `startAdblockWalls`, since 0.3.14) is the wall remover (feature `adblockWalls`): it works in the top frame, and in a direct child frame it only posts the message `{ "gk-w1": 1 }` to the top frame when the whole frame text is a wall text. It is in this file so that the release gate's file lists stay as they are.
 - "Ordinary sites" means `http://*/*` and `https://*/*` with 34 `exclude_matches` patterns for the stream sites (section 11).
+- The Firefox build puts CS-11 immediately before CS-10. That way the guards receive the initial settings port even if Firefox runs a timer between the two groups. Their site and frame coverage stays the same.
 - CS-10 and CS-11 set `match_about_blank` and `match_origin_as_fallback`.
 - CS-4a and CS-4b (0.3.12) are the only YouTube entries for child frames. A top-level `/embed/` page of `www.youtube.com` matches CS-2 and CS-4a: the bundle installs one time (its marker check at the start). `src/youtube.js` and `src/youtube-ads.css` are not in these entries. The generated bundle has a host block for `www.youtube-nocookie.com` (8 filters); the manifest matches only the `/embed/` paths of that host, so its other pages stay "limited" in the popup (section 13).
 - CS-7 and CS-10 can inject `src/settings/features.js` two times into one frame. The second run keeps the first registry.
