@@ -70,10 +70,14 @@
 
   const under = (h, d) => h === d || h.endsWith("." + d);
 
-  // Non-public IPv4 literal -> reason, else null.
+  // Non-public or ambiguous (leading-zero/out-of-range) IPv4 literal -> reason, else null.
   function localAddressReason(h) {
-    const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+    const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h);
     if (!m) return null;
+    for (let i = 1; i <= 4; i++) {
+      if (m[i].length > 1 && m[i][0] === "0") return "non-public address";
+      if (m[i].length > 3 || Number(m[i]) > 255) return "non-public address";
+    }
     const [a, b] = [Number(m[1]), Number(m[2])];
     if (a === 0 || a === 10 || a === 127 || a >= 224) return "non-public address";
     if ((a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127)) return "non-public address";

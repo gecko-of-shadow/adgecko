@@ -172,6 +172,118 @@
       "reason": "unpkg code library host; a host-level block would break many sites",
       "source": "https://unpkg.com/",
       "added": "2026-12-08"
+    },
+    {
+      "host": "checkoutshopper-live.adyen.com",
+      "group": "payments",
+      "reason": "Adyen Web Drop-in and Components SDK and checkout frames",
+      "source": "https://docs.adyen.com/standard/integration/drop-in/best-practices",
+      "added": "2026-12-18"
+    },
+    {
+      "host": "js.klarna.com",
+      "group": "payments",
+      "reason": "Klarna Web SDK script",
+      "source": "https://docs.klarna.com/klarna-network-distribution/web-sdk/",
+      "added": "2026-12-18"
+    },
+    {
+      "host": "x.klarnacdn.net",
+      "group": "payments",
+      "reason": "Klarna Payments JavaScript SDK (kp/lib/v1/api.js)",
+      "source": "https://docs.klarna.com/acquirer/klarna/web-payments/integrate-with-klarna-payments/integrate-via-sdk/step-2-checkout/",
+      "added": "2026-12-18"
+    },
+    {
+      "host": "pay.google.com",
+      "group": "payments",
+      "reason": "Google Pay API JavaScript library (pay.js) and payment frames",
+      "source": "https://developers.google.com/pay-wallet/products/payments/pay-api/web/guides/integrate/basic-integration",
+      "added": "2026-12-18"
+    },
+    {
+      "host": "centinelapi.cardinalcommerce.com",
+      "group": "payments",
+      "reason": "Cardinal Cruise 3D Secure authentication endpoint",
+      "source": "https://developer.cybersource.com/library/documentation/dev_guides/Payer_Authentication_SCMP_API/html/Topics/Process_Flow_for_Cardinal_Cruise_Direct_Connection_API.htm",
+      "added": "2026-12-18"
+    },
+    {
+      "host": "songbird.cardinalcommerce.com",
+      "group": "payments",
+      "reason": "Cardinal Songbird 3D Secure client library (legacy integrations migrating to cardinaltrusted.com)",
+      "source": "https://docs.verifone.com/online-payments/api-integration/server-to-server-payments-with-3d-secure-setup-guide/server-to-server-payments-with-3d-secure",
+      "added": "2026-12-18"
+    },
+    {
+      "host": "applepay.cdn-apple.com",
+      "group": "payments",
+      "reason": "Apple Pay on the Web JavaScript SDK",
+      "source": "https://developer.apple.com/tutorials/data/documentation/applepayontheweb/displaying-apple-pay-buttons-using-javascript.json",
+      "added": "2026-12-18"
+    },
+    {
+      "host": "cdn1.affirm.com",
+      "group": "payments",
+      "reason": "Affirm.js production checkout script",
+      "source": "https://docs.affirm.com/fr-CA/developers/v1.0-Global-Integration/docs/global-affirm-integration-guide",
+      "added": "2026-12-18"
+    },
+    {
+      "host": "secure.checkout.visa.com",
+      "group": "payments",
+      "reason": "Visa Click to Pay checkout host",
+      "source": "https://www.visa.com/en-us/personal/products/click-to-pay",
+      "added": "2026-12-18"
+    },
+    {
+      "host": "appleid.apple.com",
+      "group": "sign-in",
+      "reason": "Sign in with Apple authentication and token endpoint",
+      "source": "https://developer.apple.com/tutorials/data/documentation/signinwithapplerestapi/generate-and-validate-tokens.json",
+      "added": "2026-12-18"
+    },
+    {
+      "host": "appleid.cdn-apple.com",
+      "group": "sign-in",
+      "reason": "Sign in with Apple JavaScript SDK",
+      "source": "https://developer.apple.com/tutorials/data/documentation/signinwithapple/configuring-your-webpage-for-sign-in-with-apple.json",
+      "added": "2026-12-18"
+    },
+    {
+      "host": "cdn.auth0.com",
+      "group": "sign-in",
+      "reason": "Auth0 JavaScript SDK CDN",
+      "source": "https://auth0.com/docs/libraries/auth0-single-page-app-sdk",
+      "added": "2026-12-18"
+    },
+    {
+      "host": "login.live.com",
+      "group": "sign-in",
+      "reason": "Microsoft personal account sign-in",
+      "source": "https://learn.microsoft.com/en-us/microsoft-365/networking/urls-and-ip-address-ranges?view=o365-worldwide",
+      "added": "2026-12-18"
+    },
+    {
+      "host": "secure.login.gov",
+      "group": "sign-in",
+      "reason": "Login.gov production OpenID Connect sign-in",
+      "source": "https://developers.login.gov/oidc/getting-started/",
+      "added": "2026-12-18"
+    },
+    {
+      "host": "api.id.me",
+      "group": "sign-in",
+      "reason": "ID.me production OAuth and OpenID Connect endpoint",
+      "source": "https://docs.id.me/guides/open-id-connect/integration",
+      "added": "2026-12-18"
+    },
+    {
+      "host": "ajax.aspnetcdn.com",
+      "group": "libraries",
+      "reason": "Microsoft Ajax CDN library host (legacy; still referenced by older sites)",
+      "source": "https://learn.microsoft.com/en-us/aspnet/ajax/cdn/overview",
+      "added": "2026-12-18"
     }
   ]
 }

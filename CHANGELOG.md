@@ -4,6 +4,27 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## 0.3.31 (2026-12-19)
+
+Adgecko now uses less storage for filter lists, keeps site exceptions more precise and can reuse a recent Twitch stream when you reload. Browser permissions are unchanged.
+
+### Chrome and Firefox
+
+- **Twitch reloads.** When an opening ad appears on reload, the player can reuse a recent clean playlist. It keeps up to eight channels for eight minutes and removes expired entries. If the browser denies storage access, the regular playback pool still works. A first visit can still involve a wait. The reload test used a simulated opening ad. A real signed-in opening ad remains unverified.
+- **Filter storage.** Repeated page conditions take less space. After an upgrade, the bundled rules stay active until the first successful refresh. The fallback storage test with ten saved lists peaked at 8.72 MB, down from 9.04 MB.
+- **Filtering.** A site exception now applies only to the pages it covers. Important blocks take priority over ordinary exceptions, and withdrawn rules stay withdrawn. List updates avoid duplicate rules and preserve dedicated ad blocks. This release keeps the existing bundled network snapshot.
+- **Site protection.** Improved clipboard checks for disguised commands, popup handling, and protection for sign-in and verification sites. Updated site boundaries for shared hosting services and fixed several cases where cosmetic rules hid the wrong content.
+
+### Firefox
+
+- **Popup settings.** Page guards now start before Firefox sends their settings. This fixes a startup race that could leave popup protection inactive. Existing per-site exceptions still apply.
+- **Script control.** Improved ownership checks on shared domains, rule switching, URL matching and handling of pages that use fallback content when JavaScript is disabled.
+
+### Known limits
+
+- Keep Chrome's built-in popup blocker on. As in the previous release, a page can open a popup before Adgecko receives the site's settings if Chrome allows it.
+- The reported window freeze remains under investigation.
+
 ## 0.3.30 (2026-12-14)
 
 The owner's report of 2026-12-14 (three screen recordings and a screenshot, Chrome with 0.3.29): banner ads, ads inside embedded videos and pop-under tabs still showed on an adult forum, on its video host and on a file host. One cause for all of them: the sites load ClickAdu's ad code. The lists block ClickAdu's own hosts (`adv.clickadu.io`, `clickadu.tech`), and the ad code then loads everything (scripts, ad frames, the pop-under redirect) from a backup host that no list named on that day.

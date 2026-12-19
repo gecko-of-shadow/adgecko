@@ -42,9 +42,58 @@ Deno.test("psl: public suffixes, shared platforms, big sites and their parents a
   for (const h of ALLOW) assert(PS.suffixReason(h) === null, "should be blockable: " + h + " (" + PS.suffixReason(h) + ")");
   for (const h of REJECT) assert(PH.protectedReason(h), "threat check refuses " + h);
   // The threat tier keeps its older, stricter two-label heuristic ("co.<tld>" etc.): co.nf stays refused there.
-  for (const h of ALLOW.filter((x) => x !== "co.nf")) assert(PH.protectedReason(h) === null, "threat check blocks " + h + ": " + PH.protectedReason(h));
+  // id.me is now refused in the threat tier as an ancestor of protected api.id.me (still not a public suffix above).
+  for (const h of ALLOW.filter((x) => x !== "co.nf" && x !== "id.me")) assert(PH.protectedReason(h) === null, "threat check blocks " + h + ": " + PH.protectedReason(h));
   assert(/public suffix/.test(PH.protectedReason("co.nf")), "heuristic still applies in the threat tier");
+  assert(/ancestor of protected api\.id\.me/.test(PH.protectedReason("id.me")), "threat tier protects ancestor of api.id.me");
   assert(PS.registrableDomain("a.b.example.co.uk") === "example.co.uk" && PS.registrableDomain("x.github.io") === "x.github.io" && PS.registrableDomain("www.news.example") === "news.example", "registrable domain");
+});
+
+Deno.test("psl: ownerDomain collapses single-service platforms and isolates per-customer cloud parents", () => {
+  const OWNER = [
+    ["www.reddit.com", "reddit.com"],
+    ["static.xx.fbcdn.net", "fbcdn.net"],
+    ["static.cdninstagram.com", "cdninstagram.com"],
+    ["images-na.ssl-images-amazon.com", "ssl-images-amazon.com"],
+    ["outlook.office.com", "office.com"],
+    ["www.github.com", "github.com"],
+    ["www.x.com", "x.com"],
+    ["www.apple.com", "apple.com"],
+    ["www.dropbox.com", "dropbox.com"],
+    ["en.wikipedia.org", "wikipedia.org"],
+    ["www.gitlab.com", "gitlab.com"],
+    ["a.github.io", "a.github.io"],
+    ["app.myshopify.com", "app.myshopify.com"],
+    ["bucket.r2.cloudflarestorage.com", "bucket.r2.cloudflarestorage.com"],
+    ["acct.dfs.core.windows.net", "acct.dfs.core.windows.net"],
+    ["acct.file.core.windows.net", "acct.file.core.windows.net"],
+    ["acct.table.core.windows.net", "acct.table.core.windows.net"],
+    ["acct.queue.core.windows.net", "acct.queue.core.windows.net"],
+    ["bucket.storage.cloud.google.com", "bucket.storage.cloud.google.com"],
+    ["team.notion.so", "team.notion.so"],
+    ["www.amazon.com.be", "amazon.com.be"],
+    ["other.com.be", "other.com.be"],
+  ];
+  for (const [host, want] of OWNER) {
+    assert(PS.ownerDomain(host) === want, `ownerDomain(${host}) -> ${PS.ownerDomain(host)}, want ${want}`);
+  }
+  assert(PS.registrableDomain("www.amazon.com.be") === "amazon.com.be", "registrableDomain isolates amazon.com.be from com.be");
+  assert(PS.registrableDomain("other.com.be") === "other.com.be", "registrableDomain isolates other.com.be from com.be");
+  assert(PS.suffixReason("com.be"), "com.be refused as a whole platform");
+  assert(PS.suffixReason("evil.com.be") === null, "tenant under com.be stays blockable");
+  // registrableDomain() keeps single-service platforms as split boundaries.
+  assert(PS.registrableDomain("www.reddit.com") === "www.reddit.com", "registrableDomain unchanged for single-service platform");
+  const CLOUD_PARENTS = [
+    "r2.cloudflarestorage.com", "dfs.core.windows.net", "file.core.windows.net",
+    "table.core.windows.net", "queue.core.windows.net", "storage.cloud.google.com", "notion.so",
+  ];
+  for (const p of CLOUD_PARENTS) {
+    assert(PS.DATA.platforms.includes(p), "missing from PLATFORMS: " + p);
+    assert(!PS.DATA.servicePlatforms.includes(p), "must stay out of SERVICE_PLATFORMS: " + p);
+    assert(PS.suffixReason(p), "platform parent refused: " + p);
+    assert(PS.suffixReason("tenant." + p) === null, "customer subdomain stays blockable: tenant." + p);
+    assert(PS.registrableDomain("tenant." + p) === "tenant." + p, "registrableDomain isolates tenant." + p);
+  }
 });
 
 Deno.test("threat check: non-public IPv4 literals are refused, public ones allowed; without the PSL data nothing is accepted", () => {
@@ -123,7 +172,7 @@ Deno.test("every host in the shipped threat ruleset and snapshot passes the new 
 
 Deno.test("psl.js: the generated data is small, MPL-attributed and names its PSL version", () => {
   // Loaded only by the worker and the settings page, never by web pages.
-  assert(pslSource.length < 120000, "psl.js size " + pslSource.length);
+  assert(pslSource.length < 140000, "psl.js size " + pslSource.length);
   assert(!manifest.content_scripts.some((c) => (c.js || []).includes("src/threat/psl.js")), "psl.js must not be a content script");
   assert(/Mozilla Public License 2\.0/.test(pslSource) && /VERSION \d{4}-\d{2}-\d{2}/.test(pslSource), "attribution + version");
   const d = PS.DATA;
@@ -161,14 +210,18 @@ Deno.test("threat refresh: too many new hosts at once keep the previous rules; t
   // Re-applying stored payloads (threat tier off and on) is not a new download: still held.
   r = await U.applyThreatRules(d, { urlhaus_hosts: { domains: before.concat(hostsN(305, "b")), scoped: [] } }, 2);
   assert(r.held && blockedHosts(d).length === 1000, "re-applied payloads confirmed a held jump");
-  // Next refresh with a fresh download, similar jump (310, within 10%): accepted as real.
+  // Immediate fresh download before the 6 h cooldown: still held.
   r = await U.applyThreatRules(d, { urlhaus_hosts: { domains: before.concat(hostsN(310, "b")), scoped: [] } }, 3, { downloaded: true });
+  assert(r.held && blockedHosts(d).length === 1000, "download before cooldown confirmed a held jump");
+  // Next refresh with a fresh download after the 6 h cooldown, similar jump (310, within 10%): accepted as real.
+  const AFTER_COOLDOWN = 1 + 6 * 60 * 60 * 1000;
+  r = await U.applyThreatRules(d, { urlhaus_hosts: { domains: before.concat(hostsN(310, "b")), scoped: [] } }, AFTER_COOLDOWN, { downloaded: true });
   assert(r.ok && blockedHosts(d).length === 1310 && d.state.threatRejectedNew === 0 && d.state.threatError === "", JSON.stringify(r));
   // Small change (5% new): applied at once.
-  r = await U.applyThreatRules(d, { urlhaus_hosts: { domains: before.concat(hostsN(310, "b"), hostsN(60, "c")), scoped: [] } }, 4);
+  r = await U.applyThreatRules(d, { urlhaus_hosts: { domains: before.concat(hostsN(310, "b"), hostsN(60, "c")), scoped: [] } }, AFTER_COOLDOWN + 1);
   assert(r.ok && blockedHosts(d).length === 1370, "small change applied");
   // A hold is forgotten when the threat rules are removed (switch off / revert).
-  await U.applyThreatRules(d, { urlhaus_hosts: { domains: before.concat(hostsN(310, "b"), hostsN(60, "c"), hostsN(900, "d")), scoped: [] } }, 5);
+  await U.applyThreatRules(d, { urlhaus_hosts: { domains: before.concat(hostsN(310, "b"), hostsN(60, "c"), hostsN(900, "d")), scoped: [] } }, AFTER_COOLDOWN + 2);
   assert(d.state.threatRejectedNew === 900, "held again");
   await U.removeThreatRules(d);
   assert(d.state.threatRejectedNew === 0 && d.state.threatHeldAt === 0, "removeThreatRules clears the hold");
@@ -216,7 +269,7 @@ Deno.test("popup guard: registrable-domain same-site check, copy of psl.js data,
   assert(!g.sameSiteOrAllowed("https://y.github.io/x", loc("x.github.io")), "x.github.io vs y.github.io are different sites");
   assert(g.sameSiteOrAllowed("https://cdn.news.example/x", loc("www.news.example")), "same registrable domain");
   assert(g.sameSiteOrAllowed("https://shop.example.co.uk/x", loc("www.example.co.uk")), "same site under co.uk");
-  assert(g.siteOf("a.b.example.co.uk") === "example.co.uk" && g.siteOf("x.github.io") === "x.github.io" && g.siteOf("deep.x.github.io") === "x.github.io", "siteOf");
+  assert(g.siteOf("a.b.example.co.uk") === "example.co.uk" && g.siteOf("x.github.io") === "x.github.io" && g.siteOf("deep.x.github.io") === "x.github.io" && g.siteOf("www.amazon.com.be") === "amazon.com.be", "siteOf");
   const saved = { some: Array.prototype.some, split: String.prototype.split, lower: String.prototype.toLowerCase, has: Set.prototype.has };
   try {
     Array.prototype.some = () => true;

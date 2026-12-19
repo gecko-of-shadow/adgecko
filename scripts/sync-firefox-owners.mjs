@@ -29,9 +29,13 @@ const SHA_RE = /^[0-9a-f]{40}$/;
 // the same-owner groups; a user can still allow one on one site.
 export const USER_CONTENT = [
   "googleusercontent.com", "appspot.com", "blogspot.com", "windows.net", "azurewebsites.net", "azureedge.net",
-  "cloudfront.net", "amazonaws.com", "github.io", "githubusercontent.com", "imgur.com", "reddituploads.com",
+  "cloudfront.net", "amazonaws.com", "amazonaws.cn", "github.io", "githubusercontent.com", "imgur.com", "reddituploads.com",
   "discordapp.com", "discordapp.net", "herokuapp.com", "firebaseapp.com", "web.app", "pages.dev", "workers.dev",
   "netlify.app", "vercel.app", "wordpress.com", "tumblr.com", "dropboxusercontent.com", "sharepoint.com",
+  "aliyuncs.com", "alicdn.com", "bcebos.com", "myqcloud.com", "qiniucdn.com", "storage.googleapis.com",
+  "oraclecloud.com", "r2.dev", "r2.cloudflarestorage.com", "digitaloceanspaces.com", "linodeobjects.com", "backblazeb2.com",
+  "parastorage.com", "wixstatic.com", "wixmp.com", "wixsite.com", "weebly.com", "myshopify.com", "shopifycdn.com",
+  "cloudflareinsights.com", "omtrdc.net", "msads.net", "ebayrtm.com", "overture.com", "mmstat.com", "tanx.com",
 ];
 
 // The array literal of the file, as data. Throws when the file no longer has
@@ -68,7 +72,7 @@ export function parseGroups(text) {
 const DOMAIN_RE = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 
 export function cleanGroups(groups) {
-  const drop = new Set(USER_CONTENT);
+  const isDropped = (d) => USER_CONTENT.some((u) => d === u || d.endsWith("." + u));
   const seen = new Set();
   const out = [];
   const removed = [];
@@ -77,7 +81,7 @@ export function cleanGroups(groups) {
     for (const raw of g) {
       const d = raw.trim().toLowerCase();
       if (!DOMAIN_RE.test(d)) throw new Error("not a domain: " + JSON.stringify(raw));
-      if (drop.has(d)) { removed.push(d); continue; }
+      if (isDropped(d)) { removed.push(d); continue; }
       if (seen.has(d)) continue; // a domain in two groups: the first group keeps it
       seen.add(d);
       kept.push(d);

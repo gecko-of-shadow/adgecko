@@ -70,7 +70,13 @@ Deno.test("firefox build: the Gecko settings Mozilla demands for a new add-on", 
 Deno.test("firefox build: content scripts, popup, settings page and icons are the Chrome ones; the Firefox build adds two content scripts and the address-bar button", () => {
   for (const k of ["action", "icons", "options_ui"]) assert(JSON.stringify(M[k]) === JSON.stringify(chromeManifest[k]), k + " differs from the Chrome manifest");
   const n = chromeManifest.content_scripts.length;
-  assert(JSON.stringify(M.content_scripts.slice(0, n)) === JSON.stringify(chromeManifest.content_scripts), "the shared content scripts first, unchanged");
+  const shared = M.content_scripts.slice(0, n);
+  const guardAt = shared.findIndex((c) => (c.js || []).includes("src/guards/popups.js"));
+  const flagsAt = shared.findIndex((c) => c.matches.includes("https://*/*") && (c.js || []).includes("src/settings/flags.js"));
+  assert(guardAt >= 0 && flagsAt === guardAt + 1, "ordinary-site guards must be listening before flags.js offers its port");
+  // Restore Chrome's order and compare every field, including exclusions.
+  [shared[guardAt], shared[flagsAt]] = [shared[flagsAt], shared[guardAt]];
+  assert(JSON.stringify(shared) === JSON.stringify(chromeManifest.content_scripts), "only the two ordinary-site groups may swap");
   const extra = M.content_scripts.slice(n);
   assert(extra.length === 2 && JSON.stringify(extra[0].js) === '["fx/noscript.js"]' && extra[0].all_frames === true && extra[0].run_at === "document_end", "fx/noscript.js: " + JSON.stringify(extra));
   assert(JSON.stringify(extra[0].matches) === '["http://*/*","https://*/*"]', "websites only");

@@ -1,6 +1,6 @@
 {
-  "generated_at_utc": "2026-12-08T04:16:56Z",
-  "uassets_commit": "0453b034abd6ceed7b8541b4851e10772f2fb5fb",
+  "generated_at_utc": "2026-12-18T23:47:14Z",
+  "uassets_commit": "d38925e64a3f39a891c8df1597b5de8adc657f74",
   "local_additions": [
     "! from: ||youtube.com/youtubei/v1/get_watch?$xhr,1p,replace=/\"adPlacements\"/\"no_ads\"/ (filters.txt, Firefox-only)",
     "www.youtube.com##+js(trusted-rpfr, '\"adPlacements\"', '\"no_ads\"', /get_watch?)"

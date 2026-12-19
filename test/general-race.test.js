@@ -65,8 +65,9 @@ Deno.test("allow then quick undo leaves the allow rules matching the setting", a
 });
 
 Deno.test("switching lists off while a list refresh swaps rules in leaves lists off", async () => {
-  const body = (tag) => "! Expires: 4 days\n" + Array.from({ length: 30000 }, (_, i) => `||${tag}${i}.example.com^`).join("\n");
-  const listFetch = async (url) => new Response(body(new URL(url).pathname.replace(/[^a-z0-9]/gi, "").slice(-12)), { headers: { ETag: '"e"' } });
+  const ownUrl = U.SOURCES.find((s) => s.own).url;
+  const body = (tag, n = 30000) => "! Expires: 4 days\n" + Array.from({ length: n }, (_, i) => `||${tag}${i}.example.com^`).join("\n");
+  const listFetch = async (url) => new Response(body(new URL(url).pathname.replace(/[^a-z0-9]/gi, "").slice(-12), url === ownUrl ? 2000 : 30000), { headers: { ETag: '"e"' } });
   // The refresh has passed its "lists on?" check and its swap is reading the
   // current rules. The off click lands in that gap.
   let swapping = false;

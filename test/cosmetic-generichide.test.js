@@ -56,9 +56,27 @@ Deno.test("generichide: the domain= form, localhost and private IP forms", () =>
   for (const h of ["howtogeek.com", "www.screenrant.com", "localhost", "192.168.1.1", "192.168.0.254", "127.0.0.1"]) {
     assert(pageCss(st, h) === "", h + " must get no generic rules");
   }
+  for (const h of ["sub.screenrant.com", "deep.sub.screenrant.com"]) {
+    assert(pageCss(st, h).includes(".ad-banner"), h + " excluded by ~sub must keep the generic sheet");
+  }
   for (const h of ["example.com", "192.169.1.1", "10.0.0.1", "127.0.0.2"]) { // privacy-check: allow (boundary next to the 192.168. prefix)
     assert(pageCss(st, h).includes(".ad-banner"), h + " keeps the generic sheet");
   }
+});
+
+Deno.test("generichide: $from= alias and ~sub exclusions never widen", () => {
+  const text = [
+    "##.ad-banner",
+    "@@$generichide,from=alpha.example|~sub.alpha.example",
+    "@@$elemhide,domain=beta.example|~not a host",
+    "beta.example##.beta-ad",
+  ].join("\n");
+  const st = P.toStorage(P.parseCosmetic(text), {});
+  assert(pageCss(st, "alpha.example") === "", "from= disables generic on alpha.example");
+  assert(pageCss(st, "www.alpha.example") === "", "from= disables generic on www.alpha.example");
+  assert(pageCss(st, "sub.alpha.example").includes(".ad-banner"), "~sub.alpha.example keeps generic");
+  assert(pageCss(st, "deep.sub.alpha.example").includes(".ad-banner"), "deep.sub.alpha.example keeps generic");
+  assert(pageCss(st, "beta.example").includes(".ad-banner") && pageCss(st, "beta.example").includes(".beta-ad"), "bad ~ entry drops whole rule");
 });
 
 Deno.test("generichide: forms that are not a plain page exception are ignored", () => {

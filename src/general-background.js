@@ -1115,7 +1115,7 @@ async function writeCosmetic(data, meta) {
       bundledExtras = [];
     }
   }
-  const merged = CP.mergeCosmetic([data, { generic: bundledExtras }]);
+  const merged = CP.mergeCosmetic([{ generic: bundledExtras }, data]);
   const items = CP.toStorage(merged, meta);
   const old = cosmeticIndexOf(await readCosmeticState());
   const index = items[CP.KEY_INDEX];
@@ -1230,6 +1230,13 @@ function listStatusText(state, result, writeError) {
   // (easylist and easyprivacy) give the same "host: reason" parts.
   const parts = [];
   for (const e of errs) for (const part of String(e).split("; ")) if (part && !parts.includes(part)) parts.push(part);
+  for (const [k, v] of Object.entries(state.lastRejected || {})) {
+    if (state.lastErrors && k in state.lastErrors) continue;
+    const msg = k + ": rejected (" + ((v && v.reason) || v) + ")";
+    if (!parts.includes(msg)) parts.push(msg);
+  }
+  const fastErr = result && typeof result.reason === "string" && result.reason.startsWith("fast lists: ") ? result.reason.slice("fast lists: ".length) : "";
+  if (fastErr) for (const part of fastErr.split("; ")) if (part && !parts.includes(part)) parts.push(part);
   const errText = parts.length ? " Problems: " + parts.join("; ") + "." : (!result.ok && result.reason ? " Problem: " + result.reason + "." : "");
   const werr = writeError || state.lastError;
   const storageText = werr && werr.message ? " Storage error: " + werr.message + "." : "";
@@ -1294,7 +1301,17 @@ async function refreshLists(manual, opts) {
     if (result && result.ran === true && result.ok === false && !(opts && opts.retry)) createRetryAlarm();
     // The switch may have flipped while the refresh was swapping rules in.
     await applyGeneralState();
-    if (result && result.ran === false) return result;
+    if (result && result.ran === false) {
+      const isFast = typeof result.reason === "string" && result.reason.startsWith("fast lists");
+      if (!isFast) return result;
+      const st = await getListState().catch(() => ({}));
+      const hasFastProblem = result.reason.startsWith("fast lists: ") ||
+        GU.SOURCES.some((s) => s.fast && ((st.lastErrors && st.lastErrors[s.name]) || (st.lastRejected && st.lastRejected[s.name])));
+      if (!hasFastProblem) return result;
+      const status = listStatusText(st, result, lastWriteError);
+      try { await localSet({ [KEYS.listStatus]: status }); } catch { /* recorded by localSet */ }
+      return result;
+    }
     const state = await getListState().catch(() => ({}));
     const status = listStatusText(state, result, lastWriteError);
     try {

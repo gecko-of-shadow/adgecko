@@ -19,8 +19,9 @@ import { buildUrlRules, ruleProblem } from "./lib/url-rules.mjs";
 
 const ROOT = new URL("..", import.meta.url);
 const arg = (k, d) => { const i = Deno.args.indexOf(k); return i >= 0 ? Deno.args[i + 1] : d; };
-const dirUrl = (p) => new URL(p.replace(/\\/g, "/").replace(/\/?$/, "/"), "file:///");
-const fileUrl = (p) => new URL(p.replace(/\\/g, "/"), "file:///");
+const toUrlPath = (p) => p.replace(/\\/g, "/").replace(/^([A-Za-z]:)/, "/$1");
+const dirUrl = (p) => new URL(toUrlPath(p).replace(/\/?$/, "/"), "file:///");
+const fileUrl = (p) => new URL(toUrlPath(p), "file:///");
 const CACHE = arg("--cache", null) ? dirUrl(arg("--cache")) : new URL("scripts/.list-cache/", ROOT);
 const BLOCKS = arg("--blocks", null) ? fileUrl(arg("--blocks")) : new URL("scripts/.dnr-cache/general-network.blocks.json", ROOT);
 const OUT = arg("--out", null) ? fileUrl(arg("--out")) : new URL("scripts/.dnr-cache/url-rules.json", ROOT);
@@ -65,14 +66,19 @@ for (const l of table.lists) {
 
 // The packed domain blocks: whole-domain hosts, and every host with a block.
 const blocks = JSON.parse(await Deno.readTextFile(BLOCKS));
+const PS = globalThis.GeckoPublicSuffix;
 const whole = new Set();
+const thirdPartyWhole = new Set();
 const any = new Set();
 const anyParents = new Set();
 for (const r of blocks) {
   if (!r || !r.action || r.action.type !== "block" || !r.condition || !Array.isArray(r.condition.requestDomains)) continue;
-  const isWhole = Object.keys(r.condition).length === 1;
+  const keys = Object.keys(r.condition).sort().join(",");
+  const isWhole = keys === "requestDomains";
+  const isTpWhole = keys === "domainType,requestDomains" && r.condition.domainType === "thirdParty";
   for (const d of r.condition.requestDomains) {
     if (isWhole) whole.add(d);
+    if (isTpWhole) thirdPartyWhole.add(d);
     any.add(d);
     const labels = d.split(".");
     for (let i = 1; i < labels.length - 1; i++) anyParents.add(labels.slice(i).join("."));
@@ -98,6 +104,13 @@ const env = {
   isSharedHost: (h) => SHARED_HOSTS.some((s) => h === s || h.endsWith("." + s)),
   isNavBlocked: (h) => FO.isNavExempt(h) || FO.isNavProtected(h),
   blockedWhole: (h) => covered(h, whole),
+  blockedThirdParty: (h, initiators, domainType) => {
+    if (!covered(h, thirdPartyWhole)) return false;
+    if (domainType === "thirdParty") return true;
+    if (!Array.isArray(initiators) || !initiators.length) return false;
+    const site = PS.registrableDomain(h);
+    return initiators.every((init) => PS.registrableDomain(init) !== site && !(init === h || init.endsWith("." + h) || h.endsWith("." + init)));
+  },
   neverBlockHosts: U.NEVER_BLOCK_SUFFIXES.concat(globalThis.GeckoNeverBlockCaptcha.SUFFIXES),
   blockedAny: (h) => covered(h, any) || anyParents.has(h),
   // A name whose last label reads as a top-level domain and not as a file type.

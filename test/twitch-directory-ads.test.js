@@ -211,6 +211,12 @@ Deno.test("stream display ad: a file video outside the stream box is an ad video
   assert(api.adSlotVideoHost(fakeVideo(OTHER, { container: shown })) === "cdn.adhost.example", "known by its place");
   assert(api.isAdVideo(fakeVideo(OTHER, { container: shown })) === true, "an ad video");
   assert(api.adSlotVideoHost(fakeVideo(OTHER, { container: shown, viaSource: true })) === "cdn.adhost.example", "source child");
+  // Twitch-proxied /m/<base64> ad video on a stream-site host is caught via proxiedHost(url).
+  const proxiedAd = "https://video-weaver.twitch.tv/m/" + btoa("https://cdn.adhost.example/creative/0f0f.mp4");
+  const proxiedClip = "https://video-weaver.twitch.tv/m/" + btoa("https://clips.twitch.tv/clip.mp4");
+  assert(api.adSlotVideoHost(fakeVideo(proxiedAd, { container: shown })) === "cdn.adhost.example", "proxied ad video caught");
+  assert(api.adSlotVideoHost(fakeVideo(proxiedClip, { container: shown })) === "", "proxied stream clip allowed");
+  assert(api.isDirectoryPage("/search") === true && api.isDirectoryPage("/search/results") === true && api.isDirectoryPage("/searchx") === false, "/search directory page");
   // Each condition is necessary.
   assert(api.adSlotVideoHost(fakeVideo(OTHER, { container: fakeContainer(false) })) === "", "no display-ad layout: not an ad");
   assert(api.adSlotVideoHost(fakeVideo(OTHER)) === "", "not in a player container");

@@ -91,6 +91,35 @@
     return out;
   }
   const ports = [];
+  let requestsOpen = true;
+  let watcher = null;
+  let onReq = null;
+
+  function hasScriptElement() {
+    try {
+      if (typeof document === "undefined" || !document) return false;
+      if (document.scripts && document.scripts.length > 0) return true;
+      if (typeof document.querySelector === "function" && document.querySelector("script")) return true;
+    } catch {
+      // MutationObserver and the timer still close the window
+    }
+    return false;
+  }
+
+  function closeRequests() {
+    requestsOpen = false;
+    try {
+      if (watcher) watcher.disconnect();
+      watcher = null;
+    } catch {
+      // the timer closes the window anyway
+    }
+    try {
+      if (onReq) window.removeEventListener(REQ_EVENT, onReq, true);
+    } catch {
+      // requestsOpen is already false
+    }
+  }
 
   function send(port) {
     if (!flags) return;
@@ -179,13 +208,17 @@
   }
 
   function handshake() {
-    if (ports.length >= MAX_PORTS) return;
+    if (!requestsOpen || ports.length >= MAX_PORTS) {
+      if (ports.length >= MAX_PORTS) closeRequests();
+      return;
+    }
     try {
       const ch = new MessageChannel();
       ch.port1.onmessage = onGuardPing;
       ports.push(ch.port1);
       window.dispatchEvent(new MessageEvent(PORT_EVENT, { ports: [ch.port2] }));
       send(ch.port1);
+      if (ports.length >= MAX_PORTS) closeRequests();
     } catch {
       // page-world features keep their defaults
     }
@@ -250,22 +283,20 @@
 
   // Page-world scripts injected before this one are already listening.
   handshake();
-  let requestsOpen = true;
-  let watcher = null;
-  function closeRequests() {
-    requestsOpen = false;
-    try {
-      if (watcher) watcher.disconnect();
-      watcher = null;
-    } catch {
-      // the timer closes the window anyway
-    }
-  }
+  if (hasScriptElement()) closeRequests();
   try {
-    window.addEventListener(REQ_EVENT, () => {
-      if (requestsOpen) handshake();
-    }, true);
-    setTimeout(closeRequests, 0);
+    onReq = (e) => {
+      if (!requestsOpen || !e || e.target !== window) return;
+      if (hasScriptElement()) {
+        closeRequests();
+        return;
+      }
+      handshake();
+    };
+    if (requestsOpen) {
+      window.addEventListener(REQ_EVENT, onReq, true);
+      setTimeout(closeRequests, 0);
+    }
   } catch {
     // scripts injected before this one still got their port
   }
@@ -274,7 +305,7 @@
   // script, so this observer sees the element first and closes the window.
   // Extension page-world scripts are never <script> elements.
   try {
-    if (typeof MutationObserver === "function" && typeof document !== "undefined" && document) {
+    if (requestsOpen && typeof MutationObserver === "function" && typeof document !== "undefined" && document) {
       watcher = new MutationObserver((records) => {
         for (const r of records) {
           for (const n of r.addedNodes) {

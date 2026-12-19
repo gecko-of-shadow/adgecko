@@ -126,6 +126,44 @@ Deno.test("url rules: no block names a never-block host, and a wide block leaves
   assert(!("excludedRequestDomains" in cond("/ads/banner.")) && !("excludedRequestDomains" in cond("||site.example/ads/")), "a narrow pattern stays as the list has it");
   const kept = cond("http$script,domain=page.example,denyallow=cdn.example");
   assert(!kept || (kept.excludedRequestDomains || []).includes("hcaptcha.com"), "the list's own exclusions stay next to them");
+  // Partial-match wide patterns exclude only matching never-block suffixes (not non-matching TLDs).
+  const dotCom = cond(".com/$script,domain=page.example");
+  assert(dotCom && dotCom.excludedRequestDomains.includes("hcaptcha.com") && dotCom.excludedRequestDomains.includes("youtube.com"), "dot-com matches .com never-block hosts");
+  assert(!dotCom.excludedRequestDomains.includes("twitch.tv") && !dotCom.excludedRequestDomains.includes("ttvnw.net") && !dotCom.excludedRequestDomains.includes("youtu.be"), "dot-com omits non-.com never-block hosts: " + JSON.stringify(dotCom.excludedRequestDomains));
+});
+
+Deno.test("url rules: blocks covered by a third-party domain block or earlier whole-host URL block are dropped (except $important and main_frame)", () => {
+  const PS = globalThis.GeckoPublicSuffix;
+  const TP = new Set(["tp.example"]);
+  const env2 = Object.assign({}, env, {
+    blockedThirdParty: (h, initiators, domainType) => {
+      if (!covered(h, TP)) return false;
+      if (domainType === "thirdParty") return true;
+      if (!initiators.length) return false;
+      const site = PS.registrableDomain(h);
+      return initiators.every((init) => PS.registrableDomain(init) !== site && !(init === h || init.endsWith("." + h) || h.endsWith("." + init)));
+    },
+  });
+  const text = [
+    "||tp.example^$script,xmlhttprequest,domain=news.test|blog.test",
+    "||sub.tp.example/ad.js$third-party,script",
+    "||tp.example/firstparty.js$script,domain=tp.example",
+    "||tp.example/imp.js$script,third-party,important",
+    "||tp.example/landing/$document",
+    "||wholeurl.example^",
+    "||wholeurl.example/sub.js$script",
+    "||wholeurl.example/imp2.js$script,important",
+  ].join("\n");
+  const { rules, stats } = buildUrlRules([{ name: "u", text, tier: false, rules: "all" }], env2);
+  const filters = rules.map((r) => r.condition.urlFilter);
+  assert(same(filters, [
+    "||tp.example/firstparty.js",
+    "||tp.example/imp.js",
+    "||tp.example/landing/",
+    "||wholeurl.example^",
+    "||wholeurl.example/imp2.js",
+  ]), "kept filters: " + JSON.stringify(filters));
+  assert(stats.u.covered === 3, "covered count: " + JSON.stringify(stats.u));
 });
 
 Deno.test("url rules: opening a page is blocked only for a named host that is not exempt", () => {
@@ -210,6 +248,16 @@ Deno.test("url rules: $badfilter cancels the same filter in every list", () => {
   assert(same(rules.map((r) => r.condition.urlFilter), ["||site.example/keep/"]) && stats.a.cancelled === 1, JSON.stringify(stats));
 });
 
+Deno.test("url rules: per-initiator $badfilter strips only the named initiator", () => {
+  const { rules, stats } = build([
+    { name: "a", text: "||site.example/ad.js$script,domain=a.example|b.example\n||site.example/gone.js$script,domain=only.example" },
+    { name: "b", text: "||site.example/ad.js$script,domain=a.example,badfilter\n||site.example/gone.js$script,domain=only.example,badfilter" },
+  ]);
+  assert(rules.length === 1 && rules[0].condition.urlFilter === "||site.example/ad.js", JSON.stringify(rules));
+  assert(same(rules[0].condition.initiatorDomains, ["b.example"]), "b.example stays intact: " + JSON.stringify(rules[0].condition));
+  assert(stats.a.cancelled === 1, "fully stripped rule counted as cancelled: " + JSON.stringify(stats));
+});
+
 Deno.test("url rules: the modes of a source and the dropped section", () => {
   const text = "||site.example/ads/\n@@||adhost.example/ok.js\n@@||scoped.example/ok.js$script\n@@||unblocked.example/ok.js";
   const ex = build([{ name: "l", text, rules: "exceptions" }]);
@@ -223,11 +271,39 @@ Deno.test("url rules: the modes of a source and the dropped section", () => {
   assert(same(drop.rules.map((r) => r.condition.urlFilter), ["||one.example/a/", "||three.example/a/"]), "a dropped section ends at the next comment line");
 });
 
+Deno.test("url rules: $important block rules get priority 2 and defeat @@ exceptions while losing to Allow this site and cancelling via $badfilter", () => {
+  const imp = rule("||site.example/ads.js$script,important");
+  assert(imp && imp.priority === 2 && imp.action.type === "block", "important block gets priority 2: " + JSON.stringify(imp));
+  const exc = rule("@@||site.example/ads.js$script,important");
+  assert(exc && exc.priority === 1 && exc.action.type === "allow", "exception ignores $important and stays priority 1: " + JSON.stringify(exc));
+  // Even under a whole-domain block (adhost.example), $important URL block must survive so it beats priority-1 @@ allows.
+  const built = build([
+    { name: "a", text: "||site.example/ads.js$script,important\n||adhost.example/ads.js$script,important\n||cancel.example/ad.js$script,important" },
+    { name: "b", text: "@@||site.example/ads.js$script\n@@||adhost.example/ads.js$script\n||cancel.example/ad.js$script,badfilter" },
+  ]);
+  assert(built.rules.some((r) => r.condition.urlFilter === "||adhost.example/ads.js" && r.priority === 2), "important rule under whole-domain block kept");
+  assert(!built.rules.some((r) => r.condition.urlFilter === "||cancel.example/ad.js"), "$badfilter cancels $important rule");
+  const req = (rules, url, initiator = "news.example") => evaluate(rules, { url, type: "script", method: "get", initiator, frames: [initiator] }).action;
+  assert(req(built.rules, "https://site.example/ads.js") === "block", "$important beats @@ exception");
+  assert(req(built.rules, "https://adhost.example/ads.js") === "block", "$important under whole-domain block beats @@ exception");
+  const withAllowSite = built.rules.concat([{ id: 900001, priority: 10000, action: { type: "allowAllRequests" }, condition: { requestDomains: ["news.example"], resourceTypes: ["main_frame", "sub_frame"] } }]);
+  assert(req(withAllowSite, "https://site.example/ads.js", "news.example") === "allow", "Allow this site (priority 10000) still overrides $important");
+  assert(U.isPackedUrlRule({ id: 5000, ...imp }, new Set()), "isPackedUrlRule treats priority-2 URL block as a packed URL rule");
+  // Priority-2 $important strips overlapping initiators from a priority-1 rule with the same urlFilter and subset types.
+  const overlap = build([
+    { name: "a", text: "||hl.example^$script,xmlhttprequest,domain=a.test|b.test,important\n||hl.example^$script,domain=a.test|c.test\n||hl.example^$script,domain=b.test" },
+  ]);
+  const p1 = overlap.rules.filter((r) => r.priority === 1);
+  assert(p1.length === 1 && same(p1[0].condition.initiatorDomains, ["c.test"]), "prio-2 strips covered initiators from prio-1: " + JSON.stringify(overlap.rules));
+});
+
 Deno.test("url rules: ruleProblem refuses each field form Chrome or the merger refuses", () => {
   const ok = { priority: 1, action: { type: "block" }, condition: { urlFilter: "||a.example/x" } };
   assert(ruleProblem(ok) === null, "a good rule");
+  assert(ruleProblem({ ...ok, priority: 2 }) === null, "priority-2 $important block rule");
   const bad = [
-    { ...ok, priority: 2 },
+    { ...ok, priority: 3 },
+    { priority: 2, action: { type: "allow" }, condition: { urlFilter: "||a.example/x" } },
     { ...ok, action: { type: "redirect" } },
     { ...ok, condition: {} },
     { ...ok, condition: { urlFilter: "" } },
@@ -362,12 +438,15 @@ async function runPython(script) {
 Deno.test("merger: URL rules get the ids after the domain rules, and a rule of another kind stops the merge", async () => {
   const good = [
     { priority: 1, action: { type: "block" }, condition: { urlFilter: "||site.example/ads/", resourceTypes: ["script"] } },
+    { priority: 2, action: { type: "block" }, condition: { urlFilter: "||imp.example/ads.js", resourceTypes: ["script"] } },
     { priority: 1, action: { type: "allow" }, condition: { urlFilter: "||site.example/ads/ok.js" } },
     { priority: 1, action: { type: "block" }, condition: { initiatorDomains: ["page.example"], resourceTypes: ["script"] } },
   ];
   const stream = F.STREAM_SITES[0];
   const bad = {
     "priority": { priority: 10000, action: { type: "allow" }, condition: { urlFilter: "||site.example/x" } },
+    "allow priority 2": { priority: 2, action: { type: "allow" }, condition: { urlFilter: "||site.example/x" } },
+    "block priority 3": { priority: 3, action: { type: "block" }, condition: { urlFilter: "||site.example/x" } },
     "action": { priority: 1, action: { type: "allowAllRequests" }, condition: { urlFilter: "||site.example/x" } },
     "domain rule field": { priority: 1, action: { type: "block" }, condition: { urlFilter: "/x/y/z", requestDomains: ["site.example"] } },
     "regexFilter": { priority: 1, action: { type: "block" }, condition: { regexFilter: "ads" } },
@@ -393,7 +472,7 @@ Deno.test("merger: URL rules get the ids after the domain rules, and a rule of a
     "        res['bad'][name] = 'refused'",
     "print(json.dumps(res))",
   ].join("\n")));
-  assert(same(out.good.map((r) => r.id), [500, 501, 502]) && out.good.every((r) => r.priority === out.priority && out.priority === 1), JSON.stringify(out.good));
+  assert(same(out.good.map((r) => r.id), [500, 501, 502, 503]) && same(out.good.map((r) => r.priority), [1, 2, 1, 1]) && out.priority === 1, JSON.stringify(out.good));
   assert(same(out.good.map((r) => r.condition), good.map((r) => r.condition)), "the conditions are kept as given");
   for (const name of Object.keys(bad)) assert(out.bad[name] === "refused", name + ": " + out.bad[name]);
 });
@@ -404,5 +483,5 @@ Deno.test("merger: the stream allows, the YouTube ad rule and the extra tracker 
   assert(mergeMeta.url_rule_id_start > mergeMeta.block_id_start && mergeMeta.extra_tracker_rule_id === mergeMeta.url_rule_id_start + mergeMeta.url_rules, "URL rules sit between the domain rules and the extra tracker rule");
   const high = generalRules.filter((r) => r.priority >= mergeMeta.exclusion_priority);
   assert(high.length >= mergeMeta.allow_rules && high.every((r) => r.id < mergeMeta.block_id_start), "the stream allows keep the first ids and their priority");
-  assert(generalRules.filter((r) => r.priority !== 1).every((r) => r.id < mergeMeta.block_id_start), "every rule from the block ids on has the list priority");
+  assert(generalRules.filter((r) => r.priority > 2).every((r) => r.id < mergeMeta.block_id_start), "every rule from the block ids on has a list priority");
 });

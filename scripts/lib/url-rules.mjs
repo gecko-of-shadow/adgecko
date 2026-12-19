@@ -21,8 +21,10 @@
 //    navigation-exempt or stream host.
 //  - An unanchored pattern shorter than MIN_GENERIC characters is dropped
 //    unless the filter names the pages it applies to (`$domain=`).
-//  - `$important` is ignored: an exception of any list still wins. A missed
-//    block, never a wrong block.
+//  - `$important` on a block filter gets priority 2 (IMPORTANT_PRIORITY), so it
+//    overrides priority-1 `@@` list exceptions while staying well below Allow
+//    this site (10,000), stream allows (2,000,000), threat tier (2,000,010) and
+//    Allow this domain (2,000,020). `$important` on an `@@` exception is ignored.
 //  - `$match-case` -> isUrlFilterCaseSensitive (Chrome's default is false,
 //    as in the lists).
 //  - A `$popup` filter becomes a block of that navigation (resource type
@@ -44,7 +46,10 @@ import "../../src/general/filter-options.js";
 const FO = globalThis.GeneralFilterOptions;
 export const MIN_GENERIC = 4;
 export const MIN_NAV_GENERIC = 8;
+export const BLOCK_PRIORITY = 1;
+export const IMPORTANT_PRIORITY = 2;
 const POPUP_RE = /^(?:popup|popunder)$/i;
+const IMPORTANT_RE = /(?:^|,)\s*important\s*(?:,|$)/i;
 
 const COSMETIC_RE = /#@?[?$%]?#|#@?\$\?#|##\^|#\+js\(/;
 const OPTIONS_RE = /^~?[a-z0-9_-]+(?:=[^,]*)?(?:,\s*~?[a-z0-9_-]+(?:=[^,]*)?)*$/i;
@@ -122,6 +127,7 @@ export function parseLine(raw) {
     host: clean.host,
     key: res.key,
     cancel: res.cancel,
+    important: !exception && IMPORTANT_RE.test(opts),
     matchCase: MATCH_CASE_RE.test(opts),
     domainForm,
     plain: domainForm && !opts0,
@@ -185,6 +191,10 @@ export function activeLines(text) {
 // The id of a filter for $badfilter and for the duplicate check.
 export function filterId(f) {
   return (f.exception ? "@@" : "") + f.urlFilter + "\n" + f.key + (f.matchCase ? "\nmc" : "");
+}
+
+function baseFilterId(f, restKey) {
+  return (f.exception ? "@@" : "") + f.urlFilter + "\n" + restKey + (f.matchCase ? "\nmc" : "");
 }
 
 // The addresses of a never-block host that a wide block is tried on.
@@ -272,14 +282,19 @@ export function toRule(f, env, opt) {
   if (!f.exception && !f.host && env.neverBlockHosts && env.neverBlockHosts.length) {
     // A block without a host that is wide enough to hit the plain address of
     // a never-block host (`http$domain=page.example` blocks every request of
-    // a page) leaves those hosts out. A narrow pattern (`/ads/banner.`) stays
-    // as the lists have it.
+    // a page) leaves out every matching never-block host (parent-deduped so
+    // redundant children like youtubei.googleapis.com under googleapis.com are
+    // not repeated). A narrow pattern (`/ads/banner.`) stays as the lists have it.
     const re = f.urlFilter ? urlFilterToRegExp(f.urlFilter) : null;
-    const wide = env.neverBlockHosts.some((h) => NEVER_BLOCK_PATHS.some((p) => !re || re.test("https://" + h + p) || re.test("https://www." + h + p)));
-    if (wide) condition.excludedRequestDomains = Array.from(new Set((condition.excludedRequestDomains || []).concat(env.neverBlockHosts))).sort();
+    const matched = env.neverBlockHosts.filter((h) => NEVER_BLOCK_PATHS.some((p) => !re || re.test("https://" + h + p) || re.test("https://www." + h + p)));
+    if (matched.length) {
+      const deduped = matched.filter((h) => !matched.some((p) => h !== p && h.endsWith("." + p)));
+      condition.excludedRequestDomains = Array.from(new Set((condition.excludedRequestDomains || []).concat(deduped))).sort();
+    }
   }
   if (f.matchCase && f.urlFilter) condition.isUrlFilterCaseSensitive = true;
-  return { priority: 1, action: { type: f.exception ? "allow" : "block" }, condition };
+  const priority = (!f.exception && f.important) ? IMPORTANT_PRIORITY : BLOCK_PRIORITY;
+  return { priority, action: { type: f.exception ? "allow" : "block" }, condition };
 }
 
 // Field limits of one rule that Chrome enforces, checked before a rule ships.
@@ -287,7 +302,7 @@ export function ruleProblem(rule) {
   const c = rule && rule.condition;
   if (!c || typeof c !== "object") return "no condition";
   if (!["block", "allow"].includes(rule.action && rule.action.type)) return "action";
-  if (rule.priority !== 1) return "priority";
+  if (rule.action.type === "allow" ? rule.priority !== BLOCK_PRIORITY : ![BLOCK_PRIORITY, IMPORTANT_PRIORITY].includes(rule.priority)) return "priority";
   if ("urlFilter" in c) {
     if (typeof c.urlFilter !== "string" || !c.urlFilter || !ASCII_RE.test(c.urlFilter)) return "urlFilter text";
     if (c.urlFilter.startsWith("||*")) return "urlFilter starts with ||*";
@@ -315,6 +330,7 @@ export function ruleProblem(rule) {
 export function buildUrlRules(sources, env) {
   const parsed = [];
   const cancelled = new Set();
+  const partial = new Map();
   const stats = {};
   for (const src of sources) {
     const st = stats[src.name] = { lines: 0, network: 0, converted: 0, block: 0, allow: 0, covered: 0, guarded: 0, duplicate: 0, cancelled: 0, not_wanted: 0 };
@@ -328,26 +344,59 @@ export function buildUrlRules(sources, env) {
       const f = parseLine(line);
       if (!f) continue;
       st.network++;
-      if (f.cancel) { cancelled.add(filterId(f)); continue; }
+      if (f.cancel) {
+        cancelled.add(filterId(f));
+        const split = FO.initiatorSplit(f.key);
+        if (split) {
+          const pid = baseFilterId(f, split[0]);
+          if (!partial.has(pid)) partial.set(pid, new Set());
+          for (const h of split[1]) partial.get(pid).add(h);
+        }
+        continue;
+      }
       if (src.tier && f.domainForm && (!f.exception || f.plain)) continue;
       if (mode !== "all" && (!f.exception || (mode === "blocked-exceptions" && !(f.host && env.blockedAny(f.host))))) { st.not_wanted++; continue; }
       parsed.push([src.name, f, src]);
     }
   }
   const seen = new Map();
+  const seenWholeUrl = new Set();
+  const hostCoveredIn = (h, set) => {
+    for (let d = h; d;) {
+      if (set.has(d)) return true;
+      const i = d.indexOf(".");
+      if (i < 0) return false;
+      d = d.slice(i + 1);
+    }
+    return false;
+  };
   const blocks = [];
   const allows = [];
-  for (const [name, f, src] of parsed) {
+  for (const [name, f0, src] of parsed) {
     const st = stats[name];
-    if (cancelled.has(filterId(f))) { st.cancelled++; continue; }
+    if (cancelled.has(filterId(f0))) { st.cancelled++; continue; }
+    let f = f0;
+    if (partial.size) {
+      const split = FO.initiatorSplit(f0.key);
+      const drop = split ? partial.get(baseFilterId(f0, split[0])) : null;
+      if (drop) {
+        const nextKey = FO.removeInitiators(f0.key, drop);
+        if (nextKey === null) { st.cancelled++; continue; }
+        if (nextKey !== f0.key) f = Object.assign({}, f0, { key: nextKey });
+      }
+    }
     st.converted++;
     const parts = f.key ? FO.parseKey(f.key) : {};
-    if (!f.exception && f.host && env.blockedWhole(f.host) && !(parts.t || "").split(",").includes("main_frame")) { st.covered++; continue; }
+    const isMainFrame = (parts.t || "").split(",").includes("main_frame");
+    if (!f.exception && !f.important && f.host && !isMainFrame) {
+      if (env.blockedWhole(f.host) || hostCoveredIn(f.host, seenWholeUrl)) { st.covered++; continue; }
+      if (typeof env.blockedThirdParty === "function" && env.blockedThirdParty(f.host, parts.i ? parts.i.split(",") : [], parts.p || "")) { st.covered++; continue; }
+    }
     const rule = toRule(f, env, { navigation: !!src.navigation });
     if (!rule || ruleProblem(rule)) { st.guarded++; continue; }
     // Filters that differ only in their `$domain=` pages share one rule.
     const { initiatorDomains, ...rest } = rule.condition;
-    const id = rule.action.type + "\n" + JSON.stringify(rest) + (initiatorDomains ? "\ni" : "");
+    const id = rule.priority + "\n" + rule.action.type + "\n" + JSON.stringify(rest) + (initiatorDomains ? "\ni" : "");
     const prev = seen.get(id);
     if (prev) {
       if (initiatorDomains) {
@@ -358,10 +407,53 @@ export function buildUrlRules(sources, env) {
       continue;
     }
     seen.set(id, rule);
+    if (!f.exception && f.domainForm && f.host && f.urlFilter === "||" + f.host + "^" && f.key === "") seenWholeUrl.add(f.host);
     (f.exception ? allows : blocks).push(rule);
     st[f.exception ? "allow" : "block"]++;
   }
-  return { rules: blocks.concat(allows), stats };
+  // Strip priority-1 block initiatorDomains already covered by a priority-2
+  // ($important) block rule with the same urlFilter and equal-or-broader types.
+  const p2Blocks = blocks.filter((r) => r.priority === IMPORTANT_PRIORITY && r.condition.urlFilter &&
+    !r.condition.domainType && !r.condition.excludedResourceTypes && !r.condition.excludedInitiatorDomains &&
+    !r.condition.excludedRequestDomains && !r.condition.requestMethods && !r.condition.excludedRequestMethods);
+  let finalBlocks = blocks;
+  if (p2Blocks.length) {
+    const p2ByFilter = new Map();
+    for (const r of p2Blocks) {
+      const k = r.condition.urlFilter + (r.condition.isUrlFilterCaseSensitive ? "\nmc" : "");
+      if (!p2ByFilter.has(k)) p2ByFilter.set(k, []);
+      p2ByFilter.get(k).push(r);
+    }
+    finalBlocks = [];
+    for (const r of blocks) {
+      if (r.priority === BLOCK_PRIORITY && r.condition.urlFilter && Array.isArray(r.condition.initiatorDomains) &&
+        !r.condition.domainType && !r.condition.excludedResourceTypes && !r.condition.excludedInitiatorDomains &&
+        !r.condition.excludedRequestDomains && !r.condition.requestMethods && !r.condition.excludedRequestMethods) {
+        const k = r.condition.urlFilter + (r.condition.isUrlFilterCaseSensitive ? "\nmc" : "");
+        const covers = p2ByFilter.get(k);
+        if (covers) {
+          const rTypes = r.condition.resourceTypes || null;
+          let dropAll = false;
+          const dropInits = new Set();
+          for (const c of covers) {
+            const cTypes = c.condition.resourceTypes || null;
+            const typesCover = !cTypes || (rTypes !== null && rTypes.every((t) => cTypes.includes(t)));
+            if (!typesCover) continue;
+            if (!c.condition.initiatorDomains) { dropAll = true; break; }
+            for (const h of c.condition.initiatorDomains) dropInits.add(h);
+          }
+          if (dropAll) continue;
+          if (dropInits.size) {
+            const kept = r.condition.initiatorDomains.filter((h) => !dropInits.has(h));
+            if (!kept.length) continue;
+            if (kept.length !== r.condition.initiatorDomains.length) r.condition.initiatorDomains = kept;
+          }
+        }
+      }
+      finalBlocks.push(r);
+    }
+  }
+  return { rules: finalBlocks.concat(allows), stats };
 }
 
 export { hostUnder };

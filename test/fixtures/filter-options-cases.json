@@ -116,6 +116,10 @@
         "domains": [],
         "scoped": [
           [
+            "player.anyclip.com",
+            "p=|t=script|x=|i=other.test"
+          ],
+          [
             "other.example",
             "p=|t=script|x=|i=news.test"
           ],

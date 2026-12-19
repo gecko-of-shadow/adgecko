@@ -46,11 +46,23 @@
 
   // Host of an http(s) or ws(s) URL, lower case, without a trailing dot. "" for
   // every other URL (about:, data:, moz-extension:, a broken URL).
+  // Authority ends at the first "/", "\", "?", or "#" (WHATWG special schemes),
+  // and userinfo runs through the last "@" inside the authority.
+  const AUTHORITY_RE = /^(?:https?|wss?):\/\/([^/?#\\]*)/i;
   function hostOf(url) {
     if (typeof url !== "string") return "";
-    const m = /^(?:https?|wss?):\/\/(?:[^/?#@]*@)?(\[[^\]]*\]|[^/?#:]*)/i.exec(url);
+    const m = AUTHORITY_RE.exec(url);
     if (!m) return "";
-    let h = m[1].toLowerCase();
+    const auth = m[1];
+    const at = auth.lastIndexOf("@");
+    const hostport = at >= 0 ? auth.slice(at + 1) : auth;
+    if (!hostport) return "";
+    if (hostport.startsWith("[")) {
+      const end = hostport.indexOf("]");
+      return end >= 0 ? hostport.slice(0, end + 1).toLowerCase() : "";
+    }
+    const colon = hostport.indexOf(":");
+    let h = (colon >= 0 ? hostport.slice(0, colon) : hostport).toLowerCase();
     while (h.endsWith(".")) h = h.slice(0, -1);
     return h;
   }
@@ -61,8 +73,9 @@
   // request for a page part with a user name in its URL; here the whole URL
   // is tested, so "||allowed.example^" matched the user name in front of an
   // ad host, and its allow rule won over the block of that host (audit of
-  // 0.3.28, HIGH-02; test/firefox-engine-userinfo.test.js).
-  const USERINFO_RE = /^([a-z][a-z0-9+.-]*:\/\/)[^/?#@]*@/i;
+  // 0.3.28, HIGH-02; test/firefox-engine-userinfo.test.js). Greedy matching
+  // up to "/", "?", "#", or "\" strips through the last "@" in the authority.
+  const USERINFO_RE = /^([a-z][a-z0-9+.-]*:\/\/)[^/?#\\]*@/i;
   function matchUrl(url) {
     return typeof url === "string" && url.includes("@") ? url.replace(USERINFO_RE, "$1") : url;
   }
@@ -93,8 +106,8 @@
     let s = filter;
     let prefix = "";
     let suffix = "";
-    // "||": the scheme, then subdomains (no "/", "?", "#" or "@" in them), then the filter.
-    if (s.startsWith("||")) { prefix = "^[a-z][a-z0-9+.-]*://(?:[^/?#@]*\\.)?"; s = s.slice(2); }
+    // "||": the scheme, then subdomains (no "/", "\", "?", "#" or "@" in them), then the filter.
+    if (s.startsWith("||")) { prefix = "^[a-z][a-z0-9+.-]*://(?:[^/?#@\\\\]*\\.)?"; s = s.slice(2); }
     else if (s.startsWith("|")) { prefix = "^"; s = s.slice(1); }
     if (s.endsWith("|")) { suffix = "$"; s = s.slice(0, -1); }
     let body = "";

@@ -69,9 +69,14 @@ Deno.test("a size change that persists is accepted on the next download (no list
   await U.refresh(d, { manual: true });
   assert(/size changed by 40%/.test(d.state.lastErrors.peter_lowe || ""), "first time rejected " + JSON.stringify(d.state.lastErrors));
   assert(d.state.lists.peter_lowe.count === 20000 && d.state.lists.peter_lowe.rejectedCount === 28000, JSON.stringify(d.state.lists.peter_lowe));
-  sizes.now = 28500; // the same new size again (within 10%)
+  sizes.now = 28500; // the same new size again (within 10%), immediate retry must NOT bypass the 6 h cooldown
+  d.t += 1;
   await U.refresh(d, { manual: true });
-  assert(!d.state.lastErrors.peter_lowe && d.state.lists.peter_lowe.count === 28500 && !d.state.lists.peter_lowe.rejectedCount, "accepted on repeat " + JSON.stringify(d.state.lists.peter_lowe));
+  assert(/size changed by 43%/.test(d.state.lastErrors.peter_lowe || "") && d.state.lists.peter_lowe.count === 20000, "immediate double-click must not bypass guard: " + JSON.stringify(d.state.lastErrors));
+  assert(d.state.lists.peter_lowe.rejectedAt > 0, "rejectedAt recorded");
+  d.t += U.REJECT_CONFIRM_COOLDOWN_MS; // >= 6 h later: accepted as persistent
+  await U.refresh(d, { manual: true });
+  assert(!d.state.lastErrors.peter_lowe && d.state.lists.peter_lowe.count === 28500 && !d.state.lists.peter_lowe.rejectedCount && !d.state.lists.peter_lowe.rejectedAt, "accepted after cooldown " + JSON.stringify(d.state.lists.peter_lowe));
   // A one-off spike, then back to normal: the spike is rejected, normal accepted,
   // and a different spike later is rejected again.
   sizes.now = 60000;
@@ -229,4 +234,39 @@ Deno.test("worker: the popup's revertLists message reverts and writes a status l
   assert(r && r.ok, JSON.stringify(r));
   assert(!("listData:easylist" in w.store) && w.store.listState.revertedAt > 0, "reverted");
   assert(/Reverted to the packed lists/.test(w.store.generalListStatus), w.store.generalListStatus);
+});
+
+Deno.test("fetch rejects a response whose non-empty res.url has a different origin; empty/missing res.url passes", async () => {
+  const d = await primed();
+  d.fetch = async (url) => ({
+    ok: true,
+    status: 200,
+    url: url.includes("pgl.yoyo") ? "https://evil.example/serverlist.php" : url,
+    headers: new Headers({ ETag: '"e"' }),
+    text: async () => listText(tagOf(url), 20000),
+  });
+  await U.refresh(d, { manual: true });
+  assert(/origin/i.test(d.state.lastErrors.peter_lowe || ""), "cross-origin res.url rejected: " + JSON.stringify(d.state.lastErrors));
+  assert(!d.state.lastErrors.easylist, "matching origin accepted: " + JSON.stringify(d.state.lastErrors));
+});
+
+Deno.test("threat jump confirmation enforces the 6 h cooldown", async () => {
+  const hostsN = (n, tag) => Array.from({ length: n }, (_, i) => `h${i}-${tag}.example`);
+  const before = hostsN(1000, "a");
+  let dynamic = [{ id: U.THREAT_RULE_ID_BASE, priority: 2000010, action: { type: "block" }, condition: { requestDomains: before, resourceTypes: ["main_frame"] } }];
+  const state = {};
+  const deps = {
+    getDynamicRules: async () => dynamic.slice(),
+    updateDynamicRules: async ({ removeRuleIds, addRules }) => { dynamic = dynamic.filter((r) => !removeRuleIds.includes(r.id)).concat(addRules); },
+    getState: async () => structuredClone(state),
+    setState: async (p) => Object.assign(state, structuredClone(p)),
+    threatEnabled: () => true,
+  };
+  const t0 = 1e12;
+  const r1 = await U.applyThreatRules(deps, { urlhaus_hosts: { domains: before.concat(hostsN(300, "b")), scoped: [] } }, t0, { downloaded: true });
+  assert(r1.held && state.threatHeldAt === t0, "first jump held");
+  const r2 = await U.applyThreatRules(deps, { urlhaus_hosts: { domains: before.concat(hostsN(305, "b")), scoped: [] } }, t0 + 1, { downloaded: true });
+  assert(r2.held && state.threatHeldAt === t0, "immediate retry still held and keeps original threatHeldAt");
+  const r3 = await U.applyThreatRules(deps, { urlhaus_hosts: { domains: before.concat(hostsN(310, "b")), scoped: [] } }, t0 + U.REJECT_CONFIRM_COOLDOWN_MS, { downloaded: true });
+  assert(r3.ok && state.threatRejectedNew === 0 && state.threatHeldAt === 0, "accepted after 6 h cooldown: " + JSON.stringify(r3));
 });

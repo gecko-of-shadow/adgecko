@@ -439,6 +439,8 @@ def scope_for_merge(domain: str, key: str, is_whole: bool):
 
 # `@@||host...` exception -> host (mirrors EXCEPTION_HOST_RE / exceptionHost()).
 EXCEPTION_HOST_RE = re.compile(r"^\|\|([a-z0-9][a-z0-9.-]*[a-z0-9])(?=[\^/$*:?|]|$)", re.IGNORECASE)
+LIMIT_OPTIONS_RE = re.compile(r"^~?[a-z0-9_-]+(?:=[^,]*)?(?:,\s*~?[a-z0-9_-]+(?:=[^,]*)?)*$", re.IGNORECASE)
+COSMETIC_EXCEPTION_OPTS = frozenset(("elemhide", "ehide", "generichide", "ghide", "specifichide", "shide"))
 
 
 def exception_host(rest: str):
@@ -446,16 +448,93 @@ def exception_host(rest: str):
     return clean_host(m.group(1)) if m else None
 
 
-def limit_index(hosts) -> tuple[set, set]:
-    """(exception hosts, their parents). Mirrors limitIndex()."""
+def exception_limit(rest: str):
+    """Mirrors exceptionLimit(): "host" for global limit, "host\\nsite1,site2"
+    when positive $domain=/$from= scopes the exception, or None for $badfilter
+    and cosmetic-only exceptions."""
+    text = (rest or "").strip()
+    h = exception_host(text)
+    if not h or "." not in h:
+        return None
+    at = text.rfind("$")
+    tail = text[at + 1:] if at >= 0 else ""
+    if not tail or not LIMIT_OPTIONS_RE.match(tail):
+        return h
+    parts = [p.strip().lower() for p in tail.split(",") if p.strip()]
+    for p in parts:
+        if p in OPTION_TABLE["cancel"]:
+            return None
+    meaningful = [p for p in parts if p not in OPTION_TABLE["ignore"]]
+    if meaningful and all(p in COSMETIC_EXCEPTION_OPTS for p in meaningful):
+        return None
+    has_initiator = False
+    had_positive = False
+    unbounded = False
+    sites: set[str] = set()
+    for p in parts:
+        name, sep, val = p.partition("=")
+        if not sep or not name or name not in OPTION_TABLE["initiator"]:
+            continue
+        has_initiator = True
+        for v0 in val.split("|"):
+            v = v0.strip()
+            if not v or v.startswith("~"):
+                continue
+            had_positive = True
+            ch = clean_host(v)
+            if not ch:
+                unbounded = True
+            else:
+                sites.add(ch)
+    if not has_initiator or not had_positive or unbounded or not sites:
+        return h
+    return h + "\n" + ",".join(sorted(sites))
+
+
+def compact_limits(entries) -> list[str]:
+    """Mirrors compactLimits(): merge same-host site-scoped limit entries and
+    drop site-scoped entries covered by a global bare host/parent limit."""
+    globals_set: set[str] = set()
+    by_host: dict[str, set[str]] = {}
+    for raw in entries or ():
+        h, sep, sites_str = str(raw).partition("\n")
+        if not sep or not sites_str:
+            globals_set.add(h)
+        else:
+            sites = [s for s in sites_str.split(",") if s]
+            if sites:
+                by_host.setdefault(h, set()).update(sites)
+    out = set(globals_set)
+    for h, sites in by_host.items():
+        labels = h.split(".")
+        if h in globals_set or any(".".join(labels[i:]) in globals_set for i in range(1, len(labels) - 1)):
+            continue
+        if sites:
+            out.add(h + "\n" + ",".join(sorted(sites)))
+    return sorted(out)
+
+
+def limit_index(entries) -> tuple[set, set, dict, dict]:
+    """(global hosts, global parents, host->sites, parent->sites). Mirrors limitIndex()."""
     own: set[str] = set()
     parents: set[str] = set()
-    for h in hosts:
-        own.add(h)
+    by_site: dict[str, set[str]] = {}
+    by_site_parents: dict[str, set[str]] = {}
+    for raw in entries:
+        h, sep, sites_str = str(raw).partition("\n")
         labels = h.split(".")
-        for i in range(1, len(labels) - 1):
-            parents.add(".".join(labels[i:]))
-    return own, parents
+        if not sep or not sites_str:
+            own.add(h)
+            for i in range(1, len(labels) - 1):
+                parents.add(".".join(labels[i:]))
+        else:
+            sites = [s for s in sites_str.split(",") if s]
+            if not sites:
+                continue
+            by_site.setdefault(h, set()).update(sites)
+            for i in range(1, len(labels) - 1):
+                by_site_parents.setdefault(".".join(labels[i:]), set()).update(sites)
+    return own, parents, by_site, by_site_parents
 
 
 def limit_key(key: str) -> bool:
@@ -464,16 +543,56 @@ def limit_key(key: str) -> bool:
     return bool(parts.get("i") or parts.get("n"))
 
 
-def limits_scoped(index, domain: str, key: str) -> bool:
-    """Mirrors limitsScoped(): a $domain= entry whose host, a subdomain or a
-    parent of it has a path / option exception."""
-    own, parents = index
-    if not own or not limit_key(key):
-        return False
-    if domain in own or domain in parents:
-        return True
+def apply_limit(index, domain: str, key: str):
+    """Mirrors applyLimit(): narrowed key after applying global/site-scoped
+    exception limits, or None when dropped."""
+    if not index or not key:
+        return key
+    own, parents = index[0], index[1]
+    by_site = index[2] if len(index) > 2 else {}
+    by_site_parents = index[3] if len(index) > 3 else {}
+    if not own and not by_site:
+        return key
+    parts = parse_key(key)
+    if not parts.get("i") and not parts.get("n"):
+        return key
     labels = domain.split(".")
-    return any(".".join(labels[i:]) in own for i in range(1, len(labels) - 1))
+    if own:
+        if domain in own or domain in parents:
+            return None
+        if any(".".join(labels[i:]) in own for i in range(1, len(labels) - 1)):
+            return None
+    if not by_site:
+        return key
+    matched: set[str] = set()
+    if domain in by_site:
+        matched.update(by_site[domain])
+    if domain in by_site_parents:
+        matched.update(by_site_parents[domain])
+    for i in range(1, len(labels) - 1):
+        p = ".".join(labels[i:])
+        if p in by_site:
+            matched.update(by_site[p])
+    if not matched:
+        return key
+    if not parts.get("i"):
+        return None
+    have = parts["i"].split(",")
+    kept = [
+        init
+        for init in have
+        if not any(init == s or init.endswith("." + s) or s.endswith("." + init) for s in matched)
+    ]
+    if len(kept) == len(have):
+        return key
+    if not kept:
+        return None
+    return build_key({**parts, "i": ",".join(kept)})
+
+
+def limits_scoped(index, domain: str, key: str) -> bool:
+    """Mirrors limitsScoped(): True when apply_limit drops the $domain= entry."""
+    return apply_limit(index, domain, key) is None
 
 
 def initiator_split(key: str):
@@ -877,6 +996,80 @@ def looks_like_domain(domain: str) -> bool:
 
 IMPORTANT_RE = re.compile(r"(?:^\$|,)\s*important\s*(?:,|$)", re.IGNORECASE)
 
+# Preprocessor directives (`!#if` / `!#else` / `!#endif`), matching
+# scripts/lib/url-rules.mjs PREPROCESSOR_TRUE / preprocessorValue / activeLines.
+PREPROCESSOR_TRUE = frozenset({"env_chromium", "env_mv3", "ext_ublock", "ext_ubol", "cap_user_stylesheet"})
+_PREP_TOKEN_RE = re.compile(r"[A-Za-z0-9_]+|&&|\|\||[!()]")
+_PREP_NAME_RE = re.compile(r"^[A-Za-z0-9_]+$")
+
+
+def preprocessor_value(expr: str) -> bool:
+    tokens = _PREP_TOKEN_RE.findall(expr or "")
+    pos = [0]
+    bad = [False]
+
+    def primary() -> bool:
+        idx = pos[0]
+        pos[0] = idx + 1
+        t = tokens[idx] if idx < len(tokens) else None
+        if t == "!":
+            return not primary()
+        if t == "(":
+            v = parse_or()
+            close_idx = pos[0]
+            pos[0] = close_idx + 1
+            if close_idx >= len(tokens) or tokens[close_idx] != ")":
+                bad[0] = True
+            return v
+        if not t or not _PREP_NAME_RE.match(t):
+            bad[0] = True
+            return False
+        return t in PREPROCESSOR_TRUE
+
+    def parse_and() -> bool:
+        v = primary()
+        while pos[0] < len(tokens) and tokens[pos[0]] == "&&":
+            pos[0] += 1
+            r = primary()
+            v = v and r
+        return v
+
+    def parse_or() -> bool:
+        v = parse_and()
+        while pos[0] < len(tokens) and tokens[pos[0]] == "||":
+            pos[0] += 1
+            r = parse_and()
+            v = v or r
+        return v
+
+    v = parse_or()
+    return (not bad[0]) and pos[0] == len(tokens) and len(tokens) > 0 and v
+
+
+def active_lines(text: str) -> list[str]:
+    out: list[str] = []
+    stack: list[tuple[bool, bool]] = []
+    on = True
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if line.startswith("!#if "):
+            val = preprocessor_value(line[5:])
+            stack.append((on, val))
+            on = on and val
+            continue
+        if line == "!#else":
+            if stack:
+                parent, val = stack[-1]
+                on = parent and (not val)
+            continue
+        if line == "!#endif":
+            if stack:
+                on, _ = stack.pop()
+            continue
+        if on:
+            out.append(line)
+    return out
+
 
 class ListEntries(tuple):
     """(whole, scoped) as extract_entries() returns it, plus the list's
@@ -922,8 +1115,7 @@ def extract_list(text: str) -> ListEntries:
     alldoc: set[str] = set()
     doc_explicit: set[str] = set()
     dropping = False
-    for raw in text.splitlines():
-        line = raw.strip()
+    for line in active_lines(text):
         if line.startswith("!"):
             dropping = DROPPED_SECTION_RE.match(line) is not None
         if dropping or not line or line.startswith("!") or line.startswith("["):
@@ -939,11 +1131,12 @@ def extract_list(text: str) -> ListEntries:
                 undo = convert_options(em.group(2) or "") if em and looks_like_domain(em.group(1).lower()) else None
                 if undo is not None and undo[1]:
                     cancel_allow.add(em.group(1).lower() + "\n" + undo[0])
-                # A path / option exception: its host limits $domain=
+                # A path / option exception: its host (or host\nsites when
+                # scoped to positive $domain=/$from= sites) limits $domain=
                 # filters across lists (apply_cross_list). Mirrors parseEntriesFull().
-                h = exception_host(line[2:])
-                if h and "." in h:
-                    limit.add(h)
+                lim = exception_limit(line[2:])
+                if lim and "." in lim:
+                    limit.add(lim)
             continue
         if "#$" in line or "##" in line or "#@#" in line:
             continue
@@ -989,7 +1182,7 @@ def extract_list(text: str) -> ListEntries:
     out = ListEntries((whole, scoped))
     out.cancel = cancelled
     out.allow = allow
-    out.limit = limit
+    out.limit = set(compact_limits(limit))
     out.important = important
     out.importantScoped = {d for d, k in important_scoped if d + "\n" + k not in cancelled}
     out.cancelAllow = cancel_allow
@@ -1063,8 +1256,10 @@ def cross_scope_of(cross: dict, d: str, k: str):
             key = remove_initiators(k, drop)
         if key is None:
             return None
-    if cross["limits"] is not None and limits_scoped(cross["limits"], d, key):
-        return None
+    if cross["limits"] is not None:
+        key = apply_limit(cross["limits"], d, key)
+        if key is None:
+            return None
     return key
 
 
@@ -1180,10 +1375,27 @@ def hosts_list_sites(buckets: dict[str, list[str]]) -> set[str]:
     return out
 
 
-def drop_covered_subdomains(domains: list[str]) -> tuple[list[str], int]:
+def icann_site(host: str) -> str:
+    """Registrable site (eTLD+1) under the ICANN suffix subset."""
+    h = host.lower().rstrip(".")
+    labels = h.split(".")
+    if len(labels) < 2:
+        return h
+    for i in range(1, len(labels)):
+        if is_public_suffix(".".join(labels[i:])):
+            return ".".join(labels[i - 1:])
+    return ".".join(labels[-2:])
+
+
+def drop_covered_subdomains(domains: list[str], scoped: list[list[str]] | None = None):
     """Whole-domain entries without the ones a parent entry already covers
-    (`requestDomains` matches every subdomain). Order kept. Pack only: the
-    runtime refresh keeps its entries. Returns (entries, number left out)."""
+    (`requestDomains` matches every subdomain). Order kept. When `scoped` is
+    passed, also drops same-scope scoped entries covered by a parent entry
+    with the exact same scope key, and non-main_frame scoped entries already
+    covered by a `p=thirdParty|t=|x=` entry on the host or a parent. Pack only:
+    the runtime refresh keeps its entries.
+    Returns (entries, number left out) when `scoped` is None, else
+    (entries, kept_scoped, whole_dropped, scoped_dropped)."""
     whole = set(domains)
     out: list[str] = []
     for d in domains:
@@ -1191,7 +1403,63 @@ def drop_covered_subdomains(domains: list[str]) -> tuple[list[str], int]:
         if any(".".join(labels[i:]) in whole for i in range(1, len(labels) - 1)):
             continue
         out.append(d)
-    return out, len(domains) - len(out)
+    whole_dropped = len(domains) - len(out)
+    if scoped is None:
+        return out, whole_dropped
+    by_scope: dict[str, set[str]] = {}
+    for d, key in scoped:
+        by_scope.setdefault(key, set()).add(d)
+    tp_whole = by_scope.get(THIRD_PARTY_SCOPE, set())
+    kept_scoped: list[list[str]] = []
+    for entry in scoped:
+        d, key = entry[0], entry[1]
+        same = by_scope[key]
+        labels = d.split(".")
+        if any(".".join(labels[i:]) in same for i in range(1, len(labels) - 1)):
+            continue
+        if tp_whole and key != THIRD_PARTY_SCOPE:
+            covered_tp = d in tp_whole or any(".".join(labels[i:]) in tp_whole for i in range(1, len(labels) - 1))
+            if covered_tp:
+                parts = parse_key(key)
+                types = parts.get("t", "").split(",") if parts.get("t") else []
+                if "main_frame" not in types:
+                    if parts.get("p") == "thirdParty":
+                        continue
+                    inits = parts.get("i", "").split(",") if parts.get("i") else []
+                    if inits:
+                        d_site = icann_site(d)
+                        if all(
+                            icann_site(init) != d_site
+                            and not (init == d or init.endswith("." + d) or d.endswith("." + init))
+                            for init in inits
+                        ):
+                            continue
+        kept_scoped.append(entry)
+    # Coalesce scoped entries sharing the same (domain, key without i=) into one
+    # rule with the sorted union of i= initiators (preserving first-seen order).
+    coalesced: list[list[str]] = []
+    coalesce_idx: dict[tuple[str, str], int] = {}
+    coalesce_hosts: dict[tuple[str, str], set[str]] = {}
+    for entry in kept_scoped:
+        d, key = entry[0], entry[1]
+        split = initiator_split(key)
+        if split is not None:
+            rest_key, hosts = split
+            sig = (d, rest_key)
+            if sig in coalesce_idx:
+                coalesce_hosts[sig].update(hosts)
+                continue
+            coalesce_idx[sig] = len(coalesced)
+            coalesce_hosts[sig] = set(hosts)
+            coalesced.append([d, key])
+        else:
+            coalesced.append(entry)
+    for sig, idx in coalesce_idx.items():
+        d, rest_key = sig
+        parts = parse_key(rest_key)
+        parts["i"] = ",".join(sorted(coalesce_hosts[sig]))
+        coalesced[idx] = [d, build_key(parts)]
+    return out, coalesced, whole_dropped, len(scoped) - len(coalesced)
 
 
 def merge_domains(buckets: dict[str, list[str]]) -> tuple[list[str], dict]:
@@ -1307,8 +1575,7 @@ def popup_hosts(text: str) -> tuple[list[str], list[str], list[str]]:
     cancel: list[str] = []
     allow: set[str] = set()
     dropping = False
-    for raw in text.splitlines():
-        line = raw.strip()
+    for line in active_lines(text):
         if line.startswith("!"):
             dropping = DROPPED_SECTION_RE.match(line) is not None
         if dropping or not line or line[0] in "![":
@@ -1340,14 +1607,31 @@ POPUP_AGREE_LISTS = ("easylist", "easyprivacy", "adguard_base")
 MAX_POPUP_LANDING_HOSTS = 8000
 
 
-def popup_landing_entries(texts: dict, buckets: dict, lists: dict, scoped: list) -> list[list[str]]:
+def extract_url_cancels(url_texts: dict[str, str]) -> list[dict]:
+    """Extract only $badfilter cancels (cancel and cancelAllow) from URL-only
+    lists whose mode is 'all' so ublock_unbreak / ublock_quick_fixes can cancel
+    whole-domain or scoped blocks in general-network.blocks.json without leaking
+    URL-only blocks into list-tier counts or packed-cross.json."""
+    out: list[dict] = []
+    for name, text in (url_texts or {}).items():
+        src = URL_RULE_SOURCES.get(name, {})
+        if src.get("rules", "all") != "all":
+            continue
+        entry = extract_list(text)
+        if entry.cancel or entry.cancelAllow:
+            out.append({"cancel": entry.cancel, "cancelAllow": entry.cancelAllow})
+    return out
+
+
+def popup_landing_entries(texts: dict, buckets: dict, lists: dict, scoped: list, extra_texts: dict | None = None) -> list[list[str]]:
     """Ad landing pages: [host, DOCUMENT_KEY] for the popup-only hosts of the
     browser ad lists. Mirrors popupLandingEntries() in src/general/update.js
     (the conditions are written there).
 
     texts: list name -> raw text. buckets: list name -> whole-domain hosts
     after apply_cross_list. lists: list name -> extract_list result (.allow).
-    scoped: the merged scoped entries."""
+    scoped: the merged scoped entries. extra_texts: URL-only lists whose
+    `$popup,badfilter` lines also cancel popup landing entries."""
     if any(n not in texts or n not in lists for n in POPUP_AGREE_LISTS):
         return []
 
@@ -1369,6 +1653,11 @@ def popup_landing_entries(texts: dict, buckets: dict, lists: dict, scoped: list)
         for h in set(allowed) | set(getattr(lists.get(n), "allow", ())):
             excepted.add(h)
             excepted_parent.update(parents(h))
+    for n, text in (extra_texts or {}).items():
+        if URL_RULE_SOURCES.get(n, {}).get("rules", "all") != "all":
+            continue
+        _hosts, cancelled, _allowed = popup_hosts(text)
+        cancel.update(cancelled)
     seen = {d for d, k in scoped if k == DOCUMENT_KEY}
     out: list[list[str]] = []
     for n in POPUP_LANDING_LISTS:
@@ -1624,14 +1913,17 @@ def main() -> int:
     # Rebuild buckets in priority order for merge_domains iteration.
     buckets = OrderedDict((n, buckets[n]) for n in list_names)
     scoped_buckets = OrderedDict((n, scoped_buckets[n]) for n in list_names)
-    # $badfilter and unconditional `@@||host^` across lists, as uBO does.
-    buckets, scoped_buckets = apply_cross_list(buckets, scoped_buckets, [extracted_by_name[n] for n in list_names])
+    # $badfilter and unconditional `@@||host^` across lists, plus $badfilter
+    # cancels from URL-only lists (ublock_unbreak, ublock_quick_fixes, etc.).
+    buckets, scoped_buckets = apply_cross_list(
+        buckets, scoped_buckets, [extracted_by_name[n] for n in list_names] + extract_url_cancels(url_texts)
+    )
     domains, stats = merge_domains(buckets)
     scoped, scoped_stats = merge_scoped(scoped_buckets, domains, buckets)
     # Ad landing pages: main_frame entries for popup-only hosts of the browser
     # ad lists (popup_landing_entries). After the per-list statistics: these
     # entries belong to no single list.
-    popup_landing = popup_landing_entries(texts, buckets, extracted_by_name, scoped)
+    popup_landing = popup_landing_entries(texts, buckets, extracted_by_name, scoped, url_texts)
     for name in stats:
         stats[name]["scoped_raw"] = scoped_stats[name]["raw"]
         stats[name]["scoped_kept"] = scoped_stats[name]["kept"]
@@ -1641,7 +1933,7 @@ def main() -> int:
     stats.update(threat_only_stats)
     # The packed file leaves out an entry that a parent entry covers; the
     # per-list numbers above count the entries before that.
-    domains, covered_by_parent = drop_covered_subdomains(domains)
+    domains, scoped, covered_by_parent, scoped_covered_by_parent = drop_covered_subdomains(domains, scoped)
     sentinel_sources = {
         h: sorted(
             n
@@ -1671,7 +1963,9 @@ def main() -> int:
     # build-threat-rules.mjs read it).
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     for name, text in list(texts.items()) + list(url_texts.items()):
-        (CACHE_DIR / f"{name}.txt").write_text(text, encoding="utf-8")
+        # Preserve the downloaded line endings. On Windows the default
+        # translation turns a CRLF already in the response into CRCRLF.
+        (CACHE_DIR / f"{name}.txt").write_text(text, encoding="utf-8", newline="\n")
     # Each list's full cross-list data, for the runtime refresh while
     # that list has no parsed copy (final review #6). Only after the budget
     # check, so a refused pack writes nothing.
@@ -1696,6 +1990,7 @@ def main() -> int:
         "format": "chrome_declarativeNetRequest_rules_array",
         "domains_total": len(domains),
         "domains_covered_by_parent": covered_by_parent,
+        "scoped_covered_by_parent": scoped_covered_by_parent,
         "scoped_entries_total": len(scoped),
         # Part of scoped_entries_total: main_frame entries for popup-only hosts.
         "popup_landing_entries": len(popup_landing),

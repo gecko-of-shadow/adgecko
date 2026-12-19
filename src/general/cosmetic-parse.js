@@ -251,6 +251,8 @@
   // then keeps its hide rules, as before). Value per host: a bit mask.
   const NO_HIDE_GENERIC = 1;
   const NO_HIDE_SITE = 2;
+  const NO_HIDE_GENERIC_EXCL = 4;
+  const NO_HIDE_SITE_EXCL = 8;
   const NO_HIDE_OPTS = { generichide: 1, ghide: 1, specifichide: 2, shide: 2, elemhide: 3, ehide: 3 };
   // A list with more page exceptions than this is broken: the rest are ignored
   // (EasyList has about 170 in 2026-11).
@@ -275,31 +277,84 @@
     return normalizeHost(m[1]);
   }
 
-  // { flags, hosts } for a page-exception line, else null.
+  // Preprocessor directives (`!#if` / `!#else` / `!#endif`), matching
+  // scripts/lib/url-rules.mjs PREPROCESSOR_TRUE / preprocessorValue / activeLines.
+  const PREPROCESSOR_TRUE = new Set(["env_chromium", "env_mv3", "ext_ublock", "ext_ubol", "cap_user_stylesheet"]);
+  function preprocessorValue(expr) {
+    const tokens = String(expr || "").match(/[A-Za-z0-9_]+|&&|\|\||[!()]/g) || [];
+    let i = 0;
+    let bad = false;
+    const primary = () => {
+      const t = tokens[i++];
+      if (t === "!") return !primary();
+      if (t === "(") { const v = or(); if (tokens[i++] !== ")") bad = true; return v; }
+      if (!t || !/^[A-Za-z0-9_]+$/.test(t)) { bad = true; return false; }
+      return PREPROCESSOR_TRUE.has(t);
+    };
+    const and = () => { let v = primary(); while (tokens[i] === "&&") { i++; const r = primary(); v = v && r; } return v; };
+    const or = () => { let v = and(); while (tokens[i] === "||") { i++; const r = and(); v = v || r; } return v; };
+    const v = or();
+    return !bad && i === tokens.length && tokens.length > 0 && v;
+  }
+  function activeLines(text) {
+    const out = [];
+    const stack = [];
+    let on = true;
+    for (const raw of String(text || "").split(/\r?\n/)) {
+      const line = raw.trim();
+      if (line.startsWith("!#if ")) {
+        stack.push({ parent: on, value: preprocessorValue(line.slice(5)) });
+        on = on && stack[stack.length - 1].value;
+        continue;
+      }
+      if (line === "!#else") {
+        const top = stack[stack.length - 1];
+        if (top) on = top.parent && !top.value;
+        continue;
+      }
+      if (line === "!#endif") {
+        const top = stack.pop();
+        if (top) on = top.parent;
+        continue;
+      }
+      if (on) out.push(line);
+    }
+    return out;
+  }
+
+  // { flags, hosts, excluded } for a page-exception line, else null.
   function parseNoHide(line) {
     if (!line.startsWith("@@")) return null;
     const at = line.lastIndexOf("$");
     if (at < 2) return null;
     let flags = 0;
     const domains = [];
+    const excluded = [];
     for (const raw of line.slice(at + 1).split(",")) {
       const opt = raw.trim().toLowerCase();
       if (NO_HIDE_OPTS[opt]) flags |= NO_HIDE_OPTS[opt];
-      else if (opt.startsWith("domain=")) {
-        for (const d of opt.slice(7).split("|")) {
-          if (!d || d.startsWith("~")) continue;
-          const h = normalizeHost(d);
+      else if (opt.startsWith("domain=") || opt.startsWith("from=")) {
+        for (const d of opt.slice(opt.indexOf("=") + 1).split("|")) {
+          if (!d) continue;
+          const neg = d.startsWith("~");
+          const h = normalizeHost(neg ? d.slice(1) : d);
           if (!h) return null;
-          domains.push(h);
+          (neg ? excluded : domains).push(h);
         }
       } else return null;
     }
     if (!flags) return null;
     const pat = line.slice(2, at);
-    if (!pat) return domains.length ? { flags, hosts: domains } : null;
-    if (domains.length) return null;
+    if (!pat) {
+      if (!domains.length) return null;
+      const kept = domains.filter((inc) => !excluded.some((ex) => inc === ex || inc.endsWith("." + ex)));
+      if (!kept.length) return null;
+      const relExcl = excluded.filter((ex) => kept.some((inc) => ex.endsWith("." + inc)));
+      return { flags, hosts: kept, excluded: relExcl };
+    }
+    if (domains.length || excluded.length) return null;
     const host = noHidePatternHost(pat);
-    return host ? { flags, hosts: [host] } : null;
+    return host ? { flags, hosts: [host], excluded: [] } : null;
   }
 
   // Returns { generic: [sel], sites: {host: [sel]}, exceptions: {host: [sel]},
@@ -332,17 +387,21 @@
       if (!set) map.set(host, (set = new Set()));
       set.add(sel);
     };
-    for (const raw of String(text || "").split(/\r?\n/)) {
-      const line = raw.trim();
+    for (const line of activeLines(text)) {
       if (!line || line[0] === "!" || line[0] === "[") continue;
       const nh = line[0] === "@" ? parseNoHide(line) : null;
       if (nh) {
+        const excl = Array.from(new Set((nh.excluded || []).filter((h) => !SKIP_HOST_RE.test(h))));
+        const exclFlags = nh.flags << 2;
         for (const h of nh.hosts) {
           if (SKIP_HOST_RE.test(h)) continue;
-          if (!noHide.has(h) && noHide.size >= MAX_NO_HIDE_HOSTS) {
+          const ownExcl = excl.filter((ex) => ex.endsWith("." + h));
+          const need = (noHide.has(h) ? 0 : 1) + ownExcl.filter((ex) => !noHide.has(ex)).length;
+          if (noHide.size + need > MAX_NO_HIDE_HOSTS) {
             stats.noHideDropped += 1;
             continue;
           }
+          for (const ex of ownExcl) noHide.set(ex, (noHide.get(ex) || 0) | exclFlags);
           noHide.set(h, (noHide.get(h) || 0) | nh.flags);
         }
         stats.noHide += 1;
@@ -451,8 +510,8 @@
   }
 
   // A generic "#@#x" from one list also cancels "##x" from the other lists.
-  // The exceptions are used up here and not passed on, so a later merge (the
-  // owner's bundled extras in writeCosmetic) is not affected.
+  // genericExceptions is kept on the merged result when non-empty so a later
+  // merge with bundledExtras (writeCosmetic) still honors upstream "#@#" lines.
   // A "~host" exclusion entry (p.exclusions) of one list is dropped when
   // another part hides the same selector on that host without excluding it.
   function mergeCosmetic(parts) {
@@ -493,7 +552,9 @@
       into(exceptions, { [h]: [s] });
       into(exclusions, { [h]: [s] });
     }
-    return { generic: Array.from(generic), sites, exceptions, exclusions, noHide };
+    const out = { generic: Array.from(generic), sites, exceptions, exclusions, noHide };
+    if (genericExceptions.size) out.genericExceptions = Array.from(genericExceptions);
+    return out;
   }
 
   // Lookup keys for a page host: itself, each parent domain, and "name.*"
@@ -612,9 +673,20 @@
   }
 
   // The NO_HIDE_* bits that apply to a host, from what storage returned.
+  // Broadest ancestor first (wildcards before exact hosts of the same depth),
+  // so a ~sub exclusion bit clears its parent's inherited flag.
   function noHideFlags(hostname, stored) {
     let noHide = 0;
-    for (const h of noHideHosts(hostname)) noHide |= stored[PREFIX_NO_HIDE + h] | 0;
+    const keys = noHideHosts(hostname).filter((h) => stored[PREFIX_NO_HIDE + h] | 0);
+    const rank = (h) => (h.endsWith(".") ? 0 : 1);
+    const labels = (h) => h.split(".").length;
+    keys.sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? a.length - b.length : labels(a) - labels(b) || (a.endsWith(".*") ? -1 : b.endsWith(".*") ? 1 : a.length - b.length)));
+    for (const h of keys) {
+      const v = stored[PREFIX_NO_HIDE + h] | 0;
+      if (v & NO_HIDE_GENERIC_EXCL) noHide &= ~NO_HIDE_GENERIC;
+      if (v & NO_HIDE_SITE_EXCL) noHide &= ~NO_HIDE_SITE;
+      noHide |= v & (NO_HIDE_GENERIC | NO_HIDE_SITE);
+    }
     return noHide;
   }
 
@@ -649,7 +721,8 @@
   root.GeneralCosmeticParse = {
     MAX_SELECTOR_LEN, MAX_SELECTOR_DEPTH, KEY_GENERIC, KEY_GENERIC_FRAME, KEY_META, KEY_INDEX, PREFIX_SITE, PREFIX_EXC, PREFIX_NO_HIDE, HIDE,
     FRAME_GENERIC_MAX_LEN, frameGenericList,
-    NO_HIDE_GENERIC, NO_HIDE_SITE, MAX_NO_HIDE_HOSTS, GROUP_SEP,
+    NO_HIDE_GENERIC, NO_HIDE_SITE, NO_HIDE_GENERIC_EXCL, NO_HIDE_SITE_EXCL, MAX_NO_HIDE_HOSTS, GROUP_SEP,
+    PREPROCESSOR_TRUE, preprocessorValue, activeLines,
     sanitizeSelector, normalizeHost, isUnscopedSelector, isPageRootSelector, parseCosmetic, mergeCosmetic, candidateHosts, noHideHosts,
     cssForSelectors, toStorage, keysForHost, noHideFlags, buildPageCss,
   };

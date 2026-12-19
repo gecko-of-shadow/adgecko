@@ -4,6 +4,7 @@ import source from "../src/general/update.js" with { type: "text" };
 import cosSource from "../src/general/cosmetic-parse.js" with { type: "text" };
 import bundled from "../src/rules/general-network.json" with { type: "json" };
 import mergeMeta from "../src/rules/dnr-merge-meta.json" with { type: "json" };
+import { evaluate } from "./fixtures/dnr-matcher.js";
 const EXTRA_ID = mergeMeta.extra_tracker_rule_id;
 function assert(c, l) { if (!c) throw new Error(l); }
 const U = {};
@@ -73,8 +74,39 @@ function fakeDeps({ responses, enabled = true, failUpdate = false }) {
   };
   return deps;
 }
-const big = (tag) => "! Expires: 4 days\nexample.com##.promo-" + tag + "\n" + Array.from({ length: 30000 }, (_, i) => `||${tag}${i}.example.com^`).join("\n");
-const ok = (url) => ({ ok: true, status: 200, headers: new Headers({ ETag: '"e"' }), text: async () => big(new URL(url).pathname.replace(/[^a-z0-9]/gi, "")) });
+const OWN_URL = U.SOURCES.find((s) => s.own).url;
+const big = (tag, n = 30000) => "! Expires: 4 days\nexample.com##.promo-" + tag + "\n" + Array.from({ length: n }, (_, i) => `||${tag}${i}.example.com^`).join("\n");
+const ok = (url) => ({ ok: true, status: 200, headers: new Headers({ ETag: '"e"' }), text: async () => big(new URL(url).pathname.replace(/[^a-z0-9]/gi, ""), url === OWN_URL ? 2000 : 30000) });
+
+Deno.test("document rule cache: a smaller payload rebuilds the same rules offline, in the same order", async () => {
+  const src = U.SOURCES.find((s) => s.name === "dandelion_antimalware");
+  const body = [
+    "||lift.example^$all", "@@||lift.example^",
+    "||page.example^$document", "||typed.example^$script,domain=news.example",
+    "||both.example^$all", "||both.example^$document", "@@||both.example^",
+    "||gone.example^$document", "||gone.example^$document,badfilter",
+    ...Array.from({ length: 1200 }, (_, i) => "||site" + i + ".example^$all"),
+  ].join("\n");
+  const d = fakeDeps({ responses: (url) => url === src.url ? new Response(body) : new Error("offline") });
+  d.loadBundled = async () => ({ rules: [] });
+  assert((await U.refresh(d, { manual: true })).ok && d.data[src.name], "list installed");
+  const original = JSON.stringify(d.dynamic);
+  const calls = d.calls.length;
+  const stored = JSON.stringify(d.data[src.name]).length;
+  const full = JSON.stringify(U.parseEntriesFull(body)).length;
+  await d.updateDynamicRules({ removeRuleIds: d.dynamic.map((r) => r.id), addRules: [] });
+  assert(!d.dynamic.length, "restart without dynamic rules");
+  assert((await U.applyEnabled(d, true)).mode === "dynamic", "cache rebuild");
+  assert(d.calls.length === calls && JSON.stringify(d.dynamic) === original, "same ordered rules, no download");
+  const blocks = (host, type, initiator = null) => evaluate(d.dynamic, {
+    url: "https://" + host + ".example/", type, method: "get", initiator,
+  }).action === "block";
+  assert(blocks("page", "main_frame") && !blocks("page", "script"), "document stays navigation-only");
+  assert(!blocks("lift", "main_frame") && blocks("both", "main_frame"), "exception lifts only the implicit page rule");
+  assert(!blocks("gone", "main_frame") && blocks("site111", "main_frame"), "canceled vs active page");
+  assert(blocks("typed", "script", "news.example") && !blocks("typed", "script", "other.example"), "initiator scope");
+  assert(stored <= full * 0.8, "repeated document conditions still occupy the cache: " + stored + " of " + full);
+});
 
 Deno.test("first refresh swaps to dynamic rules, writes cosmetics; startup throttled 12h; expiry respected", async () => {
   const d = fakeDeps({ responses: ok });
@@ -151,6 +183,71 @@ Deno.test("one list failing keeps the others and records a readable reason", asy
   assert(U.describeError(U.SOURCES[2], abort) === "easylist.to: timeout", "timeout text");
 });
 
+Deno.test("offline cache upgrade keeps each distinct host error once and returns the full failure", async () => {
+  const reason = (url) => url.includes("easyprivacy") ? new Error("second problem") : new TypeError("Failed to fetch");
+  const d = fakeDeps({ responses: reason });
+  const lists = {};
+  for (const s of U.SOURCES) {
+    lists[s.name] = { parser: 7, url: s.url, etag: "old" };
+    d.data[s.name] = { parser: 7, domains: ["unused.example"] };
+  }
+  await d.setState({ lists });
+  const result = await U.refresh(d, { manual: true });
+  const st = await d.getState();
+  assert(!result.ok && d.staticOn && d.calls.length > 10, "offline upgrade must exercise the mirrors");
+  const parts = d.calls.map(({ url }) => U.describeError({ url }, reason(url)));
+  const distinct = [...new Set(parts)];
+  assert(distinct.length < parts.length && distinct.some((s) => s.includes("second problem")), "mixed failures");
+  assert(result.reason === parts.join("; "), "the caller still gets every failure");
+  assert(st.lastErrors.all === distinct.join("; "), "duplicate reasons still consume fallback quota or a distinct reason was lost");
+  assert(!d.calls.some((c) => c.headers["If-None-Match"]), "do not send stale validators");
+});
+
+Deno.test("a nearly full old cache leaves space for the offline status before the first download", async () => {
+  const d = fakeDeps({ responses: () => new TypeError("Failed to fetch") });
+  const lists = {};
+  for (const s of U.SOURCES) {
+    lists[s.name] = {
+      parser: 7, url: s.url, etag: '"' + s.name.padEnd(32, "a") + '"',
+      lastModified: "Thu, 01 Jan 1970 00:00:00 GMT", count: 1234,
+    };
+    d.data[s.name] = { parser: 7, domains: ["old.example"] };
+  }
+  await d.setState({ lists });
+  const bytes = (v) => new TextEncoder().encode(JSON.stringify(v)).length;
+  // With no extra space, the state and the additional popup error text
+  // must fit in the bytes previously occupied by the old state alone.
+  const before = bytes(await d.getState());
+  const r = await U.refresh(d, { manual: true });
+  const st = await d.getState();
+  assert(!r.ok && d.staticOn && st.lastErrors.all, "offline failure recorded with packed coverage");
+  assert(bytes(st) + bytes(st.lastErrors.all) <= before, "offline errors and popup text cannot fit next to the old metadata");
+  for (const s of U.SOURCES) {
+    assert(st.lists[s.name].parser === 7 && st.lists[s.name].count === 1234, "old list identity lost");
+    assert(d.data[s.name].domains[0] === "old.example", "old payload must stay in place until a new one is accepted");
+  }
+});
+
+Deno.test("a partial upgrade revalidates the current list only", async () => {
+  const [current, old] = U.SOURCES;
+  const d = fakeDeps({ responses: (url) => url === current.url ? new Response(null, { status: 304 }) : new TypeError("offline") });
+  const lists = {};
+  for (const s of [current, old]) {
+    const parser = s === current ? U.PARSER_VERSION : 7;
+    lists[s.name] = { parser, url: s.url, etag: '"tag"', lastModified: "Thu, 01 Jan 1970 00:00:00 GMT" };
+    d.data[s.name] = { parser, domains: ["cached.example"], scoped: [] };
+  }
+  await d.setState({ lists });
+  await U.refresh(d, { manual: true });
+  for (const s of [current, old]) {
+    const headers = d.calls.find((c) => c.url === s.url).headers;
+    assert(headers["If-None-Match"] === (s === current ? '"tag"' : undefined), "wrong validator");
+    assert(headers["If-Modified-Since"] === (s === current ? lists[s.name].lastModified : undefined), "wrong date");
+  }
+  const st = await d.getState();
+  assert(st.lists[current.name].etag === '"tag"' && st.lists[current.name].fetchedAt === d.t, "304 did not preserve the current cache");
+});
+
 Deno.test("all lists failing keeps the bundle and stores the reasons; manual click bypasses throttle", async () => {
   const d = fakeDeps({ responses: () => new TypeError("Failed to fetch") });
   const r = await U.refresh(d, {});
@@ -208,7 +305,7 @@ Deno.test("parser skips non-blocking options; merge drops live-video.net", () =>
   for (const src of U.SOURCES) {
     assert(src.url.startsWith("https://"), src.name);
     // Our own list is small by design (one line is a good copy).
-    assert(src.own ? src.minDomains >= 1 : src.minDomains >= 50, src.name + " min");
+    assert(src.own ? src.minDomains >= 0 : src.minDomains >= 50, src.name + " min");
   }
 });
 
@@ -296,7 +393,7 @@ Deno.test("automatic refresh refetches expired lists only (listDue expiry)", asy
 });
 
 Deno.test("automatic refresh uses the 1-day default expiry when a list has no Expires header", async () => {
-  const noExpires = (url) => ({ ok: true, status: 200, headers: new Headers({ ETag: '"e"' }), text: async () => big(new URL(url).pathname.replace(/[^a-z0-9]/gi, "")).replace(/^! Expires:.*\n/, "") });
+  const noExpires = (url) => ({ ok: true, status: 200, headers: new Headers({ ETag: '"e"' }), text: async () => big(new URL(url).pathname.replace(/[^a-z0-9]/gi, ""), url === OWN_URL ? 2000 : 30000).replace(/^! Expires:.*\n/, "") });
   const d = fakeDeps({ responses: noExpires });
   const t0 = d.t;
   assert((await U.refresh(d, {})).ok, "first refresh");

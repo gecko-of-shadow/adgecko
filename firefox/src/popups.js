@@ -74,6 +74,12 @@ function installGeckoFxPopups(root, api, platform) {
   const relay = { signal: null };
 
   const site = (host) => (platform && typeof platform.site === "function" ? platform.site(host) : String(host || "").split(".").slice(-2).join("."));
+  const originHost = (url) => {
+    if (platform && typeof platform.originHost === "function") return platform.originHost(url);
+    if (typeof url !== "string") return "";
+    const inner = /^blob:(https?:\/\/.+)/i.exec(url);
+    return E.hostOf(inner ? inner[1] : url);
+  };
 
   function noteError(where, e) {
     state.error = where + ": " + (e && e.message ? e.message : String(e));
@@ -133,15 +139,15 @@ function installGeckoFxPopups(root, api, platform) {
   // The tab and the page that opened the pop-up: { tabId or null, top (host of
   // the page in the address bar), doc (host of the document that asked) }.
   async function openerOf(p) {
-    const doc = E.hostOf(p.origin);
+    const doc = originHost(p.origin);
     const tabId = p.opener !== null ? p.opener : tabOfOrigin(p.origin);
     let top = "";
     if (tabId !== null) {
       try {
         const t = await api.tabs.get(tabId);
-        top = E.hostOf(t && t.url);
+        top = originHost(t && t.url);
       } catch { /* the tab is gone */ }
-      if (!top && gestures.has(tabId)) top = E.hostOf(gestures.get(tabId).tabUrl);
+      if (!top && gestures.has(tabId)) top = originHost(gestures.get(tabId).tabUrl);
     }
     return { tabId, top: top || doc, doc: doc || top };
   }
@@ -276,7 +282,7 @@ function installGeckoFxPopups(root, api, platform) {
       p.origin = typeof details.originUrl === "string" ? details.originUrl : "";
       // A web page asked for it (also a sandboxed frame, which has no address
       // of its own). Not: a typed address, a bookmark, another add-on.
-      if (!E.hostOf(p.origin) && !p.origin.startsWith("moz-nullprincipal:")) { pending.delete(tabId); return undefined; }
+      if (!originHost(p.origin) && !p.origin.startsWith("moz-nullprincipal:")) { pending.delete(tabId); return undefined; }
     } else if (req !== p.req) {
       // The tab's second navigation: it shows a page now.
       pending.delete(tabId);

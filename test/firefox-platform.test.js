@@ -335,3 +335,72 @@ Deno.test("firefox platform: the hide rules live in the big store, and a content
   const src = Deno.readTextFileSync(new URL("../src/cosmetic.js", import.meta.url));
   assert(/FIREFOX_BUILD \? firefoxGet :/.test(src) && src.includes('type: "cos", keys: big'), "the content script asks the background page in the Firefox build");
 });
+
+Deno.test("firefox platform: updateEnabledRulesets does not report a ruleset enabled before its rules finish loading", async () => {
+  const manifest = JSON.parse(Deno.readTextFileSync(new URL("../manifest.json", import.meta.url)));
+  const { rulesetList } = await import("../scripts/build-firefox.mjs");
+  const list = rulesetList(manifest);
+  const w = loadFirefoxBackground({
+    local: { fxRulesets: { threat: false } },
+    worker: false,
+    rulesetList: list,
+    fetchDelay: (p) => (p.includes("threat-network") ? 120 : 0),
+  });
+  await w.platform.ready;
+  assert(w.platform.rulesetEnabled("threat") === false, "threat starts disabled");
+  assert(!blocked(await w.request({ url: "https://" + THREAT_HOST + "/", type: "main_frame" })), "unblocked while disabled");
+  const pending = w.api.declarativeNetRequest.updateEnabledRulesets({ enableRulesetIds: ["threat"] });
+  await settle(20);
+  // Either still disabled while loading, OR already loaded and blocking; never enabled while unloaded!
+  const midEnabled = w.platform.rulesetEnabled("threat");
+  const midHas = w.platform.engine.has("static:threat");
+  assert(!midEnabled || midHas, "rulesetEnabled('threat') must never be true while static:threat is unloaded");
+  await pending;
+  assert(w.platform.rulesetEnabled("threat") === true && w.platform.engine.has("static:threat"), "enabled and loaded after await");
+  assert(blocked(await w.request({ url: "https://" + THREAT_HOST + "/", type: "main_frame" })), "threat host blocked once enabled");
+});
+
+Deno.test("firefox platform: ownerSite uses GeckoPublicSuffix.ownerDomain when available and falls back to site", () => {
+  const w = loadFirefoxBackground({ worker: false });
+  const P = globalThis.GeckoPublicSuffix;
+  const savedDesc = P ? Object.getOwnPropertyDescriptor(globalThis, "GeckoPublicSuffix") : null;
+  try {
+    // Fallback when ownerDomain is absent.
+    globalThis.GeckoPublicSuffix = { registrableDomain: (h) => "reg:" + h };
+    assert(w.platform.ownerSite("www.reddit.com") === "reg:www.reddit.com", "falls back to registrableDomain");
+    // Uses ownerDomain when present.
+    globalThis.GeckoPublicSuffix = {
+      registrableDomain: (h) => "reg:" + h,
+      ownerDomain: (h) => "own:" + h,
+    };
+    assert(w.platform.ownerSite("www.reddit.com") === "own:www.reddit.com", "uses ownerDomain");
+    assert(w.platform.site("www.reddit.com") === "reg:www.reddit.com", "site() stays on registrableDomain");
+  } finally {
+    if (savedDesc) Object.defineProperty(globalThis, "GeckoPublicSuffix", savedDesc);
+    else delete globalThis.GeckoPublicSuffix;
+  }
+});
+
+Deno.test("firefox platform: top-level blob:http(s) origin does not bypass lists or threat rules", async () => {
+  const w = loadFirefoxBackground({ local: structuredClone(LISTS_ON), worker: false });
+  await w.platform.ready;
+  const blobDoc = "blob:https://news.example/550e8400-e29b-41d4-a716-446655440000";
+  assert(blocked(await w.request({ url: AD.url, type: "image", originUrl: blobDoc, documentUrl: blobDoc })), "ad blocked from blob:https origin");
+  assert(blocked(await w.request({ url: "https://" + THREAT_HOST + "/x.js", type: "script", originUrl: "blob:http://news.example/123", documentUrl: "blob:http://news.example/123" })), "threat blocked from blob:http origin");
+  assert(!blocked(await w.request({ url: "https://news.example/logo.png", type: "image", originUrl: blobDoc, documentUrl: blobDoc })), "same-origin asset from blob:https passes");
+  assert(!blocked(await w.request({ url: AD.url, type: "image", originUrl: "blob:null/abc", documentUrl: "blob:null/abc" })), "blob:null with no ancestors stays untouched");
+  assert(blocked(await w.request({ url: AD.url, type: "image", originUrl: "blob:null/abc", documentUrl: "blob:null/abc", frameAncestors: [{ url: "https://news.example/page", frameId: 0 }] })), "blob:null with ancestor still blocked");
+});
+
+Deno.test("firefox platform: onMessage fails closed without a matching sender.id", async () => {
+  const w = loadFirefoxBackground({ local: structuredClone(LISTS_ON), worker: false });
+  await w.platform.ready;
+  const msg = { source: "adgecko-fx", type: "status" };
+  for (const sender of [{}, { id: "" }, { id: "@another.addon" }, { id: null }]) {
+    assert((await w.send(msg, sender)) === undefined, "refused sender " + JSON.stringify(sender));
+    assert((await w.send({ source: "adgecko-fx", type: "access" }, sender)) === undefined, "access refused " + JSON.stringify(sender));
+    assert((await w.send({ source: "adgecko-fx", type: "cos", keys: ["cosG"] }, sender)) === undefined, "cos refused " + JSON.stringify(sender));
+  }
+  const ok = await w.send(msg, { id: w.api.runtime.id });
+  assert(ok && ok.ok === true, "matching sender.id still answered");
+});

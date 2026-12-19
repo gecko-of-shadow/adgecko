@@ -34,7 +34,7 @@ function rules(text) {
 Deno.test("own list: the source points at filters/adgecko.txt on main, is small, live-only and fast", () => {
   assert(OWN && OWN.name === "adgecko_own", "source adgecko_own");
   assert(OWN.url === "https://raw.githubusercontent.com/gecko-of-shadow/adgecko/main/filters/adgecko.txt", OWN.url);
-  assert(OWN.fast && OWN.minDomains === 1 && OWN.maxDomains <= 5000 && !OWN.threatOnly && !OWN.hostsList, JSON.stringify(OWN));
+  assert(OWN.fast && OWN.minDomains === 0 && OWN.maxDomains <= 5000 && !OWN.threatOnly && !OWN.hostsList, JSON.stringify(OWN));
   assert(U.isListUrl(OWN.url), "the list allow rule covers its host");
   assert(U.OWN_LISTS.has("adgecko_own") && U.SOURCES.filter((s) => s.fast).length === 1, "one fast list");
   const packer = Deno.readTextFileSync(new URL("../scripts/pack-filter-lists.py", import.meta.url));
@@ -86,6 +86,50 @@ Deno.test("own list: any protected host rejects the copy; size changes of a smal
   assert(U.checkListChange({ parser: U.PARSER_VERSION, count: 3 }, one, null, "adgecko_own") === null, "3 -> 1 accepted (a line taken back)");
   const bad = U.parseEntriesFull("||a-ads.example^\n||hcaptcha.com^\n");
   assert(/protected/.test(U.checkListChange(prev, bad, null, "adgecko_own") || ""), "one protected host rejects the copy");
+  // Runtime own-list invariants: no @@, scoped, cancel, limit, popup, important, >5000 lines, or >256 KB body.
+  for (const [label, body] of [
+    ["allow", "@@||ok.example^\n"],
+    ["allow-scoped", "@@||ok.example^$script\n"],
+    ["scoped", "||ads.example^$third-party\n"],
+    ["cancel", "||ads.example^$badfilter\n"],
+    ["limit", "@@||ok.example/path$script\n"],
+    ["popup", "||ads.example^$popup\n"],
+    ["important", "||ads.example^$important\n"],
+  ]) {
+    const parsed = U.parseEntriesFull(body);
+    assert(U.checkListChange(prev, parsed, null, "adgecko_own") !== null, label + " must be rejected for own list");
+  }
+  const tooMany = U.parseEntriesFull(Array.from({ length: 5001 }, (_, i) => `||a${i}.example^`).join("\n"));
+  assert(U.checkListChange(prev, tooMany, null, "adgecko_own") !== null, ">5000 rules rejected for own list");
+  assert(U.OWN_MAX_LINES === 5000 && U.OWN_MAX_BYTES === 256 * 1024, "own-list caps exposed");
+});
+
+Deno.test("own list: refresh rejects raw @@, >5000 rule lines, >256 KB body, and clears rules when emptied", async () => {
+  for (const [label, body] of [
+    ["raw @@", HEAD + "@@||ok.example/foo\n||second-ads.example^\n"],
+    ["scoped", HEAD + "||second-ads.example^$script\n"],
+    ["popup", HEAD + "||second-ads.example^$popup\n"],
+    ["important", HEAD + "||second-ads.example^$important\n"],
+    ["too many lines", HEAD + Array.from({ length: 5001 }, (_, i) => `||h${i}.example^`).join("\n")],
+    ["too large body", HEAD + "! " + "x".repeat(256 * 1024) + "\n||second-ads.example^\n"],
+  ]) {
+    const d = fakeDeps({ etag: "v1", body: HEAD + "||first-ads.example^\n" });
+    assert((await U.refresh(d, {})).ok && blocks(d, "first-ads.example"), "primed " + label);
+    d.t += 3 * HOUR;
+    d.own = { etag: "bad-" + label, body };
+    await U.refresh(d, {});
+    const st = await d.getState();
+    assert(st.lastErrors.adgecko_own && blocks(d, "first-ads.example") && !blocks(d, "second-ads.example"), label + " kept old copy: " + JSON.stringify(st.lastErrors));
+  }
+  // Emptying filters/adgecko.txt (0 rules) clears prior adgecko_own dynamic rules on a fast run.
+  const d = fakeDeps({ etag: "v1", body: HEAD + "||first-ads.example^\n" });
+  assert((await U.refresh(d, {})).ok && blocks(d, "first-ads.example"), "primed clear");
+  d.t += 3 * HOUR;
+  d.own = { etag: "empty", body: HEAD };
+  const cleared = await U.refresh(d, {});
+  const st = await d.getState();
+  assert(cleared.ok && !st.lastErrors.adgecko_own && !blocks(d, "first-ads.example"), "empty own list cleared rules: " + JSON.stringify({ cleared, err: st.lastErrors }));
+  assert(d.data.adgecko_own && d.data.adgecko_own.domains.length === 0, "stored empty payload");
 });
 
 // ---- the fast run between the 12 h runs ----

@@ -124,3 +124,38 @@ Deno.test("firefox engine: with the shipped rules, a user name never changes the
   }
   assert(checked >= 20, "checked " + checked);
 });
+
+Deno.test("firefox engine: double-@ and backslash-@ userinfo cannot defeat a priority-2M threat block", () => {
+  const rules = [
+    { id: 1, priority: 2000000, action: { type: "block" }, condition: { requestDomains: ["ads.example"] } },
+    { id: 2, priority: 1, action: { type: "allow" }, condition: { urlFilter: "||allowed.example^" } },
+    { id: 3, priority: 2000000, action: { type: "allow" }, condition: { urlFilter: "||allowed.example^" } },
+  ];
+  const engine = engineOf(rules);
+  const store = E.buildStore([rules[1]]);
+  const userInfo = (...parts) => "https://" + parts.join("@") + "/x.js";
+  const hostCases = [
+    [userInfo("x", "allowed.example", "ads.example"), "ads.example"],
+    [userInfo("a", "b", "ads.example:8443"), "ads.example"],
+    ["https://ads.example\\@allowed.example/x.js", "ads.example"],
+    [userInfo("ads.example\\foo", "allowed.example"), "ads.example"],
+    [userInfo("x", "allowed.example\\", "ads.example"), "allowed.example"],
+    [userInfo("x", "allowed.example", "ads.example."), "ads.example"],
+    ["https://user@host\\path", "host"],
+    ["https://foo@[::1]:8080/x", "[::1]"],
+    ["https://ads.example\\.allowed.example/x.js", "ads.example"],
+  ];
+  for (const [url, wantHost] of hostCases) {
+    assert(E.hostOf(url) === wantHost, `hostOf(${url}): got ${E.hostOf(url)}, want ${wantHost}`);
+  }
+  const blockCases = [
+    userInfo("x", "allowed.example", "ads.example"),
+    "https://ads.example\\@allowed.example/x.js",
+    "https://ads.example\\.allowed.example/x.js",
+  ];
+  for (const url of blockCases) {
+    const res = engine.evaluate(req(url));
+    assert(res.action === "block" && res.rule && res.rule.id === 1, `${url}: got ${JSON.stringify(res)}, want block rule 1`);
+    assert(E.matchAll(store, req(url)).length === 0, `matchAll should not match allowed.example in ${url}`);
+  }
+});

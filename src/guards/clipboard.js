@@ -72,7 +72,10 @@ const sLower = String.prototype.toLowerCase;
 const sSlice = String.prototype.slice;
 const sIndexOf = String.prototype.indexOf;
 const sCharCodeAt = String.prototype.charCodeAt;
+const fromCharCode = String.fromCharCode;
 const StringFn = String;
+const parseFloatFn = parseFloat;
+const isFiniteNum = Number.isFinite;
 const dateNow = Date.now;
 const PromiseCtor = Promise;
 const promiseReject = Promise.reject;
@@ -90,46 +93,54 @@ const wmHas = WeakMap.prototype.has;
 
 function installClipboardGuard(target) {
   // Commands people are tricked into running (patterns are case-insensitive).
+  const WIN_TEMP = "(?:%(?:te?mp|appdata|localappdata|public)%|\\$env:(?:te?mp|appdata|localappdata|public)|c:[\\\\/]users[\\\\/]public[\\\\/])";
+  const OUT_FLAG = "(?:-o|--output|-out(?:f(?:i(?:l(?:e)?)?)?)?)(?:\\s+|:)";
+  const OUT_TEMP = "\\s" + OUT_FLAG + "[\"']?" + WIN_TEMP;
+  const UNIX_SHELL_LEAD = "(?:(?:[^\\s|]{0,100}\\/)?(?:sudo|nohup|env|command|exec)\\s+(?:-[\\w-]{1,20}\\s+){0,3}){0,3}(?:[^\\s|]{0,100}\\/)?";
+  const UNIX_SHELL = "(?:(?:ba|z|da|k|a)?sh|fish|pwsh)";
   const PATTERNS = [
     // powershell.exe takes a switch after "/", "-", "--" or a Unicode dash
     // (en dash, em dash, horizontal bar), and any prefix of its name
     // (PowerShell CommandLineParameterParser: GetSwitchKey, MatchSwitch).
-    { id: "powershell-encoded", re: /\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]{0,200}\s(?:\/|[-\u2013-\u2015]{1,2})(?:ec|e(?:n(?:c(?:o(?:d(?:e(?:d(?:c(?:o(?:m(?:m(?:a(?:n(?:d)?)?)?)?)?)?)?)?)?)?)?)?)?)\s+[A-Za-z0-9+/=]{16,}/i },
-    { id: "powershell-download", re: /\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]{0,400}(?:\biex\b|invoke-expression|downloadstring|downloadfile|invoke-webrequest|\biwr\b|\birm\b|invoke-restmethod|net\.webclient|start-bitstransfer|frombase64string)/i },
-    { id: "powershell-hidden", re: /\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]{0,200}\s(?:\/|[-\u2013-\u2015]{1,2})w(?:i(?:n(?:d(?:o(?:w(?:s(?:t(?:y(?:l(?:e)?)?)?)?)?)?)?)?)?)?\s+(?:h|hi|hid|hidd|hidde|hidden)\b/i },
+    { id: "powershell-encoded", re: /\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]{0,300}\s(?:\/|[-\u2013-\u2015]{1,2})(?:ec|e(?:n(?:c(?:o(?:d(?:e(?:d(?:c(?:o(?:m(?:m(?:a(?:n(?:d)?)?)?)?)?)?)?)?)?)?)?)?)?)(?:\s+|:)["']?[A-Za-z0-9+/=]{16,}/i },
+    { id: "powershell-download", re: /\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]{0,600}(?:\biex\b|invoke-expression|downloadstring|downloadfile|invoke-webrequest|\biwr\b|\birm\b|invoke-restmethod|net\.webclient|start-bitstransfer|frombase64string|scriptblock\]?\s*::\s*create)/i },
+    { id: "powershell-hidden", re: /\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]{0,300}\s(?:\/|[-\u2013-\u2015]{1,2})w(?:i(?:n(?:d(?:o(?:w(?:s(?:t(?:y(?:l(?:e)?)?)?)?)?)?)?)?)?)?(?:\s+|:)["']?(?:h|hi|hid|hidd|hidde|hidden)\b/i },
     // WindowStyle 1 is Hidden. "-w 1" is common inside a payload (ping -w 1),
     // so here it counts only among powershell's own switches: before -c,
     // -command, -file, -e/-enc..., or the first word that is not a switch.
     // Only these take a value (any prefix of the name): -ExecutionPolicy,
     // -Version, -WorkingDirectory, -InputFormat, -OutputFormat,
     // -ConfigurationName, -SettingsFile, -CustomPipeName, -PSConsoleFile.
-    { id: "powershell-hidden", re: /\b(?:powershell|pwsh)(?:\.exe)?["']?(?:\s+(?:\/|[-\u2013-\u2015]{1,2})(?:(?:ep|ex[a-z]{0,13}|v[a-z]{0,6}|wd|wo[a-z]{0,14}|if|inp[a-z]{0,8}|o[a-z]{0,11}|con[a-z]{0,14}|se[a-z]{0,10}|cu[a-z]{0,12}|ps[a-z]{0,11})(?:\s+|:)(?:"[^"\n]{0,100}"|'[^'\n]{0,100}'|[^\s"']{1,100})|(?!(?:c|co|com|comm|comma|comman|command|f|fi|fil|file|e|ec|en[a-z]{0,12})\b)[a-z]{1,30}\b)){0,16}\s+(?:\/|[-\u2013-\u2015]{1,2})w(?:i(?:n(?:d(?:o(?:w(?:s(?:t(?:y(?:l(?:e)?)?)?)?)?)?)?)?)?)?\s+1\b/i },
+    { id: "powershell-hidden", re: /\b(?:powershell|pwsh)(?:\.exe)?["']?(?:\s+(?:\/|[-\u2013-\u2015]{1,2})(?:(?:ep|ex[a-z]{0,13}|v[a-z]{0,6}|wd|wo[a-z]{0,14}|if|inp[a-z]{0,8}|o[a-z]{0,11}|con[a-z]{0,14}|se[a-z]{0,10}|cu[a-z]{0,12}|ps[a-z]{0,11})(?:\s+|:)(?:"[^"\n]{0,100}"|'[^'\n]{0,100}'|[^\s"']{1,100})|(?!(?:c|co|com|comm|comma|comman|command|f|fi|fil|file|e|ec|en[a-z]{0,12})\b)[a-z]{1,30}\b)){0,16}\s+(?:\/|[-\u2013-\u2015]{1,2})w(?:i(?:n(?:d(?:o(?:w(?:s(?:t(?:y(?:l(?:e)?)?)?)?)?)?)?)?)?)?(?:\s+|:)["']?1\b/i },
     // Pipeline form "irm URL | iex" (curl/wget are PowerShell aliases too).
-    { id: "download-pipe-iex", re: /\b(?:iwr|irm|invoke-webrequest|invoke-restmethod|curl|wget)\b[^\n|]{0,300}\|\s*(?:iex|invoke-expression)\b/i },
-    { id: "iex-download", re: /\b(?:iex|invoke-expression)\b[^\n]{0,40}\(?\s*(?:iwr|irm|invoke-webrequest|invoke-restmethod|new-object\s+net\.webclient)/i },
-    // Other switches can come before /c (cmd /q /c, cmd.exe /v:on /c), and
-    // cmd/c needs no space. A switch value can hold digits: the colour switch
-    // /T:fg takes two hex digits (cmd /t:0a /c). Test: test/guards.test.js.
-    { id: "cmd-chain", re: /\bcmd(?:\.exe)?(?:\s*\/[a-bd-jl-z](?::[0-9a-z]{1,3})?){0,4}\s*\/[ck]\b[^\n]{0,300}(?:mshta|curl|wget|bitsadmin|certutil|powershell|pwsh|rundll32|regsvr32|msiexec|start\s+\/min)/i },
+    { id: "download-pipe-iex", re: /\b(?:iwr|irm|invoke-webrequest|invoke-restmethod|curl|wget)\b[^\n|]{0,400}\|\s*(?:iex|invoke-expression)\b/i },
+    { id: "iex-download", re: /\b(?:iex|invoke-expression)\b[^\n]{0,120}\(?\s*(?:iwr|irm|invoke-webrequest|invoke-restmethod|new-object\s+(?:system\.)?net\.webclient|\[(?:system\.)?convert\]::frombase64string|frombase64string)/i },
+    { id: "powershell-webclient", re: /\b(?:system\.)?net\.webclient\b[^\n]{0,120}\b(?:downloadstring|downloadfile|downloaddata|openread)\b/i },
+    { id: "powershell-scriptblock", re: /\bscriptblock\]?\s*::\s*create\s*\(/i },
+    // Other switches can come before /c, /k or /r (cmd /q /c, cmd.exe /v:on /c),
+    // and cmd/c needs no space. A switch value can hold digits: the colour
+    // switch /T:fg takes two hex digits (cmd /t:0a /c). Test: test/guards.test.js.
+    { id: "cmd-chain", re: /\bcmd(?:\.exe)?(?:\s*\/[a-bd-jl-qs-z](?::[0-9a-z]{1,3})?){0,4}\s*\/[ckr]\b[^\n]{0,400}(?:mshta|curl|wget|bitsadmin|certutil|powershell|pwsh|rundll32|regsvr32|msiexec|wscript|cscript|start\s+\/min)/i },
     { id: "mshta", re: /\bmshta(?:\.exe)?\s+["']?(?:https?:|vbscript:|javascript:|\\\\)/i },
-    { id: "bitsadmin", re: /\bbitsadmin(?:\.exe)?\s+\/transfer\b/i },
-    { id: "certutil", re: /\bcertutil(?:\.exe)?\s+[^\n]{0,80}-urlcache\b/i },
-    { id: "rundll32", re: /\brundll32(?:\.exe)?\s+[^\n]{0,80}(?:javascript:|https?:|\\\\)/i },
+    { id: "bitsadmin", re: /\bbitsadmin(?:\.exe)?\s+[^\n]{0,40}[\/-]transfer\b/i },
+    { id: "certutil", re: /\bcertutil(?:\.exe)?\s+[^\n]{0,120}(?:[-\/]urlcache|[-\/]decode(?:hex)?)\b/i },
+    { id: "rundll32", re: /\brundll32(?:\.exe)?\s+[^\n]{0,120}(?:javascript:|https?:|\\\\|shellexec_rundll\b)/i },
     // Remote files also come from a UNC path (\\host\share, WebDAV).
-    { id: "regsvr32", re: /\bregsvr32(?:\.exe)?\s+[^\n]{0,40}\/i:\s*(?:https?:|\\\\)/i },
-    { id: "msiexec-remote", re: /\bmsiexec(?:\.exe)?\s+[^\n]{0,40}\/(?:i|package)\s+["']?(?:https?:|\\\\)/i },
-    { id: "powershell-unc-file", re: /\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]{0,200}\s(?:\/|[-\u2013-\u2015]{1,2})(?:f|fi|fil|file)\s+["']?\\\\/i },
-    // Pipe to a shell, also by path (/bin/bash) and after sudo / nohup / env
-    // (with up to three flags each). Every gap is bounded (linear matching).
-    { id: "curl-pipe-shell", re: /\b(?:curl|wget)\b[^\n|]{0,300}\|\s*(?:(?:[^\s|]{0,100}\/)?(?:sudo|nohup|env)\s+(?:-[\w-]{1,20}\s+){0,3}){0,3}(?:[^\s|]{0,100}\/)?(?:ba|z|da|k)?sh\b/i },
+    { id: "regsvr32", re: /\bregsvr32(?:\.exe)?\s+[^\n]{0,80}[\/-]i:\s*["']?(?:https?:|\\\\)/i },
+    { id: "msiexec-remote", re: /\bmsiexec(?:\.exe)?\s+[^\n]{0,80}[\/-](?:i|package)(?:\s+|:)["']?(?:https?:|\\\\)/i },
+    { id: "script-host", re: /\b(?:wscript|cscript)(?:\.exe)?\s+[^\n]{0,100}[\/-]{1,2}e(?::|\s+)["']?(?:jscript|vbscript)\b/i },
+    { id: "powershell-unc-file", re: /\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]{0,300}\s(?:\/|[-\u2013-\u2015]{1,2})(?:f|fi|fil|file)(?:\s+|:)["']?\\\\/i },
+    // Pipe to a shell, also by path (/bin/bash) and after sudo / nohup / env /
+    // command / exec (with up to three flags each). Every gap is bounded (linear matching).
+    { id: "curl-pipe-shell", re: new RegExp("\\b(?:curl|wget)\\b[^\\n|]{0,400}\\|\\s*" + UNIX_SHELL_LEAD + UNIX_SHELL + "\\b", "i") },
     // Process substitution: bash <(curl -fsSL URL).
-    { id: "shell-process-download", re: /\b(?:(?:ba|z|da|k)?sh|source)\s+<\(\s*(?:curl|wget)\b/i },
+    { id: "shell-process-download", re: /\b(?:(?:ba|z|da|k|a)?sh|fish|source)\s+<\(\s*(?:curl|wget)\b/i },
     // macOS form without a pipe: /bin/bash -c "$(curl -fsSL URL)".
-    { id: "shell-c-download", re: /\b(?:ba|z|da)?sh\s+-c\s+["']?\$\(\s*(?:curl|wget)\b/i },
+    { id: "shell-c-download", re: /\b(?:(?:ba|z|da|k|a)?sh|fish)\s+-c\s+["']?\$\(\s*(?:curl|wget)\b/i },
     // The same with a base64 payload: /bin/bash -c "$(echo ... | base64 -d)".
-    { id: "shell-c-base64", re: /\b(?:ba|z|da)?sh\s+-c\s+["']?\$\([^)]{0,300}\bbase64\s+(?:-d|--decode|-D)\b/i },
+    { id: "shell-c-base64", re: /\b(?:(?:ba|z|da|k|a)?sh|fish)\s+-c\s+["']?\$\([^)]{0,400}\bbase64\s+(?:-[a-z]{0,3}d[a-z]{0,3}|--decode)\b/i },
     // Windows: finger user@host | cmd (the reply is run as commands).
-    { id: "finger-pipe-cmd", re: /\bfinger(?:\.exe)?\b[^\n|]{0,100}\|\s*cmd\b/i },
+    { id: "finger-pipe-cmd", re: /\bfinger(?:\.exe)?\b[^\n|]{0,120}\|\s*cmd\b/i },
     // The DNS form (2026): the TXT/Name reply of nslookup is piped into a
     // shell, or written to a %TEMP% file that is then run on the same line:
     // after "&" or ";" comes that %TEMP% path, alone or after call, start,
@@ -137,24 +148,28 @@ function installClipboardGuard(target) {
     // wscript, cscript or mshta. Opening it in notepad does not match. The
     // gap after the redirect stops at the next such redirect, so each one is
     // scanned once (linear, small constant).
-    { id: "nslookup-exec", re: /\bnslookup(?:\.exe)?\b[^\n]{0,300}(?:\|\s*(?:cmd|powershell|pwsh|iex)\b|>\s*["']?(?:%te?mp%|\$env:te?mp)(?:(?!>\s*["']?(?:%te?mp%|\$env:te?mp))[^\n]){0,200}[;&]\s*(?:(?:call|&|\.|start(?:-process)?(?:\s+(?:""|\/[a-z]{1,8}))*|cmd(?:\.exe)?\s+\/[ck]|(?:powershell|pwsh|wscript|cscript|mshta)(?:\.exe)?\b[^\n;&|]{0,100}?)\s+)?["']?(?:%te?mp%|\$env:te?mp))/i },
-    // Pipe to python, perl or ruby with no script argument (the download is
-    // the script), or with "-" (read the script from stdin) and then any
-    // arguments. "| python3 -m json.tool" does not match.
-    { id: "curl-pipe-interpreter", re: /\b(?:curl|wget)\b[^\n|]{0,300}\|\s*(?:sudo\s+)?(?:[^\s|]{0,100}\/)?(?:python[23]?(?:\.\d{1,2})?|perl|ruby)(?:\s+-(?:\s|$|[;&|)"'])|\s*(?:$|[;&|)"']))/im },
-    // Download into %TEMP% / %APPDATA% (or $env:...) and start it on the
-    // same line after "&" or ";": curl -o %TEMP%\a.exe URL && %TEMP%\a.exe, or
-    // ...; Start-Process. A "&" inside a URL query starts no command, so no match.
-    // The gap after the output switch stops at the next output into such a
-    // folder, so a text full of "-o %TEMP%" is not scanned again for each one
-    // (review 2026-11-27: seconds per MB before).
-    { id: "download-temp-run", re: /\b(?:curl|wget|iwr|invoke-webrequest)(?:\.exe)?\b[^\n]{0,300}\s(?:-o|--output|-outfile|-out)\s+["']?(?:%(?:te?mp|appdata|localappdata|public)%|\$env:(?:te?mp|appdata|localappdata|public))(?:(?!\s(?:-o|--output|-outfile|-out)\s+["']?(?:%(?:te?mp|appdata|localappdata|public)%|\$env:(?:te?mp|appdata|localappdata|public)))[^\n]){0,300}[;&]\s*(?:start(?:-process)?\s|["']?(?:%(?:te?mp|appdata|localappdata|public)%|\$env:(?:te?mp|appdata|localappdata|public)))/i },
+    { id: "nslookup-exec", re: /\bnslookup(?:\.exe)?\b[^\n]{0,400}(?:\|\s*(?:cmd|powershell|pwsh|iex)\b|>\s*["']?(?:%te?mp%|\$env:te?mp)(?:(?!>\s*["']?(?:%te?mp%|\$env:te?mp))[^\n]){0,300}[;&]\s*(?:(?:call|&|\.|start(?:-process)?(?:\s+(?:""|\/[a-z]{1,8}))*|cmd(?:\.exe)?\s+\/[ckr]|(?:powershell|pwsh|wscript|cscript|mshta)(?:\.exe)?\b[^\n;&|]{0,100}?)\s+)?["']?(?:%te?mp%|\$env:te?mp))/i },
+    { id: "for-nslookup", re: /\bfor\s+\/f\b[^\n]{0,120}\bnslookup(?:\.exe)?\b[^\n]{0,300}\bdo\b/i },
+    // Pipe to python, perl, ruby, node or php with no script argument (the
+    // download is the script), or with "-" (read the script from stdin) and
+    // then any arguments. "| python3 -m json.tool" and "| node -e" do not match.
+    { id: "curl-pipe-interpreter", re: new RegExp("\\b(?:curl|wget)\\b[^\\n|]{0,400}\\|\\s*" + UNIX_SHELL_LEAD + "(?:python[23]?(?:\\.\\d{1,2})?|perl|ruby|node|php)(?:\\s+-(?:\\s|$|[;&|)\"'])|\\s*(?:$|[;&|)\"']))", "im") },
+    // Download into %TEMP% / %APPDATA% / the public profile (or $env:...) and
+    // start it on the same line after "&" or ";". A "&" inside a URL query
+    // starts no command, so no match. The gap after the output switch stops
+    // at the next output into such a folder (review 2026-11-27: linear).
+    { id: "download-temp-run", re: new RegExp("\\b(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)(?:\\.exe)?\\b[^\\n]{0,400}" + OUT_TEMP + "(?:(?!" + OUT_TEMP + ")[^\\n]){0,400}[;&]\\s*(?:(?:call|&|\\.)\\s+|start(?:-process)?\\s+|cmd(?:\\.exe)?\\s+\\/[ckr]\\s+)?[\"']?" + WIN_TEMP, "i") },
+    // Download into /tmp/ and execute it (or pass it to a shell/interpreter).
+    { id: "download-tmp-run", re: /\b(?:curl|wget)\b[^\n]{0,400}\s(?:-o|--output)\s+["']?\/tmp\/(?:(?!\s(?:-o|--output)\s+["']?\/tmp\/)[^\n]){0,400}(?:&&|;|\|\|)\s*(?:(?:sudo\s+)?(?:chmod\s+\+x\s+[^\n;&|]{1,120}(?:&&|;)\s*)?(?:(?:[^\s;&|]{0,100}\/)?(?:(?:ba|z|da|k|a)?sh|fish|python[23]?|perl|ruby|node|php|pwsh)(?:\s|$|[;&|])|\.?\/tmp\/))/i },
     // A WebDAV path pasted into Run: \\host@SSL\..., \\host@80\..., DavWWWRoot.
     // A plain \\server\share path does not match.
     { id: "webdav-unc", re: /\\\\[^\\\s]{1,255}@(?:ssl|\d{1,5})(?:@\d{1,5})?\\|\bdavwwwroot\b/i },
-    { id: "osascript-curl", re: /\bosascript\b[^\n]{0,200}(?:curl|do shell script)/i },
-    { id: "base64-pipe-shell", re: /\bbase64\s+(?:-d|--decode|-D)\b[^\n]{0,80}\|\s*(?:ba|z)?sh\b/i },
+    { id: "osascript-curl", re: /\bosascript\b[^\n]{0,300}(?:curl|do shell script|open location)\b/i },
+    { id: "base64-pipe-shell", re: new RegExp("\\bbase64\\s+(?:-[a-z]{0,3}d[a-z]{0,3}|--decode)\\b[^\\n]{0,120}\\|\\s*" + UNIX_SHELL_LEAD + UNIX_SHELL + "\\b", "i") },
   ];
+  const PS_PATTERN_IDS = { "powershell-encoded": 1, "powershell-download": 1, "powershell-hidden": 1, "powershell-unc-file": 1, "download-pipe-iex": 1, "iex-download": 1, "powershell-webclient": 1, "powershell-scriptblock": 1, "download-temp-run": 1, "nslookup-exec": 1 };
+  const TRANS_COLOR_RE = /^(?:rgba?|hsla?)\((?:[^,()\/]+,){3}\s*([0-9.]+)(%?)\s*\)$|^(?:rgba?|hsla?)\([^,()\/]+\/\s*([0-9.]+)(%?)\s*\)$/i;
+  const CMD_WORD_RE = /\bcmd(?:\.exe)?\b/i;
 
   // Documentation and code hosts whose "copy" buttons hand out install
   // commands on purpose (e.g. `curl ... | sh`). A host matches itself and
@@ -193,12 +208,75 @@ function installClipboardGuard(target) {
     return false;
   }
 
+  // Strip zero-width/bidi/format characters and map fullwidth ASCII to ASCII
+  // (pure char-code loop: linear time, immune to page prototype overrides).
+  function normalizeText(s) {
+    let out = null;
+    let start = 0;
+    for (let i = 0; i < s.length; i++) {
+      const c = apply(sCharCodeAt, s, [i]);
+      const isFmt = (c >= 0x200B && c <= 0x200F) || (c >= 0x202A && c <= 0x202E) || (c >= 0x2060 && c <= 0x206F) || c === 0xFEFF;
+      const isFull = c >= 0xFF01 && c <= 0xFF5E;
+      if (isFmt || isFull) {
+        if (out === null) out = "";
+        if (i > start) out += apply(sSlice, s, [start, i]);
+        if (isFull) out += apply(fromCharCode, StringFn, [c - 0xFEE0]);
+        start = i + 1;
+      }
+    }
+    if (out === null) return s;
+    if (start < s.length) out += apply(sSlice, s, [start]);
+    return out;
+  }
+
+  // Remove shell escape `ch` when immediately followed by a non-whitespace char.
+  function stripEscapeBeforeToken(s, escCode) {
+    let out = null;
+    let start = 0;
+    const len = s.length;
+    for (let i = 0; i < len - 1; i++) {
+      if (apply(sCharCodeAt, s, [i]) !== escCode) continue;
+      const next = apply(sCharCodeAt, s, [i + 1]);
+      if (next <= 32 || next === 160 || next === 0x2028 || next === 0x2029) continue;
+      if (out === null) out = "";
+      if (i > start) out += apply(sSlice, s, [start, i]);
+      start = i + 1;
+    }
+    if (out === null) return s;
+    if (start < len) out += apply(sSlice, s, [start]);
+    return out;
+  }
+
   function matchDangerous(text) {
-    const s = typeof text === "string" ? text : (text == null ? "" : StringFn(text));
+    const raw = typeof text === "string" ? text : (text == null ? "" : StringFn(text));
+    if (raw.length < 8) return null;
+    const s = normalizeText(raw);
     if (s.length < 8) return null;
     // The whole text: shells ignore leading padding, so a sample window could
     // hide a command. Every pattern uses bounded gaps, so this stays linear.
     for (let i = 0; i < PATTERNS.length; i++) if (matches(PATTERNS[i].re, s)) return PATTERNS[i].id;
+    // PowerShell backtick obfuscation (e.g. po`wersh`ell, i`e`x).
+    const noTick = stripEscapeBeforeToken(s, 96); // "`"
+    if (noTick !== s) {
+      for (let i = 0; i < PATTERNS.length; i++) {
+        if (PS_PATTERN_IDS[PATTERNS[i].id] && matches(PATTERNS[i].re, noTick)) return PATTERNS[i].id;
+      }
+    }
+    // cmd.exe caret obfuscation inside lines referencing cmd (e.g. cmd /c m^s^hta).
+    if (contains(s, "^")) {
+      let lineStart = 0;
+      const len = s.length;
+      while (lineStart < len) {
+        let nl = apply(sIndexOf, s, ["\n", lineStart]);
+        if (nl === -1) nl = len;
+        const line = apply(sSlice, s, [lineStart, nl]);
+        lineStart = nl + 1;
+        if (!contains(line, "^")) continue;
+        const clean = stripEscapeBeforeToken(line, 94); // "^"
+        if (clean === line || !matches(CMD_WORD_RE, clean)) continue;
+        for (let i = 0; i < PATTERNS.length; i++) if (matches(PATTERNS[i].re, clean)) return PATTERNS[i].id;
+      }
+    }
     return null;
   }
 
@@ -331,6 +409,19 @@ function installClipboardGuard(target) {
     const rectGet = { left: getter(rectProto, "left"), top: getter(rectProto, "top"), right: getter(rectProto, "right"), bottom: getter(rectProto, "bottom"), width: getter(rectProto, "width"), height: getter(rectProto, "height") };
     const innerWidthGet = getter(win, "innerWidth");
     const innerHeightGet = getter(win, "innerHeight");
+    const getComputedStyleFn = typeof win.getComputedStyle === "function" ? win.getComputedStyle : null;
+    const elementsFromPointFn = doc && typeof doc.elementsFromPoint === "function"
+      ? doc.elementsFromPoint
+      : (protoOf(win.Document) && typeof win.Document.prototype.elementsFromPoint === "function" ? win.Document.prototype.elementsFromPoint : null);
+    const startContainerGet = getter(protoOf(win.Range), "startContainer");
+    const endContainerGet = getter(protoOf(win.Range), "endContainer");
+    const parentElementGet = getter(protoOf(win.Node), "parentElement");
+    const containsFn = protoOf(win.Node) && typeof win.Node.prototype.contains === "function" ? win.Node.prototype.contains : null;
+    const csProto = protoOf(win.CSSStyleDeclaration);
+    const csVisGet = getter(csProto, "visibility");
+    const csOpGet = getter(csProto, "opacity");
+    const csColGet = getter(csProto, "color");
+    const csFontGet = getter(csProto, "fontSize");
     const read = (g, obj, name) => (g ? apply(g, obj, []) : obj[name]);
     const blocked = () => new DOMExceptionCtor("Write blocked by the browser's protection", "NotAllowedError");
 
@@ -390,28 +481,118 @@ function installClipboardGuard(target) {
     }
     // Can the visitor see the selection (WP-05)? A box with a size that is at
     // least partly inside the viewport: the focused field's box when it has
-    // a selection, else the box of one of the selected ranges. true when the
-    // browser gives no way to tell (old engines, tests); an error means "no".
-    // Known limit: text that is visible but disguised (opacity, colour, 1px
-    // font) passes.
+    // a selection, else the box of one of the selected ranges. When
+    // getComputedStyle / elementsFromPoint exist, also rejects hidden/collapsed
+    // visibility, opacity < 0.1 (including ancestors), transparent text colour,
+    // fontSize < 4px, and elements occluded at the clipped box center. true
+    // when the browser gives no way to tell (old engines, tests); an error
+    // means "no".
+    function isTransparentColor(raw) {
+      const col = lower(StringFn(raw || ""));
+      if (!col) return false;
+      if (col === "transparent") return true;
+      const m = apply(reExec, TRANS_COLOR_RE, [col]);
+      if (!m) return false;
+      const num = m[1] !== undefined ? m[1] : m[3];
+      const pct = m[2] === "%" || m[4] === "%";
+      const a = parseFloatFn(num);
+      return isFiniteNum(a) && (pct ? a / 100 : a) < 0.05;
+    }
+    function elementOf(node) {
+      if (!node) return null;
+      let t;
+      try { t = read(nodeTypeGet, node, "nodeType"); } catch { t = undefined; }
+      if (t === 1) return node;
+      try { return read(parentElementGet, node, "parentElement") || null; } catch { return null; }
+    }
+    function isInside(container, node) {
+      if (!container || !node) return false;
+      if (container === node) return true;
+      try {
+        if (containsFn) return !!apply(containsFn, container, [node]);
+        if (typeof container.contains === "function") return !!container.contains(node);
+      } catch {
+        return false;
+      }
+      return false;
+    }
+    function styleVisible(el) {
+      if (!getComputedStyleFn || !el) return true;
+      const cs = apply(getComputedStyleFn, win, [el]);
+      if (cs) {
+        const vis = lower(StringFn(read(csVisGet, cs, "visibility") || ""));
+        if (vis === "hidden" || vis === "collapse") return false;
+        const opStr = StringFn(read(csOpGet, cs, "opacity") || "");
+        if (opStr !== "") {
+          const op = parseFloatFn(opStr);
+          if (isFiniteNum(op) && op < 0.1) return false;
+        }
+        if (isTransparentColor(read(csColGet, cs, "color"))) return false;
+        const fsStr = StringFn(read(csFontGet, cs, "fontSize") || "");
+        if (fsStr !== "") {
+          const fs = parseFloatFn(fsStr);
+          if (isFiniteNum(fs) && fs < 4) return false;
+        }
+      }
+      // opacity is not inherited in CSS, so walk bounded ancestors.
+      let cur = el;
+      for (let depth = 0; depth < 64; depth++) {
+        let p = null;
+        try { p = read(parentElementGet, cur, "parentElement") || null; } catch { break; }
+        if (!p || p === cur) break;
+        const pcs = apply(getComputedStyleFn, win, [p]);
+        if (pcs) {
+          const popStr = StringFn(read(csOpGet, pcs, "opacity") || "");
+          if (popStr !== "") {
+            const pop = parseFloatFn(popStr);
+            if (isFiniteNum(pop) && pop < 0.1) return false;
+          }
+        }
+        cur = p;
+      }
+      return true;
+    }
+    function unoccludedAt(el, left, top, right, bottom, vw, vh) {
+      if (!elementsFromPointFn || !el) return true;
+      const x0 = left > 0 ? left : 0;
+      const x1 = right < vw ? right : vw;
+      const y0 = top > 0 ? top : 0;
+      const y1 = bottom < vh ? bottom : vh;
+      const cx = (x0 + x1) / 2;
+      const cy = (y0 + y1) / 2;
+      const stack = apply(elementsFromPointFn, doc, [cx, cy]);
+      if (!stack || !stack.length) return true;
+      const topEl = stack[0];
+      if (!topEl || isInside(el, topEl)) return true;
+      for (let k = 1; k < stack.length; k++) {
+        if (isInside(el, stack[k])) return false;
+      }
+      return isInside(topEl, el);
+    }
     function selectionVisible() {
       try {
         const vw = innerWidthGet ? apply(innerWidthGet, win, []) : undefined;
         const vh = innerHeightGet ? apply(innerHeightGet, win, []) : undefined;
         if (typeof vw !== "number" || typeof vh !== "number") return true;
-        const shown = (r) => {
+        const shown = (r, els) => {
           const left = read(rectGet.left, r, "left");
           const top = read(rectGet.top, r, "top");
           const right = read(rectGet.right, r, "right");
           const bottom = read(rectGet.bottom, r, "bottom");
           const width = read(rectGet.width, r, "width");
           const height = read(rectGet.height, r, "height");
-          return width > 0 && height > 0 && right > 0 && bottom > 0 && left < vw && top < vh;
+          if (!(width > 0 && height > 0 && right > 0 && bottom > 0 && left < vw && top < vh)) return false;
+          for (let j = 0; j < els.length; j++) {
+            const el = els[j];
+            if (!styleVisible(el)) return false;
+            if (!unoccludedAt(el, left, top, right, bottom, vw, vh)) return false;
+          }
+          return true;
         };
         if (fieldSelection()) {
           if (!elementRectFn) return true;
           const active = nativeActive ? apply(nativeActive, doc, []) : doc.activeElement;
-          return !!active && shown(apply(elementRectFn, active, []));
+          return !!active && shown(apply(elementRectFn, active, []), [active]);
         }
         if (!nativeGetSelection || !rangeCountGet || !getRangeAtFn || !rangeRectFn) return true;
         const sel = apply(nativeGetSelection, win, []);
@@ -419,7 +600,15 @@ function installClipboardGuard(target) {
         const n = apply(rangeCountGet, sel, []);
         if (!n) return true; // nothing selected: nothing to protect
         for (let i = 0; i < n; i++) {
-          if (shown(apply(rangeRectFn, apply(getRangeAtFn, sel, [i]), []))) return true;
+          const range = apply(getRangeAtFn, sel, [i]);
+          const els = [];
+          let startEl = null;
+          let endEl = null;
+          try { startEl = elementOf(read(startContainerGet, range, "startContainer")); } catch { startEl = null; }
+          try { endEl = elementOf(read(endContainerGet, range, "endContainer")); } catch { endEl = null; }
+          if (startEl) els[els.length] = startEl;
+          if (endEl && endEl !== startEl) els[els.length] = endEl;
+          if (shown(apply(rangeRectFn, range, []), els)) return true;
         }
         return false;
       } catch {

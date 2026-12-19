@@ -37,6 +37,7 @@ Deno.test("threat tier off/on keeps an accepted refreshed threat set", async () 
 
   let r = await U.applyThreatRules(d, { urlhaus_hosts: payload }, d.now(), { downloaded: true });
   assert(r.held, "first refresh held: " + JSON.stringify(r));
+  clock += U.REJECT_CONFIRM_COOLDOWN_MS;
   r = await U.applyThreatRules(d, { urlhaus_hosts: payload }, d.now(), { downloaded: true });
   assert(r.ok && threatHosts().length === 1400, "second download confirms: " + JSON.stringify(r));
 

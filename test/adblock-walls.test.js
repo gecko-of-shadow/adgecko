@@ -118,7 +118,7 @@ function matches(node, selector) {
 function computed(node) {
   const cs = Object.assign({}, node.css);
   const inline = node.style._map;
-  const names = { display: "display", "overflow-y": "overflowY", position: "position", filter: "filter", "pointer-events": "pointerEvents" };
+  const names = { display: "display", "overflow-y": "overflowY", position: "position", filter: "filter", "backdrop-filter": "backdropFilter", "pointer-events": "pointerEvents" };
   for (const [prop, key] of Object.entries(names)) if (inline.has(prop)) cs[key] = inline.get(prop).value;
   return cs;
 }
@@ -214,6 +214,20 @@ Deno.test("a wall over the page is hidden, its empty cover too, and the scroll l
   assert(p.guard.sweep() === 0, "a second pass finds nothing");
   p.guard.undoAll();
   assert(!hidden(wall) && !hidden(cover) && p.body.style.getPropertyValue("overflow-y") === "" && main.style.getPropertyValue("filter") === "", "switched off: each style is put back");
+});
+
+Deno.test("clearBlur reaches depth 4-5 and clears backdrop-filter blur", () => {
+  const deep = el("div", { css: { filter: "blur(5px)", backdropFilter: "blur(8px)" }, rect: [0, 0, 1000, 800], text: "article" });
+  const d3 = el("div", {}, [deep]);
+  const d2 = el("div", {}, [d3]);
+  const d1 = el("div", {}, [d2]);
+  const wall = el("div", { css: { position: "fixed", zIndex: "1000" }, rect: [200, 150, 600, 500], text: WALL });
+  const p = page([d1, wall]);
+  assert(p.guard.sweep() === 1, "wall hidden");
+  assert(deep.style.getPropertyValue("filter") === "none", "depth-4 filter blur cleared");
+  assert(deep.style.getPropertyValue("backdrop-filter") === "none", "depth-4 backdrop-filter blur cleared");
+  p.guard.undoAll();
+  assert(deep.style.getPropertyValue("filter") === "" && deep.style.getPropertyValue("backdrop-filter") === "", "undoAll restores both");
 });
 
 Deno.test("a modal dialog wall is closed and hidden", () => {

@@ -21,6 +21,9 @@ function assert(c, l) { if (!c) throw new Error(l); }
 const U = {};
 new Function(`${updateSource}\nreturn installGeneralAdblockUpdate;`)()(U);
 const NAMES = U.SOURCES.map((s) => s.name);
+const OWN_URL = U.SOURCES.find((s) => s.own).url;
+const expectedCount = (n, c) => (n === "adgecko_own" ? Math.floor(c / 10) : c);
+const urlCount = (url, c) => (url === OWN_URL ? Math.floor(c / 10) : c);
 const UPDATE = { source: "adgecko-general", type: "updateLists" };
 const REVERT = { source: "adgecko-general", type: "revertLists" };
 
@@ -39,7 +42,7 @@ function listFetch(log, mode) {
     const headers = (init && init.headers) || {};
     log.push({ url, etag: headers["If-None-Match"] });
     if (mode.value === "304" && headers["If-None-Match"] === mode.etag) return new Response(null, { status: 304 });
-    return new Response(listBody(tagOf(url), mode.count), { headers: { ETag: mode.etag } });
+    return new Response(listBody(tagOf(url), urlCount(url, mode.count)), { headers: { ETag: mode.etag } });
   };
 }
 async function gunzipB64(d) {
@@ -86,7 +89,7 @@ Deno.test("phase 1: a refresh stores every list plain under listData:<name> and 
   const { w } = await freshRefresh();
   for (const n of NAMES) {
     const p = w.store[plainKey(n)];
-    assert(p && Array.isArray(p.domains) && p.domains.length === 30000 && p.parser === U.PARSER_VERSION, n + " stored plain");
+    assert(p && Array.isArray(p.domains) && p.domains.length === expectedCount(n, 30000) && p.parser === U.PARSER_VERSION, n + " stored plain");
   }
   assert(zKeysIn(w.store).length === 0, "no packed key: " + zKeysIn(w.store));
   assert(w.store.listState.dynamicActive === true && w.dnr.dynamic.length > 0, "list rules installed");
@@ -99,7 +102,7 @@ Deno.test("phase 2: a refresh stores every list packed under listData:z:<name>, 
     assert(z && z.z === "gzip-b64" && typeof z.d === "string", n + " packed: " + JSON.stringify(z && Object.keys(z)));
     assert(!(plainKey(n) in w.store), n + " has no plain copy");
     const p = await gunzipB64(z.d);
-    assert(Array.isArray(p.domains) && p.domains.length === 30000 && p.parser === U.PARSER_VERSION, n + " unpacks to the parsed payload");
+    assert(Array.isArray(p.domains) && p.domains.length === expectedCount(n, 30000) && p.parser === U.PARSER_VERSION, n + " unpacks to the parsed payload");
     assert(z.d.length < JSON.stringify(p).length, n + " smaller than plain: " + z.d.length + " vs " + JSON.stringify(p).length);
   }
   assert(w.store.listState.dynamicActive === true && w.dnr.dynamic.length > 0, "list rules installed");
@@ -145,7 +148,7 @@ Deno.test("phase 2 without CompressionStream stores plain listData:<name> payloa
     const { w } = await freshRefresh({ packedWrites: true });
     for (const n of NAMES) {
       const p = w.store[plainKey(n)];
-      assert(p && Array.isArray(p.domains) && p.domains.length === 30000, n + " stored plain");
+      assert(p && Array.isArray(p.domains) && p.domains.length === expectedCount(n, 30000), n + " stored plain");
       assert(!(zKey(n) in w.store), n + " no packed copy");
     }
   } finally {
@@ -171,7 +174,7 @@ for (const phase of PHASES) {
       assert(log.every((r) => r.etag === undefined), "an orphan is no stored copy: full downloads only");
       for (const n of NAMES) {
         const p = await payloadOf(w.store, n);
-        assert(p && p.domains.length === 25000, n + " holds the new download, one copy");
+        assert(p && p.domains.length === expectedCount(n, 25000), n + " holds the new download, one copy");
         assert(!(zKey(n) in w.store && plainKey(n) in w.store), n + " not stored two times");
         assert((zKey(n) in w.store) === phase.packedWrites, n + " in the key of this phase");
       }
@@ -201,7 +204,7 @@ for (const phase of PHASES) {
       assert(res2 && res2.ok, "second refresh ok: " + JSON.stringify(res2));
       assert(w.bytesRead < onePayload, "no payload was read: " + w.bytesRead + " bytes read, one payload is " + onePayload);
       assert(zKeysIn(w.store).length === 0, "getKeys " + getKeys + ": no packed key left: " + zKeysIn(w.store));
-      for (const n of NAMES) assert(w.store[plainKey(n)] && w.store[plainKey(n)].domains.length === 25000, n + " plain copy untouched");
+      for (const n of NAMES) assert(w.store[plainKey(n)] && w.store[plainKey(n)].domains.length === expectedCount(n, 25000), n + " plain copy untouched");
       assert(w.totalBytes() < before, "storage went down: " + before + " -> " + w.totalBytes());
     }
   });
@@ -238,7 +241,7 @@ for (const phase of PHASES) {
     assert(res && res.ok && res.result.domains === newer.res.result.domains, "rules from the newer plain generation: " + JSON.stringify(res.result) + " vs " + newer.res.result.domains);
     assert(log.every((r) => r.etag === '"b"'), "validators of the plain generation");
     assert(zKeysIn(w.store).length === 0, "packed keys removed: " + zKeysIn(w.store));
-    for (const n of NAMES) assert(w.store[plainKey(n)] && w.store[plainKey(n)].domains.length === 25000, n + " plain copy kept");
+    for (const n of NAMES) assert(w.store[plainKey(n)] && w.store[plainKey(n)].domains.length === expectedCount(n, 25000), n + " plain copy kept");
     // The same when the clean-up before the refresh did not see the packed
     // keys: here they appear at the first list request, after it ran, so the
     // read of the payloads itself has to choose.
@@ -253,7 +256,7 @@ for (const phase of PHASES) {
     assert(late, "the packed keys were added during the refresh");
     assert(res2 && res2.ok && res2.result.domains === newer.res.result.domains, "read path: rules from the plain generation: " + JSON.stringify(res2.result));
     assert(zKeysIn(s2.w.store).length === 0, "read path: packed keys removed: " + zKeysIn(s2.w.store));
-    for (const n of NAMES) assert(s2.w.store[plainKey(n)] && s2.w.store[plainKey(n)].domains.length === 25000, n + " plain copy kept by the read path");
+    for (const n of NAMES) assert(s2.w.store[plainKey(n)] && s2.w.store[plainKey(n)].domains.length === expectedCount(n, 25000), n + " plain copy kept by the read path");
   });
 
   // ---- a failed write must keep the last good copy ----
@@ -270,7 +273,7 @@ for (const phase of PHASES) {
     let kept = 0;
     for (const n of NAMES) {
       const p = await payloadOf(w.store, n);
-      if (p && p.domains.length === 30000) kept += 1;
+      if (p && p.domains.length === expectedCount(n, 30000)) kept += 1;
     }
     assert(kept === NAMES.length, "last good copies kept: " + kept + " of " + NAMES.length);
     const st = w.store.listState;
@@ -290,7 +293,7 @@ for (const phase of PHASES) {
     await w.send(UPDATE);
     for (const n of NAMES) {
       const p = await payloadOf(w.store, n);
-      assert(p && p.domains.length === 30000, n + " last good copy kept");
+      assert(p && p.domains.length === expectedCount(n, 30000), n + " last good copy kept");
     }
     const st = w.store.listState;
     assert(Object.keys(st.lastErrors || {}).length === NAMES.length, "every list has an error: " + JSON.stringify(st.lastErrors));
@@ -318,7 +321,7 @@ for (const phase of PHASES) {
     const again = log.find((r) => tagOf(r.url) === tagOf(U.SOURCES[0].url));
     assert(again && again.etag === undefined, "refetched from scratch: " + JSON.stringify(again));
     const p = await payloadOf(w.store, victim);
-    assert(p && p.domains.length === 30000, "stored again");
+    assert(p && p.domains.length === expectedCount(victim, 30000), "stored again");
     assert((zKey(victim) in w.store) === phase.packedWrites && (plainKey(victim) in w.store) === !phase.packedWrites, "in the key of this phase");
   });
 
@@ -346,7 +349,7 @@ for (const phase of PHASES) {
       assert(!w.warnings.some((t) => t.includes("did not unpack")), "nothing called bad: " + JSON.stringify(w.warnings));
       assert(w.warnings.some((t) => t.includes("cannot unpack")), "warned that it cannot unpack: " + JSON.stringify(w.warnings));
     }
-    for (const n of NAMES.slice(1)) assert((await gunzipB64(store[zKey(n)].d)).domains.length === 30000, n + " still unpacks with a working DecompressionStream");
+    for (const n of NAMES.slice(1)) assert((await gunzipB64(store[zKey(n)].d)).domains.length === expectedCount(n, 30000), n + " still unpacks with a working DecompressionStream");
   });
 }
 
@@ -428,7 +431,7 @@ Deno.test("phase 2: the packed copy is written before the plain copy is removed;
     assert(refused === NAMES.length, "each first write was refused: " + refused);
     for (const n of NAMES) {
       assert(zKey(n) in s.w.store && !(plainKey(n) in s.w.store), n + " moved to the packed key");
-      assert((await gunzipB64(s.w.store[zKey(n)].d)).domains.length === 25000, n + " holds the new download");
+      assert((await gunzipB64(s.w.store[zKey(n)].d)).domains.length === expectedCount(n, 25000), n + " holds the new download");
     }
     const st = s.w.store.listState;
     assert(Object.keys(st.lastErrors || {}).length === 0 && !st.lastError, "a repaired quota failure is no error: " + JSON.stringify([st.lastErrors, st.lastError]));

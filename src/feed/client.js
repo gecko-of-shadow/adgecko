@@ -168,6 +168,8 @@
     let note = "";
     if (st.serialKeyId && !hasKey(deps.keys.feedKeys, st.serialKeyId)) {
       Object.assign(patch, { serial: 0, appliedSerial: 0, notBefore: "", notAfter: "", serialKeyId: "", lastDocHash: "", lastDocNote: "" });
+      // Clear a soft killFeed flag on feed-key rotation; never clear an active kill-key hard latch.
+      if (!latched(st, deps)) patch.killed = false;
       note = "feed key " + st.serialKeyId + " is no longer pinned; serial reset";
       try {
         await deps.setCache({ current: null, previous: null });
@@ -236,8 +238,9 @@
     const d = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
     return Array.from(d, (b) => b.toString(16).padStart(2, "0")).join("");
   }
+  const normSig = (text) => String(text == null ? "" : text).replace(/\r\n/g, "\n").split("\n").map((l) => l.trim()).filter(Boolean).join("\n");
   function docHash(bytes, sigText) {
-    const sig = new TextEncoder().encode("\n" + sigText);
+    const sig = new TextEncoder().encode("\n" + normSig(sigText));
     const all = new Uint8Array(bytes.length + sig.length);
     all.set(bytes, 0);
     all.set(sig, bytes.length);
@@ -366,7 +369,9 @@
     // verifyFeed and is rejected there.
     try {
       const cur = ((await deps.getCache()) || {}).current;
-      if (cur && cur.sig === sigText && cur.bytes === C().bytesToBase64(bytes) && st.source === "feed") {
+      if (cur && normSig(cur.sig) === normSig(sigText) && cur.bytes === C().bytesToBase64(bytes) && st.source === "feed") {
+        // Still validate .sig structure (e.g. reject internal/leading blank lines).
+        C().parseSigFile(sigText);
         const same = await verifyCached(deps, cur);
         if (same && same.serial === st.serial && same.serial === st.appliedSerial) {
           await setState(deps, { lastError: "", lastCheckAt: now, fetchedAt: now });
