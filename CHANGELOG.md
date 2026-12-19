@@ -4,35 +4,26 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
-## 0.3.31 (local review)
+## 0.3.31 (2026-12-19)
 
-This candidate combines the local browser fixes and the Twitch reload change. The published release remains 0.3.30. The permissions, bundled network list snapshot, frozen playback scripts and release gate are unchanged.
+Adgecko now uses less storage for filter lists, keeps site exceptions more precise and can reuse a recent Twitch stream when you reload. Browser permissions are unchanged.
 
-### Playback and list recovery
+### Chrome and Firefox
 
-- **Twitch.** Reloading a stream can reuse a recent clean playlist during a new opening ad. A first visit can still wait. The player can reuse up to eight channels for eight minutes. Expired addresses are removed while a player page is running or when the next player starts. Blocking storage leaves the regular playback pool available. A real preroll in a signed-in session is UNVERIFIED.
-- **List storage.** Repeated page conditions take less space. The cache restores rule order and scope on read. On an upgrade from format 7 the packaged rules protect the browser until the first successful format 8 refresh. The 9 MB fallback budget is unchanged.
-- **Packing.** Future list builds keep dedicated ad hosts and the dashboard exception scoped correctly. The Windows cache preserves downloaded line endings. The full list repack stays out of this candidate.
+- **Twitch reloads.** When an opening ad appears on reload, the player can reuse a recent clean playlist. It keeps up to eight channels for eight minutes and removes expired entries. If the browser denies storage access, the regular playback pool still works. A first visit can still involve a wait. The reload test used a simulated opening ad. A real signed-in opening ad remains unverified.
+- **Filter storage.** Repeated page conditions take less space. After an upgrade, the bundled rules stay active until the first successful refresh. The fallback storage test with ten saved lists peaked at 8.72 MB, down from 9.04 MB.
+- **Filtering.** A site exception now applies only to the pages it covers. Important blocks take priority over ordinary exceptions, and withdrawn rules stay withdrawn. List updates avoid duplicate rules and preserve dedicated ad blocks. This release keeps the existing bundled network snapshot.
+- **Site protection.** Improved clipboard checks for disguised commands, popup handling, and protection for sign-in and verification sites. Updated site boundaries for shared hosting services and fixed several cases where cosmetic rules hid the wrong content.
 
-### Fixed (Chrome and Firefox)
+### Firefox
 
-- **Filter lists:** `$domain=`/`$from=` exceptions now limit only overlapping initiators instead of dropping matching block rules globally (`exceptionLimit`, `compactLimits`, and `applyLimit` in `src/general/filter-options.js`, `src/general/update.js`, and `scripts/pack-filter-lists.py`), and `$badfilter` withdrawals and cosmetic-only (`$generichide`, `$elemhide`, `$specifichide`) exceptions no longer emit network `limit` entries.
-- **Filter lists:** `$important` URL block rules now emit `priority: 2` so they beat `@@` exception rules (`scripts/lib/url-rules.mjs`, `scripts/merge-dnr-rules.py`), `isPackedUrlRule` in `src/general/update.js` recognizes priority-2 packed URL blocks so dynamic refreshes do not duplicate them, and URL-only `$badfilter` withdrawals (`extract_url_cancels` and `extra_texts` in `scripts/pack-filter-lists.py`) now feed back into whole-domain, scoped, and popup-landing blocks.
-- **Packer:** deduplicated repeated `never_block_suffixes` exclusions, third-party-covered and disjoint-initiator scoped entries, duplicate `requestDomains`, and single-domain `initiatorDomains` block rules already covered by exact `||host^` URL blocks (`scripts/pack-filter-lists.py`, `scripts/pack-url-rules.mjs`, `scripts/lib/url-rules.mjs`, `scripts/merge-dnr-rules.py`). Also fixed Windows drive-letter path-to-`file://` URL conversion in `scripts/pack-url-rules.mjs`.
-- **PSL:** refreshed `src/threat/psl.js` and `POPUP-PSL` in `src/guards/popups.js` from Public Suffix List `2026-12-17` (`d55ac0cf`), adding 7 multi-tenant cloud parents, `ownerDomain()`, and `com.be` so `amazon.com.be` resolves to `amazon.com.be` instead of `com.be`.
-- **Guards:** hardened ClickFix normalization, command patterns, and visibility checks in `src/guards/clipboard.js`; fixed popup guard TOCTOU and trailing-dot handling in `src/guards/popups.js`; capped `flags.js` ports; tightened octal IPv4 checks and dormant feed key-rotation/signature/date validation (`src/feed/client.js`, `src/feed/schema.js`).
-- **Worker and cosmetic:** enforced `adgecko_own` runtime invariants (`minDomains: 0`), 6 h confirmation cooldowns, `res.url` origin checks, `!#if` directives, per-initiator `$badfilter`, cosmetic/wall-remover edge cases (`src/cosmetic.js`, `src/general/cosmetic-parse.js`), and Twitch URL/`Request`/proxied-host handling (`src/twitch-directory-ads.js`, `src/twitch-vendor-prelude.js`).
-- **Essential hosts:** added 16 verified essential hosts to `src/rules/never-block-captcha.json` and regenerated `src/general/never-block-captcha.js`; synced uAssets YouTube pin (`src/vendor/ubo-youtube*`, `firefox/rules/youtube-responses.json`) with no functional drift.
+- **Popup settings.** Page guards now start before Firefox sends their settings. This fixes a startup race that could leave popup protection inactive. Existing per-site exceptions still apply.
+- **Script control.** Improved ownership checks on shared domains, rule switching, URL matching and handling of pages that use fallback content when JavaScript is disabled.
 
-### Fixed (Firefox only)
+### Known limits
 
-- **Popup settings.** On ordinary sites Firefox now loads the page guards before it sends their settings. This prevents a missed popup setting when Firefox closes the private request channel between script groups. The popup defaults and site exceptions stay the same.
-- **Engine and platform:** fixed ruleset toggle race, userinfo URL bypass, `blob:` origins, `wideReason` checks, `<noscript>` `data:` URL and `<template>` handling, `sender.id` verification, and balanced-mode `ownerSite` matching (`firefox/src/engine.js`, `platform.js`, `noscript.js`, `popups.js`, `scripts.js`).
-- **Script control:** expanded `USER_CONTENT` and added subdomain matching in `scripts/sync-firefox-owners.mjs`, regenerating `firefox/rules/script-owners.json` (475 groups, 6,494 domains, 37 multi-tenant cloud/storage/tracker hosts removed); added 24 verified entries to `firefox/rules/script-allow.json`.
-
-### Held (Owner decisions)
-
-- Full upstream list repack into `src/rules/`, `peter_lowe` retention, `easyprivacy: "all"`, `$removeparam` (`queryTransform.removeParams`, proved in Chromium 159 to require `<all_urls>` `host_permissions` plus a gate edit), `popups.js` startup/blank tightening, frozen-file changes, and `gorhill/uBlock` `1.75.0` -> `1.77.4` bump remain held (`TODO.md`, section 2, decisions 49 to 54).
+- Keep Chrome's built-in popup blocker on. As in the previous release, a page can open a popup before Adgecko receives the site's settings if Chrome allows it.
+- The reported window freeze remains under investigation.
 
 ## 0.3.30 (2026-12-14)
 
