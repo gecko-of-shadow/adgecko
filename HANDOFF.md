@@ -1,11 +1,13 @@
 # Handoff
 
-Updated 2026-12-19 for local review of Adgecko 0.3.31. The last published release is 0.3.30. The review branch starts at 1bd00b3.
+Updated 2026-12-19 for local review of Adgecko 0.3.31. The latest public release remains 0.3.30. The review branch starts at 1bd00b3. No push or publication.
 
-- Integrated the local hardening changes, compact storage and packer safeguards, plus PR 90 with cleanup of expired playlists and a fallback when storage is denied. The shared instructions are from the local project branch. This entry supersedes the status in PR 91.
-- The original bundled list snapshot stays in place. Keep the 9 MB fallback limit, 11 MB expanded package limit, permissions and frozen files. On upgrade the bundled rules bridge the first download for the new cache format.
-- The saved ten-list trial peaked at 8,716,791 bytes. The simulated Twitch reload, expiry and blocked-storage tests passed. A signed-in Twitch preroll and the everyday browser profiles remain UNVERIFIED.
-- PR 84 is a diagnostic only. Issue 83 remains paused. Android PRs 18, 19, 28 and 29 form a separate app. Spotify wiring would change the frozen gate and is outside the candidate. Review before any publication.
+- The candidate combines the PC hardening, smaller list cache, packer safeguards and shared project instructions with PR 90. Expired playlists are cleaned up and denied storage leaves playback available. This status supersedes PR 91.
+- The release gate ran the full suite with the privacy settings and Info-ZIP. It passed 1,473 tests with 2 ignored. Both release gates and the configured privacy scans passed. Both browser archives reproduced byte for byte. The Chrome package expands to 10,373,299 bytes. Permissions, frozen files and the bundled network snapshot are unchanged. A trial refresh restored both dedicated blocks but adds a public address to three generated files. Keep that snapshot separate.
+- On the same ten saved lists the fallback model peaked at 8,716,791 bytes, down from 9,041,429 on 0.3.30. A Chromium upgrade with the database unavailable survived an offline restart and recovered 3,489 rules after refresh. Bundled and refreshed checks passed all 230 assertions each.
+- Signed-out Chromium passed 28 live checks with one consent skip and one YouTube retry. The installed extension passed a simulated Twitch opening ad on reload. Keep Chrome’s own popup blocker on. With it off, both versions let a popup open during the load event on 12 of 12 pages and stopped all 24 later attempts per build. With it on, all 18 candidate attempts were blocked. A real opening ad, signed-in playback and everyday profiles remain UNVERIFIED.
+- Firefox could close the settings channel before the page guards started. In the first build and 0.3.30, 4 of 24 automatic cross-site popups opened on each. Firefox now loads the guards first. The rebuilt add-on and its two matching test copies passed 46 of 46 each. Across four fresh profiles the change blocked 48 of 48 and let all 16 same-site controls open. Two earlier idle and counter failures remain unexplained. The add-on is unsigned.
+- PR 84 is a diagnostic only. Issue 83 remains unresolved. Android PRs 18, 19, 28 and 29 are a separate app. The separate debug APK passed six tests and the controls on both Android 13 and 16 emulators. On Android 16 the encrypted DNS count rose by one with zero plain fallbacks. Physical Pixel behavior remains UNVERIFIED. Both Spotify prototypes passed nine simulated checks each. They would change the frozen gate. Keep them separate pending a decision and signed-in testing.
 
 ## Clean-slate review (2026-12-18): Phase 2 and Phase 3 hardening on `feat/clean-slate-review`
 
