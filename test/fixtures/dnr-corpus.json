@@ -760,6 +760,20 @@
    "expect": "allow"
   },
   {
+   "url": "https://ads.tiktok.com/i18n/dashboard",
+   "type": "xmlhttprequest",
+   "initiator": "https://ads.tiktok.com",
+   "expect": "allow",
+   "note": "The advertiser dashboard may load its own data."
+  },
+  {
+   "url": "https://ads.tiktok.com/i18n/dashboard",
+   "type": "xmlhttprequest",
+   "initiator": "https://news.example",
+   "expect": "block",
+   "note": "The dashboard exception must stay on its own site, including before the first refresh."
+  },
+  {
    "url": "https://advertising.amazon.com/",
    "type": "main_frame",
    "initiator": null,
@@ -1445,6 +1459,62 @@
    "type": "main_frame",
    "expect": "allow",
    "note": "The forum page itself stays open."
+  },
+  {
+   "url": "https://cdn.bootcdn.net/ajax/libs/jquery/3.7.1/jquery.min.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "block",
+   "note": "Supply-chain threat: bootcdn.net is blocked in both the general and threat rulesets."
+  },
+  {
+   "url": "https://centinelapi.cardinalcommerce.com/V1/Cruise/Collect",
+   "type": "xmlhttprequest",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://songbird.cardinalcommerce.com/edge/v1/songbird.js",
+   "type": "script",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://appleid.apple.com/auth/authorize",
+   "type": "main_frame",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://secure.login.gov/openid_connect/authorize",
+   "type": "main_frame",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://api.id.me/oauth/authorize",
+   "type": "main_frame",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://secure.checkout.visa.com/createAccount",
+   "type": "sub_frame",
+   "initiator": "https://shop.example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://ajax.aspnetcdn.com/ajax/jQuery/jquery-3.7.1.min.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "allow"
+  },
+  {
+   "url": "https://captcha.px-cdn.net/PX00000000/captcha.js",
+   "type": "script",
+   "initiator": "https://example.com",
+   "expect": "any",
+   "note": "Not asserted: HUMAN/PerimeterX captcha host; allowed by an upstream exception rule and left outside the never-block list per the 2026-12-09 decision."
   }
  ]
 }

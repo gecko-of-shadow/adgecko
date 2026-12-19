@@ -18,6 +18,7 @@ const S = globalThis.GeneralListStore;
 const U = {};
 new Function(`${updateSource}\nreturn installGeneralAdblockUpdate;`)()(U);
 const NAMES = U.SOURCES.map((s) => s.name);
+const OWN_URL = U.SOURCES.find((s) => s.own).url;
 const UPDATE = { source: "adgecko-general", type: "updateLists" };
 const APPLY = { source: "adgecko-general", type: "applyGeneralState" };
 const BASE = { generalEnabled: true, generalAllowedOrigins: [] };
@@ -29,7 +30,7 @@ function listFetch(log) {
       return new Response(Deno.readTextFileSync(new URL("../src/rules/threat-network.json", import.meta.url)));
     }
     log.push(url);
-    return new Response(listBody(tagOf(url), 30000), { headers: { ETag: '"e"' } });
+    return new Response(listBody(tagOf(url), url === OWN_URL ? 2000 : 30000), { headers: { ETag: '"e"' } });
   };
 }
 const listKeysIn = (store) => Object.keys(store).filter((k) => k.startsWith("listData:"));

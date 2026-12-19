@@ -96,12 +96,11 @@ function installGeneralAdblockUpdate(target) {
     // (src/threat/compile.js THREAT_LISTS), not the ordinary list rules, so
     // its hosts are not packed twice (package size limit of the gate).
     { name: "hagezi_fake", url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/fake.txt", minDomains: 1000, mirrors: [], threatOnly: true },
-    // AdGuard Base: network rules only (0.3.5). Its site hide rules (a
-    // `cosmetic: "sites"` source, parseCosmetic sitesOnly) needed about 5 MB
-    // of chrome.storage.local (quota 10 MB) and pushed a list refresh over
-    // the quota. They can come back with an IndexedDB store; the refresh code
-    // for `cosmetic: "sites"` sources stays. A payload stored with hide rules
-    // by an earlier build loses them on the next refresh (dropRetiredCosmetic).
+    // AdGuard Base: network rules only. Parsed list payloads now live in
+    // IndexedDB (src/general/list-store.js, since 0.3.29); only cos* keys
+    // remain in chrome.storage.local. The refresh code for `cosmetic: "sites"`
+    // sources stays. A payload stored with hide rules by an earlier build
+    // loses them on the next refresh (dropRetiredCosmetic).
     { name: "adguard_base", url: "https://filters.adtidy.org/extension/ublock/filters/2_without_easylist.txt", minDomains: 1000, mirrors: [] },
     // Adgecko's own list (0.3.30): filters/adgecko.txt of this repository,
     // kept by hand, so a new block ships by a commit to main, with no
@@ -112,10 +111,13 @@ function installGeneralAdblockUpdate(target) {
     // Not packed into the release rules: a wrong line is taken back by the
     // next check, with no release.
     // test/own-list.test.js checks each line of the file.
-    { name: "adgecko_own", url: "https://raw.githubusercontent.com/gecko-of-shadow/adgecko/main/filters/adgecko.txt", minDomains: 1, maxDomains: 5000, mirrors: [], own: true, fast: true },
+    { name: "adgecko_own", url: "https://raw.githubusercontent.com/gecko-of-shadow/adgecko/main/filters/adgecko.txt", minDomains: 0, maxDomains: 5000, mirrors: [], own: true, fast: true },
   ];
-  // Adgecko's own lists (see adgecko_own above).
+  // Adgecko's own lists (see adgecko_own above) and their runtime invariants.
   const OWN_LISTS = new Set(SOURCES.filter((s) => s.own).map((s) => s.name));
+  const OWN_MAX_LINES = 5000;
+  const OWN_MAX_BYTES = 256 * 1024;
+  const OWN_FORBIDDEN_FIELDS = ["allow", "allowScoped", "cancel", "cancelAllow", "limit", "popup", "popupCancel", "popupAllow", "important", "importantScoped", "alldoc"];
   // A `fast` list is fetched (conditional request) on an alarm tick between
   // the 12 h runs when its last copy is older than this. Under the 3 h alarm
   // period, so the alarm's jitter does not skip a tick.
@@ -181,10 +183,12 @@ function installGeneralAdblockUpdate(target) {
   // the host of a pop-up or page exception as payload.popupAllow, so
   // every stored copy is parsed again and the ad landing page entries
   // (popupLandingEntries) are built from complete data.
+  // 8: scoped exceptions in limit and a shorter stored form of page rules.
+  // A different parser must refetch instead of reusing the old validators.
   // Not a one-time migration: keep it. Each bump makes every install fetch
   // and parse every list again (staleParserLists); until then the packed
   // rules stand in for those lists. Bump only when the stored payload changes.
-  const PARSER_VERSION = 7;
+  const PARSER_VERSION = 8;
 
   // Shared with the packer: general/filter-options.js (loaded before this file).
   function filterOptions() {
@@ -246,6 +250,51 @@ function installGeneralAdblockUpdate(target) {
 
   const IMPORTANT_RE = /(?:^\$|,)\s*important\s*(?:,|$)/i;
 
+  // Preprocessor directives (`!#if` / `!#else` / `!#endif`), matching
+  // scripts/lib/url-rules.mjs PREPROCESSOR_TRUE / preprocessorValue / activeLines.
+  const PREPROCESSOR_TRUE = new Set(["env_chromium", "env_mv3", "ext_ublock", "ext_ubol", "cap_user_stylesheet"]);
+  function preprocessorValue(expr) {
+    const tokens = String(expr || "").match(/[A-Za-z0-9_]+|&&|\|\||[!()]/g) || [];
+    let i = 0;
+    let bad = false;
+    const primary = () => {
+      const t = tokens[i++];
+      if (t === "!") return !primary();
+      if (t === "(") { const v = or(); if (tokens[i++] !== ")") bad = true; return v; }
+      if (!t || !/^[A-Za-z0-9_]+$/.test(t)) { bad = true; return false; }
+      return PREPROCESSOR_TRUE.has(t);
+    };
+    const and = () => { let v = primary(); while (tokens[i] === "&&") { i++; const r = primary(); v = v && r; } return v; };
+    const or = () => { let v = and(); while (tokens[i] === "||") { i++; const r = and(); v = v || r; } return v; };
+    const v = or();
+    return !bad && i === tokens.length && tokens.length > 0 && v;
+  }
+  function activeLines(text) {
+    const out = [];
+    const stack = []; // { parent, value }
+    let on = true;
+    for (const raw of String(text || "").split(/\r?\n/)) {
+      const line = raw.trim();
+      if (line.startsWith("!#if ")) {
+        stack.push({ parent: on, value: preprocessorValue(line.slice(5)) });
+        on = on && stack[stack.length - 1].value;
+        continue;
+      }
+      if (line === "!#else") {
+        const top = stack[stack.length - 1];
+        if (top) on = top.parent && !top.value;
+        continue;
+      }
+      if (line === "!#endif") {
+        const top = stack.pop();
+        if (top) on = top.parent;
+        continue;
+      }
+      if (on) out.push(line);
+    }
+    return out;
+  }
+
   // Same rules as scripts/pack-filter-lists.py extract_list().
   // Returns { domains: [whole-domain blocks], scoped: [[domain, key], ...] }
   // where key is a general/filter-options.js scope key. $badfilter cancels the
@@ -275,8 +324,7 @@ function installGeneralAdblockUpdate(target) {
     const docExplicit = new Set();
     const cancelled = new Set();
     let dropping = false;
-    for (const raw of String(text || "").split(/\r?\n/)) {
-      const line = raw.trim();
+    for (const line of activeLines(text)) {
       if (line.startsWith("!")) dropping = DROPPED_SECTION_RE.test(line);
       if (dropping || !line || line.startsWith("!") || line.startsWith("[")) continue;
       if (line.startsWith("@@")) {
@@ -296,10 +344,12 @@ function installGeneralAdblockUpdate(target) {
           const typed = undo;
           const parts = typed && !typed.cancel && typed.key ? FO.parseKey(typed.key) : null;
           if (parts && parts.t && Object.entries(parts).every(([k, v]) => k === "p" || k === "t" || !v)) allowScoped.push([em[1].toLowerCase(), typed.key]);
-          // A path / option exception: its host limits $domain= filters
-          // (out.limit, applied across lists in crossListRules).
-          const h = FO.exceptionHost(line.slice(2));
-          if (h && h.includes(".")) limit.add(h);
+          // A path / option exception: its host (or host\nsites when scoped to
+          // positive $domain=/$from= sites) limits $domain= filters across lists
+          // (out.limit, applied in crossListRules). $badfilter and cosmetic-only
+          // exceptions return null and do not limit network blocks.
+          const lim = FO.exceptionLimit ? FO.exceptionLimit(line.slice(2)) : FO.exceptionHost(line.slice(2));
+          if (lim && lim.includes(".")) limit.add(lim);
         }
         continue;
       }
@@ -359,7 +409,7 @@ function installGeneralAdblockUpdate(target) {
     if (cancelled.size) out.cancel = Array.from(cancelled);
     if (allow.length) out.allow = allow;
     if (allowScoped.length) out.allowScoped = allowScoped;
-    if (limit.size) out.limit = Array.from(limit).sort();
+    if (limit.size) out.limit = FO && FO.compactLimits ? FO.compactLimits(limit) : Array.from(limit).sort();
     if (important.length) out.important = important;
     const impScoped = Array.from(new Set(importantScoped.filter(([d, k]) => !cancelled.has(d + "\n" + k)).map(([d]) => d)));
     if (impScoped.length) out.importantScoped = impScoped;
@@ -468,7 +518,10 @@ function installGeneralAdblockUpdate(target) {
         if (drop) key = FO.removeInitiators(k, drop);
         if (key === null) return null;
       }
-      if (limits && FO.limitsScoped(limits, d, key)) return null;
+      if (limits) {
+        key = FO.applyLimit ? FO.applyLimit(limits, d, key) : (FO.limitsScoped(limits, d, key) ? null : key);
+        if (key === null) return null;
+      }
       return key;
     }
     return {
@@ -787,10 +840,10 @@ function installGeneralAdblockUpdate(target) {
 
   // The packed URL rules (scripts/pack-url-rules.mjs: list filters with a URL
   // pattern, and the lists' path exceptions as allow rules) are list rules
-  // too: priority 1 and no requestDomains. They live in the static ruleset
-  // only and are never copied into dynamic rules.
+  // too: priority 1 (or 2 for $important blocks) and no requestDomains. They
+  // live in the static ruleset only and are never copied into dynamic rules.
   function isPackedUrlRule(r, extra) {
-    return !!(r && r.action && !(r.priority > 1) && !extra.has(r.id) && r.condition && !r.condition.requestDomains);
+    return !!(r && r.action && !(r.priority > 2) && !extra.has(r.id) && r.condition && !r.condition.requestDomains);
   }
 
   // Bundled non-list rules must survive the static ruleset being disabled,
@@ -887,15 +940,18 @@ function installGeneralAdblockUpdate(target) {
         } catch {
           st = {};
         }
-        const seenBefore = !!(opts && opts.downloaded) && st.threatRejectedNew > 0 && st.threatHeldAt > 0 && now > st.threatHeldAt &&
+        const seenBefore = !!(opts && opts.downloaded) && st.threatRejectedNew > 0 && st.threatHeldAt > 0 &&
+          now - st.threatHeldAt >= REJECT_CONFIRM_COOLDOWN_MS &&
           Math.abs(added - st.threatRejectedNew) / st.threatRejectedNew <= CONFIRM_RATIO;
         // The same set as the last accepted one (e.g. the threat tier or the
         // master switch went off and on): it was already judged, install it.
         const acceptedBefore = !!st.threatAcceptedSig && st.threatAcceptedSig === sig;
         if (tooMany && !seenBefore && !acceptedBefore) {
           const reason = "too many new threat hosts in one refresh (" + added + " new, " + previous.size + " before); kept the previous rules";
-          // A held jump confirmed only by a later download keeps its first hold time.
-          await deps.setState({ threatError: reason, threatRejectedNew: added, threatHeldAt: st.threatRejectedNew > 0 && st.threatHeldAt > 0 ? st.threatHeldAt : now });
+          // Keep the first hold time only when the same jump repeats; reset on a different jump.
+          const sameHeld = st.threatRejectedNew > 0 && st.threatHeldAt > 0 &&
+            Math.abs(added - st.threatRejectedNew) / st.threatRejectedNew <= CONFIRM_RATIO;
+          await deps.setState({ threatError: reason, threatRejectedNew: added, threatHeldAt: sameHeld ? st.threatHeldAt : now });
           return { ok: false, reason, held: true };
         }
       }
@@ -958,7 +1014,7 @@ function installGeneralAdblockUpdate(target) {
 
   function listMeta(m) {
     const out = {};
-    for (const k of ["url", "etag", "lastModified", "fetchedAt", "expiresMs", "count", "cosmetic", "parser", "genericCount", "rejectedCount", "rejectedGeneric", "protectedHits"]) if (m && m[k] !== undefined) out[k] = m[k];
+    for (const k of ["url", "etag", "lastModified", "fetchedAt", "expiresMs", "count", "cosmetic", "parser", "genericCount", "rejectedCount", "rejectedGeneric", "rejectedAt", "protectedHits"]) if (m && m[k] !== undefined) out[k] = m[k];
     return out;
   }
 
@@ -999,11 +1055,16 @@ function installGeneralAdblockUpdate(target) {
 
   // null when acceptable, else the rejection reason. `prev` is the stored
   // list meta (count, genericCount) of the last good copy, if any.
-  // A size change that comes back on the next download (within 10% of the
-  // rejected size) is real, not a one-off: accept it as the new baseline, so a
-  // list that moves for good is not frozen on its old copy forever.
+  // A size change that comes back on a download after REJECT_CONFIRM_COOLDOWN_MS
+  // (within 10% of the rejected size) is real, not a one-off or immediate
+  // double-click: accept it as the new baseline.
   const CONFIRM_RATIO = 0.10;
-  const confirmed = (n, rejected) => rejected > 0 && Math.abs(n - rejected) / rejected <= CONFIRM_RATIO;
+  const REJECT_CONFIRM_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+  const confirmed = (n, rejected, rejectedAt, now) =>
+    rejected > 0 &&
+    Math.abs(n - rejected) / rejected <= CONFIRM_RATIO &&
+    Number(rejectedAt) > 0 &&
+    now - Number(rejectedAt) >= REJECT_CONFIRM_COOLDOWN_MS;
 
   // The protected-host cap for one list. `prev` is that list's stored meta
   // (its protectedHits is the hit count of the last accepted copy).
@@ -1017,12 +1078,19 @@ function installGeneralAdblockUpdate(target) {
   }
 
   // `hits` may be passed in when the caller already computed protectedHits(parsed).
-  function checkListChange(prev, parsed, cosmetic, listName, hits) {
+  function checkListChange(prev, parsed, cosmetic, listName, hits, now) {
     const total = parsed.domains.length + parsed.scoped.length;
     const own = OWN_LISTS.has(listName);
+    if (own) {
+      if (parsed.scoped && parsed.scoped.length) return "own list must not contain scoped rules";
+      if (parsed.domains.length > OWN_MAX_LINES) return "own list has too many rules (" + parsed.domains.length + " > " + OWN_MAX_LINES + ")";
+      for (const k of OWN_FORBIDDEN_FIELDS) {
+        if (parsed[k] && parsed[k].length) return "own list must not contain " + k + " entries";
+      }
+    }
     if (!own && prev && prev.parser === PARSER_VERSION && prev.count > 0) {
       const ratio = Math.abs(total - prev.count) / prev.count;
-      if (ratio > MAX_CHANGE_RATIO && !confirmed(total, prev.rejectedCount)) {
+      if (ratio > MAX_CHANGE_RATIO && !confirmed(total, prev.rejectedCount, prev.rejectedAt, now)) {
         return "size changed by " + Math.round(ratio * 100) + "% in one refresh (" + prev.count + " -> " + total + ")";
       }
     }
@@ -1030,17 +1098,17 @@ function installGeneralAdblockUpdate(target) {
     // Our own list never names a protected host: one is a mistake.
     const cap = own ? 0 : protectedHitsCap(listName, prev);
     if (hits.length > cap) return "names " + hits.length + " protected stream hosts (e.g. " + hits.slice(0, 3).join(", ") + ")";
-    return checkCosmeticChange(prev, cosmetic);
+    return checkCosmeticChange(prev, cosmetic, now);
   }
 
   // The cosmetic part of checkListChange: null when acceptable, else the reason.
-  function checkCosmeticChange(prev, cosmetic) {
+  function checkCosmeticChange(prev, cosmetic, now) {
     if (!cosmetic) return null;
     const g = (cosmetic.generic || []).length;
     if (g > MAX_GENERIC_SELECTORS) return "too many generic hide rules (" + g + ")";
     if (prev && prev.parser === PARSER_VERSION && prev.genericCount > 0) {
       const ratio = Math.abs(g - prev.genericCount) / prev.genericCount;
-      if (ratio > MAX_CHANGE_RATIO && !confirmed(g, prev.rejectedGeneric)) return "hide list changed by " + Math.round(ratio * 100) + "% (" + prev.genericCount + " -> " + g + ")";
+      if (ratio > MAX_CHANGE_RATIO && !confirmed(g, prev.rejectedGeneric, prev.rejectedAt, now)) return "hide list changed by " + Math.round(ratio * 100) + "% (" + prev.genericCount + " -> " + g + ")";
     }
     const roots = cosmetic.stats ? cosmetic.stats.pageRootSite : 0;
     if (roots > MAX_PAGE_ROOT_SITE_RULES) return "too many whole-page hide rules (" + roots + ")";
@@ -1187,9 +1255,22 @@ function installGeneralAdblockUpdate(target) {
     let allFailed = false;
     let listsOffBefore = false;
     try {
-      await deps.setState(fastOnly ? { lastFastAt: now } : { lastAttemptAt: now });
       const lists = {};
       for (const [k, v] of Object.entries(state.lists || {})) lists[k] = listMeta(v);
+      const stale = staleParserLists({ lists });
+      const attempt = fastOnly ? { lastFastAt: now } : { lastAttemptAt: now };
+      if (stale.length) {
+        // An old parser cannot reuse validators. Reclaim their space in
+        // this write, before an offline upgrade has to store any errors.
+        // Keep the payloads, counts and dates until a refresh succeeds.
+        for (const k of stale) {
+          delete lists[k].url;
+          delete lists[k].etag;
+          delete lists[k].lastModified;
+        }
+        attempt.lists = lists;
+      }
+      await deps.setState(attempt);
       // Hide data of a list that is no longer a hide-rule source is dropped
       // before the downloads (also when its server answers 304 or is down),
       // and the sheet is rewritten without it.
@@ -1197,7 +1278,6 @@ function installGeneralAdblockUpdate(target) {
       const present = await payloadsPresent(deps, Object.keys(lists));
       // Missing payloads, and payloads from the old widening parser, are refetched
       // from scratch (no validators) and count as missing until then.
-      const stale = staleParserLists({ lists });
       for (const k of Object.keys(lists)) if (!present.has(k) || stale.includes(k)) delete lists[k];
       let changed = !fastOnly && (!state.dynamicActive || retired.length > 0 || stale.length > 0);
       // A swap installed list rules (ruleCount), but none is installed now
@@ -1230,10 +1310,16 @@ function installGeneralAdblockUpdate(target) {
               // host or not at all. A redirect counts as a failed source.
               const r = await deps.fetch(url, { headers, cache: "no-cache", credentials: "omit", redirect: "error", signal: ctrl ? ctrl.signal : undefined });
               if (r.ok || (r.status === 304 && headers["If-None-Match"] !== undefined) || (r.status === 304 && headers["If-Modified-Since"] !== undefined)) {
+                if (typeof r.url === "string" && r.url.trim()) {
+                  const gotOrigin = new URL(r.url).origin;
+                  const wantOrigin = new URL(url).origin;
+                  if (gotOrigin !== wantOrigin) throw new Error("unexpected response origin: " + gotOrigin);
+                }
                 // Security review L-2: the body is read while the timeout still
-                // runs, and cut at MAX_LIST_BYTES, so a slow or huge answer
-                // cannot hold the refresh or fill the worker's memory.
-                if (r.ok) bodyText = await readListText(r, deps.maxListBytes || MAX_LIST_BYTES);
+                // runs, and cut at MAX_LIST_BYTES (OWN_MAX_BYTES for own lists),
+                // so a slow or huge answer cannot hold the refresh or fill memory.
+                const cap = src.own ? OWN_MAX_BYTES : (deps.maxListBytes || MAX_LIST_BYTES);
+                if (r.ok) bodyText = await readListText(r, cap);
                 res = r;
                 usedUrl = url;
                 break;
@@ -1254,9 +1340,20 @@ function installGeneralAdblockUpdate(target) {
           }
           if (!res.ok) throw new Error("HTTP " + res.status);
           const text = bodyText;
+          if (src.own) {
+            if (new TextEncoder().encode(text).length > OWN_MAX_BYTES) throw new Error("own list larger than " + OWN_MAX_BYTES + " bytes");
+            let ruleLines = 0;
+            for (const raw of String(text || "").split(/\r?\n/)) {
+              const t = raw.trim();
+              if (!t || t.startsWith("!")) continue;
+              if (t.startsWith("@@")) throw new Error("own list must not contain @@ exceptions");
+              ruleLines += 1;
+              if (ruleLines > OWN_MAX_LINES) throw new Error("own list has too many rule lines (> " + OWN_MAX_LINES + ")");
+            }
+          }
           const parsed = parseEntriesFull(text);
           const total = parsed.domains.length + parsed.scoped.length;
-          const floor = src.minDomains || 50;
+          const floor = src.minDomains != null ? src.minDomains : 50;
           if (total < floor) throw new Error("parsed too few domains (" + total + " < " + floor + ")");
           const payload = { domains: parsed.domains, scoped: parsed.scoped, parser: PARSER_VERSION };
           if (parsed.popup) payload.popup = parsed.popup;
@@ -1266,11 +1363,11 @@ function installGeneralAdblockUpdate(target) {
           const hits = protectedHits(parsed);
           // A sites-only list's hide rules are checked apart: over a cosmetic
           // cap they are dropped for this refresh, its network rules are kept.
-          const rejected = checkListChange(meta, parsed, sitesOnly ? null : payload.cosmetic, src.name, hits);
+          const rejected = checkListChange(meta, parsed, sitesOnly ? null : payload.cosmetic, src.name, hits, now);
           let cosmeticDropped = "";
           if (!rejected && sitesOnly && payload.cosmetic) {
             // Absolute caps only (no prev): its generic count is always 0.
-            cosmeticDropped = checkCosmeticChange(null, payload.cosmetic) || "";
+            cosmeticDropped = checkCosmeticChange(null, payload.cosmetic, now) || "";
             if (cosmeticDropped) {
               payload.cosmetic = emptyCosmetic();
               const note = "hide rules skipped this refresh: " + cosmeticDropped;
@@ -1280,18 +1377,24 @@ function installGeneralAdblockUpdate(target) {
           if (rejected) {
             reached += 1;
             rejections[src.name] = { reason: rejected, at: now };
-            // Remember the rejected sizes: the same size next time is accepted.
+            // Remember the rejected sizes and first rejection time so the same
+            // swing is only accepted after REJECT_CONFIRM_COOLDOWN_MS.
             if (meta) {
+              const rejGen = payload.cosmetic ? (payload.cosmetic.generic || []).length : 0;
+              const sameCount = meta.rejectedCount > 0 && Math.abs(total - meta.rejectedCount) / meta.rejectedCount <= CONFIRM_RATIO;
+              const sameGen = meta.rejectedGeneric > 0 && Math.abs(rejGen - meta.rejectedGeneric) / meta.rejectedGeneric <= CONFIRM_RATIO;
+              const rejectedAt = meta.rejectedAt > 0 && (sameCount || sameGen) ? meta.rejectedAt : now;
               lists[src.name] = Object.assign({}, meta, {
-                rejectedCount: parsed.domains.length + parsed.scoped.length,
-                rejectedGeneric: payload.cosmetic ? (payload.cosmetic.generic || []).length : 0,
+                rejectedCount: total,
+                rejectedGeneric: rejGen,
+                rejectedAt,
               });
             }
             throw new Error("rejected, kept the last good copy: " + rejected);
           }
           if (payload.cosmetic) delete payload.cosmetic.stats;
           // Payload first; the validators go into state only once it is stored.
-          await deps.setListData(src.name, payload);
+          await deps.setListData(src.name, forStorage(payload));
           reached += 1;
           fresh[src.name] = payload;
           lists[src.name] = {
@@ -1377,12 +1480,16 @@ function installGeneralAdblockUpdate(target) {
       } catch {
         // fallback() never throws; a broken queue must not hide the error below
       }
+      const reason = String(e && e.message || e);
       try {
-        await deps.setState({ lastErrors: { all: String(e && e.message || e) }, lastRejected: rejections, lastErrorAt: now });
+        // Several lists share mirrors. Store the same distinct host errors
+        // the popup already shows, without changing the caller's full result.
+        const all = [...new Set(reason.split("; "))].join("; ");
+        await deps.setState({ lastErrors: { all }, lastRejected: rejections, lastErrorAt: now });
       } catch {
         // silent
       }
-      return { ok: false, ran: true, reason: String(e && e.message || e) };
+      return { ok: false, ran: true, reason };
     }
     // Security review L-5: the swap and its fallback are one section of the
     // worker's DNR queue, so no other writer (lists switch, Allow, threat
@@ -1470,8 +1577,23 @@ function installGeneralAdblockUpdate(target) {
     }
   }
 
-  // Payloads for the lists named in `lists` (small meta), newest first from
-  // `fresh` (parsed this run), the rest from storage.
+  // The page-only condition repeats thousands of times. In stored scoped
+  // entries a string stands for [host, DOCUMENT_KEY]. Keep every position,
+  // including duplicates, and leave alldoc intact: $all and an explicit
+  // $document react differently to an exception. Live rules always use pairs.
+  function forStorage(payload) {
+    const key = filterOptions()?.DOCUMENT_KEY;
+    if (!key || !payload.scoped.some((e) => e[1] === key)) return payload;
+    return { ...payload, scoped: payload.scoped.map((e) => e[1] === key ? e[0] : e) };
+  }
+
+  function fromStorage(payload) {
+    if (!Array.isArray(payload.scoped) || !payload.scoped.some((e) => typeof e === "string")) return payload;
+    const key = filterOptions()?.DOCUMENT_KEY;
+    if (!key) throw new Error("Cannot restore page rules without DOCUMENT_KEY");
+    return { ...payload, scoped: payload.scoped.map((e) => typeof e === "string" ? [e, key] : e) };
+  }
+
   // Payloads (current parser only) for the lists named in `lists` (small
   // meta), newest first from `fresh` (parsed this run), the rest from storage.
   async function readPayloads(deps, lists, fresh) {
@@ -1481,7 +1603,7 @@ function installGeneralAdblockUpdate(target) {
     const out = {};
     for (const n of names) {
       const p = (fresh && fresh[n]) || stored[n];
-      if (p && Array.isArray(p.domains) && p.parser === PARSER_VERSION) out[n] = p;
+      if (p && Array.isArray(p.domains) && p.parser === PARSER_VERSION) out[n] = fresh && fresh[n] ? p : fromStorage(p);
     }
     return out;
   }
@@ -1697,18 +1819,7 @@ function installGeneralAdblockUpdate(target) {
     }
     const lists = {};
     for (const n of TC.THREAT_LISTS) if (state.lists && state.lists[n]) lists[n] = state.lists[n];
-    const payloads = {};
-    for (const [n, p] of Object.entries(await readPayloadsFull(deps, lists))) payloads[n] = p;
-    return applyThreatRules(deps, payloads, deps.now());
-  }
-
-  async function readPayloadsFull(deps, lists) {
-    const names = Object.keys(lists || {}).filter((n) => lists[n] && lists[n].parser === PARSER_VERSION);
-    if (!names.length) return {};
-    const stored = (await deps.getListData(names)) || {};
-    const out = {};
-    for (const n of names) if (stored[n] && Array.isArray(stored[n].domains) && stored[n].parser === PARSER_VERSION) out[n] = stored[n];
-    return out;
+    return applyThreatRules(deps, await readPayloads(deps, lists), deps.now());
   }
 
   // "Revert lists": forget every refreshed list (payloads, dynamic list and
@@ -1752,12 +1863,13 @@ function installGeneralAdblockUpdate(target) {
     POLICY, REFRESH_ALARM, RETRY_ALARM, RETRY_DELAY_MINUTES, CLOCK_SKEW_MS, ALARM_PERIOD_MINUTES, FETCH_TIMEOUT_MS, MAX_LIST_BYTES, readListText, RETRY_MIN_MS, MIN_INTERVAL_MS, DOMAINS_PER_RULE, MAX_LIST_RULES, listMeta,
     RETIRED_LISTS, dropRetiredLists, dropRetiredCosmetic, PARSER_VERSION, parseEntries, parseEntriesFull, crossListRules, crossScoped, exceptionAllows, mergeScoped, staleParserLists,
     THREAT_RULE_ID_BASE, THREAT_RULE_ID_END, DYNAMIC_RULE_LIMIT, isThreatRule, isOurRule, applyThreatRules,
-    MAX_CHANGE_RATIO, PROTECTED_HITS_MAX, PROTECTED_HITS_SEED_BY_LIST, PROTECTED_HITS_MARGIN, PROTECTED_HITS_SPIKE, protectedHitsCap, MAX_GENERIC_SELECTORS, MAX_PAGE_ROOT_SITE_RULES, checkListChange, checkCosmeticChange, protectedHits, revertLists,
+    MAX_CHANGE_RATIO, REJECT_CONFIRM_COOLDOWN_MS, PROTECTED_HITS_MAX, PROTECTED_HITS_SEED_BY_LIST, PROTECTED_HITS_MARGIN, PROTECTED_HITS_SPIKE, protectedHitsCap, MAX_GENERIC_SELECTORS, MAX_PAGE_ROOT_SITE_RULES, checkListChange, checkCosmeticChange, protectedHits, revertLists,
+    PREPROCESSOR_TRUE, preprocessorValue, activeLines,
     removeThreatRules, rebuildThreatRules,
     LIST_RULE_ID_BASE, KEPT_RULE_ID_BASE, ALLOW_RULE_ID_BASE, SOURCES, LIST_TIER_SOURCES, THREAT_ONLY, LIST_HOSTS,
     isNeverBlock, NEVER_BLOCK_SUFFIXES, NEVER_BLOCK_EXCEPTIONS, parseList, parseExpires, mergeDomains, hostsListSites, isSiteDomain, THIRD_PARTY_SCOPE, buildListRules, keptBundledRules, isPackedUrlRule, keepsWholeDomain,
     popupLandingEntries, POPUP_LANDING_LISTS, POPUP_AGREE_LISTS, MAX_POPUP_LANDING_HOSTS,
-    shouldRun, fastDue, FAST_MIN_MS, OWN_LISTS, listDue, refresh, describeError, LIST_ALLOW_RULE_ID, listAllowRule, applyEnabled, isListUrl,
+    shouldRun, fastDue, FAST_MIN_MS, OWN_LISTS, OWN_MAX_LINES, OWN_MAX_BYTES, listDue, refresh, describeError, LIST_ALLOW_RULE_ID, listAllowRule, applyEnabled, isListUrl,
   });
 }
 

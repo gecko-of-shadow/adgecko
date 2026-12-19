@@ -8,6 +8,7 @@
 import corpus from "./fixtures/dnr-corpus.json" with { type: "json" };
 import owners from "../firefox/rules/script-owners.json" with { type: "json" };
 import services from "../firefox/rules/script-allow.json" with { type: "json" };
+import { USER_CONTENT, cleanGroups } from "../scripts/sync-firefox-owners.mjs";
 import { loadFirefoxBackground, ORIGIN, settle } from "./fixtures/fake-firefox.js";
 
 function assert(c, l) { if (!c) throw new Error(l); }
@@ -47,6 +48,16 @@ Deno.test("firefox scripts: the data files load; the known services are HTTPS ho
   const bad = ["googleusercontent.com", "github.io", "cloudfront.net", "amazonaws.com", "googleapis.com", "google.com", "stripe.com", "paypal.com"];
   for (const e of services.entries) assert(!bad.includes(e.host), "a shared or whole-company host: " + e.host);
   for (const g of owners.groups) for (const d of g) assert(!owners.removed_user_content.includes(d), "user-content host in a group: " + d);
+  for (const g of owners.groups) {
+    for (const d of g) {
+      assert(!USER_CONTENT.some((u) => d === u || d.endsWith("." + u)), "multi-tenant or tracker host in script-owners.json: " + d);
+    }
+  }
+  const forbidden = ["raw.githubusercontent.com", "avatars3.githubusercontent.com", "storage.googleapis.com", "aliyuncs.com", "bcebos.com", "amazonaws.cn", "parastorage.com", "wixstatic.com", "omtrdc.net", "cloudflareinsights.com"];
+  const allOwners = new Set(owners.groups.flat());
+  for (const h of forbidden) assert(!allOwners.has(h), "forbidden host still in script-owners.json: " + h);
+  const cleaned = cleanGroups([["github.com", "raw.githubusercontent.com", "githubassets.com"]]);
+  assert(JSON.stringify(cleaned.groups) === JSON.stringify([["github.com", "githubassets.com"]]) && cleaned.removed.includes("raw.githubusercontent.com"), "cleanGroups drops subdomains of USER_CONTENT: " + JSON.stringify(cleaned));
   assert(w.pageButton && w.api.pageAction, "the address-bar button exists");
 });
 
@@ -314,4 +325,59 @@ Deno.test("firefox scripts: <noscript> is shown only in a document that got the 
   assert((await w.send({ source: "adgecko-fx", type: "scripts-noscript" }, tabPage)).scriptsOff === true, "then yes");
   w.scripts.onTabRemoved(1);
   assert((await w.send({ source: "adgecko-fx", type: "scripts-noscript" }, tabPage)).scriptsOff === false, "a closed tab forgets it");
+});
+
+Deno.test("firefox scripts: balanced mode uses ownerSite for own and same-owner checks while keeping multi-tenant sites isolated", async () => {
+  const savedDesc = Object.getOwnPropertyDescriptor(globalThis, "GeckoPublicSuffix");
+  const base = globalThis.GeckoPublicSuffix;
+  const serviceSet = new Set(base.DATA.servicePlatforms);
+  const ownerDomain = (h) => {
+    const clean = base.normalize(h);
+    const labels = clean.split(".");
+    if (labels.length < 2) return clean;
+    for (let i = 1; i < labels.length; i++) {
+      const rest = labels.slice(i).join(".");
+      if (base.isPublicSuffix(rest) || (base.DATA.platforms.includes(rest) && !serviceSet.has(rest))) {
+        return labels.slice(i - 1).join(".");
+      }
+    }
+    return labels.slice(-2).join(".");
+  };
+  try {
+    globalThis.GeckoPublicSuffix = Object.assign({}, base, { ownerDomain });
+    const w = await load({ v: 1, mode: "balanced" });
+    const pairs = [
+      ["www.reddit.com", "redditstatic.com"],
+      ["www.facebook.com", "static.xx.fbcdn.net"],
+      ["www.instagram.com", "cdninstagram.com"],
+      ["www.amazon.com", "ssl-images-amazon.com"],
+      ["outlook.office.com", "office.net"],
+      ["www.github.com", "githubassets.com"],
+      ["www.x.com", "twimg.com"],
+      ["www.apple.com", "cdn-apple.com"],
+      ["www.dropbox.com", "dropboxstatic.com"],
+      ["en.wikipedia.org", "wikimedia.org"],
+      ["www.gitlab.com", "gitlab-static.net"],
+    ];
+    for (const [docHost, reqHost] of pairs) {
+      const p = `https://${docHost}/`;
+      assert(!blocked(await w.request(script(`https://${reqHost}/app.js`, { originUrl: p, documentUrl: p, tabId: 9 }))), `${docHost} -> ${reqHost} same owner`);
+    }
+    // Same single-service owner subdomain counts as own.
+    const rp = "https://www.reddit.com/";
+    assert(!blocked(await w.request(script("https://old.reddit.com/app.js", { originUrl: rp, documentUrl: rp, tabId: 9 }))), "www.reddit.com -> old.reddit.com own");
+    // Multi-tenant hosts stay isolated.
+    const gp = "https://a.github.io/";
+    assert(blocked(await w.request(script("https://b.github.io/app.js", { originUrl: gp, documentUrl: gp, tabId: 9 }))), "a.github.io -> b.github.io stays blocked");
+  } finally {
+    if (savedDesc) Object.defineProperty(globalThis, "GeckoPublicSuffix", savedDesc);
+    else delete globalThis.GeckoPublicSuffix;
+  }
+});
+
+Deno.test("firefox scripts: top-level blob:http(s) doc/worker does not bypass balanced or strict script control", async () => {
+  const w = await load({ v: 1, mode: "balanced" });
+  const blobDoc = "blob:https://news.example/550e8400-e29b-41d4-a716-446655440000";
+  assert(blocked(await w.request({ url: "https://cdn.unknown-widgets.example/w.js", type: "script", originUrl: blobDoc, documentUrl: blobDoc, frameAncestors: [] })), "third-party script blocked from blob:https");
+  assert(!blocked(await w.request({ url: "https://static.news.example/app.js", type: "script", originUrl: blobDoc, documentUrl: blobDoc, frameAncestors: [] })), "own script allowed from blob:https");
 });

@@ -111,6 +111,7 @@ Deno.test("#0: adobedtm.com, anyclip and viously are not blocked from other site
   assert(req("https://assets.adobedtm.com/launch-abc.min.js", "script", "americanexpress.com") === "none", "Adobe Launch blocked on americanexpress.com");
   assert(req("https://assets.adobedtm.com/x.js", "script", "news.test") === "none", "adobedtm subdomain filter kept");
   assert(req("https://player.anyclip.com/player.js", "script", "zerotackle.com") === "none", "anyclip blocked on zerotackle.com");
+  assert(req("https://player.anyclip.com/player.js", "script", "other.test") === "block", "anyclip dropped on unrelated other.test");
   assert(req("https://viously.com/a.js", "script", "clubic.com") === "none", "viously blocked on clubic.com");
   assert(req("https://other.example/a.js", "script", "news.test") === "block", "control $domain= rule missing");
   assert(req("https://typed.limited.example/a.js", "script", "site.test") === "block", "a typed (no $domain=) filter is not touched");

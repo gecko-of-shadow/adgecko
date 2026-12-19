@@ -413,12 +413,15 @@
     }
 
     self.fetch = function (input) {
-      if (typeof input === "string") {
-        const rendition = known.get(input);
+      const href = typeof input === "string"
+        ? input
+        : (input && typeof input.url === "string" ? input.url : (input && typeof input.href === "string" ? input.href : ""));
+      if (href) {
+        const rendition = known.get(href);
         if (rendition !== undefined) return media(rendition, arguments);
-        if (input.includes("/channel/hls/")) {
+        if (href.includes("/channel/hls/")) {
           let url = null;
-          try { url = new URL(input); } catch { /* not an address */ }
+          try { url = new URL(href); } catch { /* not an address */ }
           if (url && url.hostname === HOST) return master(url, arguments);
         }
       }
@@ -591,9 +594,10 @@
   const withPool = (url) => {
     const { apply } = own;
     try {
-      if (typeof url !== "string" || !apply(own.startsWith, url, ["blob:"])) return null;
+      const href = typeof url === "string" ? url : (url && typeof url.href === "string" ? url.href : "");
+      if (!href || !apply(own.startsWith, href, ["blob:"])) return null;
       const request = new own.XHR();
-      apply(own.open, request, ["GET", url, false]);
+      apply(own.open, request, ["GET", href, false]);
       apply(own.mime, request, ["text/javascript"]);
       apply(own.send, request, []);
       const text = apply(own.text, request, []);

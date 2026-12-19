@@ -49,7 +49,7 @@ Deno.test("the URL rules in the packed file match dnr-merge-meta.json and meta.j
   assert(n("allow") === mergeMeta.url_allow_rules && n("allow") === meta.url_rules.allow, "URL allow rules");
   assert(n("block") + n("allow") === urlRules.length, "a URL rule is a block or an allow rule");
   for (const r of urlRules) {
-    assert(r.priority === 1, "URL rule " + r.id + " has the list priority");
+    assert(r.priority === 1 || (r.priority === 2 && r.action.type === "block"), "URL rule " + r.id + " has a list priority");
     assert(!("requestDomains" in r.condition) && !("regexFilter" in r.condition), "URL rule " + r.id + " has a field of the domain rules");
     assert(typeof r.condition.urlFilter === "string" || (r.condition.initiatorDomains || []).length > 0, "URL rule " + r.id + " has no urlFilter and no page scope");
   }

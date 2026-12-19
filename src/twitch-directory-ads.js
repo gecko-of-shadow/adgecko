@@ -115,7 +115,7 @@ function installTwitchDirectoryAds(target) {
     for (const src of fileSources(video)) {
       const url = parseUrl(src, base);
       if (!url) continue;
-      const host = url.hostname.toLowerCase();
+      const host = proxiedHost(url) || url.hostname.toLowerCase();
       if (!F.isStreamHost(host)) return host;
     }
     return "";
@@ -217,7 +217,7 @@ function installTwitchDirectoryAds(target) {
   // above still hides the banner slot everywhere.
   function isDirectoryPage(pathname) {
     const p = String(pathname || "/");
-    return p === "/" || p === "/directory" || p.startsWith("/directory/");
+    return p === "/" || p === "/directory" || p.startsWith("/directory/") || p === "/search" || p.startsWith("/search/");
   }
 
   // Mutation-driven sweep, at most once per SWEEP_MS, only on directory

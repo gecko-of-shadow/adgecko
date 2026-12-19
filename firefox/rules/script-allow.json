@@ -1,6 +1,6 @@
 {
  "_about": "Known services for the script control of the Firefox build (firefox/src/scripts.js). Kept by hand. An entry allows scripts and frames from the host (and its subdomains with subdomains: true), over HTTPS only, under one of its paths when it has paths, on every site, in the modes it names. Strict mode keeps only captcha, payment and sign-in. Rules for a new entry: docs/firefox.md section 9. Never add a host where anyone can put a file, or a whole company domain.",
- "checked": "2026-12-08",
+ "checked": "2026-12-18",
  "entries": [
   {
    "host": "challenges.cloudflare.com",
@@ -82,6 +82,160 @@
   },
   {
    "host": "hooks.stripe.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "checkout.stripe.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "checkoutshopper-live.adyen.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ],
+   "paths": [
+    "/checkoutshopper/"
+   ]
+  },
+  {
+   "host": "js.klarna.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ],
+   "paths": [
+    "/web-sdk/"
+   ]
+  },
+  {
+   "host": "x.klarnacdn.net",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ],
+   "paths": [
+    "/kp/"
+   ]
+  },
+  {
+   "host": "cdn1.affirm.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ],
+   "paths": [
+    "/js/"
+   ]
+  },
+  {
+   "host": "js.afterpay.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ],
+   "note": "legacy Afterpay script; migration guide still references older sites"
+  },
+  {
+   "host": "portal.afterpay.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ],
+   "note": "Afterpay checkout script and portal"
+  },
+  {
+   "host": "cdn.checkout.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ],
+   "paths": [
+    "/js/"
+   ]
+  },
+  {
+   "host": "payments.worldpay.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "js.authorize.net",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "centinelapi.cardinalcommerce.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "songbird.cardinalcommerce.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ],
+   "note": "legacy Cardinal 3DS script; Verifone notes migration to cardinaltrusted.com"
+  },
+  {
+   "host": "secure.checkout.visa.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "flex.cybersource.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "static-na.payments-amazon.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "static-eu.payments-amazon.com",
+   "group": "payment",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "pay.shopify.com",
    "group": "payment",
    "modes": [
     "balanced",
@@ -208,6 +362,57 @@
    ]
   },
   {
+   "host": "login.microsoft.com",
+   "group": "sign-in",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "login.live.com",
+   "group": "sign-in",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "logincdn.msauth.net",
+   "group": "sign-in",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "auth.gfx.ms",
+   "group": "sign-in",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
+   "host": "cdn.auth0.com",
+   "group": "sign-in",
+   "modes": [
+    "balanced",
+    "strict"
+   ],
+   "paths": [
+    "/js/"
+   ]
+  },
+  {
+   "host": "secure.login.gov",
+   "group": "sign-in",
+   "modes": [
+    "balanced",
+    "strict"
+   ]
+  },
+  {
    "host": "www.youtube.com",
    "group": "video",
    "modes": [
@@ -317,6 +522,14 @@
     "balanced"
    ],
    "note": "anyone can publish here: never in strict mode"
+  },
+  {
+   "host": "ajax.aspnetcdn.com",
+   "group": "library",
+   "modes": [
+    "balanced"
+   ],
+   "note": "legacy Microsoft Ajax CDN; Microsoft plans future decommissioning"
   }
  ]
 }

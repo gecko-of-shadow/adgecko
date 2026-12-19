@@ -25,25 +25,37 @@
   } catch {
     return;
   }
+  const RUNNABLE_SEL = "script, object, embed, base, iframe[srcdoc], frame, frameset";
+  const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|gif|webp|avif|bmp|ico);/;
+  const MAX_TEMPLATE_DEPTH = 32;
+  function sanitizeRoot(container, depth = 0) {
+    // A redirect for no-script visitors: taken out before the content is
+    // moved in (a <meta http-equiv="refresh"> works wherever it is put).
+    for (const m of Array.from(container.querySelectorAll("meta[http-equiv]"))) {
+      if (/^\s*refresh\s*$/i.test(m.getAttribute("http-equiv") || "")) m.remove();
+    }
+    // Nothing that could run: script elements and the like, event
+    // attributes, javascript: addresses, frames with their own text.
+    for (const x of Array.from(container.querySelectorAll(RUNNABLE_SEL))) x.remove();
+    for (const x of Array.from(container.querySelectorAll("*"))) {
+      const tag = String(x.tagName || x.nodeName || "").toLowerCase();
+      for (const a of Array.from(x.attributes)) {
+        const name = a.name.toLowerCase();
+        const value = String(a.value || "").replace(/[\u0000-\u0020]/g, "").toLowerCase();
+        const safeDataImg = tag === "img" && name === "src" && SAFE_DATA_IMAGE_RE.test(value);
+        if (name.startsWith("on") || name === "srcdoc" || (/^(?:javascript|vbscript|data):/.test(value) && !safeDataImg)) x.removeAttribute(a.name);
+      }
+      if (tag === "template" && x.content && typeof x.content.querySelectorAll === "function") {
+        if (depth >= MAX_TEMPLATE_DEPTH) x.remove();
+        else sanitizeRoot(x.content, depth + 1);
+      }
+    }
+  }
   Promise.resolve(answer).then((res) => {
     if (!res || res.scriptsOff !== true) return;
     for (const el of Array.from(document.body.querySelectorAll("noscript"))) {
       const doc = new DOMParser().parseFromString("<!DOCTYPE html><body>" + el.textContent, "text/html");
-      // A redirect for no-script visitors: taken out before the content is
-      // moved in (a <meta http-equiv="refresh"> works wherever it is put).
-      for (const m of Array.from(doc.querySelectorAll("meta[http-equiv]"))) {
-        if (/^\s*refresh\s*$/i.test(m.getAttribute("http-equiv") || "")) m.remove();
-      }
-      // Nothing that could run: script elements and the like, event
-      // attributes, javascript: addresses, frames with their own text.
-      for (const x of Array.from(doc.querySelectorAll("script, object, embed, base, iframe[srcdoc], frame, frameset"))) x.remove();
-      for (const x of Array.from(doc.body.querySelectorAll("*"))) {
-        for (const a of Array.from(x.attributes)) {
-          const name = a.name.toLowerCase();
-          const value = String(a.value || "").replace(/[\u0000-\u0020]/g, "").toLowerCase();
-          if (name.startsWith("on") || name === "srcdoc" || (/^(?:javascript|vbscript|data):/.test(value) && !(name === "src" && /^data:image\//.test(value)))) x.removeAttribute(a.name);
-        }
-      }
+      sanitizeRoot(doc.body, 0);
       const box = document.createElement("span");
       box.setAttribute("data-adgecko-noscript", "");
       for (const n of Array.from(doc.body.childNodes)) box.appendChild(document.importNode(n, true));

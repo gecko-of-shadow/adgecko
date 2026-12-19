@@ -4,6 +4,31 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
+## Unreleased
+
+Clean-slate audit hardening (Phases 2 and 3) on `feat/clean-slate-review`, without modifying frozen files (`src/vendor/vaft.user.js`, `src/kick.js`, `scripts/frozen-pins.json`, `scripts/release-gate.sh`) or committing a full upstream list repack.
+
+Checked: the Deno suite, the release gate (repo and `--zip`), the privacy check (`origin/main..HEAD` and `--all`), local unbranded Chromium 159.0.8154.6 (`scripts/chrome-smoke.mjs` 7 of 7; `scripts/dnr-probe.mjs` 243 cases, 228 asserted, 0 failed in both packed and live modes), and local Mozilla Firefox 162.0.1 (`scripts/build-firefox.mjs` + `scripts/firefox-smoke.mjs --idle --popups`: 46 of 46 checks passed). UNVERIFIED: the owner's signed-in Chrome and Firefox profiles and live YouTube/Twitch/Kick playback as an installed build.
+
+### Fixed (Chrome and Firefox)
+
+- **Filter lists:** `$domain=`/`$from=` exceptions now limit only overlapping initiators instead of dropping matching block rules globally (`exceptionLimit`, `compactLimits`, and `applyLimit` in `src/general/filter-options.js`, `src/general/update.js`, and `scripts/pack-filter-lists.py`), and `$badfilter` withdrawals and cosmetic-only (`$generichide`, `$elemhide`, `$specifichide`) exceptions no longer emit network `limit` entries.
+- **Filter lists:** `$important` URL block rules now emit `priority: 2` so they beat `@@` exception rules (`scripts/lib/url-rules.mjs`, `scripts/merge-dnr-rules.py`), `isPackedUrlRule` in `src/general/update.js` recognizes priority-2 packed URL blocks so dynamic refreshes do not duplicate them, and URL-only `$badfilter` withdrawals (`extract_url_cancels` and `extra_texts` in `scripts/pack-filter-lists.py`) now feed back into whole-domain, scoped, and popup-landing blocks.
+- **Packer:** deduplicated repeated `never_block_suffixes` exclusions, third-party-covered and disjoint-initiator scoped entries, duplicate `requestDomains`, and single-domain `initiatorDomains` block rules already covered by exact `||host^` URL blocks (`scripts/pack-filter-lists.py`, `scripts/pack-url-rules.mjs`, `scripts/lib/url-rules.mjs`, `scripts/merge-dnr-rules.py`). Also fixed Windows drive-letter path-to-`file://` URL conversion in `scripts/pack-url-rules.mjs`.
+- **PSL:** refreshed `src/threat/psl.js` and `POPUP-PSL` in `src/guards/popups.js` from Public Suffix List `2026-12-17` (`d55ac0cf`), adding 7 multi-tenant cloud parents, `ownerDomain()`, and `com.be` so `amazon.com.be` resolves to `amazon.com.be` instead of `com.be`.
+- **Guards:** hardened ClickFix normalization, command patterns, and visibility checks in `src/guards/clipboard.js`; fixed popup guard TOCTOU and trailing-dot handling in `src/guards/popups.js`; capped `flags.js` ports; tightened octal IPv4 checks and dormant feed key-rotation/signature/date validation (`src/feed/client.js`, `src/feed/schema.js`).
+- **Worker and cosmetic:** enforced `adgecko_own` runtime invariants (`minDomains: 0`), 6 h confirmation cooldowns, `res.url` origin checks, `!#if` directives, per-initiator `$badfilter`, cosmetic/wall-remover edge cases (`src/cosmetic.js`, `src/general/cosmetic-parse.js`), and Twitch URL/`Request`/proxied-host handling (`src/twitch-directory-ads.js`, `src/twitch-vendor-prelude.js`).
+- **Essential hosts:** added 16 verified essential hosts to `src/rules/never-block-captcha.json` and regenerated `src/general/never-block-captcha.js`; synced uAssets YouTube pin (`src/vendor/ubo-youtube*`, `firefox/rules/youtube-responses.json`) with no functional drift.
+
+### Fixed (Firefox only)
+
+- **Engine and platform:** fixed ruleset toggle race, userinfo URL bypass, `blob:` origins, `wideReason` checks, `<noscript>` `data:` URL and `<template>` handling, `sender.id` verification, and balanced-mode `ownerSite` matching (`firefox/src/engine.js`, `platform.js`, `noscript.js`, `popups.js`, `scripts.js`).
+- **Script control:** expanded `USER_CONTENT` and added subdomain matching in `scripts/sync-firefox-owners.mjs`, regenerating `firefox/rules/script-owners.json` (475 groups, 6,494 domains, 37 multi-tenant cloud/storage/tracker hosts removed); added 24 verified entries to `firefox/rules/script-allow.json`.
+
+### Held (Owner decisions)
+
+- Full upstream list repack into `src/rules/`, `peter_lowe` retention, `easyprivacy: "all"`, `$removeparam` (`queryTransform.removeParams`, proved in Chromium 159 to require `<all_urls>` `host_permissions` plus a gate edit), `popups.js` startup/blank tightening, frozen-file changes, and `gorhill/uBlock` `1.75.0` -> `1.77.4` bump remain held (`TODO.md`, section 2, decisions 49 to 54).
+
 ## 0.3.30 (2026-12-14)
 
 The owner's report of 2026-12-14 (three screen recordings and a screenshot, Chrome with 0.3.29): banner ads, ads inside embedded videos and pop-under tabs still showed on an adult forum, on its video host and on a file host. One cause for all of them: the sites load ClickAdu's ad code. The lists block ClickAdu's own hosts (`adv.clickadu.io`, `clickadu.tech`), and the ad code then loads everything (scripts, ad frames, the pop-under redirect) from a backup host that no list named on that day.

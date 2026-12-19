@@ -385,40 +385,155 @@
   // (final review #0: `||adobedtm.com^$third-party,domain=...` vs
   // `@@||adobedtm.com/launch-$script`). Same regexes in the packer.
   const EXCEPTION_HOST_RE = /^\|\|([a-z0-9][a-z0-9.-]*[a-z0-9])(?=[\^\/$*:?|]|$)/i;
+  const LIMIT_OPTIONS_RE = /^~?[a-z0-9_-]+(?:=[^,]*)?(?:,\s*~?[a-z0-9_-]+(?:=[^,]*)?)*$/i;
+  const COSMETIC_EXCEPTION_OPTS = new Set(["elemhide", "ehide", "generichide", "ghide", "specifichide", "shide"]);
   function exceptionHost(rest) {
     const m = EXCEPTION_HOST_RE.exec(String(rest || "").trim());
     if (!m) return null;
     return cleanHost(m[1]);
   }
 
-  // Exception hosts -> the set of hosts a $domain= filter may not name: each
-  // exception host and every parent of it (an exception on b.a.com limits a
-  // filter for a.com; `||a.com/x` also matches b.a.com, so an exception on
-  // a.com limits a filter for b.a.com: limitsScoped checks both directions).
-  function limitIndex(hosts) {
-    const self = new Set();
-    const parents = new Set();
-    for (const h0 of hosts || []) {
-      const h = String(h0);
-      self.add(h);
-      const labels = h.split(".");
-      for (let i = 1; i < labels.length - 1; i++) parents.add(labels.slice(i).join("."));
+  // Exception line (text after "@@") -> limit entry ("host" for global limit,
+  // "host\nsite1,site2" when positive $domain=/$from= scopes the exception to
+  // specific initiator sites), or null when the line grants no network
+  // exception ($badfilter withdrawals, cosmetic-only $generichide/$elemhide).
+  function exceptionLimit(rest) {
+    const text = String(rest || "").trim();
+    const h = exceptionHost(text);
+    if (!h || !h.includes(".")) return null;
+    const at = text.lastIndexOf("$");
+    const tail = at >= 0 ? text.slice(at + 1) : "";
+    if (!tail || !LIMIT_OPTIONS_RE.test(tail)) return h;
+    const parts = tail.split(",").map((p) => p.trim().toLowerCase()).filter(Boolean);
+    for (const p of parts) if (TABLE.cancel.includes(p)) return null;
+    const meaningful = parts.filter((p) => !TABLE.ignore.includes(p));
+    if (meaningful.length && meaningful.every((p) => COSMETIC_EXCEPTION_OPTS.has(p))) return null;
+    let hasInitiator = false;
+    let hadPositive = false;
+    let unbounded = false;
+    const sites = new Set();
+    for (const p of parts) {
+      const eq = p.indexOf("=");
+      if (eq <= 0) continue;
+      const name = p.slice(0, eq);
+      if (!TABLE.initiator.includes(name)) continue;
+      hasInitiator = true;
+      for (const v0 of p.slice(eq + 1).split("|")) {
+        const v = v0.trim();
+        if (!v || v.startsWith("~")) continue;
+        hadPositive = true;
+        const ch = cleanHost(v);
+        if (!ch) unbounded = true;
+        else sites.add(ch);
+      }
     }
-    return { self, parents };
+    if (!hasInitiator) return h;
+    if (!hadPositive || unbounded || !sites.size) return h;
+    return h + "\n" + Array.from(sites).sort().join(",");
   }
 
-  // true when scoped entry (domain, key) is a $domain= filter (i= or n=
-  // part) whose host has a path / option exception in `index` (limitIndex):
-  // the exception names the host, a subdomain of it, or a parent of it.
-  function limitsScoped(index, domain, key) {
-    if (!index || !key || !(index.self.size)) return false;
+  // Merge same-host site-scoped limit entries into one sorted "host\ns1,s2"
+  // string and drop any site-scoped entry already covered by a global bare
+  // "host" (or parent) limit entry in the same list.
+  function compactLimits(entries) {
+    const globals = new Set();
+    const byHost = new Map();
+    for (const raw of entries || []) {
+      const text = String(raw);
+      const nl = text.indexOf("\n");
+      const h = nl < 0 ? text : text.slice(0, nl);
+      const sitesStr = nl < 0 ? "" : text.slice(nl + 1);
+      if (!sitesStr) {
+        globals.add(h);
+      } else {
+        let set = byHost.get(h);
+        if (!set) { set = new Set(); byHost.set(h, set); }
+        for (const s of sitesStr.split(",")) if (s) set.add(s);
+      }
+    }
+    const out = Array.from(globals);
+    for (const [h, sites] of byHost.entries()) {
+      const labels = h.split(".");
+      let covered = globals.has(h);
+      for (let i = 1; !covered && i < labels.length - 1; i++) {
+        if (globals.has(labels.slice(i).join("."))) covered = true;
+      }
+      if (!covered && sites.size) out.push(h + "\n" + Array.from(sites).sort().join(","));
+    }
+    return out.sort();
+  }
+
+  // Exception limit entries -> index for applyLimit() / limitsScoped():
+  // bare "host" entries drop every $domain= rule on host, its subdomains or
+  // its parents; "host\nsite1,site2" entries strip only initiators overlapping
+  // those sites (dropping the rule only when no initiator remains).
+  function limitIndex(entries) {
+    const self = new Set();
+    const parents = new Set();
+    const bySite = new Map();
+    const bySiteParents = new Map();
+    const addSites = (map, key, sites) => {
+      let set = map.get(key);
+      if (!set) { set = new Set(); map.set(key, set); }
+      for (const s of sites) set.add(s);
+    };
+    for (const raw of entries || []) {
+      const text = String(raw);
+      const nl = text.indexOf("\n");
+      const h = nl < 0 ? text : text.slice(0, nl);
+      const sitesStr = nl < 0 ? "" : text.slice(nl + 1);
+      const labels = h.split(".");
+      if (!sitesStr) {
+        self.add(h);
+        for (let i = 1; i < labels.length - 1; i++) parents.add(labels.slice(i).join("."));
+      } else {
+        const sites = sitesStr.split(",").filter(Boolean);
+        if (!sites.length) continue;
+        addSites(bySite, h, sites);
+        for (let i = 1; i < labels.length - 1; i++) addSites(bySiteParents, labels.slice(i).join("."), sites);
+      }
+    }
+    return { self, parents, bySite, bySiteParents };
+  }
+
+  // Apply limitIndex to scoped entry (domain, key): returns the narrowed key,
+  // or null when the entire $domain= rule must be dropped.
+  function applyLimit(index, domain, key) {
+    if (!index || !key) return key;
+    const hasGlobal = !!(index.self && index.self.size);
+    const hasScoped = !!(index.bySite && index.bySite.size);
+    if (!hasGlobal && !hasScoped) return key;
     const parts = parseKey(key);
-    if (!parts.i && !parts.n) return false;
+    if (!parts.i && !parts.n) return key;
     const d = String(domain);
-    if (index.self.has(d) || index.parents.has(d)) return true;
     const labels = d.split(".");
-    for (let i = 1; i < labels.length - 1; i++) if (index.self.has(labels.slice(i).join("."))) return true;
-    return false;
+    if (hasGlobal) {
+      if (index.self.has(d) || index.parents.has(d)) return null;
+      for (let i = 1; i < labels.length - 1; i++) if (index.self.has(labels.slice(i).join("."))) return null;
+    }
+    if (!hasScoped) return key;
+    const matched = new Set();
+    const collect = (set) => { if (set) for (const s of set) matched.add(s); };
+    collect(index.bySite.get(d));
+    if (index.bySiteParents) collect(index.bySiteParents.get(d));
+    for (let i = 1; i < labels.length - 1; i++) collect(index.bySite.get(labels.slice(i).join(".")));
+    if (!matched.size) return key;
+    if (!parts.i) return null;
+    const have = parts.i.split(",");
+    const kept = have.filter((init) => {
+      for (const s of matched) {
+        if (init === s || init.endsWith("." + s) || s.endsWith("." + init)) return false;
+      }
+      return true;
+    });
+    if (kept.length === have.length) return key;
+    if (!kept.length) return null;
+    return buildKey(Object.assign({}, parts, { i: kept.join(",") }));
+  }
+
+  // true when scoped entry (domain, key) is completely dropped by `index`.
+  function limitsScoped(index, domain, key) {
+    return applyLimit(index, domain, key) === null;
   }
 
   // Per-initiator $badfilter (final review #1). A badfilter key with an i=
@@ -456,5 +571,5 @@
   // loadBundled(). Tests may set this field to stand in for that file.
   const PACKED_CROSS = null;
 
-  root.GeneralFilterOptions = { TABLE, NAV_EXEMPT, DOMAIN_RE, DOCUMENT_KEY, PACKED_CROSS, EXCEPTION_HOST_RE, allAddsDocument, cleanHost, buildKey, parseKey, convertOptions, keyToCondition, conditionKey, convertLine, isPopupOnly, isNavExempt, isNavProtected, scopeForMerge, exceptionHost, limitIndex, limitsScoped, initiatorSplit, removeInitiators };
+  root.GeneralFilterOptions = { TABLE, NAV_EXEMPT, DOMAIN_RE, DOCUMENT_KEY, PACKED_CROSS, EXCEPTION_HOST_RE, allAddsDocument, cleanHost, buildKey, parseKey, convertOptions, keyToCondition, conditionKey, convertLine, isPopupOnly, isNavExempt, isNavProtected, scopeForMerge, exceptionHost, exceptionLimit, compactLimits, limitIndex, applyLimit, limitsScoped, initiatorSplit, removeInitiators };
 })(typeof self !== "undefined" ? self : globalThis);

@@ -153,7 +153,7 @@ Deno.test("parser: a `$popup,badfilter` line and the hosts of pop-up, page and o
   assert(JSON.stringify(p.popupAllow) === '["e.example","f.example","g.example","h.example"]', "popupAllow " + JSON.stringify(p.popupAllow));
   const short = U.parseEntries("||a.example^$popup\n||b.example^$popup,badfilter\n@@||e.example^$popup");
   assert(!("popupCancel" in short) && !("popupAllow" in short) && JSON.stringify(short.popup) === '["a.example"]', "parseEntries keeps its shape");
-  assert(U.PARSER_VERSION === 7, "the stored payload changed: parser version " + U.PARSER_VERSION);
+  assert(U.PARSER_VERSION === 8, "the stored payload changed: parser version " + U.PARSER_VERSION);
 });
 
 Deno.test("only a pop-up host that a browser list blocks whole, with no exception, gets a page block", () => {

@@ -332,3 +332,16 @@ Deno.test("firefox popups: the allowed destinations are those of the page guard"
   assert(JSON.stringify(w.popups.ALLOWED_DESTINATIONS) === JSON.stringify(guard.ALLOWED_DESTINATIONS), "firefox/src/popups.js has another list than src/guards/popups.js");
   assert(!/https?:\/\/(?!\*)[a-z0-9.-]+\.[a-z]{2,}/i.test(popupsSource.replace(/\/\/.*$/gm, "")), "no web address in code");
 });
+
+Deno.test("firefox popups: a pop-up opened from a blob:http(s) document keeps its pending entry and is closed", async () => {
+  const blobPage = "blob:https://news.example/550e8400-e29b-41d4-a716-446655440000";
+  const w = await world({ pageUrl: blobPage });
+  const listed = await popup(w, "https://landing.example/win", { originUrl: blobPage });
+  assert(blocked(listed.answer) && closed(w, listed), "listed pop-up from blob:https is closed");
+  await gesture(w, "plain", [], { url: blobPage, tabUrl: blobPage });
+  const under = await popup(w, "https://casino.example/welcome", { originUrl: blobPage });
+  assert(blocked(under.answer) && closed(w, under), "popunder from blob:https is closed");
+  // Non-http(s) blob:null origin still drops the pending entry.
+  const blank = await popup(w, "https://landing.example/win", { originUrl: "blob:null/abc" });
+  assert(blocked(blank.answer) && !closed(w, blank), "blob:null origin is not tracked as a web opener");
+});

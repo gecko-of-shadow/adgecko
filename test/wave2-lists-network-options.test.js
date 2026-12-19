@@ -56,9 +56,11 @@ const req = (rules, url, type, initiator, method) =>
 
 // Parser version 5 since 0.3.6 (WP-14: $generichide / $elemhide page exceptions).
 // 7 since 0.3.15 (the pop-up data of a list: popupCancel, popupAllow).
-Deno.test("table version 2 and parser version 7 (stored copies parsed by the old table are refetched)", () => {
+// 8 stores page-only scopes as hosts and keeps site-specific limits.
+Deno.test("table version 2 and parser version 8 (stored copies parsed by the old table are refetched)", () => {
   assert(FO.TABLE.version === 2, "table version " + FO.TABLE.version);
-  assert(U.PARSER_VERSION === 7, "parser version " + U.PARSER_VERSION);
+  assert(U.PARSER_VERSION === 8, "parser version " + U.PARSER_VERSION);
+  assert(U.staleParserLists({ lists: { old: { parser: 7 }, current: { parser: 8 } } }).join() === "old", "refetch the prior format only");
 });
 
 Deno.test("$domain=: blocks only from the listed sites, never from excluded subsites, never a navigation", () => {

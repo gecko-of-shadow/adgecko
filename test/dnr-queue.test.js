@@ -51,7 +51,8 @@ function bodyFor(url) {
   const hosts = src && THREAT_BODY[src.name];
   if (hosts) return "! Expires: 4 days\n" + hosts.map((h) => "||" + h + "^").join("\n");
   const tag = new URL(url).pathname.replace(/[^a-z0-9]/gi, "").slice(-12);
-  return "! Expires: 4 days\n" + Array.from({ length: 30000 }, (_, i) => `||${tag}${i}.example.com^`).join("\n");
+  const n = src && src.own ? 2000 : 30000;
+  return "! Expires: 4 days\n" + Array.from({ length: n }, (_, i) => `||${tag}${i}.example.com^`).join("\n");
 }
 const listResponse = (url) => new Response(bodyFor(url), { headers: { ETag: '"e"' } });
 

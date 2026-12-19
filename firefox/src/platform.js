@@ -74,12 +74,22 @@ function installGeckoFxPlatform(root, api) {
     const P = root.GeckoPublicSuffix;
     return P && P.registrableDomain ? P.registrableDomain(host) : String(host || "").split(".").slice(-2).join(".");
   };
+  const ownerSite = (host) => {
+    const P = root.GeckoPublicSuffix;
+    return P && typeof P.ownerDomain === "function" ? P.ownerDomain(host) : site(host);
+  };
+  const originHost = (url) => {
+    if (typeof url !== "string") return "";
+    const inner = /^blob:(https?:\/\/.+)/i.exec(url);
+    return E.hostOf(inner ? inner[1] : url);
+  };
   const engine = E.createEngine({ site });
   let rulesets = []; // [{ id, path, enabled }] from RULESETS_FILE
   let rulesetState = {}; // overrides of "enabled"
   const dynamic = new Map(); // id -> rule
   const session = new Map();
   const deciders = []; // fn(details, { listBlocked }) -> { cancel: true } | undefined | Promise of one
+  const ownId = api && api.runtime && typeof api.runtime.id === "string" ? api.runtime.id : "";
   const ownOrigin = (() => {
     try { return new URL(api.runtime.getURL("/")).origin; } catch { return ""; }
   })();
@@ -325,7 +335,8 @@ function installGeckoFxPlatform(root, api) {
     });
     return response;
   }
-  const rulesetOn = (r) => (Object.prototype.hasOwnProperty.call(rulesetState, r.id) ? rulesetState[r.id] === true : r.enabled !== false);
+  const rulesetOnIn = (map, r) => (Object.prototype.hasOwnProperty.call(map, r.id) ? map[r.id] === true : r.enabled !== false);
+  const rulesetOn = (r) => rulesetOnIn(rulesetState, r);
 
   async function load() {
     const t0 = Date.now();
@@ -427,12 +438,12 @@ function installGeckoFxPlatform(root, api) {
         const next = Object.assign({}, rulesetState);
         for (const id of Array.isArray(o.disableRulesetIds) ? o.disableRulesetIds : []) if (known(id)) next[id] = false;
         for (const id of Array.isArray(o.enableRulesetIds) ? o.enableRulesetIds : []) if (known(id)) next[id] = true;
-        rulesetState = next;
         for (const r of rulesets) {
-          const on = rulesetOn(r);
+          const on = rulesetOnIn(next, r);
           if (on && !engine.has("static:" + r.id)) await loadStatic(r.id).catch((e) => noteError("ruleset " + r.id, e));
           else if (!on && engine.has("static:" + r.id)) engine.setRules("static:" + r.id, null);
         }
+        rulesetState = next;
         await storageSet(api.storage.local, { [KEY_RULESETS]: next }).catch((e) => noteError("ruleset state store", e));
       }), cb);
     },
@@ -470,18 +481,18 @@ function installGeckoFxPlatform(root, api) {
     if (isExtensionUrl(details.originUrl) || isExtensionUrl(details.documentUrl)) return {};
     if (ownOrigin && typeof details.originUrl === "string" && details.originUrl.startsWith(ownOrigin)) return {};
     const type = E.resourceType(details.type);
-    let initiator = E.hostOf(details.originUrl);
+    let initiator = originHost(details.originUrl);
     if (type === "main_frame") {
       // A typed address or a bookmark has no initiator.
     } else {
-      if (!initiator) initiator = E.hostOf(details.documentUrl);
-      // A frame with no address of its own (about:srcdoc, data:, blob:, also
+      if (!initiator) initiator = originHost(details.documentUrl);
+      // A frame with no address of its own (about:srcdoc, data:, blob:null/, also
       // in a sandbox): the nearest document above it that has one. Until
       // 0.3.28 such a request passed the lists and the script control.
       // UNVERIFIED in Firefox: what originUrl and documentUrl hold there.
       if (!initiator) {
         const up = Array.isArray(details.frameAncestors) ? details.frameAncestors : [];
-        for (let i = 0; !initiator && i < up.length; i++) initiator = E.hostOf(up[i] && up[i].url);
+        for (let i = 0; !initiator && i < up.length; i++) initiator = originHost(up[i] && up[i].url);
       }
       // A request that no web page sent (the browser itself): not ours to block.
       if (!initiator) return {};
@@ -625,7 +636,7 @@ function installGeckoFxPlatform(root, api) {
     // "access" looks at the permission again first (the permission panel).
     api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (!msg || msg.source !== "adgecko-fx" || (msg.type !== "status" && msg.type !== "access" && msg.type !== "cos")) return undefined;
-      if (sender && sender.id && api.runtime.id && sender.id !== api.runtime.id) return undefined;
+      if (!ownId || !sender || !sender.id || sender.id !== ownId) return undefined;
       if (msg.type === "cos") {
         // A content script (src/cosmetic.js) reads the hide rules of its page.
         const keys = Array.isArray(msg.keys) ? msg.keys.filter(isCosKey).slice(0, COS_READ_MAX) : [];
@@ -638,7 +649,7 @@ function installGeckoFxPlatform(root, api) {
     });
   }
 
-  return { start, facade, listStore, cosStore, timing, bigStore: { get: kvGet, set: kvSet, remove: kvRemove, has: kvHas }, moved, decide, addDecider, partsFetch, onBeforeRequest, frameChain, status, checkAccess, rulesetEnabled, site, ready, engine, KEYS: { KEY_DYNAMIC, KEY_RULESETS, KEY_SESSION }, RULESETS_FILE };
+  return { start, facade, listStore, cosStore, timing, bigStore: { get: kvGet, set: kvSet, remove: kvRemove, has: kvHas }, moved, decide, addDecider, partsFetch, onBeforeRequest, frameChain, status, checkAccess, rulesetEnabled, site, ownerSite, originHost, ready, engine, KEYS: { KEY_DYNAMIC, KEY_RULESETS, KEY_SESSION }, RULESETS_FILE };
 }
 
 if (typeof self !== "undefined" && self.GeckoFxEngine && (self.browser || self.chrome) && (self.browser || self.chrome).webRequest) {

@@ -66,8 +66,16 @@ Deno.test("firefox scripts: a wide entry already saved (an old import) stands fo
   assert(blocked(await w.request(script("https://lh3.googleusercontent.com/x.js"))), "googleusercontent.com does not cover its tenants");
   assert(!blocked(await w.request(script("https://googleusercontent.com/x.js"))), "the exact host still matches");
   assert(!blocked(await w.request(script("https://widgets.live.com/x.js"))), "a single-service platform covers its subdomains");
-  // The choice "allow everywhere" for a platform's own host (not a public suffix) is kept, for that host only.
-  const ok = await change(w, { op: "allow", host: "amazonaws.com", site: "news.example", scope: "everywhere" });
-  assert(ok.ok, JSON.stringify(ok));
+  // A shared platform parent cannot be chosen for allow or block either (every site under it belongs to someone else).
+  const before = JSON.stringify(w.local.fxScripts);
+  for (const host of ["amazonaws.com", "googleusercontent.com"]) {
+    for (const scope of ["everywhere", "site"]) {
+      for (const op of ["allow", "block"]) {
+        const res = await change(w, { op, host, site: "news.example", scope });
+        assert(res.ok === false && /shared platform/.test(res.error), `${op} ${host} ${scope}: ${JSON.stringify(res)}`);
+      }
+    }
+  }
+  assert(JSON.stringify(w.local.fxScripts) === before, "refused shared platform choices leave settings unchanged");
   assert(blocked(await w.request(script("https://bucket.s3.amazonaws.com/x.js"))), "a tenant of amazonaws.com stays blocked");
 });

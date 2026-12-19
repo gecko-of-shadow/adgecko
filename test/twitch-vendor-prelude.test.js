@@ -57,8 +57,8 @@ Deno.test("prelude: a page without storage gives no error; outside the worker pa
   // The XMLHttpRequest it uses is the one taken at document_start.
   assert((pagePart.match(/XMLHttpRequest/g) || []).length === 1 && pagePart.includes("const XHR = window.XMLHttpRequest;"), "one XMLHttpRequest, taken at the start");
   assert((pagePart.match(/new own\.XHR\(\)/g) || []).length === 1, "one request object");
-  const guard = pagePart.indexOf('if (typeof url !== "string" || !apply(own.startsWith, url, ["blob:"])) return null;');
-  assert(guard !== -1 && guard < pagePart.indexOf("new own.XHR()") && pagePart.includes('apply(own.open, request, ["GET", url, false]);'), "it reads blob: addresses only");
+  const guard = pagePart.indexOf('if (!href || !apply(own.startsWith, href, ["blob:"])) return null;');
+  assert(guard !== -1 && guard < pagePart.indexOf("new own.XHR()") && pagePart.includes('apply(own.open, request, ["GET", href, false]);'), "it reads blob: addresses only");
   assert(!/\beval\s*\(|new Function|innerHTML/.test(code), "no eval and no HTML");
   // The one DOM use: the catch-up after a covered break reads the page's <video> elements,
   // and only the video it speeds up gets a speed property, removed again at the end

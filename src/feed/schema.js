@@ -44,7 +44,7 @@
   const FEED_KEYS_REQUIRED = Object.freeze(["format", "serial", "createdAt", "notBefore", "notAfter", "dnr"]);
   const ENTRY_KEYS = Object.freeze(["id", "requestDomains", "resourceTypes", "action"]);
   const KILL_KEYS = Object.freeze(["format", "kill", "serial", "createdAt"]);
-  const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+  const ISO_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?Z$/;
   const VERSION_RE = /^\d{1,5}(?:\.\d{1,5}){0,3}$/;
 
   const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -56,9 +56,15 @@
   }
 
   function parseTime(v, name) {
-    if (typeof v !== "string" || !ISO_RE.test(v)) fail(name + " must be an ISO-8601 UTC time");
+    const m = typeof v === "string" ? ISO_RE.exec(v) : null;
+    if (!m) fail(name + " must be an ISO-8601 UTC time");
     const t = Date.parse(v);
     if (!Number.isFinite(t)) fail(name + " is not a valid time");
+    const d = new Date(t);
+    if (d.getUTCFullYear() !== Number(m[1]) || d.getUTCMonth() + 1 !== Number(m[2]) || d.getUTCDate() !== Number(m[3]) ||
+        d.getUTCHours() !== Number(m[4]) || d.getUTCMinutes() !== Number(m[5]) || d.getUTCSeconds() !== Number(m[6])) {
+      fail(name + " is not a valid calendar time");
+    }
     return t;
   }
 

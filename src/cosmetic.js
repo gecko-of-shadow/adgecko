@@ -606,8 +606,8 @@ if (typeof document !== "undefined" && typeof chrome !== "undefined" && chrome.s
 // Each change is an inline style with !important. The script keeps the old
 // value and puts it back when the switch goes off. It adds no attribute, no
 // class and no element to the page.
-// Switch: feature "adblockWalls" (src/settings/features.js), read from
-// storage. Off until storage says on. "Allow this site" turns it off.
+// Switch: feature "adblockWalls" (src/settings/features.js), default on; stays
+// inactive until storage confirms it is on. "Allow this site" turns it off.
 // A wall inside a frame: some sites show the wall as a frame in a box over
 // the page (a message service). The top frame cannot read that text. So in a
 // direct child frame the script only reads the frame's own text, and when the
@@ -965,20 +965,33 @@ function installAdblockWalls(target) {
       return n;
     }
 
-    // A blur on the page content: <body>, its children and their children,
-    // and the usual article containers.
+    // A blur on the page content: <body> up to depth 5 (capped at 600 elements),
+    // and the usual article containers. Clears filter and backdrop-filter blur.
     function clearBlur() {
       const seen = [];
+      const seenSet = new Set();
+      const MAX_SEEN = 600;
+      const MAX_DEPTH = 5;
       const add = (el) => {
-        if (el && seen.length < 400 && !seen.includes(el)) seen.push(el);
+        if (el && seen.length < MAX_SEEN && !seenSet.has(el)) {
+          seenSet.add(el);
+          seen.push(el);
+          return true;
+        }
+        return false;
       };
       add(D.body);
       try {
-        const kids = D.body ? D.body.children : [];
-        for (let i = 0; i < kids.length; i++) {
-          add(kids[i]);
-          const g = kids[i].children || [];
-          for (let j = 0; j < g.length && j < 40; j++) add(g[j]);
+        if (D.body) {
+          const queue = [[D.body, 0]];
+          for (let q = 0; q < queue.length && seen.length < MAX_SEEN; q++) {
+            const [node, depth] = queue[q];
+            if (depth >= MAX_DEPTH) continue;
+            const kids = node.children || [];
+            for (let i = 0; i < kids.length && i < 60 && seen.length < MAX_SEEN; i++) {
+              if (add(kids[i]) && depth + 1 < MAX_DEPTH) queue.push([kids[i], depth + 1]);
+            }
+          }
         }
         for (const el of D.querySelectorAll("main,article,[role=main],#content,#main")) add(el);
       } catch {
@@ -987,7 +1000,9 @@ function installAdblockWalls(target) {
       let n = 0;
       for (const el of seen) {
         const cs = styleOf(el);
-        if (cs && typeof cs.filter === "string" && cs.filter.includes("blur(")) n += setStyle(el, "filter", "none") ? 1 : 0;
+        if (!cs) continue;
+        if (typeof cs.filter === "string" && cs.filter.includes("blur(")) n += setStyle(el, "filter", "none") ? 1 : 0;
+        if (typeof cs.backdropFilter === "string" && cs.backdropFilter.includes("blur(")) n += setStyle(el, "backdrop-filter", "none") ? 1 : 0;
       }
       return n;
     }

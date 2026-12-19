@@ -75,6 +75,13 @@ function installGeckoFxScripts(root, api, platform) {
     } catch { return ""; }
   })();
   const site = (host) => (platform && typeof platform.site === "function" ? platform.site(host) : String(host || "").split(".").slice(-2).join("."));
+  const ownerSite = (host) => (platform && typeof platform.ownerSite === "function" ? platform.ownerSite(host) : site(host));
+  const originHost = (url) => {
+    if (platform && typeof platform.originHost === "function") return platform.originHost(url);
+    if (typeof url !== "string") return "";
+    const inner = /^blob:(https?:\/\/.+)/i.exec(url);
+    return E.hostOf(inner ? inner[1] : url);
+  };
 
   function noteError(where, e) {
     state.error = where + ": " + (e && e.message ? e.message : String(e));
@@ -238,7 +245,8 @@ function installGeckoFxScripts(root, api, platform) {
     const mode = modeFor(topSite);
     if (mode === "off") return { block: false, reason: "off" };
     const reqSite = site(q.host);
-    const docSite = site(q.doc || q.top);
+    const reqOwner = ownerSite(q.host);
+    const docOwner = ownerSite(q.doc || q.top);
     const rules = config.sites[topSite] || {};
     // The nearer choice first: this site, this tab, then everywhere. (Until
     // 0.3.28 a block everywhere came before an allow for the site or the tab,
@@ -249,11 +257,11 @@ function installGeckoFxScripts(root, api, platform) {
     if (t && t.has(topSite + " " + reqSite)) return { block: false, reason: "tab" };
     if (listed(config.blockEverywhere, q.host)) return { block: true, reason: "your-block" };
     if (listed(config.allowEverywhere, q.host)) return { block: false, reason: "everywhere" };
-    const own = reqSite === docSite;
+    const own = reqOwner === docOwner;
     if (own && q.type === "sub_frame") return { block: false, reason: "own" };
     if (mode === "balanced") {
       if (own) return { block: false, reason: "own" };
-      if (sameOwner(docSite, reqSite)) return { block: false, reason: "owner" };
+      if (sameOwner(docOwner, reqOwner)) return { block: false, reason: "owner" };
     }
     const s = service(q.url, q.host, mode);
     if (s) return { block: false, reason: "service", group: s.group };
@@ -265,11 +273,11 @@ function installGeckoFxScripts(root, api, platform) {
   function where(details) {
     const up = Array.isArray(details.frameAncestors) ? details.frameAncestors : [];
     const topUrl = up.length && up[up.length - 1] && up[up.length - 1].url ? up[up.length - 1].url : details.documentUrl;
-    let doc = E.hostOf(details.documentUrl) || E.hostOf(details.originUrl);
-    // A document with no address of its own (about:srcdoc, data:, blob:): the
+    let doc = originHost(details.documentUrl) || originHost(details.originUrl);
+    // A document with no address of its own (about:srcdoc, data:, blob:null/): the
     // nearest document above it that has one.
-    for (let i = 0; !doc && i < up.length; i++) doc = E.hostOf(up[i] && up[i].url);
-    return { top: E.hostOf(topUrl) || doc, doc };
+    for (let i = 0; !doc && i < up.length; i++) doc = originHost(up[i] && up[i].url);
+    return { top: originHost(topUrl) || doc, doc };
   }
 
   // ---- the log of each tab, for the panel ----------------------------------
@@ -486,9 +494,10 @@ function installGeckoFxScripts(root, api, platform) {
       case "allow":
       case "block": {
         if (!target) throw new Error("no host");
-        // A bare public suffix serves no scripts of its own: a choice for it
-        // could only mean every site under it.
-        if (wideReason(target) === "a public suffix") throw new Error(target + " is a public suffix: choose the sites under it one by one");
+        // A bare public suffix or shared platform parent serves many owners:
+        // a choice for it could only mean every site under it.
+        const wide = wideReason(target);
+        if (wide !== null) throw new Error(target + " is " + wide + ": choose the sites under it one by one");
         if (o.scope === "tab") {
           if (o.op !== "allow" || !Number.isInteger(o.tabId) || !topSite) throw new Error("tab allow needs a tab and a site");
           if (!temp.has(o.tabId)) temp.set(o.tabId, new Set());

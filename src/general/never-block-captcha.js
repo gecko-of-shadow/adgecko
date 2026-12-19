@@ -33,6 +33,22 @@
     "aadcdn.msftauth.net",
     "cdn.jsdelivr.net",
     "unpkg.com",
+    "checkoutshopper-live.adyen.com",
+    "js.klarna.com",
+    "x.klarnacdn.net",
+    "pay.google.com",
+    "centinelapi.cardinalcommerce.com",
+    "songbird.cardinalcommerce.com",
+    "applepay.cdn-apple.com",
+    "cdn1.affirm.com",
+    "secure.checkout.visa.com",
+    "appleid.apple.com",
+    "appleid.cdn-apple.com",
+    "cdn.auth0.com",
+    "login.live.com",
+    "secure.login.gov",
+    "api.id.me",
+    "ajax.aspnetcdn.com",
   ]);
   root.GeckoNeverBlockCaptcha = Object.freeze({ SUFFIXES: Object.freeze(["hcaptcha.com"]), ESSENTIAL });
 })(typeof self !== "undefined" ? self : globalThis);
