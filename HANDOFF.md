@@ -1,6 +1,11 @@
 # Handoff
 
-Last update: 2026-12-18, clean-slate review (Phase 2 and Phase 3 hardening, real-browser probes, scratch byte-budget measurements; branch `feat/clean-slate-review`, unreleased). The paragraphs below are older.
+Updated 2026-12-19 for local review of Adgecko 0.3.31. The last published release is 0.3.30. The review branch starts at 1bd00b3.
+
+- Integrated the local hardening changes, compact storage and packer safeguards, plus PR 90 with cleanup of expired playlists and a fallback when storage is denied. The shared instructions are from the local project branch. This entry supersedes the status in PR 91.
+- The original bundled list snapshot stays in place. Keep the 9 MB fallback limit, 11 MB expanded package limit, permissions and frozen files. On upgrade the bundled rules bridge the first download for the new cache format.
+- The saved ten-list trial peaked at 8,716,791 bytes. The simulated Twitch reload, expiry and blocked-storage tests passed. A signed-in Twitch preroll and the everyday browser profiles remain UNVERIFIED.
+- PR 84 is a diagnostic only. Issue 83 remains paused. Android PRs 18, 19, 28 and 29 form a separate app. Spotify wiring would change the frozen gate and is outside the candidate. Review before any publication.
 
 ## Clean-slate review (2026-12-18): Phase 2 and Phase 3 hardening on `feat/clean-slate-review`
 

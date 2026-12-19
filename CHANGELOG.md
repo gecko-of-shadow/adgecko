@@ -4,11 +4,15 @@ All notable changes to Adgecko, newest first. Each released version matches a Gi
 
 Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
 
-## Unreleased
+## 0.3.31 (local review)
 
-Clean-slate audit hardening (Phases 2 and 3) on `feat/clean-slate-review`, without modifying frozen files (`src/vendor/vaft.user.js`, `src/kick.js`, `scripts/frozen-pins.json`, `scripts/release-gate.sh`) or committing a full upstream list repack.
+This candidate combines the local browser fixes and the Twitch reload change. The published release remains 0.3.30. The permissions, bundled network list snapshot, frozen playback scripts and release gate are unchanged.
 
-Checked: the Deno suite, the release gate (repo and `--zip`), the privacy check (`origin/main..HEAD` and `--all`), local unbranded Chromium 159.0.8154.6 (`scripts/chrome-smoke.mjs` 7 of 7; `scripts/dnr-probe.mjs` 243 cases, 228 asserted, 0 failed in both packed and live modes), and local Mozilla Firefox 162.0.1 (`scripts/build-firefox.mjs` + `scripts/firefox-smoke.mjs --idle --popups`: 46 of 46 checks passed). UNVERIFIED: the owner's signed-in Chrome and Firefox profiles and live YouTube/Twitch/Kick playback as an installed build.
+### Playback and list recovery
+
+- **Twitch.** Reloading a stream can reuse a recent clean playlist during a new opening ad. A first visit can still wait. The player can reuse up to eight channels for eight minutes. Expired addresses are removed while a player page is running or when the next player starts. Blocking storage leaves the regular playback pool available. A real preroll in a signed-in session is UNVERIFIED.
+- **List storage.** Repeated page conditions take less space. The cache restores rule order and scope on read. On an upgrade from format 7 the packaged rules protect the browser until the first successful format 8 refresh. The 9 MB fallback budget is unchanged.
+- **Packing.** Future list builds keep dedicated ad hosts and the dashboard exception scoped correctly. The Windows cache preserves downloaded line endings. The full list repack stays out of this candidate.
 
 ### Fixed (Chrome and Firefox)
 

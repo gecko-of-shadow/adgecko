@@ -32,6 +32,21 @@
 //    player's own stream. If anything fails, the player's own answer passes
 //    unchanged and the vendored script works as before.
 //
+// 3. A stream that is past its ad, for the next page of the same channel.
+//    On a channel with prerolls each new stream session starts with an ad of
+//    its own (measured 2026-12-16: 30 s on each player type). A reload of the
+//    page, or the channel opened again in a new tab, makes a new session, so
+//    the ad, and the wait for it, starts again. The player's own session of
+//    the page before is past its ad, and a read of it is clean. So the worker
+//    part tells the page, at most once a minute, the playlist addresses of the
+//    player's clean session; the page keeps them under the key
+//    "gk.twitch.warm" (8 minutes, 8 channels). The next player's worker gets
+//    them in its start text and answers an ad playlist at the start from that
+//    session, read again at each request of the player, as long as it stays
+//    clean. Only addresses of Twitch's own playlist hosts are used. What the
+//    page writes under the key can at most give the player another Twitch
+//    playlist or none: it cannot switch the pool off.
+//
 //    The pool has no switch in the page. Until 0.3.29 the page's localStorage
 //    key "gk.twitch.breakPool" = "off" turned it off, and any script of the
 //    page could write that key (audit of 0.3.28, MEDIUM-02).
@@ -49,7 +64,7 @@
 
   // Runs in the worker, before the vendored worker code. It takes the place
   // of `fetch` there, so the vendored code and the player ask through it.
-  function pool(self, tag) {
+  function pool(self, tag, warm) {
     const CLIENT = "kimne78kx3ncx6brgo4mv6wki5h1ko"; // the public id of the Twitch web player
     const GQL = "https://gql.twitch.tv/gql";
     const HOST = "usher.ttvnw.net";
@@ -70,6 +85,8 @@
     const AFTER = 10000;      // a session that starts with an ad is read again this long after that ad
     const BACKOFF = 30000;    // and for this time after a failed request, doubled each time, up to TTL
     const KNOWN = 400;        // playlist addresses kept
+    const WARM_EVERY = 60000; // the page is told the player's clean session at most this often
+    const WARM_HOSTS = [".ttvnw.net", ".live-video.net"]; // Twitch's playlist hosts
 
     const native = self.fetch;
     const now = () => self.Date.now();
@@ -96,6 +113,9 @@
     let page = null;          // the page's channel (catchUp below)
     let adFree = false;       // the player's own token says this viewer gets no ads (Turbo, a subscription)
     let adsSeen = false;      // an ad came on this channel anyway: the token is not trusted then
+    let current = new Map();  // rendition -> address, from the player's newest master playlist
+    let warmAt = 0;           // the page was last told the player's clean session then
+    let warmSaid = false;     // the console line for a session of an earlier page was written
 
     // The player's token (a JSON text in the master playlist's address) says
     // whether Twitch shows this viewer ads. With "hide_ads": true or
@@ -197,13 +217,50 @@
         gone = new Set();
         goneEnd = 0;
         adsSeen = false;
+        warmAt = 0;
+        warmSaid = false;
         turn++;
+        seed();
       }
       adFree = !adsSeen && tokenSaysAdFree(url);
       base = url.origin + url.pathname;
       query = KEEP.filter((k) => url.searchParams.has(k)).map((k) => k + "=" + encodeURIComponent(url.searchParams.get(k))).join("&");
       if (known.size > KNOWN) known = new Map();
-      for (const [rendition, address] of renditions(text)) known.set(address, rendition);
+      current = renditions(text);
+      for (const [rendition, address] of current) known.set(address, rendition);
+    }
+
+    // A playlist address of Twitch's own hosts, nothing else.
+    function twitchPlaylist(address) {
+      try {
+        const u = new URL(address);
+        return u.protocol === "https:" && !u.username && !u.password && !u.port && u.pathname.endsWith(".m3u8") && WARM_HOSTS.some((h) => u.hostname.endsWith(h));
+      } catch {
+        return false;
+      }
+    }
+
+    // The player's session of an earlier page of this channel (from the start
+    // text), past its own ad: ready for an ad at the start of this page.
+    function seed() {
+      try {
+        const entry = warm && typeof warm === "object" && Object.prototype.hasOwnProperty.call(warm, channel) ? warm[channel] : null;
+        if (!entry || typeof entry.at !== "number" || !Array.isArray(entry.urls)) return;
+        const t = now();
+        if (!(entry.at <= t && t - entry.at < TTL)) return;
+        const urls = new Map();
+        for (const pair of entry.urls.slice(0, 16)) {
+          if (Array.isArray(pair) && typeof pair[0] === "string" && pair[0].length <= 60 && typeof pair[1] === "string" && pair[1].length <= 2000 && twitchPlaylist(pair[1])) urls.set(pair[0], pair[1]);
+        }
+        if (urls.size) ready.push({ born: entry.at, urls, used: false, again: 0, warm: true });
+      } catch { /* no such session then */ }
+    }
+
+    function tell(data) {
+      try {
+        page = page || new self.BroadcastChannel(tag);
+        page.postMessage(data);
+      } catch { /* the page is not told */ }
     }
 
     // A session can be used when it is not spent and does not wait for its second read.
@@ -289,12 +346,7 @@
         say("ad break over after " + Math.round((t - ads.at) / 1000) + " s: " + (ads.reads ? "live stream shown from " + ads.reads + " prepared streams" : "no prepared stream was used"));
         // The page catches up to the usual distance from live. After a break the
         // vendored script handled, it reloads the player itself: no message then.
-        if (ads.reads && !ads.off) {
-          try {
-            page = page || new self.BroadcastChannel(tag);
-            page.postMessage({ covered: true, at: ads.at });
-          } catch { /* no catch-up then */ }
-        }
+        if (ads.reads && !ads.off && !ads.warm) tell({ covered: true, at: ads.at });
         gone = ads.ids;
         goneEnd = ads.end;
         ads = null;
@@ -305,6 +357,12 @@
       anchor = shape(text) || anchor;
       clean++;
       ready = ready.filter((s) => t - s.born < TTL);
+      // This session is past any ad of its start: the next page of this channel may use it.
+      if (!adFree && current.size && t - warmAt >= WARM_EVERY) {
+        warmAt = t;
+        const urls = [...current].filter(([, address]) => twitchPlaylist(address));
+        if (urls.length) tell({ warm: { channel, at: t, urls } });
+      }
       if (adFree || clean < WATCH || busy) return;
       const due = ready.find((s) => s.again && t >= s.again);
       if (due) {
@@ -319,7 +377,8 @@
     }
 
     // A session for this break: not spent, and not read in the last seconds before it.
-    const usable = (rendition) => (s) => free(rendition)(s) && s.born < ads.at - RECENT;
+    // A session of an earlier page is the player's own one: it was read to the end of that page.
+    const usable = (rendition) => (s) => free(rendition)(s) && (s.warm ? now() - s.born < TTL : s.born < ads.at - RECENT);
 
     // Time to wait between two reads, so that the unused sessions last to the end.
     function gap(t, rendition) {
@@ -346,7 +405,17 @@
         if (!hasAds(text)) {
           ads.bad = 0;
           ads.reads++;
-          const shown = { text: fit(text), at: now() };
+          // A session of an earlier page is past its ad and stays clean: it is read
+          // again at each request of the player, as the player read it on that page.
+          if (session.warm) {
+            session.used = false;
+            ads.warm = true;
+            if (!warmSaid) {
+              warmSaid = true;
+              say("an ad at the start of " + channel + ": the stream of the last visit is shown, it is past its ad");
+            }
+          }
+          const shown = { text: fit(text), at: now(), warm: !!session.warm };
           ads.shown.set(rendition, shown);
           return shown.text;
         }
@@ -375,14 +444,16 @@
           for (const id of ids) gone.add(id);
           return null;
         }
-        ads = { at: t, end: t + rest(text), shown: new Map(), waiting: new Map(), reads: 0, bad: 0, off: false, ids: new Set() };
+        ads = { at: t, end: t + rest(text), shown: new Map(), waiting: new Map(), reads: 0, bad: 0, off: false, warm: false, ids: new Set() };
         say("ad break on " + channel + ", about " + Math.round((ads.end - t - TAIL) / 1000) + " s of ads: " + ready.filter(usable()).length + " prepared streams");
       }
       const mine = ads;
       for (const id of ids) mine.ids.add(id);
       if (mine.off) return null;
+      // No clean playlist of the player yet (an ad at the start): its numbers come from this one.
+      if (!anchor) anchor = shape(text);
       const shown = mine.shown.get(rendition);
-      if (shown && t - shown.at < gap(t, rendition)) return shown.text;
+      if (shown && !shown.warm && t - shown.at < gap(t, rendition)) return shown.text;
       if (!mine.waiting.has(rendition)) {
         mine.waiting.set(rendition, take(rendition).finally(() => { mine.waiting.delete(rendition); }));
       }
@@ -549,6 +620,72 @@
     }
   }
 
+  // 3. The page keeps the player's clean session of each channel (see the head
+  //    of this file) under one key of its storage, and gives the kept ones to
+  //    the next player's worker. Only this shape is kept: a channel name, a
+  //    time, and pairs of a rendition and an address. The worker part checks
+  //    each address again before it reads one.
+  const WARM_KEY = "gk.twitch.warm";
+  const WARM_TTL = 480000;    // as the pool's TTL
+  const WARM_CHANNELS = 8;
+  // A denied storage getter must not prevent the ordinary pool from starting.
+  let warmStore;
+  try { warmStore = localStorage; } catch { /* no saved sessions */ }
+  const parse = JSON.parse;
+  const stringify = JSON.stringify;
+  let expiryPending = false;
+  function warmList(update) {
+    const out = Object.create(null);
+    if (!warmStore) return out;
+    try {
+      const raw = warmStore.getItem(WARM_KEY);
+      let all;
+      try { all = parse(raw || "{}"); } catch { /* replace a broken cache */ }
+      if (!all || typeof all !== "object" || Array.isArray(all)) all = {};
+      const t = (window.Date || Date).now();
+      if (update && /^[a-z0-9_]{1,40}$/.test(update.channel) && update.channel !== "__proto__") {
+        const old = all[update.channel];
+        if (!old || !(old.at > update.at && old.at <= t)) all[update.channel] = update;
+      }
+      const keys = Object.keys(all)
+        .filter((c) => /^[a-z0-9_]{1,40}$/.test(c) && c !== "__proto__" && all[c] && typeof all[c].at === "number" && all[c].at <= t && t - all[c].at < WARM_TTL && Array.isArray(all[c].urls))
+        .sort((a, b) => all[b].at - all[a].at);
+      let oldest = t;
+      let count = 0;
+      for (const c of keys) {
+        const urls = all[c].urls.filter((u) => Array.isArray(u) && u.length === 2 && typeof u[0] === "string" && typeof u[1] === "string" && u[0].length <= 60 && u[1].length <= 2000).slice(0, 16);
+        if (!urls.length) continue;
+        out[c] = { at: all[c].at, urls };
+        oldest = all[c].at;
+        if (++count === WARM_CHANNELS) break;
+      }
+      // Re-read at expiry so that another tab's newer session survives.
+      // If every tab closes, prune on the next player start instead.
+      if (count && !expiryPending && typeof own.later === "function") {
+        own.apply(own.later, window, [() => { expiryPending = false; warmList(); }, oldest + WARM_TTL - t]);
+        expiryPending = true;
+      }
+      if (!count) {
+        if (raw !== null) warmStore.removeItem(WARM_KEY);
+      } else {
+        const value = stringify(out);
+        if (value !== raw) warmStore.setItem(WARM_KEY, value);
+      }
+    } catch { /* storage is blocked or full */ }
+    return out;
+  }
+  function keepWarm(win, name) {
+    try {
+      if (!warmStore || typeof win.BroadcastChannel !== "function") return;
+      const channel = new win.BroadcastChannel(name);
+      channel.onmessage = (event) => {
+        const w = event && event.data && event.data.warm;
+        if (!w || typeof w.channel !== "string" || typeof w.at !== "number" || !Array.isArray(w.urls)) return;
+        warmList(w);
+      };
+    } catch { /* nothing is kept */ }
+  }
+
   // The vendored script starts the player's worker from a text of its own
   // (it holds the function hookWorkerFetch). That call ends here: the worker
   // gets the same text with `pool` in front. Any other worker is not touched.
@@ -586,7 +723,7 @@
   }
   // A new name for each page, so a message never reaches another tab.
   const tag = "gk-twitch-" + Math.random().toString(36).slice(2, 12);
-  const part = "(" + pool.toString() + ")(self, " + JSON.stringify(tag) + ");\n";
+  const poolText = "(" + pool.toString() + ")(self, " + JSON.stringify(tag) + ", ";
   // The worker has read its start text well before this: then the address of
   // our copy is given back, so the page cannot read it later.
   const KEEP_URL = 10000;
@@ -605,8 +742,11 @@
       if (!listening) {
         listening = true;
         catchUp(window, tag);
+        keepWarm(window, tag);
       }
-      return apply(own.create, own.URL, [new own.Blob([part, text], { type: "text/javascript" })]);
+      // JSON of plain data only; "<" is escaped so the text cannot end a script.
+      const warm = stringify(warmList()).replace(/</g, "\\u003c");
+      return apply(own.create, own.URL, [new own.Blob([poolText + warm + ");\n", text], { type: "text/javascript" })]);
     } catch {
       return null;
     }

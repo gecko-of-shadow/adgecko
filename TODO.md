@@ -1,6 +1,10 @@
 # To do
 
-Last update: 2026-12-18, clean-slate review (Phase 2 and Phase 3 hardening, real-browser verification, scratch repack measurements; branch `feat/clean-slate-review`, unreleased).
+Last update: 2026-12-19, local 0.3.31 review.
+
+- The compact list cache and packer safeguards are in the candidate. The 9 MB storage check ran with all ten saved lists. Decision 49 now concerns a future full snapshot only. Keep the existing budget.
+- Check playback with a real Twitch opening ad and a reload in the signed-in browser. A fixture alone cannot settle this.
+- The window freeze in issue 83 is unresolved. The diagnostic in PR 84 stays separate. Android and Spotify remain separate from the browser package.
 
 ## Where it stands
 
