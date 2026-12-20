@@ -4,7 +4,7 @@
 
 **Adgecko for Firefox is a signed add-on.** You install it from GitHub. Firefox can then find and install newer signed versions. You can check manually in `about:addons` under the gear menu → **Check for Updates**.
 
-Firefox also offers optional script controls in the address bar. These let you choose which sites can run scripts. They start off. If you only want ad blocking, leave them off.
+Firefox also offers optional script controls in the address bar. These let you choose which sites can run scripts. Leave them off (the default) if you only want ad blocking.
 
 The sections below cover how the Firefox version works and [what was tested](#6-checked-in-firefox). It shares code with Chrome and uses Firefox’s own tools for network blocking.
 

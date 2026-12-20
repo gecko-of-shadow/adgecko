@@ -75,7 +75,7 @@ Select the gear in Adgecko’s toolbar popup to open **Settings**.
 | Downloaded lists | **Update lists** checks now. **Revert lists** clears downloaded copies and restores bundled rules. Automatic updates continue. |
 | **YouTube start times** (off by default) | Adgecko can log how long up to 300 videos take to start, without titles or IDs. To clear the log, close YouTube tabs, turn recording off and click **Clear**. |
 
-Removing Adgecko [clears its local Chrome settings](https://developer.chrome.com/docs/extensions/reference/api/storage#storage-areas), including the YouTube log. Twitch site data and copies made with **Copy as text** or **Download** are separate.
+Removing Adgecko [clears its local Chrome settings](https://developer.chrome.com/docs/extensions/reference/api/storage#local), including the YouTube log. Twitch site data and copies made with **Copy as text** or **Download** are separate.
 
 <details>
 <summary>What exactly stays in the browser?</summary>
