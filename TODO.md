@@ -9,6 +9,13 @@ Updated 2026-12-19 for 0.3.31.
 - The full network refresh stays separate from 0.3.31. The list generator now preserves the dedicated blocks, but a saved upstream threat list introduces a public address in three generated files.
 - The window freeze in issue 83 is unresolved. For video freezes, distinguish a stalled picture from an unresponsive window. Check audio, address bar response and recovery after switching windows. The diagnostic in PR 84 stays separate. Android and Spotify remain separate from the browser package.
 
+## Twitch pauses after Alt+Tab
+
+- [ ] **Investigate intermittent playback pauses when switching windows.** Reported on 2026-12-19 while watching a live Twitch stream. Playback sometimes paused for longer than expected after Alt+Tab. It was playing normally again when reported. The duration, connection to ads and effect on other video sites are unknown.
+- **Keep this separate from [the window freeze](https://github.com/gecko-of-shadow/adgecko/issues/83).** In that report, switching windows restored a frozen window. Here, switching windows preceded a playback pause. The cause and any connection between the two remain **UNVERIFIED**.
+- **Checked in isolation.** In eight simulated cases using the 0.3.31 Twitch code, the visibility handler never paused the video on hide. It tried to resume playback on return if it had seen the video playing before the tab became hidden. A focus change alone, a missing player or a rejected play request could leave the simulated video paused. These tests did not reproduce the live incident.
+- **Next check.** Compare switching windows with switching browser tabs, with and without Adgecko after a reload. Record time away, pause length, whether audio and browser controls still work, whether an ad or loading indicator appeared, and whether playback resumed on its own.
+
 ## Where it stands
 
 - **Release 0.3.16 (2026-12-08):** the Twitch break pool: the live stream plays through an ad break from stream sessions that were prepared before it (`CHANGELOG.md`, 0.3.16; `docs/twitch-ad-breaks-2026-12.md`). Tested with the real Twitch player in real ad breaks, with the code loaded into the page, not signed in; UNVERIFIED as an installed build, and signed in (section 0c).
