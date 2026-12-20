@@ -477,7 +477,7 @@ PR 1 adds these to `TODO.md` section 2. The numbers continue after 25. The heade
 
 **Rules for every PR.**
 
-- A PR passes the three commands in `CLAUDE.md`: the Deno tests, the gate with `VERDICT: CLEAN`, and the privacy check after the commit.
+- The [project checks](../../.planning/codebase/TESTING.md#1-commands) cover the Deno tests, release gate and privacy scan.
 - A PR corrects the codebase map in the same PR.
 - **Held changes.** A change that needs a gate change comes in two PRs, as `CONVENTIONS.md` section 9 says.
   - The first PR holds the gate patch in `docs/proposals/`, the code that no manifest key names, and the tests with `ignore: true` and a reason. `CHANGELOG.md` records the held item. It passes CI with the gate of today.

@@ -151,7 +151,7 @@ python3 -I scripts/privacy-check.py
 bash scripts/pack-zip.sh
 ```
 
-GitHub Actions takes the version from `manifest.json` and the release notes from the [changelog](CHANGELOG.md). See [project instructions](AGENTS.md), [codebase map](.planning/codebase/README.md), [dependencies](docs/UPDATING-DEPENDENCIES.md), [threat blocking](docs/threat-tier.md) and [feed setup](docs/feed-setup.md).
+GitHub Actions takes the version from `manifest.json` and the release notes from the [changelog](CHANGELOG.md). See the [codebase map](.planning/codebase/README.md), [dependencies](docs/UPDATING-DEPENDENCIES.md), [threat blocking](docs/threat-tier.md) and [feed setup](docs/feed-setup.md).
 
 </details>
 

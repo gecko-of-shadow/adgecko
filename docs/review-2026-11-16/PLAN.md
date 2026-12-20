@@ -16,36 +16,9 @@ Target: Adgecko 0.3.6, ready to push.
   - No item was tested in GitHub Actions.
 - All behavior claims in this plan are **UNVERIFIED** until a run on the owner's PC proves them.
 
-## 1. Rules for the executing session
+## 1. Review scope
 
-1. Do the work packages (WP) in the order given. One WP gives one or more commits.
-2. **Explore first.** Before you change the code for a WP, find out why the current code is as it is. Use these sources:
-   - `git log -S '<symbol>' -- <file>` and `git log -p -- <file>`.
-   - The comments near the code.
-   - CHANGELOG.md, TODO.md, README.md and docs/.
-   - The tests that cover the code.
-   Write the reason that you find in one or two sentences in the commit message.
-3. **Then decide.** Use one of these three decisions:
-   - **DO:** the fix is correct. Make the fix.
-   - **CHANGE:** the problem is real, but a different fix is better. Make the different fix and write the reason.
-   - **DISCARD:** the current behavior is intentional and correct. Do not change the code. Write the reason in CHANGELOG 0.3.6, section "Reviewed, not changed".
-4. **Regression test.** Every code fix gets a regression test. The test must fail before the fix and pass after the fix.
-   - First run the new test on the old code and record that it fails.
-   - For a test-only WP, show the failure with a temporary mutant of the source code. Remove the mutant before you commit.
-5. **Do not delete** a file, branch, test or other item. Put deletion candidates in section "Owner decisions" and in HANDOFF.md.
-6. **Do not change** `src/kick.js` or `src/vendor/video-swap-new.user.js`. The release gate freezes them. You may add a content pin for them (WP-22). A pin does not change these files.
-7. Keep the release zip below the 8 MB cap. After each WP that changes `src/rules/*`, run `scripts/pack-zip.sh` and check the size.
-8. **Test commands.**
-   - Use Deno. If `deno` is not installed, run `npm i -g deno` (this gave Deno 2.9.6 in the review session; CI uses 2.9.8).
-   - Run one test file: `deno test --no-lock --allow-read --allow-run --allow-env test/<file>`.
-   - Run the full suite before the release steps:
-     `cd . && deno test --no-lock --allow-read --allow-run --allow-env test/`
-   - The baseline result is 776 passed, 0 failed and 9 ignored. The run takes about 5 minutes.
-9. Do not stop to ask questions. When a decision is necessary, use the safer option, record it as an owner decision and continue.
-10. Write commit messages and notes in ASD-STE100. End each commit message with the attribution lines that the session gives.
-11. Keep HANDOFF.md up to date after each WP. Mark each item as one of: done, changed, discarded or owner decision. Mark it UNVERIFIED until a run on the owner's PC proves it.
-12. Do not write a token or a password in output.
-13. **Coverage check first.** `findings.json` is the source of truth. This plan was written from it without reading the code. Before WP-01, make sure that each confirmed finding (64) is in a WP. Put each missing finding in a WP, or record it as DISCARD with a reason. Write the map in HANDOFF.md.
+This archived plan records the proposed work for 0.3.6. The [review results](RESULTS.md) record which changes shipped, changed or were rejected.
 
 ## 2. Work packages
 
@@ -774,13 +747,3 @@ Do these steps after all the WPs are done, changed or discarded.
 8. Run `bash scripts/release-gate.sh --zip adgecko-0.3.6.zip`. The result must be CLEAN.
 9. Run `python3 scripts/privacy-check.py`. The result must be a pass.
 10. Do not commit the zip unless the repository already tracks release zips. Check with `git ls-files '*.zip'`.
-11. Update HANDOFF.md. Give the status of each WP, the open owner decisions, the deletion candidates and the UNVERIFIED items for a run on the owner's PC.
-12. Commit on the branch `claude/festive-dirac-a043po`. Use ASD-STE100 messages with the attribution lines.
-13. Push the branch `claude/festive-dirac-a043po` after each finished WP and at the end (the container is temporary; unpushed commits are lost). Update the draft pull request. Do not push to `main`, do not tag, and do not run the release workflow. The work is complete when the branch holds version 0.3.6 and all the checks above pass.
-14. Give the final report. Include:
-    - the test counts
-    - the gate results (checkout and zip)
-    - the zip size and sha256
-    - the privacy check result
-    - the list of owner decisions and deletion candidates
-    - what was checked in that session and what was not
