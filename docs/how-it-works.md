@@ -2,9 +2,15 @@
 
 [← Back to the README](../README.md)
 
-This page has the technical detail for each site, and for the popup. The short version is in the [README](../README.md).
+Choose a site to see what Adgecko can block and where it can miss an ad.
+
+[Twitch](#twitch) · [YouTube](#youtube) · [Kick](#kick) · [Other websites](#other-websites) · [Toolbar menu](#the-popup)
+
+If a button or sign-in form disappeared, try [Fix this site](allow-a-page.md#fix-this-site-first). For help installing or updating Adgecko, see the [Chrome guide](../README.md#install).
 
 ## Twitch
+
+**What you might see.** Twitch can briefly pause, refresh the picture or switch to lower quality during an ad break. In 0.3.31, reloading a channel can reuse a recent stream for up to eight minutes. Opening a channel during an ad break can still mean waiting. [What Twitch stores and how to clear it](permissions-and-privacy.md#what-it-stores-on-this-browser)
 
 Covers `twitch.tv` and subdomains.
 
@@ -107,7 +113,11 @@ Measured in Chrome for Testing 155 (headless, a local test server that answers e
 
 ## The popup
 
-The popup shows the site, one status line (**✅ Protected** or **Allowed – not blocking here**), a **Fix this site** button (turns off hide rules and the page guards for that site only, says what is off and what is still on for the page, and that frames from addresses outside the tested site (frames under it follow the page) keep their own filters, then asks whether that helped; **No** puts back exactly what it changed and, on an ordinary site with the ad lists on, offers **Test with the ad lists off**: an Allow of the page's own host with the same question, which says what stays on and which **No** takes back again), **Allow this site** / **Block again**, and a folded **Show more** with the list and feed status and the version. The gear opens the settings page, which has every other switch, the per-site list, list updates and the popup theme. A small magenta dot on the toolbar icon means a page guard blocked something on that tab; opening the popup says what and clears it.
+Click the gecko to see the current site and whether Adgecko is blocking ads there. A magenta dot means a page guard blocked something on this tab. Open the menu to see what happened and clear the dot.
+
+- **Fix this site** tries a smaller change first. On regular websites it pauses ad hiding and the pop-up and clipboard guards. [How to test a fix and undo it](allow-a-page.md#fix-this-site-first)
+- **Allow this site** lets a site show ads. Choose **Block again** to undo it. [What stays on](allow-a-page.md#what-allowing-changes)
+- **Show more** displays the version and list status. The gear opens settings, including site preferences, list updates and the menu theme.
 
 ### How the popup finds the page
 

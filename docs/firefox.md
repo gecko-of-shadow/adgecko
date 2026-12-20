@@ -1,8 +1,12 @@
 # Adgecko for Firefox
 
-Status: released since 0.3.22 as an add-on that Mozilla signs for self-distribution (unlisted on addons.mozilla.org; `.github/workflows/firefox-sign.yml`). First build 2026-12-08. UNVERIFIED in Firefox: each statement about behaviour in this document, until `scripts/firefox-smoke.mjs` or a test on the owner's PC proves it. The section "Checked in Firefox" names what was run.
+[Install in Firefox](../README.md#install-in-firefox) · [Allow a site](allow-a-page.md) · [What’s new](../CHANGELOG.md)
 
-The Firefox build is made from the same files as the Chrome extension. It is not a copy with small changes: the network layer is different, because Firefox permits a different one.
+**Adgecko for Firefox is a signed add-on.** You install it from GitHub. Firefox can then find and install newer signed versions. You can check manually in `about:addons` under the gear menu → **Check for Updates**.
+
+Firefox also offers optional script controls in the address bar. These let you choose which sites can run scripts. Leave them off (the default) if you only want ad blocking.
+
+The sections below cover how the Firefox version works and [what was tested](#6-checked-in-firefox). It shares code with Chrome and uses Firefox’s own tools for network blocking.
 
 ## 1. Design
 
@@ -131,6 +135,8 @@ FIREFOX_PATH=<firefox binary> node scripts/firefox-smoke.mjs --popups
 
 ## 6. Checked in Firefox
 
+**0.3.31.** The signed download passed 46 of 46 controlled checks in Firefox 162.0.1. In a separate test profile, Firefox found 0.3.31 through the GitHub feed, updated the signed 0.3.30 add-on and kept a saved setting. The updated copy loaded 19,412 rules. This test used a manual update check. The timing of the next automatic check remains unverified.
+
 This section gets the Firefox version, the date and the result of each `scripts/firefox-smoke.mjs` run, and each manual test.
 
 - 2026-12-08, Firefox 161.0.1 on Windows, the owner's PC, commit 99978ec: the smoke script stopped before its first check. Firefox refused the navigation to the add-on's settings page ("Navigation to moz-extension://... is not allowed in this context"). The add-on itself installed without an error. Corrected in the script (the flag above).
@@ -209,7 +215,7 @@ The owner chose the self-distributed route first (2026-12-08): a permanent insta
 - Second run, 2026-12-09: Mozilla validated (0 errors, 1 warning) and signed 0.3.22 on the unlisted channel, but the download check stopped the run: the signed file has another `manifest.json`. The check now accepts a rewritten `manifest.json` with the same add-on id and version, prints the changes and refuses any other changed file.
 - Third run, 2026-12-09, by hand for 0.3.22 after that fix: it took the version that existed at Mozilla (no new upload), and the only change Mozilla made to `manifest.json` was its layout ("formatting only"). The release v0.3.22 has `adgecko-firefox-0.3.22.xpi` (5 signature files in `META-INF/`), its `.sha256` and `adgecko-firefox-updates.json`; the update manifest is also served at the `update_url` (`releases/latest/download/...`, checked with curl). UNVERIFIED: the install on the owner's PC, and the automatic update, which needs a second signed version.
 - A second run for the same version uploads nothing: the script finds the version at addons.mozilla.org and waits for it. A release that has its `.xpi` already is left alone.
-- Updates: `gecko.update_url` in the overlay points to `adgecko-firefox-updates.json` of the latest release. Firefox reads it about once a day and installs a newer signed version by itself. UNVERIFIED: that Firefox follows GitHub's redirect from `releases/latest/download/` to the file. Check it with the second signed version (about:addons, the gear, **Check for Updates**). A listed add-on must not have `update_url`: remove it from the overlay before the first listed submission.
+- The Firefox overlay sets `gecko.update_url` to the latest release’s `adgecko-firefox-updates.json`. Firefox followed the GitHub redirect during the [0.3.31 update check](#6-checked-in-firefox). Remove this field before submitting a listed version to Mozilla.
 - A Firefox-only fix (`revision` in the overlay, section 3) needs a new release tag too, because the workflow builds tags.
 - Install: download `adgecko-firefox-<version>.xpi` from the release, then drag it into a Firefox window, or open it with about:addons, the gear, **Install Add-on From File**. A temporary install of an unsigned build (about:debugging) needs no key and ends when Firefox closes.
 
@@ -219,7 +225,7 @@ What only the owner can do, once:
 2. Open <https://addons.mozilla.org/developers/addon/api/key/> and generate credentials.
 3. In the repository, Settings, Secrets and variables, Actions, add two repository secrets: `AMO_JWT_ISSUER` with the JWT issuer and `AMO_JWT_SECRET` with the JWT secret. Never paste them into a chat, an issue or a file.
 
-Not checked: a real submission. The fake API of `test/fixtures/fake-amo.py` follows the AMO API v5 documentation and web-ext 10.9.0 (`lib/util/submit-addon.js`), read on 2026-12-08.
+The release workflow has successfully submitted real builds for signing. For local tests, the fake API of `test/fixtures/fake-amo.py` follows the AMO API v5 documentation and web-ext 10.9.0 (`lib/util/submit-addon.js`), read on 2026-12-08.
 - Data: the manifest declares "none". The built-in data consent needs Firefox 140 on desktop and 142 on Android.
 - Minimum version: Firefox 148, the first version with `location.ancestorOrigins` ([Firefox 148 for developers](https://developer.mozilla.org/Firefox/Releases/148), bug 1085214). The shared content scripts read it to learn the top site of a frame (`src/cosmetic.js`, `src/settings/flags.js`). Every Firefox that Mozilla still updates is newer: the release is 161, and ESR 140 ended in September 2026 (ESR 153 is the current ESR).
 - Notes for the reviewer must name the two vendored files with their source: `src/vendor/vaft.user.js` (pinned to a commit of a fork, `scripts/vendor-pins.json`) and `src/vendor/ubo-youtube.js` (made by `scripts/sync-ubo-youtube.mjs` from uBlock Origin scriptlets). The policy asks for release versions of third-party files. A reviewer can ask for a change.

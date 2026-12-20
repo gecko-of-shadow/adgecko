@@ -20,7 +20,7 @@ This document tells you where each file is, what its function is, and where to a
 | `filters/` | `adgecko.txt`, Adgecko's own list (0.3.30): the extension downloads it from `main` (list `adgecko_own`), so a change is live without a release. `README.md`: the rules for a line. | No (downloaded, not packed) |
 | `.github/workflows/` | GitHub Actions. See `INTEGRATIONS.md` section 8. | No |
 | `.planning/codebase/` | This codebase map. | No |
-| Root files | `README.md`, `CHANGELOG.md`, `TODO.md`, `HANDOFF.md`, `CLAUDE.md`, `LICENSE`, `.gitignore`, `.gitattributes` | No |
+| Root files | `README.md`, `CHANGELOG.md`, `TODO.md`, `HANDOFF.md`, `LICENSE`, `.gitignore`, `.gitattributes` | No |
 
 ## 2. `src/` inventory
 

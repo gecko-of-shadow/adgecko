@@ -10,7 +10,7 @@ UNVERIFIED: all behaviour in Chrome. No list URL and no upstream repository was 
 
 | Integration | Direction | Active | Main files |
 |---|---|---|---|
-| Nine public filter lists (eight hosts, nine host patterns in the manifest) | The worker downloads | Yes | `src/general/update.js`, `src/general-background.js` |
+| Nine public filter lists plus Adgecko's own list (eight hosts, nine manifest patterns) | The worker downloads | Yes | `src/general/update.js`, `src/general-background.js` |
 | Signed threat feed | The worker downloads | No (dormant) | `src/feed/*` |
 | Twitch (GraphQL, playlists, media) | A page script sends requests | On Twitch pages only | `src/vendor/vaft.user.js` |
 | YouTube and Kick | No request to a host of the extension | On those pages only | `src/vendor/ubo-youtube*.js`, `src/youtube.js`, `src/kick.js` |
@@ -20,7 +20,7 @@ UNVERIFIED: all behaviour in Chrome. No list URL and no upstream repository was 
 ## 2. Filter list sources
 
 The runtime source table is `SOURCES` in `src/general/update.js`. The pack-time table is `SOURCES` in `scripts/pack-filter-lists.py`.
-The two tables use the same eight names and primary URLs. The pack-time table also holds the licence text, the role and the priority.
+The tables share nine public lists. The packer records their licences, roles and priorities. Only the runtime table includes `adgecko_own`.
 
 | List id | Primary host | Role | Pack priority | Licence (short form) | Runtime options |
 |---|---|---|---|---|---|
@@ -33,7 +33,7 @@ The two tables use the same eight names and primary URLs. The pack-time table al
 | `dandelion_antimalware` | `raw.githubusercontent.com` | `malware_threat` | 30 | Dandelicence v1.4 | `minDomains` 1000 |
 | `hagezi_fake` | `raw.githubusercontent.com` | `malware_threat` | 25 | GPL-3.0 | `minDomains` 1000, `threatOnly` (threat tier only, not the list rules; owner decision 47, 0.3.21) |
 | `adguard_base` | `filters.adtidy.org` | `ads` | 20 | GPL-3.0 | `minDomains` 1000, network rules only |
-| `adgecko_own` | `raw.githubusercontent.com` (this repository, `main`) | own list | (not packed) | GPL-3.0 (this repository) | `filters/adgecko.txt`, `own` (no 25% size check; one protected host rejects the copy), `fast` (checked on the 3 h alarm when its copy is older than 2.5 h), `minDomains` 1, `maxDomains` 5000. No host permission: the host sends `Access-Control-Allow-Origin: *`. 0.3.30 |
+| `adgecko_own` | `raw.githubusercontent.com` (this repository, `main`) | own list | (not packed) | GPL-3.0 (this repository) | `filters/adgecko.txt`, `own` (no 25% size check; one protected host rejects the copy), `fast` (checked on the 3 h alarm when its copy is older than 2.5 h), `minDomains` 0, `maxDomains` 5000. The list can be empty. It shares a host with other lists. |
 
 - Read `src/rules/LICENSES.md` for the full licence text and the credit lines.
 - URL rules (0.3.17): `scripts/url-rule-sources.json` names the lists that give the packed URL rules. Five are lists of the table above (`easylist`, `ublock_badware`, `dandelion_antimalware`, `adguard_base`, and `easyprivacy` for exceptions of blocked hosts only). Four are read at pack time for URL rules only, all from `ublockorigin.github.io`: `ublock_filters`, `ublock_unbreak`, `ublock_quick_fixes` (GPL-3.0) and `easylist_notifications` (the EasyList licence). The extension never downloads these four; the URL rules change only with a release.
@@ -51,7 +51,7 @@ Three places must agree when a list host changes:
 | Place | Content |
 |---|---|
 | `LIST_HOSTS` in `src/general/update.js` | Eight host names. `isListUrl` accepts only `https:` URLs on these hosts. |
-| `host_permissions` in `manifest.json` | Nine patterns. Two patterns limit `raw.githubusercontent.com` to one repository path each. One limits `filters.adtidy.org` to `/extension/ublock/`. |
+| `host_permissions` in `manifest.json` | Nine patterns for eight HTTPS hosts. [Chrome ignores paths for host permissions](https://developer.chrome.com/docs/extensions/develop/concepts/match-patterns). The paths in the patterns do not restrict Chrome to a single repository or directory. |
 | `LIST_HOSTS` in `scripts/release-gate.sh` | The exact `host_permissions` list. |
 
 Packed snapshot at this commit (`src/rules/meta.json`, `threat-meta.json`):
@@ -197,12 +197,12 @@ Pins and versions: `STACK.md` section 7. Procedures: `docs/UPDATING-DEPENDENCIES
 ## 9. What the extension does not contact
 
 - No analytics, no account, no identity API. The gate rejects tracker hosts in JavaScript files, the manifest keys `oauth2`, `key` and `externally_connectable`, and each URL whose host is not in its permitted list.
-- No feed host while the feed is dormant. No update server: the manifest has no `update_url`.
+- No threat feed host while that feed is dormant. The Chrome manifest has no `update_url`. The [Firefox build](../../docs/firefox.md#8-signing-and-addonsmozillaorg) has its own signed update feed.
 - The popup, the settings page and the page guards make no network request.
 - Permissions that are not requested: `tabs`, `activeTab`, `scripting`, `cookies`, `history`, `webRequest`, `unlimitedStorage`, `declarativeNetRequestFeedback`. No optional permissions.
 - The worker also calls `fetch` for package files through `chrome.runtime.getURL`. These are local reads.
 
-The full list of outbound destinations is thus: the nine filter-list host patterns (worker), Twitch hosts (vendored script on Twitch pages), and the page's own requests on YouTube pages.
+For Chrome, the worker uses the eight list hosts. Twitch scripts contact Twitch hosts, and YouTube scripts can change the page’s player requests.
 
 ## 10. Before a change
 

@@ -1,29 +1,39 @@
 # Changelog
 
-All notable changes to Adgecko, newest first. Each released version matches a GitHub release tagged `v<version>` (v0.3.0 and later); the release workflow copies a version's section into its release notes.
+[Install Adgecko](README.md#install) · [Update your copy](README.md#update) · [All downloads](https://github.com/gecko-of-shadow/adgecko/releases)
 
-Dates in this file are the owner's local date (UTC-6). The dates stored on packed files and filter lists (`src/rules/meta.json`, `threat-meta.json`, the list `! Expires` headers) are UTC.
+Release dates use local time (UTC−6). Filter list and package timestamps use UTC.
 
 ## 0.3.31 (2026-12-19)
 
-Adgecko now uses less storage for filter lists, keeps site exceptions more precise and can reuse a recent Twitch stream when you reload. Browser permissions are unchanged.
+**Twitch streams can resume faster when you reload.** Adgecko also uses less space for its filter lists. No new browser permissions.
 
-### Chrome and Firefox
+**[Download for Chrome (.zip)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.31/adgecko-0.3.31.zip)** · [First install](https://github.com/gecko-of-shadow/adgecko#install) · [Update and keep your settings](https://github.com/gecko-of-shadow/adgecko#update)
 
-- **Twitch reloads.** When an opening ad appears on reload, the player can reuse a recent clean playlist. It keeps up to eight channels for eight minutes and removes expired entries. If the browser denies storage access, the regular playback pool still works. A first visit can still involve a wait. The reload test used a simulated opening ad. A real signed-in opening ad remains unverified.
-- **Filter storage.** Repeated page conditions take less space. After an upgrade, the bundled rules stay active until the first successful refresh. The fallback storage test with ten saved lists peaked at 8.72 MB, down from 9.04 MB.
-- **Filtering.** A site exception now applies only to the pages it covers. Important blocks take priority over ordinary exceptions, and withdrawn rules stay withdrawn. List updates avoid duplicate rules and preserve dedicated ad blocks. This release keeps the existing bundled network snapshot.
-- **Site protection.** Improved clipboard checks for disguised commands, popup handling, and protection for sign-in and verification sites. Updated site boundaries for shared hosting services and fixed several cases where cosmetic rules hid the wrong content.
+Updating from an older version? Keep Adgecko installed. Replace the files in the original folder, then click the circular **Reload** arrow on Adgecko’s card at `chrome://extensions`.
 
-### Firefox
+<p align="center"><img src="https://raw.githubusercontent.com/gecko-of-shadow/adgecko/main/docs/guide/playback.webp" width="360" alt=""></p>
 
-- **Popup settings.** Page guards now start before Firefox sends their settings. This fixes a startup race that could leave popup protection inactive. Existing per-site exceptions still apply.
-- **Script control.** Improved ownership checks on shared domains, rule switching, URL matching and handling of pages that use fallback content when JavaScript is disabled.
+### What changed
 
-### Known limits
+- **Twitch** can reuse a recent stream for up to eight minutes. You may still see brief refreshes or a pause, especially if you open a channel during an ad break.
+- **Websites** are less likely to lose buttons or other content by mistake. Exceptions now apply more precisely to the pages you intended.
+- **Protection** catches more attempts to copy disguised commands. Sign-in and verification pages get fewer accidental blocks.
+- **Filter lists** take up less storage. The built-in rules keep working while Adgecko waits for the first successful update.
+- **Firefox** starts its pop-up checks sooner and applies script settings more reliably. [Download the signed Firefox add-on (.xpi)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.31/adgecko-firefox-0.3.31.xpi) · [Firefox instructions](https://github.com/gecko-of-shadow/adgecko#install-in-firefox)
 
-- Keep Chrome's built-in popup blocker on. As in the previous release, a page can open a popup before Adgecko receives the site's settings if Chrome allows it.
-- The reported window freeze remains under investigation.
+### Known issues
+
+Keep Chrome’s built-in pop-up blocker on. A page can open a pop-up before Adgecko has loaded your settings. The [reported window freeze](https://github.com/gecko-of-shadow/adgecko/issues/83) is still under investigation.
+
+<details>
+<summary>What was tested?</summary>
+
+In a reload test, Adgecko reused a stream during a simulated opening ad. A live viewing report described brief refreshes with little interruption. A real opening ad while signed in remains unverified.
+
+With the same ten saved lists, peak storage in the fallback test dropped from 9.04 MB to 8.72 MB. This version keeps the previous set of built-in network rules.
+
+</details>
 
 ## 0.3.30 (2026-12-14)
 

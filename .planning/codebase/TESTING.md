@@ -9,7 +9,7 @@ UNVERIFIED: no CI test loads the extension in Chrome. The fake models are approx
 
 ## 1. Commands
 
-Run these commands from the repository root, before each push. They need `deno`, `python3`, `bash`, `rg`, `git` and `zip`.
+These checks run from the repository root with `deno`, `python3`, `bash`, `rg`, `git` and `zip`.
 
 ```bash
 deno test --no-lock --allow-read --allow-run --allow-env test/
@@ -206,7 +206,7 @@ What it scans: the diff between `BASE_SHA` and `HEAD_SHA`, the full content of e
 - If `PRIVACY_PATTERNS` is empty, the personal-string check is skipped with a warning. On a push to `main` (`REQUIRE_PATTERNS`), the job fails.
 - The marker `privacy-check: allow` on a line permits a generic value. It does not apply to secrets, personal strings or paths.
 - The output gives file paths and line numbers only.
-- For agents: tests build fake values at run time. Use only synthetic hosts (for example `*.example`). A commit message is also scanned, and it cannot be changed after a push without a history rewrite.
+- The tests use synthetic hostnames such as `*.example`. The privacy scan also checks commit messages.
 
 ## 10. What automated tests do not cover
 

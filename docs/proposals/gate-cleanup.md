@@ -57,4 +57,4 @@ Change these texts in the same pull request. They describe the literal and are t
 - `.planning/codebase/CONCERNS.md`, M6: mark the fixed rows.
 - `test/vendor-pin.test.js` can then require the read form only.
 
-How to apply: `git apply docs/proposals/gate-cleanup.patch`, then the three checks of `CLAUDE.md`.
+The proposed patch is `docs/proposals/gate-cleanup.patch`. The [testing guide](../../.planning/codebase/TESTING.md#1-commands) lists the validation commands.
