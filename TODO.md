@@ -5,9 +5,9 @@ Updated 2026-12-19 for 0.3.31.
 - The compact list cache and packer safeguards are in 0.3.31. The 9 MB storage check ran with all ten saved lists. Decision 49 now concerns a future full snapshot only. Keep the existing budget.
 - Check playback with a real Twitch opening ad and a reload in the signed-in browser. The signed-out stream had no ad and the simulated opening ad passed.
 - Preserve per-site exceptions if revisiting the early popup gap. With Chrome blocking disabled, the current and published builds both let a popup open at the load event.
-- Check the signed Firefox build in normal use after publication. It passed the controlled popup and idle checks after the guard ordering change. If an idle failure recurs, record the background uptime and closing counts.
+- Check the signed Firefox build in everyday use. The published add-on passed 46 controlled checks and updated from 0.3.30 through GitHub without losing a saved setting. If an idle failure recurs, record the background uptime and closing counts.
 - The full network refresh stays separate from 0.3.31. The list generator now preserves the dedicated blocks, but a saved upstream threat list introduces a public address in three generated files.
-- The window freeze in issue 83 is unresolved. The diagnostic in PR 84 stays separate. Android and Spotify remain separate from the browser package.
+- The window freeze in issue 83 is unresolved. For video freezes, distinguish a stalled picture from an unresponsive window. Check audio, address bar response and recovery after switching windows. The diagnostic in PR 84 stays separate. Android and Spotify remain separate from the browser package.
 
 ## Where it stands
 
