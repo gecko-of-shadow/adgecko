@@ -5,19 +5,19 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.31/adgecko-0.3.31.zip">Download for Chrome (.zip)</a></strong><br>
-  Desktop Chrome 137 or newer · <a href="https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.31">What’s new in 0.3.31</a>
+  <strong><a href="https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.32/adgecko-0.3.32.zip">Download for Chrome (.zip)</a></strong><br>
+  Desktop Chrome 137 or newer · <a href="https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.32">What’s new in 0.3.32</a>
 </p>
 
 <p align="center">
-  <a href="#install">First install</a> · <a href="#update">Update</a> · <a href="#troubleshooting">Get help</a> · <a href="#install-in-firefox">Firefox</a>
+  <a href="#install">First install</a> · <a href="#update">Update</a> · <a href="#troubleshooting">Get help</a> · <a href="#install-in-firefox">Firefox</a> · <a href="docs/journal.md">Journal: what works, what doesn’t</a>
 </p>
 
 ## Install
 
 Adgecko isn’t in the Chrome Web Store. You install it from a folder on your computer.
 
-1. **Unzip the download.** On Windows, right-click `adgecko-0.3.31.zip` and choose **Extract All**. Keep the extracted folder somewhere permanent, such as **Documents → Adgecko**.
+1. **Unzip the download.** On Windows, right-click `adgecko-0.3.32.zip` and choose **Extract All**. Keep the extracted folder somewhere permanent, such as **Documents → Adgecko**.
 2. **Open Chrome’s extensions page.** Type `chrome://extensions` in the address bar and press Enter.
 3. **Turn on Developer mode** in the top right. Click **Load unpacked** in the top left.
 4. **Select the folder** that contains `manifest.json`, `icons` and `src`. Keep this folder in place. Chrome reads it each time it starts.
@@ -42,10 +42,10 @@ At `chrome://extensions`, turn on **Developer mode**. On Adgecko’s card, click
 
 </details>
 
-1. [Download the Chrome ZIP](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.31/adgecko-0.3.31.zip) and extract it into a separate folder.
+1. [Download the Chrome ZIP](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.32/adgecko-0.3.32.zip) and extract it into a separate folder.
 2. Copy `manifest.json`, `icons` and `src` into the **original Adgecko folder**. Replace matching files.
 3. Open `chrome://extensions` and turn on **Developer mode**. Click the circular **Reload** arrow on Adgecko’s card, next to the on/off switch.
-4. Check that the card says **0.3.31**, then reload your open websites.
+4. Check that the card says **0.3.32**, then reload your open websites.
 
 **Update lists** in Adgecko’s settings only refreshes the ad and malware lists. Use the steps above for a new version of the extension.
 
@@ -63,7 +63,7 @@ Adgecko blocks many ads and trackers, hides empty ad boxes and removes some “t
 
 ### Limits
 
-- **Twitch** may briefly refresh, pause or drop picture quality around an ad. Reloading a recent stream can be faster. Opening a channel during a break can still mean waiting.
+- **Twitch** may play the last 20 to 30 seconds again when an ad break comes soon after you open a channel. Some channels can still take about 34 seconds to start when they open with an ad. [Which ones](docs/how-it-works.md#twitch)
 - **YouTube** can [take a few seconds to start](docs/youtube-slow-start.md). Sponsor segments recorded into videos still play. On **Kick**, some ads can still get through.
 - **Keep Chrome’s pop-up blocker and Safe Browsing on.** A pop-up can open before Adgecko is ready. The lists can miss new threats. Adgecko doesn’t unlock paid content.
 
@@ -74,7 +74,7 @@ Adgecko blocks many ads and trackers, hides empty ad boxes and removes some “t
 <details>
 <summary>Chrome can’t find the manifest file</summary>
 
-Choose the extracted folder where you can see `manifest.json`. If you see only another folder inside, open it. Use the [Chrome ZIP](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.31/adgecko-0.3.31.zip). Skip **Source code** and files ending in `.sha256`.
+Choose the extracted folder where you can see `manifest.json`. If you see only another folder inside, open it. Use the [Chrome ZIP](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.32/adgecko-0.3.32.zip). Skip **Source code** and files ending in `.sha256`.
 
 </details>
 
@@ -129,7 +129,7 @@ A fresh install downloads the lists at once. Adgecko checks nine public filter l
 
 ## Install in Firefox
 
-In Firefox 148 or newer, [download the Mozilla-signed add-on (.xpi)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.31/adgecko-firefox-0.3.31.xpi) and confirm **Add**. If Firefox saves the file, open `about:addons`, click the gear and choose **Install Add-on From File**.
+In Firefox 148 or newer, [download the Mozilla-signed add-on (.xpi)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.32/adgecko-firefox-0.3.32.xpi) and confirm **Add**. If Firefox saves the file, open `about:addons`, click the gear and choose **Install Add-on From File**.
 
 Firefox can install future signed updates automatically. [Firefox features and update details](docs/firefox.md)
 
