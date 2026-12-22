@@ -93,6 +93,15 @@ class Twitch {
   }
   startBreak() { this.breakAt = this.now; }
   inWindow(t = this.now) { return this.breakAt != null && t >= this.breakAt && t < this.breakAt + this.o.window * 1000; }
+  // The ad pods of a session. `more`: [pause, length] of pods that follow the first one
+  // of a break. `told`: the length that Twitch tells for a break, when it is not the real one.
+  podsOf(s) {
+    if (!s.pod) return [];
+    const pods = [s.pod];
+    if (s.roll === "MIDROLL") for (const [pause, length] of this.o.more || []) pods.push([pods.at(-1)[1] + pause * 1000, pods.at(-1)[1] + (pause + length) * 1000]);
+    return pods;
+  }
+
   fetch(input, init) {
     const url = typeof input === "string" ? input : input.url;
     const row = { t: this.now, url, init, kind: "other" };
@@ -189,7 +198,7 @@ class Twitch {
         else if (s.reads >= 1 && this.o.oneShot) s.pod = [t + 1, t + this.o.pod * 1000];                               // prepared and left alone: this read is clean
         else s.pod = [t, t + this.o.pod * 1000];                                                                       // new in the break
       }
-      if (s.pod && t >= s.pod[1] + 30000) s.pod = null;
+      if (s.pod && t >= this.podsOf(s).at(-1)[1] + 30000) s.pod = null;
       s.reads++;
       s.lastRead = t;
       row.reads = s.reads;
@@ -218,7 +227,7 @@ class Twitch {
     const first = start === null ? edge - 14 : Math.max(start, edge - 14);
     const count = start === null ? s.offset : s.offset - start;
     const hinted = this.o.fresh && this.o.prefetch && s.fast ? 4 : 0;
-    const adAt = (i) => { const at = T0 + (i - 5000) * 2000; return !!s.pod && at >= s.pod[0] && at < s.pod[1]; };
+    const adAt = (i) => { const at = T0 + (i - 5000) * 2000; return this.podsOf(s).some((q) => at >= q[0] && at < q[1]); };
     const late = (i) => (this.o.odd && s.live && T0 + (i - 5000) * 2000 >= s.live ? this.o.odd * (s.token.viewer ? 1 : this.o.podsBefore || 1) : 0);
     let out = "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:" + (first + count) + "\n";
     // Measured 2026-12-22 (45 of 45 numbers in both sessions, 12 of 12 files compared the
@@ -227,13 +236,13 @@ class Twitch {
     if (!adAt(first)) out += "#EXT-X-TWITCH-LIVE-SEQUENCE:" + first + "\n";
     out += "#EXT-X-TWITCH-ELAPSED-SECS:" + (UPTIME + (first - 5000) * 2 + late(first)).toFixed(3) + "\n#EXT-X-TWITCH-TOTAL-SECS:" + (UPTIME + (edge + 1 - 5000) * 2 + late(edge) + hinted).toFixed(3) + "\n";
     out += '#EXT-X-DATERANGE:ID="playlist-session-1",CLASS="twitch-session",START-DATE="' + new Date(t).toISOString() + '",END-ON-NEXT=YES\n';
-    if (s.pod && t >= s.pod[0]) {
-      const real = Math.round((s.pod[1] - s.pod[0]) / 1000);
+    for (const q of this.podsOf(s).filter((x) => t >= x[0])) {
+      const real = Math.round((q[1] - q[0]) / 1000);
       const ads = Math.ceil(real / 30);
       // `claim`: the playlist tells a shorter pod than Twitch then plays.
-      const length = this.o.claim && s.roll === "PREROLL" ? this.o.claim : real;
+      const length = (s.roll === "PREROLL" ? this.o.claim : this.o.told) || real;
       for (let a = 0; a < ads; a++) {
-        const start = s.pod[0] + a * 30000;
+        const start = q[0] + a * 30000;
         if (start + 30000 < T0 + (first - 5000) * 2000 || start > t) continue;
         out += '#EXT-X-DATERANGE:ID="stitched-ad-' + Math.floor(start / 1000) + '-3023500",CLASS="twitch-stitched-ad",START-DATE="' + new Date(start).toISOString() + '",DURATION=' + (30 + (this.o.odd || 0)).toFixed(3) + ',X-TV-TWITCH-AD-POD-LENGTH="' + ads + '",X-TV-TWITCH-AD-POD-POSITION="' + a + '",X-TV-TWITCH-AD-POD-FILLED-DURATION="' + length + '",X-TV-TWITCH-AD-ROLL-TYPE="' + (s.roll || "MIDROLL") + '"\n';
       }
@@ -249,7 +258,7 @@ class Twitch {
     // session (only the session's playlist gets ad segments), so a hint in a clean playlist
     // points at the live segment, also when this read starts the session's pod.
     if (this.o.prefetch && s.fast) {
-      const running = s.pod && s.pod[0] <= t;
+      const running = this.podsOf(s).some((q) => q[0] <= t && t < q[1]);
       for (const i of [edge + 1, edge + 2]) out += "#EXT-X-TWITCH-PREFETCH:" + EDGE + s.id + (running && adAt(i) ? "_ad_" + i : "_" + key + "_" + i) + ".mp4\n";
     }
     return out;
@@ -943,10 +952,9 @@ Deno.test("pool read fails or the pool runs out: the player's own playlist passe
   const p = await player(twitch, w);
   await p.poll(120);
   twitch.startBreak();
-  twitch.down.add(WEAVER + "s2_");
-  twitch.down.add(WEAVER + "s3_");
+  for (const s of ["s2_", "s3_", "s4_", "s5_"]) twitch.down.add(WEAVER + s); // two are tried at each request
   await p.poll(4);
-  assert(p.status === 200 && p.text.includes("s1_"), "a failed pool read: own playlist");
+  assert(p.status === 200 && p.text.includes("s1_"), "failed pool reads: own playlist");
   twitch.down.clear();
   await p.poll(600);
   assert(p.status === 200, "still answering");
@@ -2425,4 +2433,159 @@ Deno.test("prepared sessions, then the recording: the page does not speed the pi
   await p.poll(250);
   assert(p.texts.some((t) => t.includes("/recording/")), "the recording was used");
   assert(!w.told.some((m) => m.data && m.data.covered), "no message to catch up");
+});
+
+for (const how of ["is refused", "is lost"]) {
+  Deno.test("the first read of a break " + how + ": the next prepared session is shown, not the recording", async () => {
+    const twitch = new Twitch({ ...RECORDED, pod: 60, window: 60 });
+    const w = worker(twitch);
+    const p = await player(twitch, w);
+    await p.poll(90);
+    twitch.startBreak();
+    let failed = 0;
+    const real = twitch.fetch;
+    twitch.fetch = function (url, init) {
+      const s = typeof url === "string" && url.startsWith(WEAVER) && this.sessions.get(url.slice(WEAVER.length).split("_")[0]);
+      if (!s || s.token.viewer || s.reads === 0 || failed++) return real.call(this, url, init);
+      return how === "is lost" ? Promise.reject(new TypeError("Failed to fetch")) : Promise.resolve(new Response("", { status: 503 }));
+    };
+    await p.poll(100);
+    assert(failed > 1, "a read failed and others followed: " + failed);
+    assert(!p.texts.some((t) => t.includes("/recording/")), "the recording is not needed");
+    assert(adSegments(p) === 0 && p.problems.length === 0, adSegments(p) + " ad segments, " + p.problems.join("; "));
+    assert(atTheEdge(p).stopped === 0, "stops: " + JSON.stringify(atTheEdge(p).stops));
+  });
+}
+
+Deno.test("few prepared sessions and a recording that is not up to date: as without a recording, no ad", async () => {
+  for (const at of [26, 30]) {
+    const twitch = new Twitch({ ...RECORDED, recordingLate: 90, pod: 120, window: 120 });
+    const w = worker(twitch);
+    const p = await player(twitch, w);
+    await p.poll(at);
+    twitch.startBreak();
+    await p.poll(160);
+    assert(adSegments(p) === 0, "break at " + at + " s: " + adSegments(p) + " ad segments");
+    assert(!p.texts.some((t) => t.includes("/recording/")), "the old recording is not shown");
+  }
+});
+
+Deno.test("a recording that stops during the ad: the vendored script gets the ad when the player's video ends, not later", async () => {
+  const twitch = new Twitch({ ...STARTS, preroll: 120, recording: "clean", recordingEnds: 40 });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(120);
+  const own = p.texts.findIndex((t) => !t.includes("/recording/")) * 2;
+  const last = Math.max(...[...p.seen.values()].filter((s) => s.url.includes("/recording/")).map((s) => s.at)) - T0;
+  assert(own * 1000 - last <= 34000, "last new video at " + last / 1000 + " s, handed over at " + own + " s");
+});
+
+Deno.test("back with a new session during a break: spent sessions are not kept for the next break", async () => {
+  const twitch = new Twitch({ recording: false, pod: 180, window: 180, prefetch: true });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(60);
+  twitch.startBreak();
+  await p.poll(178);
+  twitch.now += 30000;
+  twitch.breakAt = null;
+  const q = await player(twitch, w);
+  await q.poll(90);
+  twitch.startBreak();
+  await q.poll(20);
+  assert(/: 20 prepared streams/.test(w.logs.filter((l) => l.includes("ad break on")).at(-1)), w.logs.filter((l) => l.includes("ad break on")).at(-1));
+  assert(adSegments(q) === 0, adSegments(q) + " ad segments");
+});
+
+// A break that is covered: no ad, no number below the ones before, no hole, nothing left out.
+function goesOn(p, stop) {
+  const e = atTheEdge(p);
+  assert(adSegments(p) === 0, adSegments(p) + " ad segments");
+  assert(falls(p).length === 0, "numbers fell: " + falls(p).join("; "));
+  assert(e.holes.length === 0, "holes: " + e.holes.join("; "));
+  assert(e.stopped <= stop, "stops: " + JSON.stringify(e.stops));
+  assert(watched(p).jumps.every((j) => j < 0.05), "left out: " + watched(p).jumps.join(" "));
+}
+
+for (const [at, pause] of [[24, 10], [26, 16], [90, 10], [90, 16]]) {
+  Deno.test("ads again " + pause + " s after the first ones, break " + at + " s after the start: the picture goes on", async () => {
+    const twitch = new Twitch({ ...RECORDED, pod: 60, window: 86 + pause + 60, more: [[pause, 60]] });
+    const w = worker(twitch);
+    const p = await player(twitch, w);
+    await p.poll(at);
+    twitch.startBreak();
+    await p.poll(330);
+    goesOn(p, 0);
+  });
+}
+
+for (const [at, stop] of [[26, 0], [90, 0]]) {
+  Deno.test("ads for longer than Twitch told, break " + at + " s after the start: the picture goes on", async () => {
+    const twitch = new Twitch({ ...RECORDED, pod: 120, window: 120, told: 60 });
+    const w = worker(twitch);
+    const p = await player(twitch, w);
+    await p.poll(at);
+    twitch.startBreak();
+    await p.poll(320);
+    goesOn(p, stop);
+  });
+}
+
+Deno.test("ads for less time than Twitch told: the player's own stream follows, not the recording", async () => {
+  const twitch = new Twitch({ ...RECORDED, pod: 60, window: 60, told: 120 });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(26);
+  twitch.startBreak();
+  await p.poll(200);
+  goesOn(p, 0);
+  assert(!p.texts.some((t) => t.includes("/recording/")), "no jump back");
+});
+
+Deno.test("after a low quality backup of the vendored script the recording keeps the player's quality", async () => {
+  const twitch = new Twitch({ ...STARTS, pod: 180, window: 180, recording: "clean", recordingSizes: [["chunked", "1920x1080"], ["720p60", "1280x720"], ["160p30", "284x160"]] });
+  const w = worker(twitch);
+  twitch.down.add(VOD);
+  const p = await player(twitch, w);
+  await p.poll(4);
+  assert(MARKS.test(p.text), "the vendored script handles the start ad");
+  const keys = twitch.o.keys;
+  twitch.o.keys = ["360p30", "160p30"];
+  await w.self.fetch(p.masterUrl.replace("viewersig", "backup"));
+  twitch.o.keys = keys;
+  twitch.down.clear();
+  await p.poll(64);
+  const from = p.texts.length;
+  twitch.startBreak();
+  await p.poll(150);
+  const sizes = new Set(p.texts.slice(from).map((t) => (/\/recording\/(\d+x\d+)/.exec(t) || [])[1]).filter(Boolean));
+  assert([...sizes].join() === "1920x1080", "sizes of the recording: " + [...sizes].join());
+});
+
+for (const [name, at, more] of [["right after the first one", 44, { pod: 60, window: 60 }], ["in two parts, in the start ad", 8, { pod: 30, window: 62, more: [[6, 30]] }]]) {
+  Deno.test("on the recording after a start ad, the player's clock is late: a break " + name + " is covered", async () => {
+    for (const clock of [-1300, -1900]) {
+      const twitch = new Twitch({ ...STARTS, recording: "clean", ...more, clock });
+      const w = worker(twitch);
+      const p = await player(twitch, w);
+      await p.poll(at);
+      twitch.startBreak();
+      await p.poll(230);
+      assert(adSegments(p) === 0 && p.problems.length === 0, "clock " + clock + ": " + adSegments(p) + " ad segments, " + p.problems.join("; "));
+      assert(falls(p).length === 0, "clock " + clock + ": numbers fell: " + falls(p).join("; "));
+      assert(p.longestWait <= 14000, "clock " + clock + ": longest wait " + p.longestWait);
+    }
+  });
+}
+
+Deno.test("ads again after the player's own stream was shown, no recording: no number falls", async () => {
+  for (const late of [90, 300]) {
+    const twitch = new Twitch({ ...RECORDED, recordingLate: late, pod: 45, told: 120, more: [[24, 15]], window: 110 });
+    const w = worker(twitch);
+    const p = await player(twitch, w);
+    await p.poll(20);
+    twitch.startBreak();
+    await p.poll(280);
+    assert(falls(p).length === 0, "numbers fell: " + falls(p).join("; "));
+  }
 });

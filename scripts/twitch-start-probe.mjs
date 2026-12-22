@@ -58,7 +58,7 @@ const TOKEN_QUERY = "ed230aa1e33e07eebb8928504583da78a5173989fadfb1ac94be06a04f3
 const hasAds = (t) => /stitched-ad/.test(t) || /#EXTINF:[^\n]*,(?!live)[^\n]*Amazon/i.test(t);
 const gql = async (body) => (await fetch("https://gql.twitch.tv/gql", { method: "POST", headers: { "Client-ID": CLIENT }, body: JSON.stringify(body) })).json();
 async function accessToken(login, vod = "") {
-  const j = await gql({ operationName: "PlaybackAccessToken", variables: { isLive: !vod, login: vod ? "" : login, isVod: !!vod, vodID: vod, playerType: "site", platform: "web" }, extensions: { persistedQuery: { version: 1, sha256Hash: TOKEN_QUERY } } });
+  const j = await gql({ operationName: "PlaybackAccessToken", variables: { isLive: !vod, login: vod ? "" : login, isVod: !!vod, vodID: vod, playerType: vod ? "site" : "popout", platform: "web" }, extensions: { persistedQuery: { version: 1, sha256Hash: TOKEN_QUERY } } });
   return vod ? j.data.videoPlaybackAccessToken : j.data.streamPlaybackAccessToken;
 }
 function withToken(address, token, type) {
@@ -83,11 +83,12 @@ function qualities(master) {
   }
   return out;
 }
-// As the page's own player: at times the other player types get no ad (measured 2026-12-22).
+// As `popout`, the type that the vendored script gives the player: at times Twitch gives
+// the ad to its own type (`site`) only (measured 2026-12-22), and the case does not occur.
 // A new session, read one time on each quality. "ad", "clean", or null when it does not play.
 async function openSession(login) {
   try {
-    const urls = qualities(await text(withToken("https://usher.ttvnw.net/api/v2/channel/hls/" + login + ".m3u8", await accessToken(login), "site")));
+    const urls = qualities(await text(withToken("https://usher.ttvnw.net/api/v2/channel/hls/" + login + ".m3u8", await accessToken(login), "popout")));
     const reads = await Promise.all(urls.map((u) => text(u[1])));
     return { login, urls, at: Date.now(), state: reads.some(hasAds) ? "ad" : "clean" };
   } catch {
@@ -283,6 +284,8 @@ async function visit(found) {
       await sleep(Math.max(0, start + s * 1000 - Date.now()));
       const { data } = await pages[0].send("Page.captureScreenshot", { format: "png" });
       fs.writeFileSync(path.join(OUT, `${found.login}-${s}s.png`), Buffer.from(data, "base64"));
+      // No ad at the start: the visit proves nothing, so the time is for another channel.
+      if (CASE === "recording" && s >= 10 && !pages[0].logs.some((l) => l.includes("ad break on " + found.login) || l.includes("Ad detected"))) return { missing: "Twitch gave this page no ad" };
     }
     const [run, control] = await Promise.all(pages.map(async (p, i) => ({
       login: logins[i],
