@@ -55,6 +55,12 @@ Deno.test("twitch start probe: a visit without the extension or without an ad is
   assert(judge(visit(), { ...control, samples: visit({ first: null }).samples }).verdict === "BLOCKED", "the control did not play");
 });
 
+Deno.test("twitch start probe: a good start that did not come from the prepared stream proves nothing for that case; a bad one still fails", () => {
+  assert(judge({ ...visit(), wanted: true, kept: true }, control).verdict === "PASS", "prepared stream shown");
+  assert(judge({ ...visit(), wanted: true, kept: false }, control).verdict === "BLOCKED", "a good start from something else");
+  assert(judge({ ...visit({ first: 30 }), wanted: true, kept: false }, control).verdict === "FAIL", "late without the prepared stream");
+});
+
 Deno.test("twitch start probe: the exit code is 0 only when each wanted channel passed", () => {
   assert(exitCode(["PASS", "PASS"], 2) === 0, "all passed");
   assert(exitCode(["PASS", "FAIL"], 2) === 1, "one failed");

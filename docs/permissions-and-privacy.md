@@ -2,7 +2,7 @@
 
 [← Adgecko for Chrome](../README.md) · Version 0.3.31
 
-**Adgecko checks pages in your browser.** It doesn’t send your browsing history, page contents or copied text to its developers. Adgecko has no accounts or analytics service. It downloads public filter lists. On Twitch it can request backup streams and remember recent channels.
+**Adgecko checks pages in your browser.** It doesn’t send your browsing history, page contents or copied text to its developers. Adgecko has no accounts or analytics service. It downloads public filter lists. On Twitch it can request backup streams, also for channels you only see in a list, and remember recent channels.
 
 [Limit site access](#site-access) · [See what goes online](#what-it-transmits) · [Clear saved data](#what-it-stores-on-this-browser)
 
@@ -43,7 +43,7 @@ The manifest omits `history`, `cookies`, `tabs`, `activeTab`, `scripting`, `webR
 
 **Filter lists.** A fresh install downloads the lists at once. The [list servers](#host-permissions) see your IP address and the requested list. Requests omit cookies and the page address. Adgecko checks sites against the lists locally.
 
-**Twitch.** Adgecko requests extra playlists, which tell the player where to find video segments. This lets it try a different stream during ads. Twitch sees your IP address and the channel. Some requests can use your Twitch sign-in.
+**Twitch.** Adgecko requests extra playlists, which tell the player where to find video segments. This lets it try a different stream during ads. It can do so for live channels whose links are on your screen, before you open one. Twitch sees your IP address and the channel. Some requests can use your Twitch sign-in.
 
 **YouTube and Kick.** Scripts can change YouTube player requests or responses, including on Music, Kids and supported embedded players. The Kick script controls the player locally.
 
@@ -53,6 +53,7 @@ The manifest omits `history`, `cookies`, `tabs`, `activeTab`, `scripting`, `webR
 - **Using your session.** The bundled Twitch script (vaft) can request another player type or platform. Requests to `gql.twitch.tv` can reuse Twitch’s `Authorization`, `Client-Integrity`, device and session headers. It also requests playlists from `usher.ttvnw.net` and media at addresses in the playlists.
 - **Without your sign-in.** After about six seconds of viewing, Adgecko can start preparing up to 20 backup sessions. It requests fresh playback tokens from `gql.twitch.tv` using the channel name and Twitch’s public client ID. These requests omit cookies, account credentials and device IDs.
 - **Backup playlists.** Adgecko sends the new tokens and playback options to `usher.ttvnw.net`. It leaves out your original token and session ID. It replaces prepared sessions after eight minutes.
+- **Channels on your screen.** While a `www.twitch.tv` tab is visible, Adgecko reads the channel links in view in the sidebar and on stream cards. It asks `gql.twitch.tv` which of them are live and have no recording that everyone can watch. For those it opens one stream session each, as for the backup sessions above: without cookies, account credentials or device IDs. A page does this for at most 20 channels in eight minutes. It stops when Twitch’s player says that you have Turbo. Twitch can see which channels your IP address asked about, also if you never open them.
 - **Stream recording.** If a channel opens with an ad, Adgecko can ask Twitch for its recording of the running stream. It sends the channel name, the recording’s number and a fresh playback token, without cookies, account credentials or device IDs. The video comes from the address that Twitch gives.
 - [Adgecko’s Twitch code](../src/twitch-vendor-prelude.js) sets `twitchAdSolutions_updateCheck` to `false` in Twitch site data to disable vaft’s daily GitHub version check. The script ships with the extension.
 
@@ -60,7 +61,7 @@ The manifest omits `history`, `cookies`, `tabs`, `activeTab`, `scripting`, `webR
 
 ### What it stores on this browser
 
-**Twitch site data.** To help with reloads, Adgecko can save channel names, times and playlist addresses for up to **eight channels**. Other scripts running on the same Twitch site can read them.
+**Twitch site data.** To start channels without waiting for an ad, Adgecko can save channel names, times and playlist addresses for up to **16 channels**. These can be channels that you only saw in a list. Other scripts running on the same Twitch site can read them.
 
 A playlist is reusable for **eight minutes** after its last update. A timer removes expired entries while the page runs. If all Twitch tabs close, entries can stay on disk until the next player starts.
 
@@ -83,7 +84,7 @@ Removing Adgecko [clears its local Chrome settings](https://developer.chrome.com
 
 - **YouTube timing log** (`ytStartTimes`). Recording has its own switch. It covers visible YouTube watch pages and drops the oldest entries first. Each entry records the UTC minute, Adgecko version, first load or in-page navigation, wait in milliseconds, whether an ad or interruption notice appeared and whether playback timed out after 60 seconds. Waiting rooms, errors and starts paused for a click are skipped. The log excludes the video ID, URL, title, channel and account. If [a YouTube tab saves a new entry](../src/settings/flags.js) as you clear the log, older entries can reappear.
 - **Toolbar.** Chrome keeps the last blocked pop-up or clipboard event’s type and time per tab for the toolbar dot. Opening the popup clears that report. Restarting Chrome clears the session. The theme, welcome card and pending **Fix this site** question are local preferences.
-- **Twitch.** Recent playlists use `gk.twitch.warm` in Twitch’s `localStorage`. The player checks saved addresses against Twitch hosts under `ttvnw.net` and `live-video.net` before reuse. If storage is blocked, it can still prepare backups for the current stream. The script can preserve volume and quality in Twitch site data and record a reload time for the tab.
+- **Twitch.** Recent and prepared playlists use `gk.twitch.warm` in Twitch’s `localStorage`. The player checks saved addresses against Twitch hosts under `ttvnw.net` and `live-video.net` before reuse. If storage is blocked, it can still prepare backups for the current stream. The script can preserve volume and quality in Twitch site data and record a reload time for the tab.
 - **Empty replies.** On `cnn.com`, `discoveryplus.com` and `hbomax.com`, some blocked ad requests get an empty answer inside the page. This feature keeps no log.
 - **Filter data.** Parsed lists normally use an extension database (IndexedDB, `adgecko-lists`). If it’s unavailable, Adgecko can use `chrome.storage.local`. It doesn’t use Chrome’s sync storage.
 - **Firefox only.** The [Firefox pop-up blocker](firefox.md#11-pop-ups) briefly holds the type of click or key press and clicked link hostnames in memory. It excludes typed text and which key you pressed.

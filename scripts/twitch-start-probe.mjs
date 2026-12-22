@@ -1,8 +1,8 @@
 // Does a first visit to a Twitch channel start at once when Twitch opens it with an ad?
 //
 //   CHROME_PATH=<Chrome for Testing> node scripts/twitch-start-probe.mjs
-//       [--case recording|prepared] [--dir <extension folder>] [--channels 1]
-//       [--seconds 75] [--out DIR] [--chrome PATH] [--headful]
+//       [--case recording|prepared|directory] [--dir <extension folder>] [--channels 1]
+//       [--seconds 75] [--seen 100] [--out DIR] [--chrome PATH] [--headful]
 //
 // For each channel two browsers with new throwaway profiles start side by side,
 // both with the extension (--dir, default the repository root): one opens a live
@@ -13,6 +13,9 @@
 //   --case prepared   the channel has none; a session is opened about 100 s before
 //                     and put in the extension's list of kept sessions, so this
 //                     shows what such a session gives, not how it gets there
+//   --case directory  the channel has none; its card is in view on its category
+//                     page for --seen seconds, then it is clicked. Times count
+//                     from the click. The control is clicked in the same way.
 // PASS needs all of: first picture at most 1 s after the control, no stall of
 // 0.5 s, no "Blocking ads" notice, no Twitch ad text, no jump back, full size.
 // The rules are in scripts/lib/twitch-start-verdict.mjs. INVALID: the extension
@@ -45,6 +48,7 @@ const HEADFUL = process.argv.includes("--headful");
 const SEARCH_MS = 180000;
 const TRIES = 3;
 const PREPARED_AGE_MS = 95000;
+const SEEN_MS = Number(arg("--seen") ?? "100") * 1000; // --case directory: the card is on the screen this long before the click
 const SHOTS = [6, 10, 20, 30, 45, 70];
 const GAMES = ["League of Legends", "Just Chatting", "World of Warcraft", "VALORANT", "Counter-Strike", "Fortnite", "Minecraft", "Marvel Rivals", "Overwatch 2", "Apex Legends", "Dota 2", "Rust"];
 
@@ -93,21 +97,46 @@ async function isClean(session) {
   const reads = await Promise.all(session.urls.map((u) => text(u[1]).catch(() => "")));
   return reads.every((t) => t.includes("#EXTINF") && !hasAds(t));
 }
+// Null: not known (a failed request), so the channel is not used for a case.
 async function hasCleanRecording(login) {
-  const j = await gql({ query: `query{user(login:"${login}"){stream{archiveVideo{id}}}}` });
-  const id = j.data?.user?.stream?.archiveVideo?.id;
-  if (!id) return false;
   try {
+    const j = await gql({ query: `query{user(login:"${login}"){stream{archiveVideo{id}}}}` });
+    if (!j.data?.user?.stream || j.errors) return null;
+    const id = j.data.user.stream.archiveVideo?.id;
+    if (!id) return false;
     const [first] = qualities(await text(withToken("https://usher.ttvnw.net/vod/" + id + ".m3u8", await accessToken("", id), "site")));
     return !hasAds(await text(first[1]));
-  } catch {
-    return false;
+  } catch (e) {
+    return /\b403\b/.test(e.message) ? false : null; // 403: for subscribers only
   }
 }
 async function liveChannels() {
   const lists = await Promise.all(GAMES.map((g) => gql({ query: `query{game(name:"${g}"){streams(first:28){edges{node{broadcaster{login}}}}}}` }).catch(() => ({}))));
   const all = new Set(lists.flatMap((j) => (j.data?.game?.streams?.edges || []).map((e) => e.node?.broadcaster?.login)).filter(Boolean));
   return [...all].map((c) => [Math.random(), c]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+}
+// --case directory: channels without a usable recording whose new sessions start with an ad, with their category.
+async function findCards(used) {
+  const end = Date.now() + SEARCH_MS;
+  let control = null;
+  let found = null;
+  for (const game of [...GAMES].sort(() => Math.random() - 0.5)) {
+    if (Date.now() > end || (found && control)) break;
+    const j = await gql({ query: `query{game(name:"${game}"){slug streams(first:20){edges{node{broadcaster{login}}}}}}` }).catch(() => ({}));
+    const slug = j.data?.game?.slug;
+    const logins = (j.data?.game?.streams?.edges || []).map((e) => e.node?.broadcaster?.login).filter((c) => c && !used.has(c));
+    if (!slug) continue;
+    for (let i = 0; i < logins.length && !(found && control); i += 5) {
+      for (const s of (await Promise.all(logins.slice(i, i + 5).map(openSession))).filter(Boolean)) {
+        if (s.state === "ad" && !found && (await hasCleanRecording(s.login)) === false) found = { login: s.login, slug };
+        if (s.state === "clean" && !control) {
+          const more = await Promise.all([1, 2, 3, 4].map(() => openSession(s.login)));
+          if (more.every((x) => x && x.state === "clean")) control = { login: s.login, slug };
+        }
+      }
+    }
+  }
+  return found && control ? { login: found.login, slug: found.slug, control: control.login, controlSlug: control.slug } : null;
 }
 // One channel for the case and one ad-free channel for the control. Null: none found in time.
 async function findChannels(used) {
@@ -149,7 +178,7 @@ const LOOK = `(() => {
     const box = document.querySelector(".video-player__container");
     const a = v && v.getBoundingClientRect(), b = box && box.getBoundingClientRect();
     looks.push({
-      t: Math.round(performance.now()),
+      t: Math.round(performance.now() - (window.__clicked || 0)),
       time: v ? Number(v.currentTime.toFixed(2)) : -1,
       ahead: v && v.buffered.length ? Number((v.buffered.end(v.buffered.length - 1) - v.currentTime).toFixed(1)) : 0,
       frames: v ? v.getVideoPlaybackQuality().totalVideoFrames : 0,
@@ -173,7 +202,11 @@ async function openPage(tries = 4) {
   browsers.add(chrome);
   const page = await chrome.newPage({ width: 1280, height: 800 });
   const logs = [];
+  // The requests that the extension's page part sends for the channels in view, and their answers.
+  const asked = new Map();
   chrome.on((m) => {
+    if (m.method === "Network.requestWillBeSent" && (m.params.initiator?.stack?.callFrames || []).some((f) => f.url.endsWith("/twitch-vendor-prelude.js"))) asked.set(m.params.requestId, { t: Date.now(), host: new URL(m.params.request.url).hostname, status: 0 });
+    if (m.method === "Network.responseReceived" && asked.has(m.params.requestId)) asked.get(m.params.requestId).status = m.params.response.status;
     // The player's worker writes the extension's lines about ads.
     if (m.method === "Target.attachedToTarget") chrome.send("Runtime.enable", {}, m.params.sessionId).catch(() => {});
     if (m.method !== "Runtime.consoleAPICalled") return;
@@ -182,6 +215,7 @@ async function openPage(tries = 4) {
   });
   const send = (method, params) => chrome.send(method, params, page.sessionId);
   await send("Runtime.enable");
+  await send("Network.enable");
   await send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
   const evaluate = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result.value;
   let runs = false;
@@ -197,11 +231,28 @@ async function openPage(tries = 4) {
     await close({ chrome });
     return openPage(tries - 1);
   }
-  return { chrome, send, evaluate, logs };
+  return { chrome, send, evaluate, logs, asked };
 }
 async function close(p) {
   browsers.delete(p.chrome);
   await p.chrome.closeClean().catch(() => {});
+}
+
+// The channel's card on its category page, in view. False: Twitch does not show it there.
+async function showCard(p, login, slug) {
+  await p.send("Page.navigate", { url: "https://www.twitch.tv/directory/category/" + slug + "?sort=VIEWER_COUNT" });
+  for (let i = 0; i < 25; i++) {
+    await sleep(1000);
+    const there = await p.evaluate(`(() => {
+      const card = document.querySelector('article a[href="/${login}" i]');
+      if (card) { card.closest("article").scrollIntoView({ block: "center" }); return true; }
+      const last = [...document.querySelectorAll("article")].at(-1);
+      if (last) last.scrollIntoView();
+      return false;
+    })()`);
+    if (there) return true;
+  }
+  return false;
 }
 
 async function visit(found) {
@@ -215,8 +266,17 @@ async function visit(found) {
     await Promise.all(pages.map(async (p, i) => {
       await p.evaluate(`localStorage.removeItem("${RUNS_KEY}")`);
       await p.send("Page.addScriptToEvaluateOnNewDocument", { source: LOOK });
-      await p.send("Page.navigate", { url: "https://www.twitch.tv/" + logins[i] });
+      if (!found.slug) await p.send("Page.navigate", { url: "https://www.twitch.tv/" + logins[i] });
     }));
+    if (found.slug) {
+      const seen = await Promise.all(pages.map((p, i) => showCard(p, logins[i], [found.slug, found.controlSlug][i])));
+      if (!seen.every(Boolean)) return { missing: "Twitch does not show the card of " + logins.filter((_, i) => !seen[i]).join(" and ") };
+      await sleep(SEEN_MS);
+      // The case needs an ad at the click, and the control none.
+      const [now, free] = await Promise.all(logins.map(openSession));
+      if (!now || now.state !== "ad" || !free || free.state !== "clean") return { missing: "at the click new sessions are: case " + (now && now.state) + ", control " + (free && free.state) };
+      await Promise.all(pages.map((p, i) => p.evaluate(`(() => { window.__clicked = performance.now(); window.__looks.length = 0; document.querySelector('article a[href="/${logins[i]}" i]').click(); })()`)));
+    }
     const start = Date.now();
     for (const s of [...SHOTS.filter((x) => x < SECONDS), SECONDS]) {
       await sleep(Math.max(0, start + s * 1000 - Date.now()));
@@ -228,7 +288,9 @@ async function visit(found) {
       samples: await p.evaluate("window.__looks || []") || [],
       extension: await p.evaluate(`localStorage.getItem("${RUNS_KEY}")`) === "false",
       adBreak: p.logs.some((l) => l.includes("ad break on " + logins[i]) || l.includes("Ad detected")),
+      kept: p.logs.some((l) => l.includes("a kept stream is shown")),
       logs: p.logs,
+      asked: [...p.asked.values()].filter((a) => a.host),
     })));
     return { run, control };
   } finally {
@@ -239,7 +301,7 @@ async function visit(found) {
 async function main() {
   if (!CHROME || !fs.existsSync(CHROME)) throw new Error("set CHROME_PATH or --chrome to Chrome for Testing");
   if (!fs.existsSync(path.join(DIR, "manifest.json"))) throw new Error("no manifest.json in --dir");
-  if (!["recording", "prepared"].includes(CASE)) throw new Error("--case takes recording or prepared");
+  if (!["recording", "prepared", "directory"].includes(CASE)) throw new Error("--case takes recording, prepared or directory");
   if (!(Number.isInteger(CHANNELS) && CHANNELS > 0) || !(SECONDS >= 10)) throw new Error("--channels takes a whole number from 1, --seconds a number from 10");
   fs.mkdirSync(OUT, { recursive: true });
   const version = JSON.parse(fs.readFileSync(path.join(DIR, "manifest.json"), "utf8")).version;
@@ -249,18 +311,27 @@ async function main() {
   // A visit that proves nothing (INVALID, BLOCKED) is printed, kept in the report and tried again.
   let proven = 0;
   for (let n = 0; n < CHANNELS * TRIES && proven < CHANNELS; n++) {
-    const found = await findChannels(used);
     let r = { verdict: "BLOCKED", reasons: ["no channel for this case found in an ad"] };
-    if (found) {
-      used.add(found.login).add(found.control);
-      const { run, control } = await visit(found);
-      r = { login: found.login, controlLogin: found.control, ...judge(run, control), logs: run.logs, controlLogs: control.logs, samples: run.samples, controlSamples: control.samples };
+    let found = null;
+    try {
+      found = CASE === "directory" ? await findCards(used) : await findChannels(used);
+      if (found) {
+        used.add(found.login).add(found.control);
+        const { run, control, missing } = await visit(found);
+        if (missing) r = { login: found.login, verdict: "BLOCKED", reasons: [missing] };
+        else r = { login: found.login, controlLogin: found.control, ...judge({ ...run, wanted: CASE === "directory" || CASE === "prepared" }, control), asked: run.asked, controlAsked: control.asked, logs: run.logs, controlLogs: control.logs, samples: run.samples, controlSamples: control.samples };
+      }
+    } catch (e) {
+      // One broken visit ends neither the run nor an earlier FAIL.
+      r = { login: found && found.login, verdict: "BLOCKED", reasons: ["error: " + ((e && e.message) || e)] };
     }
     results.push(r);
     if (r.verdict === "PASS" || r.verdict === "FAIL") proven++;
+    fs.writeFileSync(path.join(OUT, "report.json"), JSON.stringify({ version, case: CASE, results }, null, 1));
+    const sent = [...(r.asked || []), ...(r.controlAsked || [])];
+    if (CASE === "directory" && sent.length) console.log(`  requests for channels in view: ${r.asked.length} and ${r.controlAsked.length} (control); refused or failed: ${sent.filter((a) => a.status !== 200).length}`);
     console.log(`${r.verdict}  ${r.login || "-"}  ${r.reasons.join("; ") || `first picture after ${(r.measured.firstPicture / 1000).toFixed(1)} s, control ${(r.control.firstPicture / 1000).toFixed(1)} s`}`);
   }
-  fs.writeFileSync(path.join(OUT, "report.json"), JSON.stringify({ version, case: CASE, results }, null, 1));
   console.log("report: " + path.join(OUT, "report.json"));
   return exitCode(results.map((r) => r.verdict), CHANNELS);
 }

@@ -211,3 +211,46 @@ The owner's screen recording of 2026-12-21 (Chrome, 0.3.31, signed in): a channe
 - A channel without a recording still waits for Twitch's ad.
 - A second ad break in the first minutes still shows the notice (5 of about 80 visits). The pool is not ready then: on a channel with an ad at the start it needs about 6 minutes.
 - UNVERIFIED: the owner's signed-in Chrome.
+
+## 12. Channels in view: a session prepared before the click (2026-12-22)
+
+A channel without a recording had nothing to show when it opened with an ad. The page now prepares one session for such a channel while its link is on the screen.
+
+### Measured (not signed in)
+
+- A channel that starts with ads gives an ad to each new session: 126 of 126 sessions on 21 channels, 6 on each. So one read tells whether a channel needs a prepared session.
+- A session that had its ad and was then left alone was clean at the next read on 30 of 30, and stayed clean for 70 s of reads each 2 s on 28 of 30. A session whose first read was clean got ads as soon as a break came for the whole channel (0 of 18 stayed clean). So only sessions that had an ad are kept.
+- Twitch lists the ad for about 30 s after its end. The live segments stand behind it from the end on, so the finished ad can be cut off the front of the list. Without that cut a click after 60 s failed on 2 of 2 channels.
+- `#EXT-X-TWITCH-LIVE-SEQUENCE` is Twitch's own number of a segment. It is the same in every session: 45 of 45 pairs on 3 channels, with the same file in all 12 pairs that were compared. `#EXT-X-MEDIA-SEQUENCE` is not: a session that starts with an ad counts from 0.
+- The clocks of two sessions can differ. `ELAPSED-SECS` is 0.235 s late for each ad. The wall clock (`PROGRAM-DATE-TIME`) of the same segment was 1.765 s apart on one channel.
+- Only the token of a recording tells that it is for subscribers (`chansub.restricted_bitrates`). `resourceRestriction` and `isRestricted` said "free" for one that Twitch then refused with status 403.
+- GraphQL answers at most 15 fields of the first level in one question.
+
+### The change
+
+- Page part (`prepareSeen`): which channels, how often and with what limits is in [how-it-works.md](how-it-works.md).
+- The first live check failed on 2 channels because the kept session and the player's own one were put together by their times. With 0.235 s between the clocks the next segment was taken for one already shown: 2 s were lost and the picture stood for 2 to 3 s. A replay of real playlists showed the same loss. They are now put together by Twitch's own segment numbers. In a replay of 8 recorded starts, and 4 more with the clocks moved by 0.235 s, no number and no time jumped.
+- The same fault gave wrong numbers in a break in the middle of a stream when the prepared session had an ad at its start. It has the same fix.
+- What is corrected in the player's numbers and times now belongs to the session. Before, a backup that the vendored script opened set it back, and the numbers fell.
+
+### Live check (2026-12-22, Chromium, not signed in)
+
+`scripts/twitch-start-probe.mjs --case directory --channels 10 --seconds 90 --seen 60`: the card of a channel without a usable recording is in view for 60 s, is clicked, and the player is watched for 90 s.
+
+| Run | PASS | FAIL | BLOCKED |
+|---|---|---|---|
+| 1, first build | 5 | 5 | 3 |
+| 2, stopped because the code had to change | 4 | 1 | 1 |
+| 3, final code | 10 | 0 | 8 |
+
+- Run 3: first picture 1.6 to 1.9 s after the click, at most 0.1 s later than an ad-free channel next to it. No stop, no notice, no jump back. The change to the player's own stream was seen on all 10.
+- Requests for channels in view: 17 to 32 for each page in about 2.5 minutes (534 on 22 pages). None was refused.
+- The failures of run 1: 2 lost a segment at the change (above); 1 had a recording for subscribers only and was not prepared (fixed); 1 had a second ad break after 69 s; 1 showed its first picture 1.7 s after the control, cause not known, and passed in run 3.
+
+### Limits
+
+- A click less than about 50 s after the channel came into view, a link from outside Twitch, or a channel that was not on the screen: no session is ready.
+- A second ad break in the first minutes still shows the notice. The pool is not ready then. None of the 10 visits of run 3 had one.
+- At most 20 channels in 8 minutes for each page, and 8 kept ones in view.
+- In a break in the middle of a stream the wall clock of a prepared session can differ from the player's (1.765 s on one channel). It is not corrected there, as before. No stop was traced to it.
+- UNVERIFIED: the owner's signed-in Chrome.

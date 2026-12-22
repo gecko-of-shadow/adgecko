@@ -10,14 +10,23 @@ Updated 2026-12-19 for Adgecko 0.3.31. [The release](https://github.com/gecko-of
 - The published downloads passed 7 of 7 Chrome and 46 of 46 Firefox checks on controlled pages. Two Chrome for Testing upgrades from 0.3.30 reused the folder and Reload button, keeping a setting, an allowed site and an allowed domain. Firefox found the signed update through GitHub and retained a setting.
 - A live Twitch report described little interruption with brief extra refreshes. Track the intermittent [Twitch pause after Alt+Tab](TODO.md#twitch-pauses-after-alttab) separately from the window freeze. Its cause is UNVERIFIED. PR 84 is a diagnostic only. Issue 83 remains unresolved. Android PRs 18, 19, 28 and 29 are a separate app. The separate debug APK passed six tests and the controls on both Android 13 and 16 emulators. On Android 16 the encrypted DNS count rose by one with zero plain fallbacks. Physical Pixel behavior remains UNVERIFIED. Both Spotify prototypes passed nine simulated checks each. They would change the frozen gate. Keep them separate pending a decision and signed-in testing.
 
+## Twitch channels in view are prepared before the click (2026-12-22), branch `feat/twitch-first-visit`
+
+- **Ask.** The owner: step 5 of the plan. A channel without a recording must also open without black, pause or notice.
+- **Built:** `prepareSeen` in `src/twitch-vendor-prelude.js` (page part): one session for each live channel in view that starts with ads and has no recording for everyone. In the worker part the kept session and the player's own one are put together by Twitch's own segment numbers. `--case directory` in `scripts/twitch-start-probe.mjs`. Record: `docs/twitch-ad-breaks-2026-12.md`, section 12.
+- **Checked** (Chromium, not signed in): 10 of 10 channels pass, clicked after 60 s in view, 90 s each. Two runs of earlier builds failed (5 of 10, 1 of 5). Full suite: 1517 passed, 6 failed. The 6 are the packaging and release tests that also fail without this change on this PC (`zip` and `python3` are missing).
+- **Not solved:** a click within about 50 s after the channel came into view, and a second ad break in the first minutes.
+- **Not checked:** the owner's signed-in Chrome (UNVERIFIED). The release gate was not run. On the branch `feat/twitch-first-visit`, not merged.
+- **Next:** step 6 of the plan (the shrunken picture next to an image ad).
+
 ## First visit to a Twitch channel in an ad (2026-12-21), branch `feat/twitch-first-visit`
 
 - **Ask.** The owner: black player, pauses and blank screens on Twitch are not acceptable. Steps 1 to 4 of the plan: a live check, tests, the start from Twitch's recording, the change back to live.
 - **Built:** `scripts/twitch-start-probe.mjs` (rules in `scripts/lib/twitch-start-verdict.mjs`, `test/twitch-start-probe.test.js`); in `src/twitch-vendor-prelude.js` a first visit in an ad starts from the recording of the running stream and goes on with the live stream where the recording ends; 13 "first visit" tests in `test/twitch-break-pool.test.js`. Record: `docs/twitch-ad-breaks-2026-12.md`, section 11.
 - **Checked** (Chromium, not signed in): 0.3.31 failed the live check on 5 of 5 channels (black for 33.7 to 36.9 s, on one for more than 60 s). The new code passes on 14 of 14 different channels, 100 s each. Full suite: 1483 passed, 6 failed. The 6 are packaging and release tests that fail the same way on an unchanged `origin/main` on this PC (`zip` is missing).
 - **Not solved:** the player stays 20 to 31 s behind live after such a start; a channel without a recording still waits for the ad; a second ad break in the first minutes still shows the notice.
-- **Not checked:** the owner's signed-in Chrome (UNVERIFIED). The release gate was not run. Committed on this branch, not pushed.
-- **Next:** step 5 of the plan (channels the viewer can see are prepared before the click), which also covers channels without a recording.
+- **Not checked:** the owner's signed-in Chrome (UNVERIFIED). The release gate was not run. On the branch `feat/twitch-first-visit`, not merged.
+- **Next:** step 5, done 2026-12-22 (above).
 
 ## Clean-slate review (2026-12-18): Phase 2 and Phase 3 hardening on `feat/clean-slate-review`
 

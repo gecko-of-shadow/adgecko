@@ -24,6 +24,7 @@
 // for its playlist each 2 s, as Twitch's player does.
 import prelude from "../src/twitch-vendor-prelude.js" with { type: "text" };
 import vendor from "../src/vendor/vaft.user.js" with { type: "text" };
+import { setImmediate } from "node:timers";
 
 function assert(c, l) { if (!c) throw new Error(l || "assertion failed"); }
 
@@ -60,6 +61,7 @@ function page({ ls = storage(), blobs = {}, extra = {} } = {}) {
     get responseText() { return this._text || ""; }
   }
   const win = { Worker: NativeWorker, Blob, URL: URLx, XMLHttpRequest, setTimeout: (fn, ms) => { later.push({ fn, ms }); return later.length; }, ...extra };
+  win.top = win;
   new Function("localStorage", "window", prelude)(ls, win);
   return { win, NativeWorker, created, made, ls, revoked, later };
 }
@@ -104,6 +106,19 @@ class Twitch {
       row.body = body;
       // A question that is no token request: about the recording of the running stream.
       if (body.operationName !== "PlaybackAccessToken") {
+        if (body.variables && body.variables.logins) {
+          row.kind = "channels";
+          const about = (login) => ({ live: true, recording: false, restricted: false, ...(this.o.channels || {})[login] });
+          return Promise.resolve(Response.json({ data: { users: body.variables.logins.map((login) => {
+            const c = about(login);
+            return c.missing ? null : { login, stream: c.live ? { archiveVideo: c.recording ? { id: c.restricted ? "2400000003" : "2400000002" } : null } : null };
+          }) } }));
+        }
+        // The tokens of recordings: only they tell which one is for subscribers.
+        if (body.query.includes("videoPlaybackAccessToken")) {
+          row.kind = "recording tokens";
+          return Promise.resolve(Response.json({ data: Object.fromEntries([...body.query.matchAll(/(v\d+):videoPlaybackAccessToken\(id:"(\d+)"/g)].map((m) => [m[1], { value: JSON.stringify({ chansub: { restricted_bitrates: m[2] === "2400000003" ? ["chunked", "720p60", "audio_only"] : [] } }) }])) }));
+        }
         row.kind = "recording id";
         return Promise.resolve(Response.json({ data: { user: { stream: { archiveVideo: this.o.recording ? { id: "2400000001" } : null } } } }));
       }
@@ -117,6 +132,8 @@ class Twitch {
       row.kind = "master";
       const u = new URL(url);
       const token = JSON.parse(u.searchParams.get("token"));
+      const refused = ((this.o.channels || {})[token.channel] || {}).status;
+      if (refused) return Promise.resolve(new Response("[]", { status: refused }));
       const id = "s" + (this.sessions.size + 1);
       // fast_bread=true asks for low latency: then the playlist hints at the next two segments.
       const s = { id, token, born: this.now, reads: 0, pod: null, main: !!token.viewer, offset: token.viewer ? 0 : this.o.poolOffset, fast: u.searchParams.get("fast_bread") === "true" };
@@ -163,7 +180,7 @@ class Twitch {
       row.key = key;
       const t = this.now;
       // A channel with prerolls: each new session starts with its own ad.
-      if (this.o.preroll && s.reads === 0) { s.pod = [t, t + this.o.preroll * 1000]; s.roll = "PREROLL"; s.live = t + this.o.preroll * 1000; }
+      if (this.o.preroll && s.reads === 0 && !((this.o.channels || {})[s.token.channel] || {}).free) { s.pod = [t, t + this.o.preroll * 1000]; s.roll = "PREROLL"; s.live = t + this.o.preroll * 1000; }
       if (this.inWindow(t) && !s.pod && s.windowOf !== this.breakAt) {
         s.windowOf = this.breakAt;
         s.roll = "MIDROLL";
@@ -193,11 +210,20 @@ class Twitch {
   // 15 segments of 2 s up to the live edge. Segment i covers T0 + 2 s * i.
   playlist(s, key, t) {
     const edge = Math.floor((t - T0) / 2000) + 5000;
-    const first = edge - 14;
+    // `fresh` (measured 2026-12-22): a session that starts with an ad counts from 0 and lists
+    // nothing older than its start; TOTAL-SECS counts the two hinted segments too.
+    const start = this.o.fresh && s.live ? Math.floor((s.born - T0) / 2000) + 5000 : null;
+    const first = start === null ? edge - 14 : Math.max(start, edge - 14);
+    const count = start === null ? s.offset : s.offset - start;
+    const hinted = this.o.fresh && this.o.prefetch && s.fast ? 4 : 0;
     const adAt = (i) => { const at = T0 + (i - 5000) * 2000; return !!s.pod && at >= s.pod[0] && at < s.pod[1]; };
-    const late = (i) => (this.o.odd && s.live && T0 + (i - 5000) * 2000 >= s.live ? this.o.odd : 0);
-    let out = "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:" + (first + s.offset) + "\n#EXT-X-TWITCH-LIVE-SEQUENCE:" + (first + s.offset) + "\n";
-    out += "#EXT-X-TWITCH-ELAPSED-SECS:" + (UPTIME + (first - 5000) * 2 + late(first)).toFixed(3) + "\n#EXT-X-TWITCH-TOTAL-SECS:" + (UPTIME + (edge + 1 - 5000) * 2 + late(edge)).toFixed(3) + "\n";
+    const late = (i) => (this.o.odd && s.live && T0 + (i - 5000) * 2000 >= s.live ? this.o.odd * (s.token.viewer ? 1 : this.o.podsBefore || 1) : 0);
+    let out = "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:" + (first + count) + "\n";
+    // Measured 2026-12-22 (45 of 45 numbers in both sessions, 12 of 12 files compared the
+    // same): this number is the segment's own, the same in every session. It stands before
+    // the first live segment, also behind an ad.
+    if (!adAt(first)) out += "#EXT-X-TWITCH-LIVE-SEQUENCE:" + first + "\n";
+    out += "#EXT-X-TWITCH-ELAPSED-SECS:" + (UPTIME + (first - 5000) * 2 + late(first)).toFixed(3) + "\n#EXT-X-TWITCH-TOTAL-SECS:" + (UPTIME + (edge + 1 - 5000) * 2 + late(edge) + hinted).toFixed(3) + "\n";
     out += '#EXT-X-DATERANGE:ID="playlist-session-1",CLASS="twitch-session",START-DATE="' + new Date(t).toISOString() + '",END-ON-NEXT=YES\n';
     if (s.pod && t >= s.pod[0]) {
       const real = Math.round((s.pod[1] - s.pod[0]) / 1000);
@@ -212,7 +238,9 @@ class Twitch {
     }
     out += '#EXT-X-MAP:URI="' + EDGE + s.id + "_" + key + '_init.mp4"\n';
     for (let i = first; i <= edge; i++) {
-      out += "#EXT-X-PROGRAM-DATE-TIME:" + new Date(T0 + (i - 5000) * 2000 + late(i) * 1000).toISOString() + "\n";
+      if (i > first && !adAt(i) && adAt(i - 1)) out += "#EXT-X-DISCONTINUITY\n#EXT-X-TWITCH-LIVE-SEQUENCE:" + i + "\n";
+      // `clock`: the wall clock of the player's session against the others (measured: up to 2 s).
+      out += "#EXT-X-PROGRAM-DATE-TIME:" + new Date(T0 + (i - 5000) * 2000 + late(i) * 1000 + (s.token.viewer ? this.o.clock || 0 : 0)).toISOString() + "\n";
       out += adAt(i) ? "#EXTINF:2.000,Amazon|4033124785\n" + EDGE + s.id + "_ad_" + i + ".mp4\n" : "#EXTINF:2.000,live\n" + EDGE + s.id + "_" + key + "_" + i + ".mp4\n";
     }
     // Hints at the next two segments (low latency). A segment file is the same for every
@@ -227,7 +255,7 @@ class Twitch {
 }
 
 // ---- the worker: our part runs first, then the page's player asks through fetch ----
-function worker(twitch, part = workerPart()) {
+function worker(twitch, part = workerPart(), Channel) {
   const logs = [];
   const told = [];
   class BroadcastChannel { constructor(name) { this.name = name; } postMessage(data) { told.push({ name: this.name, data, t: twitch.now }); } }
@@ -235,7 +263,7 @@ function worker(twitch, part = workerPart()) {
     fetch(input, init) { return twitch.fetch(input, init); },
     Date: { now: () => twitch.now },
     console: { log: (...a) => logs.push(a.join(" ")) },
-    BroadcastChannel,
+    BroadcastChannel: Channel || BroadcastChannel,
   };
   const native = self.fetch;
   new Function("self", part)(self);
@@ -267,7 +295,7 @@ async function player(twitch, w, { key = "1080p60", token: more = {} } = {}) {
       let fresh = 0;
       // A low-latency player fetches the hinted segments as soon as they exist.
       for (const h of p.hints) {
-        if (h.seq === p.last + 1 && twitch.now >= h.at) { p.seen.set(h.seq, { title: h.url.includes("_ad_") ? "Amazon" : "live", url: h.url }); p.last = h.seq; fresh++; }
+        if (h.seq === p.last + 1 && twitch.now >= h.at) { p.seen.set(h.seq, { title: h.url.includes("_ad_") ? "Amazon" : "live", url: h.url, length: 2, at: twitch.now }); p.last = h.seq; fresh++; }
       }
       p.hints = [];
       for (const l of text.split("\n")) {
@@ -1006,7 +1034,7 @@ Deno.test("a trial session that still has ads at its second read is dropped; tri
   assert(!w.logs.some((l) => /ready/.test(l)), "never ready");
 });
 
-Deno.test("segment numbers: a pool playlist with other numbers is shifted to the player's numbers by its times", async () => {
+Deno.test("segment numbers: a pool playlist with other numbers is shifted to the player's numbers by Twitch's own live numbers", async () => {
   const twitch = new Twitch({ pod: 60, window: 75, poolOffset: 1000, prefetch: true });
   const w = worker(twitch);
   const p = await player(twitch, w);
@@ -1017,7 +1045,7 @@ Deno.test("segment numbers: a pool playlist with other numbers is shifted to the
   assert(p.last < 5000 + 300, "the player's numbers go on: " + p.last);
   const poolText = p.texts.find((t) => !t.includes("s1_"));
   assert(poolText && poolText.includes("#EXT-X-TWITCH-PREFETCH"), "the hints at the next segments stay (low latency)");
-  assert(/#EXT-X-MEDIA-SEQUENCE:5\d\d\d\n/.test(poolText) && /#EXT-X-TWITCH-LIVE-SEQUENCE:5\d\d\d\n/.test(poolText), "both sequence lines shifted");
+  assert(/#EXT-X-MEDIA-SEQUENCE:5\d\d\d\n/.test(poolText) && /#EXT-X-TWITCH-LIVE-SEQUENCE:5\d\d\d\n/.test(poolText), "the player's number, and Twitch's own live number as it is");
 });
 
 Deno.test("after a break the pool is made again, and sessions older than 8 minutes are replaced", async () => {
@@ -1085,7 +1113,7 @@ Deno.test("the worker part keeps to Twitch: same ad markers and token request as
   // Messages, on the page's own channel only: that a covered break ended (catch-up, below), and the
   // player's clean session for the next page of the channel (kept sessions, below).
   assert((part.match(/postMessage\(/g) || []).length === 1 && part.includes("page.postMessage(data);") && part.includes("new self.BroadcastChannel(tag)"), "one place that sends, to the page's channel only");
-  assert((part.match(/\btell\(\{/g) || []).length === 2 && part.includes("tell({ covered: true, at: ads.at })") && part.includes("tell({ warm: { channel, at: t, urls } })"), "two kinds of message");
+  assert((part.match(/\btell\(\{/g) || []).length === 5 && part.includes("tell({ covered: true, at: ads.at })") && part.includes("tell({ warm: { channel, at: t, urls } })") && part.includes("tell({ turbo })"), "three kinds of message");
   assert(!/Authorization|Device-Id|Client-Integrity|credentials: ?"include"/.test(part), "no identity header");
 });
 
@@ -1392,7 +1420,7 @@ Deno.test("reload on a channel with prerolls: the new page shows the last page's
   assert(adSegments(p2) === 0 && p2.problems.length === 0, "no ad and no gap: " + adSegments(p2) + " ad segments, " + p2.problems.join("; "));
   assert(p2.texts[0].includes("/s1_") && p2.longestWait <= 4000, "the first answer is the last page's session, and video keeps coming: longest wait " + p2.longestWait + " ms");
   assert(p2.text.includes("/" + own.id + "_"), "after its ad the player gets its own stream again");
-  assert(two.w.logs.filter((l) => /stream of the last visit/.test(l)).length === 1, "one console line: " + two.w.logs.join(" | "));
+  assert(two.w.logs.filter((l) => /a kept stream is shown/.test(l)).length === 1, "one console line: " + two.w.logs.join(" | "));
   assert(covered(two.w).length === 0, "no catch-up after the start (the player started on that session)");
 });
 
@@ -1422,7 +1450,7 @@ Deno.test("reload on a channel with prerolls: without a kept session, or with an
   }
 });
 
-Deno.test("kept sessions: the page keeps at most 8 channels for 8 minutes, the newest first; the worker tells it at most once a minute, never for an ad-free viewer", async () => {
+Deno.test("kept sessions: the page keeps at most 16 channels for 8 minutes, the newest first; the worker tells it at most once a minute, never for an ad-free viewer", async () => {
   const twitch = new Twitch();
   const ls = storage();
   const { w } = linkedPage(twitch, ls);
@@ -1431,15 +1459,15 @@ Deno.test("kept sessions: the page keeps at most 8 channels for 8 minutes, the n
   const warm = w.told.filter((m) => m.data && m.data.warm);
   assert(warm.length === 3 && warm[1].t - warm[0].t >= 60000, "once a minute: " + warm.map((m) => m.t - T0).join());
   w.deliver();
-  // Ten more channels, one each minute: only the 8 newest stay; then all are 8 minutes old.
+  // 18 more channels in 6 minutes: only the 16 newest stay; then all are 8 minutes old.
   const listeners = linkedPage(twitch, ls);
-  for (let i = 0; i < 10; i++) {
-    twitch.now += 60000;
+  for (let i = 0; i < 18; i++) {
+    twitch.now += 20000;
     listeners.w.told.push({ name: tagOf(listeners.part), data: { warm: { channel: "c" + i, at: twitch.now, urls: [["720p60 avc1", WEAVER + "x_720p60.m3u8"]] } } });
     listeners.w.deliver();
   }
   const kept = Object.keys(JSON.parse(ls.getItem("gk.twitch.warm")));
-  assert(kept.length === 8 && kept.includes("c9") && !kept.includes("streamer") && !kept.includes("c0") && !kept.includes("c1"), "the 8 newest: " + kept.join());
+  assert(kept.length === 16 && kept.includes("c17") && !kept.includes("streamer") && !kept.includes("c0") && !kept.includes("c1"), "the 16 newest: " + kept.join());
   twitch.now += 8 * 60000;
   const late = linkedPage(twitch, ls);
   assert(/, \{\}\);\n$/.test(late.part), "all too old: the next worker gets none");
@@ -1482,4 +1510,565 @@ Deno.test("kept sessions: remove expired addresses on access and after the last 
   twitch.now += 60000;
   for (const t of pg.later.slice()) if (t.ms >= 60000) t.fn();
   assert(ls.getItem(key) === null && ls.getItem("unrelated") === "keep", "expiry should remove only playlist storage");
+});
+
+// ---- the channels the viewer can see: a session is prepared before the click ----
+//
+// Measured on 2026-12-21 (docs/twitch-ad-breaks-2026-12.md, section 12): of 110
+// channels 31 started each new session with an ad. A session that had its ad and
+// was then left alone was clean at its next read on 30 of 30 channels, and Twitch
+// keeps one worker for all channels opened inside the page.
+
+// A Twitch page with links, its timers, and one bus for the messages of the page and its worker.
+function directory(twitch, { cards = [], sidebar = [], path = "/directory/category/game", host = "www.twitch.tv", ls = storage(), extra = {} } = {}) {
+  const open = [];
+  class BroadcastChannel {
+    constructor(name) { this.name = name; open.push(this); }
+    postMessage(data) { for (const c of open) if (c !== this && c.name === this.name && typeof c.onmessage === "function") c.onmessage({ data: structuredClone(data) }); }
+  }
+  const view = { cards, sidebar, below: new Set() };
+  const link = (name) => ({
+    getAttribute: () => "/" + name,
+    getBoundingClientRect: () => (view.below.has(name) ? { top: 900, bottom: 940, left: 0, right: 200, width: 200, height: 40 } : { top: 100, bottom: 140, left: 0, right: 200, width: 200, height: 40 }),
+  });
+  const timers = [];
+  const document = {
+    hidden: false,
+    querySelectorAll: (q) => (q === "video" ? [] : q.startsWith("article") ? view.cards.map(link) : q.includes("side-nav-bar") ? view.sidebar.map(link) : []),
+  };
+  const seen = [];
+  const pg = page({ ls, blobs: { [PLAYER_BLOB]: VENDOR_WORKER_TEXT }, extra: {
+    BroadcastChannel, document, innerWidth: 1280, innerHeight: 800, location: { hostname: host, pathname: path }, AbortSignal,
+    Date: { now: () => twitch.now }, console: { log() {} },
+    setInterval: (fn, ms) => { timers.push({ fn, ms, due: twitch.now + ms }); return timers.length; },
+    fetch: (url, init) => { seen.push({ url, init, t: twitch.now }); return twitch.fetch(url, init); },
+    ...extra,
+  } });
+  const d = { pg, ls, view, document, seen, win: pg.win };
+  d.pass = async (secondsToPass) => {
+    for (let i = 0; i < secondsToPass; i++) {
+      twitch.now += 1000;
+      for (const t of timers) if (twitch.now >= t.due) { t.due = twitch.now + t.ms; t.fn(); }
+      for (let k = 0; k < 12; k++) await new Promise((ok) => setImmediate(ok));
+    }
+  };
+  d.startWorker = () => {
+    new pg.win.Worker(PLAYER_BLOB);
+    const text = pg.made.get(pg.created.at(-1).url).text;
+    return worker(twitch, text.slice(0, text.indexOf(VENDOR_WORKER_TEXT)), BroadcastChannel);
+  };
+  d.kept = () => JSON.parse(ls.getItem("gk.twitch.warm") || "{}");
+  d.tried = () => d.seen.filter((r) => r.url === GQL && JSON.parse(r.init.body).operationName === "PlaybackAccessToken").map((r) => JSON.parse(r.init.body).variables.login);
+  return d;
+}
+
+Deno.test("seen channels: a card in view for 80 s, then a click with the worker of the page running since before: the live stream from the first request, no ad, no stop", async () => {
+  const twitch = new Twitch({ preroll: 30 });
+  const d = directory(twitch, { cards: ["streamer"] });
+  const w = d.startWorker();
+  await d.pass(80);
+  assert(d.seen.length === 4, "one question, one token, one master playlist, one read: " + d.seen.length);
+  assert(d.seen.every((r) => r.init.credentials === "omit" && !/Authorization|Device|Integrity/i.test(JSON.stringify(r.init.headers || {}))), "without account");
+  const p = await player(twitch, w);
+  await p.poll(90);
+  assert(adSegments(p) === 0 && p.problems.length === 0 && p.longestWait <= 4000, adSegments(p) + " ad segments, " + p.problems.join("; ") + ", longest wait " + p.longestWait);
+  assert(p.texts[0].includes("/s1_") && !p.text.includes("/s1_"), "the prepared session first, the player's own one after its ad");
+  assert(recordingRequests(twitch, "recording id") === 0, "no recording needed");
+});
+
+Deno.test("seen channels: a click before the prepared session is past its ad changes nothing for the vendored script", async () => {
+  const twitch = new Twitch({ preroll: 30 });
+  const d = directory(twitch, { cards: ["streamer"] });
+  const w = d.startWorker();
+  await d.pass(30);
+  const p = await player(twitch, w);
+  await p.poll(4);
+  assert(MARKS.test(p.texts[0]) && !p.texts.some((t) => t.includes("/s1_")), "the ad playlist passes");
+});
+
+Deno.test("seen channels: only live channels without a recording for everyone are tried, each once in 8 minutes", async () => {
+  const twitch = new Twitch({ preroll: 30, channels: { offline: { live: false }, gone: { missing: true }, recorded: { recording: true }, members: { recording: true, restricted: true }, noad: { free: true } } });
+  const d = directory(twitch, { cards: ["Recorded", "members", "offline", "directory"], sidebar: ["noad", "gone", "members"] });
+  await d.pass(300);
+  assert(d.tried().sort().join() === "members,noad", "tried: " + d.tried().join());
+  assert(d.seen.filter((r) => r.url === GQL && JSON.parse(r.init.body).variables?.logins).length === 1, "one question for all of them");
+  assert(Object.keys(d.kept()).join() === "members", "only a session that had its ad is kept");
+  await d.pass(400);
+  assert(d.tried().filter((c) => c === "noad").length === 2, "after 8 minutes a channel without an ad is looked at again");
+});
+
+Deno.test("seen channels: a link must be in view at three looks; a hidden tab, another host, a frame and the open channel prepare nothing", async () => {
+  const twitch = new Twitch({ preroll: 30 });
+  const d = directory(twitch, { cards: ["below", "passing"] });
+  d.view.below.add("below");
+  await d.pass(2);
+  d.view.cards = ["below"];
+  await d.pass(30);
+  assert(d.seen.length === 0, "nothing asked for a link out of view or scrolled past");
+  d.view.below.clear();
+  d.document.hidden = true;
+  await d.pass(30);
+  assert(d.seen.length === 0, "nothing in a hidden tab");
+  d.document.hidden = false;
+  await d.pass(12);
+  assert(d.tried().join() === "below", "in view now: " + d.tried().join());
+  const other = directory(twitch, { cards: ["x1"], host: "player.twitch.tv" });
+  await other.pass(30);
+  const watching = directory(twitch, { sidebar: ["streamer"], path: "/streamer" });
+  await watching.pass(30);
+  assert(other.seen.length === 0 && watching.seen.length === 0, "another host, and the channel that is open");
+});
+
+Deno.test("seen channels: at most 20 channels are tried in 8 minutes, also when the links change all the time", async () => {
+  const twitch = new Twitch({ preroll: 30, channels: Object.fromEntries(Array.from({ length: 200 }, (_, i) => ["c" + i, { free: true }])) });
+  const d = directory(twitch);
+  for (let i = 0; i < 40; i++) {
+    d.view.cards = Array.from({ length: 5 }, (_, k) => "c" + (i * 5 + k));
+    await d.pass(9);
+  }
+  assert(d.tried().length === 20, "tries: " + d.tried().length);
+  assert(d.seen.length <= 120, "requests in 6 minutes: " + d.seen.length);
+});
+
+Deno.test("seen channels: with 8 prepared channels in view no ninth is prepared, so none pushes out another", async () => {
+  const twitch = new Twitch({ preroll: 30 });
+  const d = directory(twitch, { cards: Array.from({ length: 12 }, (_, i) => "c" + i) });
+  await d.pass(200);
+  assert(d.tried().length === 8 && Object.keys(d.kept()).length === 8, d.tried().length + " tried");
+});
+
+Deno.test("seen channels: a viewer with Turbo: the worker says so and nothing more is prepared; an ad channel later starts it again", async () => {
+  const twitch = new Twitch({ preroll: 30 });
+  const d = directory(twitch, { sidebar: ["c1"], path: "/streamer" });
+  const w = d.startWorker();
+  await player(twitch, w, { token: { hide_ads: true, turbo: true } });
+  await d.pass(60);
+  assert(d.seen.length === 0, "requests for a viewer with Turbo: " + d.seen.length);
+  twitch.o.channel = "other_streamer";
+  await player(twitch, w);
+  await d.pass(20);
+  assert(d.tried().join() === "c1", "this channel has ads for the viewer: " + d.tried().join());
+});
+
+Deno.test("seen channels: a kept session in view is renewed by one read after 6 minutes; one that has ads or is gone is dropped", async () => {
+  const twitch = new Twitch({ preroll: 30 });
+  const d = directory(twitch, { cards: ["c1"] });
+  await d.pass(80);
+  const first = d.kept().c1;
+  await d.pass(400);
+  const second = d.kept().c1;
+  assert(second && second.at > first.at && second.urls[0][1] === first.urls[0][1] && d.seen.length === 5, "the same session, a new time, one read: " + d.seen.length);
+  await d.pass(800);
+  assert(d.kept().c1.urls[0][1] === first.urls[0][1] && twitch.now - d.kept().c1.at < 480000, "still kept after 20 minutes in view");
+  twitch.sessions.delete("s1");
+  twitch.sessions.set("dead", {}); // the next session gets a new name
+  await d.pass(364);
+  assert(d.kept().c1 === undefined || d.kept().c1.urls[0][1] !== first.urls[0][1], "a dead session is not kept");
+});
+
+Deno.test("seen channels: a channel Twitch refuses is left aside alone; without a network the tries become rarer", async () => {
+  const twitch = new Twitch({ preroll: 30, channels: { bad: { status: 403 } } });
+  const d = directory(twitch, { cards: ["bad", "good"] });
+  await d.pass(120);
+  assert(d.tried().join() === "bad,good" && Object.keys(d.kept()).join() === "good", "tried: " + d.tried().join());
+  const busy = new Twitch({ preroll: 30, channels: { bad: { status: 429 } } });
+  const e = directory(busy, { cards: ["bad", "good"] });
+  await e.pass(30);
+  assert(e.tried().join() === "bad", "too many requests: everything waits");
+  const off = new Twitch({ preroll: 30 });
+  off.down.add(GQL);
+  const f = directory(off, { cards: ["c1"] });
+  await f.pass(600);
+  assert(f.seen.length >= 3 && f.seen.length <= 6, "requests in 10 minutes without a network: " + f.seen.length);
+  off.down.clear();
+  await f.pass(600);
+  assert(f.kept().c1, "it works again");
+});
+
+Deno.test("seen channels: only Twitch's hosts are asked, with the fetch taken at the start", async () => {
+  const twitch = new Twitch({ preroll: 30 });
+  const ls = storage({ "gk.twitch.warm": JSON.stringify({ c1: { at: twitch.now - 370000, urls: [["1080p60 avc1", "https://evil.example/x.m3u8"]] } }) });
+  const d = directory(twitch, { cards: ["c1", "c2"], ls });
+  const page = [];
+  d.win.fetch = (...a) => { page.push(a); return twitch.fetch(...a); };
+  await d.pass(60);
+  assert(page.length === 0, "a fetch the page put in place is not used");
+  assert(d.seen.every((r) => ["gql.twitch.tv", "usher.ttvnw.net", new URL(WEAVER).hostname].includes(new URL(r.url).hostname)), d.seen.map((r) => r.url.slice(0, 50)).join());
+  assert(d.tried().includes("c2"), "the rest goes on");
+});
+
+Deno.test("seen channels: a page without fetch, document or timers keeps the pool", () => {
+  for (const k of ["fetch", "document", "setInterval", "BroadcastChannel"]) {
+    const d = directory(new Twitch(), { cards: ["c1"], extra: { [k]: undefined } });
+    new d.pg.win.Worker(PLAYER_BLOB);
+    assert(d.pg.made.get(d.pg.created[0].url).text.includes("function pool("), "without " + k);
+  }
+});
+
+Deno.test("a kept session whose read fails one time is asked again, not given up", async () => {
+  const twitch = new Twitch({ preroll: 30 });
+  const d = directory(twitch, { cards: ["streamer"] });
+  const w = d.startWorker();
+  await d.pass(80);
+  const p = await player(twitch, w);
+  await p.poll(6);
+  twitch.down.add(WEAVER + "s1_");
+  await p.poll(2);
+  twitch.down.clear();
+  await p.poll(70);
+  assert(adSegments(p) === 0 && p.problems.length === 0, adSegments(p) + " ad segments, " + p.problems.join("; "));
+});
+
+Deno.test("another channel while an answer for the old one is on its way: that answer does not count for the new channel", async () => {
+  const twitch = new Twitch({ preroll: 30, recording: "public", channels: { first: { free: true } } });
+  const w = worker(twitch);
+  twitch.o.channel = "first";
+  const a = await player(twitch, w);
+  await a.poll(10);
+  const native = twitch.fetch;
+  let letGo;
+  twitch.fetch = (...x) => { twitch.fetch = native; const answer = native.apply(twitch, x); return new Promise((ok) => { letGo = () => ok(answer); }); };
+  const late = w.self.fetch(a.urls["1080p60"]);
+  twitch.o.channel = "streamer";
+  const b = await player(twitch, w);
+  letGo();
+  await late;
+  assert(!w.told.some((m) => m.data.warm && m.data.warm.channel === "streamer"), "the new channel's session is not called clean");
+  await b.poll(20);
+  assert(adSegments(b) === 0, "the recording covers the start of the new channel: " + adSegments(b) + " ad segments");
+});
+
+Deno.test("back to a channel, where the vendored script gives the player its first addresses again: the pool still knows them", async () => {
+  const twitch = new Twitch({ channel: "streamer" });
+  const w = worker(twitch);
+  const a = await player(twitch, w);
+  await a.poll(10);
+  twitch.o.channel = "other_streamer";
+  const b = await player(twitch, w);
+  await b.poll(10);
+  twitch.o.channel = "streamer";
+  const again = await player(twitch, w);
+  again.urls = a.urls; // vaft.user.js answers with the master playlist it kept (StreamInfos, EncodingsM3U8)
+  await again.poll(120);
+  twitch.startBreak();
+  await again.poll(60);
+  assert(adSegments(again) === 0, "ad segments: " + adSegments(again));
+  const kept = w.told.filter((m) => m.data.warm && m.data.warm.channel === "streamer").at(-1);
+  assert(kept.data.warm.urls.some(([, u]) => u === a.urls["1080p60"]), "the page is told the session that plays, not the one that was never read");
+});
+
+Deno.test("seen channels: 50 s after the card came into view its ad is over but still listed: the live segments behind it play, with Twitch's own numbers and times", async () => {
+  const twitch = new Twitch({ preroll: 30, odd: 0.235 });
+  const d = directory(twitch, { cards: ["streamer"] });
+  const w = d.startWorker();
+  await d.pass(50);
+  const p = await player(twitch, w);
+  await p.poll(90);
+  assert(adSegments(p) === 0 && p.problems.length === 0 && p.longestWait <= 4000, adSegments(p) + " ad segments, " + p.problems.join("; ") + ", longest wait " + p.longestWait);
+  assert(!MARKS.test(p.texts[0]) && !/DISCONTINUITY/.test(p.texts[0]) && p.texts[0].includes("/s1_"), "cut to the live part");
+  const { jumps, stopped } = watched(p);
+  assert(jumps.length === 0 && stopped === 0, "jumps " + jumps.join() + ", stopped " + stopped);
+  // Each playlist tells the time of its first and last segment as the playlist without a cut does.
+  for (const text of p.texts.slice(0, 15)) {
+    const n = (text.match(/#EXTINF/g) || []).length;
+    const [from, to] = [/ELAPSED-SECS:([\d.]+)/, /TOTAL-SECS:([\d.]+)/].map((x) => Number(x.exec(text)[1]));
+    assert(Math.abs(to - from - n * 2) < 0.24, "header " + from + " to " + to + " for " + n + " segments");
+  }
+});
+
+Deno.test("seen channels: a channel the viewer is subscribed to does not stop the preparation of the others", async () => {
+  const twitch = new Twitch({ preroll: 30, channel: "subbed" });
+  const d = directory(twitch, { sidebar: ["streamer"], path: "/subbed" });
+  const w = d.startWorker();
+  await player(twitch, w, { token: { hide_ads: true, turbo: false } });
+  await d.pass(80);
+  twitch.o.channel = "streamer";
+  const p = await player(twitch, w);
+  await p.poll(60);
+  assert(adSegments(p) === 0, adSegments(p) + " ad segments");
+});
+
+Deno.test("seen channels: prepared sessions do not push out the player's own one", async () => {
+  const twitch = new Twitch({ preroll: 30 });
+  const ls = storage({ "gk.twitch.warm": JSON.stringify({ mine: { at: twitch.now, urls: [["720p60 avc1", WEAVER + "x_720p60.m3u8"]] } }) });
+  const d = directory(twitch, { ls });
+  for (let i = 0; i < 3; i++) {
+    d.view.cards = Array.from({ length: 4 }, (_, k) => "c" + (i * 4 + k));
+    await d.pass(20);
+  }
+  assert(d.kept().mine && Object.keys(d.kept()).length === 13, Object.keys(d.kept()).join());
+});
+
+Deno.test("seen channels: a request lost for a moment is tried again after the pause, not after 8 minutes", async () => {
+  const twitch = new Twitch({ preroll: 30 });
+  const d = directory(twitch, { cards: ["c1"] });
+  twitch.down.add(USHER);
+  await d.pass(10);
+  twitch.down.clear();
+  await d.pass(40);
+  assert(d.kept().c1, "prepared after the pause: " + d.tried().length + " tries");
+});
+
+Deno.test("seen channels: back to the channel watched last, whose old session ended: the newly prepared one is used", async () => {
+  const twitch = new Twitch({ preroll: 30 });
+  const d = directory(twitch, { cards: ["streamer"] });
+  const w = d.startWorker();
+  const first = await player(twitch, w);
+  await first.poll(20);
+  for (const id of [...twitch.sessions.keys()]) twitch.sessions.set(id, undefined); // the stream restarted
+  await d.pass(80);
+  const p = await player(twitch, w);
+  await p.poll(60);
+  assert(adSegments(p) === 0 && p.problems.length === 0, adSegments(p) + " ad segments, " + p.problems.join("; "));
+});
+
+// A page with a kept session of the channel; the player's own session starts without an ad.
+async function keptButNotNeeded() {
+  const twitch = new Twitch({ channels: { streamer: { free: true } } });
+  twitch.sessions.set("s1", { id: "s1", token: { channel: "streamer" }, born: twitch.now - 100000, reads: 1, lastRead: twitch.now - 100000, pod: null, offset: 0 });
+  const ls = storage({ "gk.twitch.warm": JSON.stringify({ streamer: { at: twitch.now, urls: ["1080p60", "720p60"].map((q) => [q + " avc1", WEAVER + "s1_" + q + ".m3u8"]) } }) });
+  const { w } = linkedPage(twitch, ls);
+  const p = await player(twitch, w);
+  await p.poll(120);
+  return { twitch, w, p };
+}
+
+Deno.test("a kept session that is gone does not stand in the way of the prepared ones in a later break", async () => {
+  const { twitch, p } = await keptButNotNeeded();
+  twitch.sessions.set("s1", undefined);
+  twitch.startBreak();
+  await p.poll(180);
+  assert(adSegments(p) === 0, adSegments(p) + " ad segments");
+});
+
+Deno.test("a kept session that was not needed at the start: a later break is covered and followed by the catch-up, also with two qualities asked at once", async () => {
+  const { twitch, w, p } = await keptButNotNeeded();
+  twitch.startBreak();
+  for (let i = 0; i < 90; i++) {
+    const other = w.self.fetch(p.urls["720p60"]);
+    await p.poll(2);
+    await other;
+  }
+  assert(!w.logs.some((l) => /as before/.test(l)), "the pool stays on");
+  await p.poll(60);
+  assert(covered(w).length === 1, "the page is told: " + covered(w).length);
+});
+
+Deno.test("many channels in one worker: the addresses of the channel that plays stay known", async () => {
+  const twitch = new Twitch({ keys: ["1080p60", "720p60", "480p30", "360p30", "160p30", "audio_only", "1080p60~hev1.1", "720p60~hev1.1", "480p30~hev1.1"] });
+  const w = worker(twitch);
+  for (let i = 0; i < 43; i++) {
+    twitch.o.channel = "c" + i;
+    await player(twitch, w);
+  }
+  twitch.o.channel = "streamer";
+  const p = await player(twitch, w);
+  await p.poll(4);
+  for (let i = 0; i < 60; i++) await player(twitch, w); // the vendored script's own sessions of this channel
+  await p.poll(120);
+  twitch.startBreak();
+  await p.poll(60);
+  assert(adSegments(p) === 0, adSegments(p) + " ad segments");
+});
+
+Deno.test("seen channels: from the kept stream to the player's own one the numbers and times go on, also when the two sessions count apart", async () => {
+  for (const age of [45, 52, 61, 75, 200]) {
+    const twitch = new Twitch({ preroll: 30, odd: 0.235, fresh: true, prefetch: true });
+    const d = directory(twitch, { cards: ["streamer"] });
+    const w = d.startWorker();
+    await d.pass(age);
+    // Twitch counts the segments of each session apart: here 1 more than the times tell.
+    const native = twitch.playlist;
+    twitch.playlist = function (s, key, t) {
+      return s.token.viewer ? native.call(this, { ...s, offset: s.live && t >= s.live ? 1 : 0 }, key, t) : native.call(this, s, key, t);
+    };
+    const p = await player(twitch, w);
+    await p.poll(120);
+    const { jumps, stopped } = watched(p);
+    assert(adSegments(p) === 0 && p.problems.length === 0 && stopped === 0, age + " s: " + p.problems.join("; ") + ", stopped " + stopped);
+    assert(jumps.length === 0, age + " s: seconds shown again or left out: " + jumps.join());
+    assert(p.texts.every((t) => /^#EXT-X-MEDIA-SEQUENCE:\d+$/m.test(t)), age + " s: a number below 0");
+  }
+});
+
+Deno.test("seen channels: 40 recorded channels in view: at most 15 recordings in one question (Twitch's limit)", async () => {
+  const names = Array.from({ length: 40 }, (_, i) => "r" + i);
+  const twitch = new Twitch({ preroll: 30, channels: { ...Object.fromEntries(names.map((n) => [n, { recording: true }])), r39: { recording: true, restricted: true } } });
+  const d = directory(twitch, { cards: names });
+  await d.pass(60);
+  assert(twitch.requests.filter((r) => r.kind === "recording tokens").every((r) => (r.body.query.match(/:videoPlaybackAccessToken/g) || []).length <= 15), "too many in one question");
+  assert(d.tried().join() === "r39", "tried: " + d.tried().join());
+});
+
+Deno.test("reload on a channel whose sessions count from 0: the kept stream never gets a number below 0", async () => {
+  const twitch = new Twitch({ preroll: 30, odd: 0.235, fresh: true, prefetch: true });
+  const ls = storage();
+  const one = linkedPage(twitch, ls);
+  const p1 = await player(twitch, one.w);
+  await p1.poll(90);
+  one.w.deliver();
+  twitch.now += 20000;
+  const two = linkedPage(twitch, ls);
+  const p2 = await player(twitch, two.w);
+  await p2.poll(90);
+  const { jumps, stopped } = watched(p2);
+  assert(p2.texts.every((t) => /^#EXT-X-MEDIA-SEQUENCE:\d+$/m.test(t)), "a number below 0");
+  assert(adSegments(p2) === 0 && p2.problems.length === 0 && jumps.length === 0 && stopped === 0, p2.problems.join("; ") + " jumps " + jumps.join() + ", stopped " + stopped);
+});
+
+Deno.test("kept session: its clock is later than the player's own one (it had two ads): no segment is lost at the change-over", async () => {
+  // Replay of real playlists, 2026-12-22: with 0.235 s between the two clocks the segment
+  // after the kept stream was taken for one already shown. The picture stood 2.4 s.
+  for (const podsBefore of [2, 0.01, 5]) {
+    const twitch = new Twitch({ preroll: 30, odd: 0.235, podsBefore, fresh: true, prefetch: true });
+    const d = directory(twitch, { cards: ["streamer"] });
+    const w = d.startWorker();
+    await d.pass(75);
+    const p = await player(twitch, w);
+    await p.poll(120);
+    const { jumps, stopped } = watched(p);
+    assert(adSegments(p) === 0 && p.problems.length === 0 && jumps.length === 0 && stopped === 0, "clock x" + podsBefore + ": " + p.problems.join("; ") + " jumps " + jumps.join() + ", stopped " + stopped);
+  }
+});
+
+Deno.test("pool: a break on a channel with start ads: each number stays the same live segment (the prepared session's clock is 0.235 s late)", async () => {
+  // The player's own session is a clean one; the prepared ones had their start ad. Twitch's
+  // wall-clock times of such a session are 1.765 s behind (measured on one channel).
+  const twitch = new Twitch({ preroll: 30, odd: -1.765, fresh: true, pod: 60, window: 60 });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  const own = twitch.sessions.get("s1");
+  own.reads = 1;
+  await p.poll(900);
+  const before = p.texts.length;
+  twitch.startBreak();
+  await p.poll(100);
+  const number = new Map();
+  const wrong = [];
+  let pool = 0;
+  for (const text of p.texts.slice(before - 1)) {
+    let seq = Number(/#EXT-X-MEDIA-SEQUENCE:(\d+)/.exec(text)[1]);
+    if (!text.includes("/s1_")) pool++;
+    for (const m of text.matchAll(/^https:.*_(\w+)_(\d+)\.mp4$/gm)) {
+      if (number.has(seq) && number.get(seq) !== m[2]) wrong.push(seq + ": " + number.get(seq) + " then " + m[2]);
+      number.set(seq++, m[2]);
+    }
+  }
+  assert(pool >= 20, "prepared sessions were shown: " + pool);
+  assert(adSegments(p) === 0 && wrong.length === 0, "a number changed its segment: " + wrong.slice(0, 4).join("; "));
+});
+
+// The newest number the player gets never falls, and no number below 0 is given.
+function falls(p, from = 0) {
+  const first = p.texts.slice(from).map((t) => Number(/#EXT-X-MEDIA-SEQUENCE:(-?\d+)/.exec(t)[1]));
+  const seq = first.map((n, i) => n + p.texts[from + i].match(/^#EXTINF/gm).length - 1);
+  return seq.map((n, i) => (first[i] < 0 || (i && n < seq[i - 1]) ? seq[i - 1] + " then " + n : "")).filter(Boolean);
+}
+const STARTS = { preroll: 30, odd: 0.235, fresh: true, prefetch: true };
+
+Deno.test("kept session, then a break the pool does not cover: a backup the vendored script opens does not change the player's numbers", async () => {
+  const twitch = new Twitch({ ...STARTS, pod: 60, window: 60 });
+  const d = directory(twitch, { cards: ["streamer"] });
+  const w = d.startWorker();
+  await d.pass(200);
+  const p = await player(twitch, w);
+  await p.poll(80);
+  twitch.startBreak();
+  await p.poll(4);
+  // The vendored script asks for the same channel's master playlist, through our fetch.
+  await (await w.self.fetch(p.masterUrl.replace("viewersig", "backup").replace("viewer%22%3Atrue", "viewer%22%3Afalse"))).text();
+  await p.poll(130);
+  assert(falls(p).length === 0, "numbers fell: " + falls(p).join("; "));
+});
+
+Deno.test("back to a channel that was watched: a new session is a new start, also when the old one was left in an ad", async () => {
+  for (const inAd of [false, true]) {
+    const twitch = new Twitch({ ...STARTS, pod: 60, window: 60 });
+    const d = directory(twitch, { cards: ["streamer"] });
+    const w = d.startWorker();
+    const first = await player(twitch, w);
+    await first.poll(90);
+    if (inAd) { twitch.startBreak(); await first.poll(6); }
+    for (const id of [...twitch.sessions.keys()]) twitch.sessions.set(id, undefined); // the stream restarted
+    d.ls.map.delete("gk.twitch.warm");
+    await d.pass(100);
+    // The vendored script tries the old address first.
+    await w.self.fetch(first.urls["1080p60"]);
+    const p = await player(twitch, w);
+    await p.poll(80);
+    const { jumps, stopped } = watched(p);
+    assert(falls(p).length === 0, "left in an ad " + inAd + ", numbers: " + falls(p).join("; "));
+    assert(adSegments(p) === 0 && p.problems.length === 0 && jumps.length === 0 && stopped === 0, "left in an ad " + inAd + ": " + adSegments(p) + " ad segments, " + p.problems.join("; ") + " jumps " + jumps.join() + ", stopped " + stopped);
+  }
+});
+
+Deno.test("back to a channel that was watched for long: the kept session comes before old prepared ones that are gone", async () => {
+  const twitch = new Twitch({ ...STARTS });
+  const d = directory(twitch, { cards: ["streamer"] });
+  const w = d.startWorker();
+  const first = await player(twitch, w);
+  twitch.sessions.get("s1").reads = 1;
+  await first.poll(900);
+  for (const id of [...twitch.sessions.keys()]) twitch.sessions.set(id, undefined);
+  d.ls.map.delete("gk.twitch.warm");
+  await d.pass(100);
+  const p = await player(twitch, w);
+  await p.poll(40);
+  assert(adSegments(p) === 0 && p.problems.length === 0, adSegments(p) + " ad segments, " + p.problems.join("; "));
+});
+
+Deno.test("kept session that is gone while the player's own ad runs: the numbers go on", async () => {
+  const twitch = new Twitch({ ...STARTS, preroll: 30 });
+  const d = directory(twitch, { cards: ["streamer"] });
+  const w = d.startWorker();
+  await d.pass(150);
+  twitch.o.preroll = 60;
+  const p = await player(twitch, w);
+  await p.poll(6);
+  for (const [id, s] of twitch.sessions) if (!s.token.viewer) twitch.sessions.set(id, undefined);
+  await p.poll(150);
+  assert(falls(p).length === 0, "numbers fell: " + falls(p).join("; "));
+  // The ad itself is the vendored script's work, which this model does not run.
+  const live = watched(p).parts.filter((x) => x.source === "live").map((x) => x.from);
+  assert(live.length > 60 && live.every((x, i) => !i || x > live[i - 1]), "a live segment again under a new number: " + live.join());
+});
+
+Deno.test("kept session: at the change-over the wall clock goes on, and Twitch's own live number stays as it is", async () => {
+  const twitch = new Twitch({ ...STARTS, clock: 1765 });
+  const d = directory(twitch, { cards: ["streamer"] });
+  const w = d.startWorker();
+  await d.pass(120);
+  const p = await player(twitch, w);
+  await p.poll(120);
+  const times = new Map();
+  const wrong = [];
+  for (const text of p.texts) {
+    let seq = Number(/#EXT-X-MEDIA-SEQUENCE:(\d+)/.exec(text)[1]);
+    const live = Number(/#EXT-X-TWITCH-LIVE-SEQUENCE:(\d+)/.exec(text)[1]);
+    const first = Number(/_1080p60_(\d+)\.mp4/.exec(text)[1]);
+    if (live !== first) wrong.push("live number " + live + " for segment " + first);
+    for (const m of text.matchAll(/^#EXT-X-PROGRAM-DATE-TIME:(.+)$/gm)) {
+      const at = Date.parse(m[1]);
+      if (times.has(seq) && Math.abs(times.get(seq) - at) > 20) wrong.push("time of " + seq + " moved by " + (at - times.get(seq)));
+      if (times.has(seq - 1) && Math.abs(at - times.get(seq - 1) - 2000) > 20) wrong.push("time from " + (seq - 1) + " to " + seq + ": " + (at - times.get(seq - 1)));
+      times.set(seq++, at);
+    }
+  }
+  assert(wrong.length === 0, wrong.length + ": " + wrong.slice(0, 4).join("; "));
+});
+
+Deno.test("seen channels: an answer with a failed field is no fact: the channel is asked again after the pause", async () => {
+  for (const kind of ["channels", "token"]) {
+    const twitch = new Twitch({ preroll: 30 });
+    const native = twitch.fetch;
+    let broken = 1;
+    twitch.fetch = async function (url, init) {
+      const answer = await native.call(this, url, init);
+      if (this.requests.at(-1).kind !== kind || broken-- <= 0) return answer;
+      return Response.json({ data: kind === "token" ? { streamPlaybackAccessToken: null } : { users: [{ login: "aaa", stream: null }] }, errors: [{ message: "service error" }] });
+    };
+    const d = directory(twitch, { cards: ["aaa"] });
+    await d.pass(60);
+    assert(Object.keys(d.kept()).join() === "aaa", kind + ": kept " + Object.keys(d.kept()).join());
+  }
 });

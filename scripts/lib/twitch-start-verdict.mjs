@@ -51,6 +51,7 @@ function seconds(samples, flag) {
 // run and control: { samples, extension, adBreak }.
 //   extension  the page showed a log line of the extension
 //   adBreak    the extension reported an ad for this page
+//   wanted     the case is about a prepared stream; kept: the extension says it showed one
 // INVALID: the run says nothing about the extension. BLOCKED: the case did not happen.
 export function judge(run, control) {
   if (!run.extension) return { verdict: "INVALID", reasons: ["the extension did not run in the page"] };
@@ -69,6 +70,8 @@ export function judge(run, control) {
   if (m.adText) reasons.push("Twitch ad text for " + s(m.adText));
   if (m.jumpsBack) reasons.push("playback jumped back " + m.jumpsBack + " times");
   if (m.smallestBox < LIMITS.box) reasons.push("picture shrunk to " + Math.round(m.smallestBox * 100) + " %");
+  // A good start from something else (a recording) does not prove the prepared stream.
+  if (!reasons.length && run.wanted && !run.kept) return { verdict: "BLOCKED", reasons: ["a good start, but not from a prepared stream"], measured: m, control: c };
   return { verdict: reasons.length ? "FAIL" : "PASS", reasons, measured: m, control: c };
 }
 
