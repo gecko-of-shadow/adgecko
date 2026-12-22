@@ -180,7 +180,8 @@ class Twitch {
       row.key = key;
       const t = this.now;
       // A channel with prerolls: each new session starts with its own ad.
-      if (this.o.preroll && s.reads === 0 && !((this.o.channels || {})[s.token.channel] || {}).free) { s.pod = [t, t + this.o.preroll * 1000]; s.roll = "PREROLL"; s.live = t + this.o.preroll * 1000; }
+      // `viewerOnly` (measured 2026-12-22): only the page's own player gets the start ad.
+      if (this.o.preroll && s.reads === 0 && !(this.o.viewerOnly && !s.token.viewer) && !((this.o.channels || {})[s.token.channel] || {}).free) { s.pod = [t, t + this.o.preroll * 1000]; s.roll = "PREROLL"; s.live = t + this.o.preroll * 1000; }
       if (this.inWindow(t) && !s.pod && s.windowOf !== this.breakAt) {
         s.windowOf = this.breakAt;
         s.roll = "MIDROLL";
@@ -338,6 +339,7 @@ function watched(p) {
   const jumps = parts.slice(1).map((x, i) => x.from - parts[i].to).filter((x) => x !== 0);
   return { parts, stopped, jumps };
 }
+const STARTS = { preroll: 30, odd: 0.235, fresh: true, prefetch: true };
 const recordingRequests = (twitch, kind) => twitch.requests.filter((r) => r.kind === kind).length;
 const poolSessions = (twitch) => [...twitch.sessions.values()].filter((s) => !s.token.viewer);
 
@@ -820,7 +822,8 @@ Deno.test("first visit in an ad, another channel while the recording plays: the 
   twitch.o.preroll = 0;
   const p = await player(twitch, w);
   await p.poll(4);
-  assert(p.text === twitch.playlist(twitch.sessions.get("s2"), "1080p60", twitch.now), "the new channel's playlist, unchanged");
+  const own = [...twitch.sessions.values()].find((s) => s.token.viewer && s.token.channel === "other");
+  assert(p.text === twitch.playlist(own, "1080p60", twitch.now), "the new channel's playlist, unchanged");
 });
 
 Deno.test("a break with prepared sessions: they cover it, the recording is not asked for", async () => {
@@ -978,44 +981,158 @@ Deno.test("renditions: one name with two codecs: the pool answers with the codec
   assert(/s\d+_1080p60~hev1/.test(p.text) && !p.text.includes("s1_") && !p.text.includes("avc1"), "HEVC from the pool");
 });
 
-Deno.test("channel with prerolls: a new session starts with an ad, is read again after that ad, and then covers a break", async () => {
+Deno.test("channel with prerolls: sessions are opened during the player's own ad, read again after theirs, and cover a break one minute after the start", async () => {
   const twitch = new Twitch({ preroll: 30, pod: 60, window: 75 });
   const w = worker(twitch);
   const p = await player(twitch, w);
   await p.poll(20);
   assert(MARKS.test(p.texts[0]) && p.texts[0].includes("PREROLL") && p.texts[0].includes("s1_"), "the player's own preroll passes to the vendored script as before");
-  await p.poll(160);
   let pool = poolSessions(twitch);
-  assert(pool.length === 1 && pool[0].reads === 1, "one session is opened as a trial and left alone while its own ad runs: " + pool.length);
-  await p.poll(60);
+  assert(pool.length >= 10 && pool.length <= 20 && pool.every((s) => s.reads === 1), "opened now, each read one time: " + pool.length);
+  await p.poll(38);
   pool = poolSessions(twitch);
-  assert(pool.length === 20 && pool[0].reads === 2 && pool.slice(1).every((s) => s.reads === 1), "the trial was clean at its second read, so 19 more are opened: " + pool.map((s) => s.reads).join(""));
-  assert(!w.logs.some((l) => /ready/.test(l)), "not ready while the sessions' own ads run");
-  await p.poll(80);
-  pool = poolSessions(twitch);
-  assert(pool.length === 20 && pool.every((s) => s.reads === 2), "each session read a second time after its ad, no session opened again: " + pool.map((s) => s.reads).join(""));
+  assert(pool.length === 20, "no more than the pool holds: " + pool.length);
   const second = twitch.requests.filter((r) => r.kind === "playlist" && !r.session.token.viewer && r.reads === 2);
-  assert(second.every((r) => !r.ads && r.t - r.session.born >= 62000), "the second read comes after the ad and the 30 s its marker stays listed");
-  assert(w.logs.filter((l) => /ready/.test(l)).length === 1, "ready now");
+  assert(second.length >= 10 && second.every((r) => r.t - r.session.born >= 38000 && r.t - r.session.born <= 46000), "the second read comes when live segments follow the ad: " + second.map((r) => (r.t - r.session.born) / 1000).join(" "));
   const before = adSegments(p);
   twitch.startBreak();
   await p.poll(120);
   assert(adSegments(p) === before && p.problems.length === 0, "the break is covered: " + (adSegments(p) - before) + " ad segments, " + p.problems.join("; "));
-  const inBreak = twitch.requests.filter((r) => r.kind === "playlist" && !r.session.token.viewer && r.t > twitch.breakAt && r.t < twitch.breakAt + 92000);
-  assert(inBreak.length >= 8 && inBreak.every((r) => !r.ads && r.reads === 3), "clean reads from the pool: " + inBreak.length);
 });
 
-Deno.test("a break while prepared sessions still wait for their second read: they are not used, the vendored script handles it", async () => {
+Deno.test("channel with prerolls: a break while the sessions still wait for their second read: they are not used, the vendored script handles it", async () => {
   const twitch = new Twitch({ preroll: 30, pod: 60, window: 75 });
   const w = worker(twitch);
   const p = await player(twitch, w);
-  await p.poll(240);
-  assert(poolSessions(twitch).filter((s) => s.reads === 1).length === 19, "19 sessions wait for their second read");
+  await p.poll(34);
+  assert(poolSessions(twitch).every((s) => s.reads === 1), "all wait");
   twitch.startBreak();
-  await p.poll(60);
+  await p.poll(4);
   assert(p.text.includes("s1_") && MARKS.test(p.text), "the player's own ad playlist passes");
-  const read = twitch.requests.filter((r) => r.kind === "playlist" && !r.session.token.viewer && r.t > twitch.breakAt);
-  assert(read.length === 1 && read[0].reads === 3 && !read[0].ads, "only the one finished session is read in the break: " + read.length);
+  assert(!twitch.requests.some((r) => r.kind === "playlist" && !r.session.token.viewer && r.t > twitch.breakAt && r.reads > 1), "none is read in the break");
+});
+
+Deno.test("channel with prerolls: a new session that lists one segment only still tells when its ad ends", async () => {
+  const twitch = new Twitch({ preroll: 30, fresh: true, prefetch: true });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(70);
+  const second = twitch.requests.filter((r) => r.kind === "playlist" && !r.session.token.viewer && r.reads === 2);
+  assert(second.length >= 10 && second.every((r) => r.t - r.session.born <= 46000), "second reads in the first 70 s: " + second.length);
+});
+
+Deno.test("channel with prerolls: the pool does not run empty when the sessions of the start get old together", async () => {
+  const twitch = new Twitch({ preroll: 30 });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(70);
+  let least = 99;
+  for (let i = 0; i < 55; i++) {
+    await p.poll(20);
+    // Ready: read two times, and not older than 8 minutes since.
+    const read = new Map();
+    for (const r of twitch.requests) if (r.kind === "playlist" && !r.session.token.viewer && r.reads === 2) read.set(r.session.id, r.t);
+    least = Math.min(least, [...read.values()].filter((t) => twitch.now - t < 480000).length);
+  }
+  assert(least >= 10, "fewest ready sessions in 18 minutes: " + least);
+});
+
+for (const at of [40, 50, 70, 100]) {
+  Deno.test("first visit in an ad, with a recording, a second break " + at + " s after the start: the live picture goes on, no ad, no stop", async () => {
+    const twitch = new Twitch({ ...STARTS, recording: "clean", pod: 90, window: 90 });
+    const w = worker(twitch);
+    const p = await player(twitch, w);
+    await p.poll(at);
+    twitch.startBreak();
+    await p.poll(260);
+    const v = watched(p);
+    assert(adSegments(p) === 0 && v.stopped === 0 && p.problems.length === 0, adSegments(p) + " ad segments, stopped " + v.stopped + " ms, " + p.problems.join("; "));
+    assert(v.jumps.every((j) => Math.abs(j) < 0.05), "nothing shown again or left out: " + v.jumps.join(" "));
+    assert(falls(p).length === 0, "numbers fell: " + falls(p).join("; "));
+  });
+}
+
+for (const at of [70, 100]) {
+  Deno.test("first visit in an ad, with a kept session, a second break " + at + " s after the start: no ad, no gap", async () => {
+    const twitch = new Twitch({ ...STARTS, pod: 90, window: 90 });
+    const d = directory(twitch, { cards: ["streamer"] });
+    const w = d.startWorker();
+    await d.pass(80);
+    const p = await player(twitch, w);
+    await p.poll(at);
+    twitch.startBreak();
+    await p.poll(200);
+    // 12 s: as for any break from the pool (above).
+    assert(adSegments(p) === 0 && p.problems.length === 0 && p.longestWait <= 12000, adSegments(p) + " ad segments, " + p.problems.join("; ") + ", longest wait " + p.longestWait);
+    assert(falls(p).length === 0, "numbers fell: " + falls(p).join("; "));
+  });
+}
+
+for (const [at, more] of [[8, {}], [14, {}], [14, { recordingFormat: "fmp4" }], [22, { clock: 1200 }]]) {
+  Deno.test("a break " + at + " s after a clean start, with a recording " + JSON.stringify(more) + ": the last seconds are shown again, then the picture goes on to live, no ad, no stop", async () => {
+    const twitch = new Twitch({ recording: "clean", pod: 120, window: 120, fresh: true, prefetch: true, ...more });
+    const w = worker(twitch);
+    const p = await player(twitch, w);
+    await p.poll(at);
+    twitch.startBreak();
+    await p.poll(500);
+    const v = watched(p);
+    assert(adSegments(p) === 0 && p.problems.length === 0, adSegments(p) + " ad segments, " + p.problems.join("; "));
+    const back = v.jumps.filter((j) => Math.abs(j) >= 0.05);
+    assert(back.length <= 1 && back.every((j) => j < 0 && j >= -40), "at most one jump back, nothing left out: " + v.jumps.join(" "));
+    assert(p.texts.some((t) => t.includes("/recording/")), "the recording was used");
+    assert(v.stopped <= 2000, "stopped " + v.stopped + " ms");
+    assert(falls(p).length === 0, "numbers fell: " + falls(p).join("; "));
+    assert(p.text.includes("_1080p60_") && !p.text.includes("/recording/"), "live again at the end");
+    // The times go on too: a segment never gets an earlier time than the one before it.
+    let last = 0;
+    for (const t of p.texts) {
+      const times = [...t.matchAll(/^#EXT-X-PROGRAM-DATE-TIME:(.+)$/gm)].map((m) => Date.parse(m[1]));
+      assert(times.every((x, i) => !i || x > times[i - 1]) && times.at(-1) >= last - 2500, "times went back: " + times.at(-1) + " after " + last);
+      last = Math.max(last, times.at(-1));
+    }
+  });
+}
+
+Deno.test("a break with a full pool: the recording is not opened, no jump back", async () => {
+  const twitch = new Twitch({ recording: "clean", pod: 180, window: 180, fresh: true, prefetch: true });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(90);
+  twitch.startBreak();
+  await p.poll(300);
+  assert(recordingRequests(twitch, "recording id") === 0, "not asked for");
+  assert(adSegments(p) === 0 && watched(p).jumps.every((j) => Math.abs(j) < 0.05), "one live stream");
+});
+
+for (const recording of [null, "clean"]) {
+  Deno.test("first visit in an ad that only the page's own player gets, " + (recording ? "with" : "without") + " a recording: a new stream is live from the first request, no ad, no gap, also at a second break", async () => {
+    const twitch = new Twitch({ ...STARTS, viewerOnly: true, recording, pod: 90, window: 90 });
+    const w = worker(twitch);
+    const p = await player(twitch, w);
+    await p.poll(100);
+    assert(!p.texts.some((t) => t.includes("/recording/")), "live, not the recording");
+    assert(p.texts[0].includes("/s2_") && p.text.includes("/s1_"), "the new session first, the player's own one after its ad");
+    assert(p.longestWait <= 4000, "longest wait " + p.longestWait);
+    twitch.startBreak();
+    await p.poll(200);
+    assert(adSegments(p) === 0 && p.problems.length === 0, adSegments(p) + " ad segments, " + p.problems.join("; "));
+    assert(falls(p).length === 0, "numbers fell: " + falls(p).join("; "));
+    assert(w.logs.filter((l) => /a new stream without an ad is shown/.test(l)).length === 1, w.logs.join(" | "));
+  });
+}
+
+Deno.test("first visit in an ad: the recording goes on after the ad only until the pool is ready", async () => {
+  const twitch = new Twitch({ ...STARTS, recording: "clean" });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(44);
+  assert(p.text.includes("/recording/"), "the player's own ad is over, the recording goes on");
+  await p.poll(60);
+  assert(!p.text.includes("/recording/") && p.text.includes("_1080p60_"), "live now");
+  const reads = recordingRequests(twitch, "recording");
+  await p.poll(60);
+  assert(recordingRequests(twitch, "recording") === reads, "the recording is not read any more");
 });
 
 Deno.test("a trial session that still has ads at its second read is dropped; trials stay single and rare, and nothing is announced", async () => {
@@ -1964,7 +2081,6 @@ function falls(p, from = 0) {
   const seq = first.map((n, i) => n + p.texts[from + i].match(/^#EXTINF/gm).length - 1);
   return seq.map((n, i) => (first[i] < 0 || (i && n < seq[i - 1]) ? seq[i - 1] + " then " + n : "")).filter(Boolean);
 }
-const STARTS = { preroll: 30, odd: 0.235, fresh: true, prefetch: true };
 
 Deno.test("kept session, then a break the pool does not cover: a backup the vendored script opens does not change the player's numbers", async () => {
   const twitch = new Twitch({ ...STARTS, pod: 60, window: 60 });

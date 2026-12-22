@@ -58,7 +58,7 @@ const TOKEN_QUERY = "ed230aa1e33e07eebb8928504583da78a5173989fadfb1ac94be06a04f3
 const hasAds = (t) => /stitched-ad/.test(t) || /#EXTINF:[^\n]*,(?!live)[^\n]*Amazon/i.test(t);
 const gql = async (body) => (await fetch("https://gql.twitch.tv/gql", { method: "POST", headers: { "Client-ID": CLIENT }, body: JSON.stringify(body) })).json();
 async function accessToken(login, vod = "") {
-  const j = await gql({ operationName: "PlaybackAccessToken", variables: { isLive: !vod, login: vod ? "" : login, isVod: !!vod, vodID: vod, playerType: vod ? "site" : "popout", platform: "web" }, extensions: { persistedQuery: { version: 1, sha256Hash: TOKEN_QUERY } } });
+  const j = await gql({ operationName: "PlaybackAccessToken", variables: { isLive: !vod, login: vod ? "" : login, isVod: !!vod, vodID: vod, playerType: "site", platform: "web" }, extensions: { persistedQuery: { version: 1, sha256Hash: TOKEN_QUERY } } });
   return vod ? j.data.videoPlaybackAccessToken : j.data.streamPlaybackAccessToken;
 }
 function withToken(address, token, type) {
@@ -83,10 +83,11 @@ function qualities(master) {
   }
   return out;
 }
+// As the page's own player: at times the other player types get no ad (measured 2026-12-22).
 // A new session, read one time on each quality. "ad", "clean", or null when it does not play.
 async function openSession(login) {
   try {
-    const urls = qualities(await text(withToken("https://usher.ttvnw.net/api/v2/channel/hls/" + login + ".m3u8", await accessToken(login), "popout")));
+    const urls = qualities(await text(withToken("https://usher.ttvnw.net/api/v2/channel/hls/" + login + ".m3u8", await accessToken(login), "site")));
     const reads = await Promise.all(urls.map((u) => text(u[1])));
     return { login, urls, at: Date.now(), state: reads.some(hasAds) ? "ad" : "clean" };
   } catch {
@@ -288,7 +289,7 @@ async function visit(found) {
       samples: await p.evaluate("window.__looks || []") || [],
       extension: await p.evaluate(`localStorage.getItem("${RUNS_KEY}")`) === "false",
       adBreak: p.logs.some((l) => l.includes("ad break on " + logins[i]) || l.includes("Ad detected")),
-      kept: p.logs.some((l) => l.includes("a kept stream is shown")),
+      kept: p.logs.some((l) => /a kept stream is shown|a new stream without an ad is shown/.test(l)),
       logs: p.logs,
       asked: [...p.asked.values()].filter((a) => a.host),
     })));

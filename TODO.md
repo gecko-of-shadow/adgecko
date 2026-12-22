@@ -9,6 +9,13 @@ Updated 2026-12-19 for 0.3.31.
 - The full network refresh stays separate from 0.3.31. The list generator now preserves the dedicated blocks, but a saved upstream threat list introduces a public address in three generated files.
 - The window freeze in issue 83 is unresolved. For video freezes, distinguish a stalled picture from an unresponsive window. Check audio, address bar response and recovery after switching windows. The diagnostic in PR 84 stays separate. Android and Spotify remain separate from the browser package.
 
+## Twitch: a channel without a recording, opened before a stream is prepared
+
+- [ ] **Find a way to start live at once.** Owner decision of 2026-12-22: 0.3.32 may be released with this case as a known issue, and it must be debugged further. When Twitch opens a channel with an ad, the live picture can still take about 34 s if the channel has no recording that everyone can watch **and** no stream was prepared: the click came less than about 50 s after the channel came into view, or the channel was opened from an outside link, a bookmark or a new tab.
+- **Measured.** 0 of 41 channels had a player type without the ad. 126 of 126 new sessions on 21 such channels started with an ad. A session is clean only after its own ad (`docs/twitch-ad-breaks-2026-12.md`, sections 11 and 12). On 2026-12-22 this changed from minute to minute: for some minutes only the page's own player type got the ad (23 of 60 channels, 0 of 60 for each other type), then all types again. The start path tries one such session, so in those minutes the case does not occur.
+- **Not tried yet.** Whether the ad gets shorter or ends when the session is read in another way; sessions kept from one browser start to the next for followed channels; clips or the newest highlight as a moving picture; other public player types when Twitch adds them. Each needs a measurement first.
+- **Reproduce.** `scripts/twitch-start-probe.mjs --case directory --seen 10` clicks before the stream is ready.
+
 ## Twitch pauses after Alt+Tab
 
 - [ ] **Investigate intermittent playback pauses when switching windows.** Reported on 2026-12-19 while watching a live Twitch stream. Playback sometimes paused for longer than expected after Alt+Tab. It was playing normally again when reported. The duration, connection to ads and effect on other video sites are unknown.

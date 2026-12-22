@@ -146,10 +146,12 @@ Deno.test("stream display ad: the sheet hides the ad wrapper, a marked video and
 Deno.test("stream display ad: the stream box gets its full size back only while a marked ad video is in the same player container", () => {
   assert(api.SDA_SHRINK_SELECTOR === '.video-player__container:has(video[data-gk-av])>.video-ref[class*="video-player--stream-display-ad"]', "shrink rule: " + api.SDA_SHRINK_SELECTOR);
   const rule = api.CSS.slice(api.CSS.indexOf("{display:none!important;}") + "{display:none!important;}".length);
-  assert(rule.startsWith(api.SDA_SHRINK_SELECTOR + "{"), "one rule after the hide list");
+  assert(rule.startsWith(api.SDA_SHRINK_SELECTOR + "," + api.SDA_IMAGE_SELECTOR + "{"), "one rule after the hide list");
+  // An ad of pictures has no ad video: the hidden wrapper is the sign. Not beside a video this script does not know.
+  assert(api.SDA_IMAGE_SELECTOR === '.video-player__container:has([data-test-selector="sda-wrapper"]):not(:has(>:not(.video-ref) video:not([data-gk-av])))>.video-ref[class*="video-player--stream-display-ad"]', "image ad rule: " + api.SDA_IMAGE_SELECTOR);
   for (const part of ["width:100%!important", "height:100%!important", "inset:0!important", "transform:none!important"]) assert(rule.includes(part), part);
   assert(!/display\s*:/.test(rule), "the stream box is never hidden");
-  assert((api.CSS.match(/\.video-ref/g) || []).length === 2, "the stream box is named two times: not hidden as a box, and resized");
+  assert((api.CSS.match(/\.video-ref/g) || []).length === 4, "the stream box is named four times: not hidden as a box, and in the two resize rules");
 });
 
 Deno.test("stream display ad: a file from an ad media host is an ad video", () => {
@@ -238,7 +240,8 @@ Deno.test("stream display ad: a file video outside the stream box is an ad video
 
 Deno.test("stream display ad: the place check uses the one stream-host list and is off without it", () => {
   assert(source.includes("globalThis.GeckoFeatures") && source.includes("F.isStreamHost(host)"), "the list of src/settings/features.js (L-6)");
-  assert(!/ttvnw|jtvnw|twitchcdn/.test(source), "no second list of stream hosts in this file");
+  // The one address of a Twitch host here is the preview picture.
+  assert(!/ttvnw|jtvnw|twitchcdn/.test(source.replace('const PREVIEW = "https://static-cdn.jtvnw.net/previews-ttv/live_user_";', "")), "no second list of stream hosts in this file");
   const entry = manifest.content_scripts.find((e) => (e.js || []).includes("src/twitch-directory-ads.js"));
   assert(entry.js.indexOf("src/settings/features.js") === 0, "features.js is loaded first");
   const kept = globalThis.GeckoFeatures;
@@ -316,10 +319,83 @@ Deno.test("stream display ad: the switch-off takes the marks off, and the switch
 });
 
 Deno.test("stream display ad: the content script listens for media events in the capture phase and obeys the switch", () => {
-  assert(source.includes('for (const type of ["loadstart", "loadedmetadata", "play", "playing"])'), "media events");
+  assert(source.includes('for (const type of ["loadstart", "loadedmetadata", "play", "playing", "emptied", "loadeddata"])'), "media events");
   assert(source.includes("document.addEventListener(type, onMedia, true);"), "capture phase");
   assert(/const onMedia = \(event\) => \{\s*if \(!on\) return;/.test(source), "nothing happens while the switch is off");
   assert(source.includes("api.quietAdVideo(el, location.href, event.type);"), "the event type goes to quietAdVideo");
   assert(source.includes("if (!on) api.releaseAdVideos(document);"), "switch off takes the marks off");
   assert(source.includes("if (on) api.quietAdVideos(document, location.href);"), "switch on looks at the videos on the page");
+});
+// The preview picture behind the player until the first frame.
+function previewStage(path = "/streamer") {
+  const env = { path, on: true, css: "", sets: 0 };
+  env.preview = api.makePreview({ on: () => env.on, pathname: () => env.path, setCss: (css) => { env.css = css; env.sets++; } });
+  return env;
+}
+const FRAME = { readyState: 4, videoWidth: 1920 };
+
+Deno.test("preview: a channel page has Twitch's picture of the channel behind the player until the first frame", () => {
+  const e = previewStage();
+  e.preview.page();
+  assert(e.css.includes("https://static-cdn.jtvnw.net/previews-ttv/live_user_streamer-1280x720.jpg") && e.css.includes("live_user_streamer-440x248.jpg"), "both sizes: " + e.css);
+  assert(e.css.includes("background:") && !/position|z-index|display|::/.test(e.css), "a background only: nothing lies over the player");
+  e.preview.media("loadstart", { readyState: 0, videoWidth: 0 });
+  e.preview.media("play", { readyState: 0, videoWidth: 0 });
+  assert(e.css.includes("live_user_streamer-"), "still there without a frame");
+  e.preview.media("loadeddata", FRAME);
+  assert(e.css === "", "gone with the first frame");
+  const sets = e.sets;
+  e.preview.media("playing", FRAME);
+  e.preview.page();
+  assert(e.css === "" && e.sets === sets, "it does not come back while the stream plays");
+});
+
+Deno.test("preview: the next channel in the same player gets its own picture, by the page change or by the new stream", () => {
+  const e = previewStage();
+  e.preview.page();
+  e.preview.media("loadeddata", FRAME);
+  e.path = "/other";
+  e.preview.page();
+  assert(e.css.includes("live_user_other-") && !e.css.includes("streamer"), "by the page change");
+  e.preview.media("loadeddata", FRAME);
+  e.path = "/third";
+  e.preview.media("emptied", { readyState: 0, videoWidth: 0 });
+  assert(e.css.includes("live_user_third-"), "by the stream");
+});
+
+Deno.test("preview: a stream in the small player on another page keeps playing without a picture behind it", () => {
+  const e = previewStage();
+  e.preview.page();
+  e.preview.media("loadeddata", FRAME);
+  e.path = "/directory";
+  e.preview.page();
+  assert(e.css === "", "none on a directory page");
+  e.path = "/streamer";
+  e.preview.page();
+  assert(e.css === "", "none when the viewer comes back to the stream that plays");
+});
+
+Deno.test("preview: no picture on pages that are no channel, with the switch off, or for a strange name", () => {
+  for (const path of ["/", "/directory", "/directory/category/rust", "/videos/123", "/settings/profile", "/search", "/streamer/clips", "/a%22b", "/" + "a".repeat(41)]) {
+    const e = previewStage(path);
+    e.preview.page();
+    e.preview.media("loadstart", { readyState: 0, videoWidth: 0 });
+    assert(e.css === "", path);
+  }
+  const e = previewStage();
+  e.on = false;
+  e.preview.page();
+  assert(e.css === "", "switch off");
+  e.on = true;
+  e.preview.page();
+  e.on = false;
+  e.preview.off();
+  assert(e.css === "", "switched off later");
+  assert(api.previewCss('x");}*{display:none}') === "", "a name is only letters, digits and _");
+});
+
+Deno.test("preview: not behind Twitch's question about the content, and the sheet has a neutral name", () => {
+  assert(api.previewCss("streamer").startsWith('.video-player__container:not(:has([data-a-target^="content-classification-gate"])){'), "the question");
+  assert(!/adgecko|gecko/i.test(api.PREVIEW_ID + api.previewCss("streamer")), "no product name in the page");
+  assert(/closest\("\.video-ref"\)\) preview\.media\(/.test(source), "only the stream's own video counts, not an ad video or a card's");
 });
