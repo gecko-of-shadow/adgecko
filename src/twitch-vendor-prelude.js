@@ -140,6 +140,7 @@
     let told = false;         // the console line for a full pool was written
     let proven = false;       // on this channel a session that started with an ad was clean at its second read
     let starts = false;       // the player's own session started with an ad: so do the prepared ones
+    let soon = null;          // the recording asked for with the player's first playlist (`openEarly`)
     let taped = null;         // the recording the player is on, also after its ad, until the pool is ready (`stay`)
     let hold = 0;             // no session is prepared before this time
     let fails = 0;            // failed tries in a row
@@ -301,6 +302,7 @@
         told = false;
         proven = false;
         starts = false;
+        soon = null;
         taped = null;
         clean = 0;
         hold = 0;
@@ -429,7 +431,7 @@
     // ad it plays from here on as a kept session does, until the player's own ad is over.
     async function newStream(mine) {
       const session = await prepare();
-      if (!session || session.again || ads !== mine || clean) return;
+      if (!session || session.again || ads !== mine || clean || taped) return;
       session.warm = true;
       session.fresh = true;
       ready = [session, ...ready.filter((s) => s !== session)];
@@ -527,7 +529,7 @@
 
     // A session for this break: not spent, and not read in the last seconds before it.
     // A session of an earlier page is the player's own one: it was read to the end of that page.
-    const usable = (rendition) => (s) => free(rendition)(s) && (s.warm ? now() - s.born < TTL : s.born < ads.at - RECENT);
+    const usable = (rendition, start = ads && ads.at) => (s) => free(rendition)(s) && (s.warm ? now() - s.born < TTL : s.born < start - RECENT);
 
     // The time that the sessions must cover: to the end of the ads and a little more. Twitch
     // lists the ads longer, but the player's own stream can be shown without them by then
@@ -669,6 +671,24 @@
       }
     }
 
+    // At the first playlist of the player on a channel nobody knows yet whether it has an ad.
+    // The recording takes four requests, one after the other (0.5 s, measured 2026-12-22).
+    // They start with the player's own request, so an ad at the start costs no time.
+    // `back`: a new start on this channel, which `newStart` sees only at the answer.
+    function openEarly(rendition, back) {
+      if (adFree || (!back && (soon || clean || ads))) return;
+      // A kept session of this channel is quicker: `onAds` asks it first.
+      if (ready.some(usable(rendition, 0)) || (warm && Object.prototype.hasOwnProperty.call(warm, channel))) return;
+      soon = openRecording().then((rec) => {
+        const pick = !rec.off && choose(rec, rendition);
+        if (pick) {
+          rec.read = { url: pick.url, at: now(), list: recorded(pick) };
+          rec.read.list.catch(() => { /* `readRecording` sees it */ });
+        }
+        return rec;
+      });
+    }
+
     // The hinted segments of a playlist that goes to the player. It asks for them through
     // `fetch` here (measured 2026-12-22, on 2 channels: each of them, at most 2 s after it was
     // listed), and it has them then under the next numbers.
@@ -776,7 +796,9 @@
       if (old && now() - old.at < RECORD_EVERY) return old.text;
       const pick = choose(rec, rendition);
       if (!pick) throw new Error("not in this quality");
-      const { segments, at } = await recorded(pick);
+      const first = rec.read && rec.read.url === pick.url && now() - rec.read.at < RECORD_EVERY ? rec.read.list : null;
+      rec.read = null;
+      const { segments, at } = await (first || recorded(pick));
       if (!(at <= rec.end)) {
         rec.end = at;
         rec.grew = now();
@@ -988,12 +1010,13 @@
       for (const id of ids) mine.ids.add(id);
       // No clean playlist of the player yet (an ad at the start): its numbers come from this one.
       if (!anchor) anchor = shape(text);
-      // The new session and the recording are opened at the same time: no time is lost
-      // when the new one has an ad too.
+      // The new session and the recording are opened at the same time, and the first one that
+      // can be shown is shown. Without a recording the new session is waited for.
       if (mine.start && !clean && !mine.reads && !mine.trial && !ready.some(usable(rendition))) {
         mine.trial = newStream(mine);
-        mine.recording = openRecording();
-        await Promise.race([mine.trial, new Promise((done) => setTimeout(done, NEW_LIMIT))]);
+        mine.recording = soon || openRecording();
+        const recording = mine.recording.then((rec) => (rec.off ? mine.trial : rec.read && rec.read.list.catch(() => null)));
+        await Promise.race([recording, mine.trial, new Promise((done) => setTimeout(done, NEW_LIMIT))]);
         if (ads !== mine) return null;
       } else if (mine.start) fill(t);
       // The player is on the recording still: this break is not in it.
@@ -1099,13 +1122,15 @@
       }
       const own = turn;
       const asked = now();
+      const back = other && asked - heard > AWAY;
+      openEarly(rendition, back);
       const response = await native.apply(self, args);
       let out = null;
       try {
         if (response.status !== 200) return response;
         const text = await response.clone().text();
         if (own !== turn) return response; // a late answer for the channel before
-        if (other && now() - heard > AWAY) {
+        if (back) {
           newStart();
           all.step = null;
         }

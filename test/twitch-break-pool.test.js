@@ -860,7 +860,7 @@ Deno.test("first visit in an ad, another channel while the recording plays: the 
   assert(p.text === twitch.playlist(own, "1080p60", twitch.now), "the new channel's playlist, unchanged");
 });
 
-Deno.test("a break with prepared sessions: they cover it, the recording is not asked for", async () => {
+Deno.test("a break with prepared sessions: they cover it, the recording is asked for at the start only", async () => {
   const twitch = new Twitch({ pod: 60, window: 75, recording: "clean" });
   const w = worker(twitch);
   const p = await player(twitch, w);
@@ -869,7 +869,8 @@ Deno.test("a break with prepared sessions: they cover it, the recording is not a
   await p.poll(120);
   const v = watched(p);
   assert(adSegments(p) === 0 && v.parts.every((x) => x.source === "live"), "live from the prepared sessions");
-  assert(!twitch.requests.some((r) => r.kind.startsWith("recording")), "no request for the recording");
+  const asked = twitch.requests.filter((r) => r.kind.startsWith("recording"));
+  assert(asked.length <= 4 && asked.every((r) => r.t <= T0 + 2000), "asked for with the first playlist only: " + asked.map((r) => r.kind + " " + (r.t - T0)).join(", "));
 });
 
 Deno.test("after a break that the vendored script handled: its clean backup and the ad tail of the player's session in turn start no new break", async () => {
@@ -1134,7 +1135,7 @@ Deno.test("a break with a full pool: the recording is not opened, no jump back",
   await p.poll(90);
   twitch.startBreak();
   await p.poll(300);
-  assert(recordingRequests(twitch, "recording id") === 0, "not asked for");
+  assert(recordingRequests(twitch, "recording id") === 1, "asked for at the start only");
   assert(adSegments(p) === 0 && watched(p).jumps.every((j) => Math.abs(j) < 0.05), "one live stream");
 });
 
@@ -2588,4 +2589,41 @@ Deno.test("ads again after the player's own stream was shown, no recording: no n
     await p.poll(280);
     assert(falls(p).length === 0, "numbers fell: " + falls(p).join("; "));
   }
+});
+
+Deno.test("first visit in an ad: the recording is asked for beside the player's first playlist, not after it", async () => {
+  const twitch = new Twitch({ ...STARTS, recording: "clean" });
+  const w = worker(twitch);
+  let first;
+  const held = new Promise((done) => { first = done; });
+  const real = twitch.fetch;
+  let hold = null;
+  twitch.fetch = function (url, init) {
+    const answer = real.call(this, url, init);
+    return url === hold ? held.then(() => answer) : answer;
+  };
+  const p = await player(twitch, w);
+  hold = p.urls[p.key];
+  const poll = p.poll(2);
+  for (let i = 0; i < 200 && !twitch.requests.some((r) => r.url.includes("/recording/")); i++) await new Promise((done) => setTimeout(done, 1));
+  assert(twitch.requests.some((r) => r.url.includes("/recording/")), "the recording's playlist is read before the first playlist is answered");
+  first();
+  await poll;
+  assert(p.text.includes("/recording/"), "and shown at once");
+});
+
+Deno.test("first visit in an ad, the trial of a new stream hangs: the recording does not wait for it", async () => {
+  const twitch = new Twitch({ ...STARTS, recording: "clean" });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  const real = twitch.fetch;
+  twitch.fetch = function (url, init) {
+    const master = typeof url === "string" && url.includes("/channel/hls/");
+    return master ? new Promise((_, no) => init && init.signal && init.signal.addEventListener("abort", () => no(init.signal.reason))) : real.call(this, url, init);
+  };
+  const from = performance.now();
+  await p.poll(2);
+  const took = performance.now() - from;
+  assert(p.text.includes("/recording/"), "the recording");
+  assert(took < 1000, "answered after " + Math.round(took) + " ms");
 });
