@@ -11,6 +11,14 @@
 // with prerolls a new session starts with its own ad; after that ad it is
 // clean, and from then on it is such a prepared session.
 //
+// Measured on 2026-12-21, for a first visit (no session prepared yet): Twitch's
+// own recording of the running stream had no ad on 29 of 41 channels whose new
+// sessions started with one. 10 had no recording, 2 only one for subscribers
+// (status 403). The recording and the live playlist count the same seconds of
+// the stream, and the recording ends 4 to 13 s behind the live one. Twitch's ad is
+// 30.235 s long and a live segment 2 s: after the ad the live playlist tells each
+// time 0.235 s too late (`odd` below).
+//
 // The class `Twitch` below is a model of exactly these rules. The tests run
 // the worker part of the prelude against the model, with a player that asks
 // for its playlist each 2 s, as Twitch's player does.
@@ -23,7 +31,10 @@ const GQL = "https://gql.twitch.tv/gql";
 const USHER = "https://usher.ttvnw.net/api/v2/channel/hls/";
 const WEAVER = "https://video-weaver.example-pop.hls.live-video.net/v1/playlist/";
 const EDGE = "https://video-edge-o2q4s6.pop01.abs.hls.ttvnw.net/v1/segment/";
+const VOD = "https://usher.ttvnw.net/vod/";
+const RECORDING = "https://vod-secure.example.net/recording/";
 const T0 = Date.UTC(2026, 11, 8, 4, 0, 0);
+const UPTIME = 3600;        // seconds the stream runs at T0
 const MARKS = /stitched-ad|twitch-stitched|EXT-X-CUE-OUT|,Amazon/;
 
 function storage(initial = {}) {
@@ -76,6 +87,7 @@ class Twitch {
     this.tokens = 0;
     this.breakAt = null;
     this.down = new Set();
+    this.silent = new Set();
   }
   startBreak() { this.breakAt = this.now; }
   inWindow(t = this.now) { return this.breakAt != null && t >= this.breakAt && t < this.breakAt + this.o.window * 1000; }
@@ -83,11 +95,22 @@ class Twitch {
     const url = typeof input === "string" ? input : input.url;
     const row = { t: this.now, url, init, kind: "other" };
     this.requests.push(row);
+    // An address that never answers: only the caller's own time limit ends the request.
+    for (const d of this.silent) if (url.startsWith(d)) return new Promise((_, no) => init.signal.addEventListener("abort", () => no(init.signal.reason)));
     for (const d of this.down) if (url.startsWith(d)) return Promise.reject(new TypeError("Failed to fetch"));
     if (url === GQL) {
       row.kind = "token";
       const body = JSON.parse(init.body);
       row.body = body;
+      // A question that is no token request: about the recording of the running stream.
+      if (body.operationName !== "PlaybackAccessToken") {
+        row.kind = "recording id";
+        return Promise.resolve(Response.json({ data: { user: { stream: { archiveVideo: this.o.recording ? { id: "2400000001" } : null } } } }));
+      }
+      if (body.variables.isVod) {
+        row.kind = "recording token";
+        return Promise.resolve(Response.json({ data: { videoPlaybackAccessToken: { value: JSON.stringify({ vod_id: body.variables.vodID }), signature: "vodsig" } } }));
+      }
       return Promise.resolve(Response.json({ data: { streamPlaybackAccessToken: { value: JSON.stringify({ channel: body.variables.login, n: ++this.tokens, viewer: !!(init.headers && init.headers.Authorization) }), signature: "sig" + this.tokens } } }));
     }
     if (url.startsWith(USHER)) {
@@ -116,6 +139,21 @@ class Twitch {
       }
       return Promise.resolve(new Response(text, { status: 200, headers: { "content-type": "application/vnd.apple.mpegurl" } }));
     }
+    if (url.startsWith(VOD)) {
+      row.kind = "recording master";
+      if (this.o.recording === "subscribers") return Promise.resolve(new Response("[]", { status: 403 }));
+      let text = "#EXTM3U\n";
+      for (const [name, size] of [["chunked", "1920x1080"], ["720p60", "1280x720"]]) {
+        text += '#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID="' + name + '",NAME="' + name + '",AUTOSELECT=YES,DEFAULT=YES\n';
+        text += '#EXT-X-STREAM-INF:BANDWIDTH=1000,CODECS="avc1.4D401F,mp4a.40.2",RESOLUTION=' + size + ',VIDEO="' + name + '",FRAME-RATE=60.000\n';
+        text += RECORDING + size + "/index-dvr.m3u8\n";
+      }
+      return Promise.resolve(new Response(text, { status: 200, headers: { "content-type": "application/vnd.apple.mpegurl" } }));
+    }
+    if (url.startsWith(RECORDING)) {
+      row.kind = "recording";
+      return Promise.resolve(new Response(this.recorded(), { status: 200, headers: { "content-type": "application/vnd.apple.mpegurl" } }));
+    }
     if (url.startsWith(WEAVER)) {
       row.kind = "playlist";
       const [id, key] = url.slice(WEAVER.length).replace(/\.m3u8$/, "").split("_");
@@ -125,7 +163,7 @@ class Twitch {
       row.key = key;
       const t = this.now;
       // A channel with prerolls: each new session starts with its own ad.
-      if (this.o.preroll && s.reads === 0) { s.pod = [t, t + this.o.preroll * 1000]; s.roll = "PREROLL"; }
+      if (this.o.preroll && s.reads === 0) { s.pod = [t, t + this.o.preroll * 1000]; s.roll = "PREROLL"; s.live = t + this.o.preroll * 1000; }
       if (this.inWindow(t) && !s.pod && s.windowOf !== this.breakAt) {
         s.windowOf = this.breakAt;
         s.roll = "MIDROLL";
@@ -143,12 +181,23 @@ class Twitch {
     }
     return Promise.resolve(new Response("ok", { status: 200 }));
   }
+  // The recording: from the start of the stream, segments of 10 s, the last one complete.
+  recorded() {
+    const whole = Math.floor((UPTIME + (this.now - T0) / 1000 + 2 - 4 - (this.o.recordingLate || 0)) / 10);
+    const mp4 = this.o.recordingFormat === "fmp4";
+    let out = "#EXTM3U\n#EXT-X-VERSION:" + (mp4 ? 6 : 3) + "\n#EXT-X-TARGETDURATION:10\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-TWITCH-ELAPSED-SECS:0.000\n#EXT-X-TWITCH-TOTAL-SECS:" + whole * 10 + ".000\n";
+    if (mp4) out += '#EXT-X-MAP:URI="init-0.mp4"\n';
+    for (let i = 0; i < whole; i++) out += "#EXTINF:10.000,\n" + i + (mp4 ? ".mp4" : ".ts") + "\n";
+    return out;
+  }
   // 15 segments of 2 s up to the live edge. Segment i covers T0 + 2 s * i.
   playlist(s, key, t) {
     const edge = Math.floor((t - T0) / 2000) + 5000;
     const first = edge - 14;
     const adAt = (i) => { const at = T0 + (i - 5000) * 2000; return !!s.pod && at >= s.pod[0] && at < s.pod[1]; };
+    const late = (i) => (this.o.odd && s.live && T0 + (i - 5000) * 2000 >= s.live ? this.o.odd : 0);
     let out = "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:" + (first + s.offset) + "\n#EXT-X-TWITCH-LIVE-SEQUENCE:" + (first + s.offset) + "\n";
+    out += "#EXT-X-TWITCH-ELAPSED-SECS:" + (UPTIME + (first - 5000) * 2 + late(first)).toFixed(3) + "\n#EXT-X-TWITCH-TOTAL-SECS:" + (UPTIME + (edge + 1 - 5000) * 2 + late(edge)).toFixed(3) + "\n";
     out += '#EXT-X-DATERANGE:ID="playlist-session-1",CLASS="twitch-session",START-DATE="' + new Date(t).toISOString() + '",END-ON-NEXT=YES\n';
     if (s.pod && t >= s.pod[0]) {
       const real = Math.round((s.pod[1] - s.pod[0]) / 1000);
@@ -158,12 +207,12 @@ class Twitch {
       for (let a = 0; a < ads; a++) {
         const start = s.pod[0] + a * 30000;
         if (start + 30000 < T0 + (first - 5000) * 2000 || start > t) continue;
-        out += '#EXT-X-DATERANGE:ID="stitched-ad-' + Math.floor(start / 1000) + '-3023500",CLASS="twitch-stitched-ad",START-DATE="' + new Date(start).toISOString() + '",DURATION=30.000,X-TV-TWITCH-AD-POD-LENGTH="' + ads + '",X-TV-TWITCH-AD-POD-POSITION="' + a + '",X-TV-TWITCH-AD-POD-FILLED-DURATION="' + length + '",X-TV-TWITCH-AD-ROLL-TYPE="' + (s.roll || "MIDROLL") + '"\n';
+        out += '#EXT-X-DATERANGE:ID="stitched-ad-' + Math.floor(start / 1000) + '-3023500",CLASS="twitch-stitched-ad",START-DATE="' + new Date(start).toISOString() + '",DURATION=' + (30 + (this.o.odd || 0)).toFixed(3) + ',X-TV-TWITCH-AD-POD-LENGTH="' + ads + '",X-TV-TWITCH-AD-POD-POSITION="' + a + '",X-TV-TWITCH-AD-POD-FILLED-DURATION="' + length + '",X-TV-TWITCH-AD-ROLL-TYPE="' + (s.roll || "MIDROLL") + '"\n';
       }
     }
     out += '#EXT-X-MAP:URI="' + EDGE + s.id + "_" + key + '_init.mp4"\n';
     for (let i = first; i <= edge; i++) {
-      out += "#EXT-X-PROGRAM-DATE-TIME:" + new Date(T0 + (i - 5000) * 2000).toISOString() + "\n";
+      out += "#EXT-X-PROGRAM-DATE-TIME:" + new Date(T0 + (i - 5000) * 2000 + late(i) * 1000).toISOString() + "\n";
       out += adAt(i) ? "#EXTINF:2.000,Amazon|4033124785\n" + EDGE + s.id + "_ad_" + i + ".mp4\n" : "#EXTINF:2.000,live\n" + EDGE + s.id + "_" + key + "_" + i + ".mp4\n";
     }
     // Hints at the next two segments (low latency). A segment file is the same for every
@@ -203,7 +252,7 @@ async function player(twitch, w, { key = "1080p60", token: more = {} } = {}) {
   const lines = master.split("\n");
   const urls = {};
   for (let i = 0; i < lines.length; i++) if (lines[i].startsWith("#EXT-X-STREAM-INF")) urls[lines[i + 1].slice(lines[i + 1].indexOf("_") + 1, -5)] = lines[i + 1];
-  const p = { masterUrl, urls, key, texts: [], seen: new Map(), lastNew: twitch.now, longestWait: 0, problems: [], last: -1, hints: [] };
+  const p = { masterUrl, urls, key, opened: twitch.now, texts: [], seen: new Map(), lastNew: twitch.now, longestWait: 0, problems: [], last: -1, hints: [] };
   p.poll = async (seconds = 2) => {
     for (let s = 0; s < seconds; s += 2) {
       twitch.now += 2000;
@@ -214,6 +263,7 @@ async function player(twitch, w, { key = "1080p60", token: more = {} } = {}) {
       p.text = text;
       let seq = Number(/#EXT-X-MEDIA-SEQUENCE:(\d+)/.exec(text)[1]);
       let title = "";
+      let length = 0;
       let fresh = 0;
       // A low-latency player fetches the hinted segments as soon as they exist.
       for (const h of p.hints) {
@@ -226,11 +276,11 @@ async function player(twitch, w, { key = "1080p60", token: more = {} } = {}) {
           p.hints.push({ seq: n, url: l.slice(23), at: T0 + (n - 5000) * 2000 });
           continue;
         }
-        if (l.startsWith("#EXTINF:")) title = l.slice(l.indexOf(",") + 1);
+        if (l.startsWith("#EXTINF:")) { title = l.slice(l.indexOf(",") + 1); length = parseFloat(l.slice(8)); }
         else if (l && !l.startsWith("#")) {
           if (!p.seen.has(seq)) {
             if (p.last >= 0 && seq > p.last + 1) p.problems.push("gap before segment " + seq + " at +" + (twitch.now - T0) / 1000 + " s");
-            if (seq > p.last) { p.seen.set(seq, { title, url: l }); p.last = seq; fresh++; }
+            if (seq > p.last) { p.seen.set(seq, { title, url: l, length, at: twitch.now }); p.last = seq; fresh++; }
           }
           seq++;
         }
@@ -243,6 +293,24 @@ async function player(twitch, w, { key = "1080p60", token: more = {} } = {}) {
 }
 
 const adSegments = (p) => [...p.seen.values()].filter((s) => s.title.includes("Amazon") || s.url.includes("_ad_")).length;
+// What the viewer sees: the seconds of the stream each segment shows, and the stops of the picture.
+function watched(p) {
+  const parts = [];
+  let end = null;
+  let stopped = 0;
+  for (const s of p.seen.values()) {
+    const rec = /\/recording\/(\d+x\d+)\/(\d+)\.(?:ts|mp4)$/.exec(s.url);
+    const live = /_(\d+p\d+)_(\d+)\.mp4$/.exec(s.url);
+    const from = rec ? Number(rec[2]) * 10 : live ? UPTIME + (Number(live[2]) - 5000) * 2 : null;
+    parts.push({ from, to: from === null ? null : from + s.length, source: rec ? "recording" : live ? "live" : "ad", quality: (rec || live || [])[1], at: s.at });
+    if (end !== null && s.at > end) { stopped += s.at - end; end = s.at; }
+    end = (end === null ? s.at : end) + s.length * 1000;
+  }
+  // Seconds of the stream that are shown again (minus) or left out (plus) at each change.
+  const jumps = parts.slice(1).map((x, i) => x.from - parts[i].to).filter((x) => x !== 0);
+  return { parts, stopped, jumps };
+}
+const recordingRequests = (twitch, kind) => twitch.requests.filter((r) => r.kind === kind).length;
 const poolSessions = (twitch) => [...twitch.sessions.values()].filter((s) => !s.token.viewer);
 
 Deno.test("worker hook: the player's worker gets our part in front of the vendored code; other workers stay as they are", () => {
@@ -501,6 +569,242 @@ Deno.test("no pool yet (ad right after the channel opened): the ad playlist pass
   const direct = twitch.playlist(twitch.sessions.get("s1"), "1080p60", twitch.now);
   assert(p.text === direct && MARKS.test(p.text), "the player's own ad playlist, byte for byte");
   assert(poolSessions(twitch).length === 0, "nothing is prepared during a break");
+});
+
+// ---- the first visit starts in an ad: Twitch's recording of the running stream ----
+Deno.test("first visit in an ad, with a recording: moving live picture from the first request on, no ad, no stop", async () => {
+  const twitch = new Twitch({ preroll: 30, recording: "clean" });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(2);
+  assert(adSegments(p) === 0 && !MARKS.test(p.text), "the first playlist has an ad");
+  const start = watched(p);
+  assert(start.parts.length > 0 && start.parts.every((x) => x.source === "recording" && x.quality === "1920x1080"), "the recording, in the quality of the player");
+  const live = UPTIME + (twitch.now - T0) / 1000;
+  assert(live - start.parts.at(-1).to <= 14, "seconds behind live: " + (live - start.parts.at(-1).to));
+  await p.poll(28);
+  const v = watched(p);
+  assert(adSegments(p) === 0 && p.texts.every((t) => !MARKS.test(t)), "no ad in the time of the ad");
+  assert(v.stopped === 0, "the picture stopped for " + v.stopped / 1000 + " s");
+});
+
+// First and last time that a playlist tells for its segments, in ms.
+const told = (text) => {
+  const times = [...text.matchAll(/^#EXT-X-PROGRAM-DATE-TIME:(.+)\n#EXTINF:([\d.]+)/gm)].map((m) => [Date.parse(m[1]), Number(m[2]) * 1000]);
+  return { from: times[0][0], to: times.at(-1)[0] + times.at(-1)[1] };
+};
+
+// The player's segment numbers: one number for each segment, without a jump, from the
+// recording to the live stream. A jump or a mark for a change makes the player start its
+// buffer again and lose the last frames: a hole of 0.05 s, a stop of up to 3.9 s (live, 2026-12-21).
+function numbersGoOn(p) {
+  const numbers = new Map();
+  let last = null;
+  for (const t of p.texts) {
+    assert(!t.includes("#EXT-X-DISCONTINUITY"), "no mark for a change");
+    let n = Number(/^#EXT-X-MEDIA-SEQUENCE:(\d+)/m.exec(t)[1]);
+    for (const url of t.split("\n").filter((l) => l && !l.startsWith("#"))) {
+      if (numbers.has(url)) assert(numbers.get(url) === n, "two numbers for " + url + ": " + numbers.get(url) + " and " + n);
+      else {
+        assert(last === null || n === last + 1, "from number " + last + " to " + n + " at " + url);
+        numbers.set(url, n);
+        last = n;
+      }
+      n++;
+    }
+  }
+}
+const noNumbers = (text) => text.replace(/^(#EXT-X-(?:MEDIA|TWITCH-LIVE)-SEQUENCE:)\d+/gm, "$1");
+
+for (const recordingFormat of ["ts", "fmp4"]) {
+  Deno.test("first visit in an ad, back to live after the recording (" + recordingFormat + "): no stop, nothing shown again, nothing left out", async () => {
+    const twitch = new Twitch({ preroll: 30, recording: "clean", recordingFormat, odd: 0.235 });
+    const w = worker(twitch);
+    const p = await player(twitch, w);
+    await p.poll(150);
+    const v = watched(p);
+    assert(adSegments(p) === 0 && p.texts.every((t) => !MARKS.test(t)), "no ad: " + adSegments(p));
+    assert(v.parts[0].source === "recording" && v.parts.at(-1).source === "live", "from " + v.parts[0].source + " to " + v.parts.at(-1).source);
+    const changes = v.parts.filter((x, i) => i > 0 && x.source !== v.parts[i - 1].source).length;
+    assert(changes === 1, "one change from the recording to the live stream: " + changes);
+    assert(v.jumps.length === 0, "seconds off at the joint: " + v.jumps.join());
+    assert(v.stopped === 0, "the picture stopped for " + v.stopped / 1000 + " s");
+    const joint = p.texts.find((t) => t.includes("s1_1080p60_"));
+    // The player places the video by these times: a hole there stopped it for up to 4.5 s (live, 2026-12-21).
+    const hole = told(joint).from - told(p.texts[p.texts.indexOf(joint) - 1]).to;
+    assert(Math.abs(hole) <= 5, "hole between the recording and the live stream: " + hole + " ms");
+    numbersGoOn(p);
+    assert(p.text.includes("s1_1080p60_") && noNumbers(p.text) === noNumbers(twitch.playlist(twitch.sessions.get("s1"), "1080p60", twitch.now)), "in the end the player's own playlist, only with other numbers");
+  });
+}
+
+Deno.test("first visit in an ad, live times that are off in a way the ad does not tell: no hole, nothing shown again, and the times stay in step", async () => {
+  // A channel with irregular segments was off by 0.685 s, one with segments of 4.2 s by 1.068 s (live, 2026-12-21).
+  for (const odd of [0.685, 1.068, 1.7]) {
+    const twitch = new Twitch({ preroll: 30, recording: "clean", odd });
+    const plain = twitch.playlist.bind(twitch);
+    twitch.playlist = (...a) => plain(...a).replace(/DURATION=3\d\.\d+/g, "DURATION=30.235");
+    const w = worker(twitch);
+    const p = await player(twitch, w);
+    await p.poll(110);
+    const at = p.texts.findIndex((t) => t.includes("s1_1080p60_"));
+    const hole = told(p.texts[at]).from - told(p.texts[at - 1]).to;
+    assert(Math.abs(hole) <= 5, "off by " + odd + " s: hole " + hole + " ms");
+    const v = watched(p);
+    assert(adSegments(p) === 0 && v.stopped === 0 && v.jumps.length === 0, "off by " + odd + ": stopped " + v.stopped + ", jumps " + v.jumps.join());
+    numbersGoOn(p);
+    const times = new Map();
+    for (const t of p.texts.slice(at)) {
+      for (const m of t.matchAll(/^#EXT-X-PROGRAM-DATE-TIME:(.+)\n#EXTINF:.*\n(.+)/gm)) {
+        assert(!times.has(m[2]) || times.get(m[2]) === m[1], "one segment, two times: " + m[2]);
+        times.set(m[2], m[1]);
+      }
+    }
+  }
+});
+
+Deno.test("first visit in an ad, short live segments: the next one is found by all edges of the recording, not by its end alone", async () => {
+  // The live times are 1.569 s late, and the last live segment of each second recording segment
+  // is cut in 1.2 and 0.8 s: the end alone would point at the 0.8 s that were shown already.
+  const second = (i) => UPTIME + (i - 5000) * 2;
+  for (const rest of [0, 10]) {
+    const twitch = new Twitch({ preroll: 30, recording: "clean", odd: 1.569 });
+    const isCut = (i) => second(i + 1) % 20 === rest;
+    const plain = twitch.playlist.bind(twitch);
+    twitch.playlist = (...a) => {
+      const text = plain(...a);
+      const from = Number(/^#EXT-X-MEDIA-SEQUENCE:(\d+)/m.exec(text)[1]);
+      let cuts = 0;
+      for (let i = 4000; i < from; i++) if (isCut(i)) cuts++;
+      return text.replace(/DURATION=3\d\.\d+/g, "DURATION=30.235")
+        .replace(/^(#EXT-X-(?:MEDIA|TWITCH-LIVE)-SEQUENCE:)\d+/gm, (all, tag) => tag + (from + cuts))
+        .replace(/^#EXT-X-PROGRAM-DATE-TIME:(.+)\n#EXTINF:2\.000,(.*)\n(.+_)(\d+)\.mp4$/gm, (all, time, title, url, i) => isCut(Number(i))
+          ? "#EXT-X-PROGRAM-DATE-TIME:" + time + "\n#EXTINF:1.200," + title + "\n" + url + i + "a.mp4\n#EXT-X-PROGRAM-DATE-TIME:" + new Date(Date.parse(time) + 1200).toISOString() + "\n#EXTINF:0.800," + title + "\n" + url + i + "b.mp4"
+          : all);
+    };
+    const w = worker(twitch);
+    const p = await player(twitch, w);
+    await p.poll(110);
+    const urls = [...p.seen.values()].map((s) => s.url);
+    const at = urls.findIndex((u) => u.includes("s1_1080p60_"));
+    assert(at > 0, "back to live");
+    const end = Number(/(\d+)\.ts$/.exec(urls[at - 1])[1]) * 10 + 10;
+    const next = /_(\d+)a?\.mp4$/.exec(urls[at]);
+    assert(next && second(Number(next[1])) === end, "the recording ends at " + end + ", the live stream goes on with " + urls[at]);
+    numbersGoOn(p);
+  }
+});
+
+Deno.test("first visit in an ad, an ad break later: the prepared streams go on with the numbers and times of the player", async () => {
+  for (const odd of [0.235, 1.068]) {
+    const twitch = new Twitch({ preroll: 30, recording: "clean", odd });
+    const plain = twitch.playlist.bind(twitch);
+    twitch.playlist = (...a) => plain(...a).replace(/DURATION=3\d\.\d+/g, "DURATION=30.235");
+    const w = worker(twitch);
+    const p = await player(twitch, w);
+    await p.poll(420); // on a channel with prerolls the pool is ready after about 6 minutes
+    twitch.startBreak();
+    const before = p.seen.size;
+    await p.poll(120);
+    const v = watched(p);
+    assert(p.seen.size > before + 30 && adSegments(p) === 0, "covered: " + (p.seen.size - before) + " segments, ads " + adSegments(p));
+    assert(v.jumps.length === 0, "off by " + odd + ": jumps " + v.jumps.join());
+    let end = null;
+    for (const t of p.texts) {
+      const now = told(t);
+      assert(end === null || now.from - end <= 60, "off by " + odd + ": hole of " + (now.from - end) + " ms in the times");
+      end = Math.max(end || 0, now.to);
+    }
+    const numbers = p.texts.map((t) => Number(/^#EXT-X-MEDIA-SEQUENCE:(\d+)/m.exec(t)[1]));
+    assert(numbers.every((n, i) => !i || n >= numbers[i - 1] - 1), "the numbers never go back");
+  }
+});
+
+Deno.test("first visit in an ad, another quality while the recording plays: the recording in that quality, no ad, no stop", async () => {
+  const twitch = new Twitch({ preroll: 30, recording: "clean" });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(10);
+  p.key = "720p60";
+  await p.poll(18);
+  const v = watched(p);
+  assert(v.parts.at(-1).source === "recording" && v.parts.at(-1).quality === "1280x720", "after the change: " + v.parts.at(-1).source + " " + v.parts.at(-1).quality);
+  assert(adSegments(p) === 0 && v.stopped === 0 && v.jumps.length === 0, "ads " + adSegments(p) + ", stopped " + v.stopped + ", jumps " + v.jumps.join());
+});
+
+for (const [recording, name] of [["subscribers", "only for subscribers"], [undefined, "none"]]) {
+  Deno.test("first visit in an ad, recording " + name + ": asked one time, then the ad playlist passes unchanged to the vendored script", async () => {
+    const twitch = new Twitch({ preroll: 30, recording });
+    const w = worker(twitch);
+    const p = await player(twitch, w);
+    await p.poll(20);
+    assert(recordingRequests(twitch, "recording id") === 1, "asked for the recording: " + recordingRequests(twitch, "recording id"));
+    assert(recordingRequests(twitch, "recording master") === (recording ? 1 : 0), "opened: " + recordingRequests(twitch, "recording master"));
+    assert(p.text === twitch.playlist(twitch.sessions.get("s1"), "1080p60", twitch.now) && MARKS.test(p.text), "the player's own ad playlist, byte for byte");
+  });
+}
+
+Deno.test("first visit in an ad, a recording that stopped long ago: not shown, the ad playlist passes unchanged", async () => {
+  const twitch = new Twitch({ preroll: 30, recording: "clean", recordingLate: 300 });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(10);
+  assert(p.texts.every((t) => !t.includes("/recording/")), "old video shown");
+  assert(p.text === twitch.playlist(twitch.sessions.get("s1"), "1080p60", twitch.now), "the player's own ad playlist, byte for byte");
+  assert(recordingRequests(twitch, "recording") === 1, "read one time: " + recordingRequests(twitch, "recording"));
+});
+
+Deno.test("first visit in an ad, Twitch does not answer about the recording: after 5 s the vendored script gets the ad playlist", async () => {
+  const twitch = new Twitch({ preroll: 30, recording: "clean" });
+  twitch.silent.add(VOD);
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  const start = Date.now();
+  await p.poll(4);
+  assert(Date.now() - start < 7000, "the player waited " + (Date.now() - start) + " ms");
+  assert(MARKS.test(p.text) && twitch.requests.filter((r) => r.url.startsWith(VOD)).length === 1, "the ad playlist passes, one try");
+});
+
+Deno.test("first visit in an ad, the recording cannot be read for a moment: the picture goes on; for longer: the vendored script takes over", async () => {
+  const twitch = new Twitch({ preroll: 60, recording: "clean" });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(8);
+  twitch.down.add(RECORDING);
+  await p.poll(8);
+  assert(p.texts.every((t) => !MARKS.test(t)), "one bad moment brought the ad");
+  twitch.down.delete(RECORDING);
+  await p.poll(14);
+  let v = watched(p);
+  assert(adSegments(p) === 0 && v.stopped === 0 && v.jumps.length === 0, "after it: stopped " + v.stopped + ", jumps " + v.jumps.join());
+  twitch.down.add(RECORDING);
+  await p.poll(26);
+  assert(MARKS.test(p.text), "the ad playlist passes to the vendored script");
+  assert(w.logs.filter((l) => l.includes("cannot be read")).length === 1, "one line tells it");
+});
+
+Deno.test("first visit in an ad, another channel while the recording plays: the new channel gets its own numbers and nothing of the old one", async () => {
+  const twitch = new Twitch({ preroll: 30, recording: "clean" });
+  const w = worker(twitch);
+  const first = await player(twitch, w);
+  await first.poll(10);
+  twitch.o.channel = "other";
+  twitch.o.preroll = 0;
+  const p = await player(twitch, w);
+  await p.poll(4);
+  assert(p.text === twitch.playlist(twitch.sessions.get("s2"), "1080p60", twitch.now), "the new channel's playlist, unchanged");
+});
+
+Deno.test("a break with prepared sessions: they cover it, the recording is not asked for", async () => {
+  const twitch = new Twitch({ pod: 60, window: 75, recording: "clean" });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(120);
+  twitch.startBreak();
+  await p.poll(120);
+  const v = watched(p);
+  assert(adSegments(p) === 0 && v.parts.every((x) => x.source === "live"), "live from the prepared sessions");
+  assert(!twitch.requests.some((r) => r.kind.startsWith("recording")), "no request for the recording");
 });
 
 Deno.test("after a break that the vendored script handled: its clean backup and the ad tail of the player's session in turn start no new break", async () => {

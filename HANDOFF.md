@@ -10,6 +10,15 @@ Updated 2026-12-19 for Adgecko 0.3.31. [The release](https://github.com/gecko-of
 - The published downloads passed 7 of 7 Chrome and 46 of 46 Firefox checks on controlled pages. Two Chrome for Testing upgrades from 0.3.30 reused the folder and Reload button, keeping a setting, an allowed site and an allowed domain. Firefox found the signed update through GitHub and retained a setting.
 - A live Twitch report described little interruption with brief extra refreshes. Track the intermittent [Twitch pause after Alt+Tab](TODO.md#twitch-pauses-after-alttab) separately from the window freeze. Its cause is UNVERIFIED. PR 84 is a diagnostic only. Issue 83 remains unresolved. Android PRs 18, 19, 28 and 29 are a separate app. The separate debug APK passed six tests and the controls on both Android 13 and 16 emulators. On Android 16 the encrypted DNS count rose by one with zero plain fallbacks. Physical Pixel behavior remains UNVERIFIED. Both Spotify prototypes passed nine simulated checks each. They would change the frozen gate. Keep them separate pending a decision and signed-in testing.
 
+## First visit to a Twitch channel in an ad (2026-12-21), branch `feat/twitch-first-visit`
+
+- **Ask.** The owner: black player, pauses and blank screens on Twitch are not acceptable. Steps 1 to 4 of the plan: a live check, tests, the start from Twitch's recording, the change back to live.
+- **Built:** `scripts/twitch-start-probe.mjs` (rules in `scripts/lib/twitch-start-verdict.mjs`, `test/twitch-start-probe.test.js`); in `src/twitch-vendor-prelude.js` a first visit in an ad starts from the recording of the running stream and goes on with the live stream where the recording ends; 13 "first visit" tests in `test/twitch-break-pool.test.js`. Record: `docs/twitch-ad-breaks-2026-12.md`, section 11.
+- **Checked** (Chromium, not signed in): 0.3.31 failed the live check on 5 of 5 channels (black for 33.7 to 36.9 s, on one for more than 60 s). The new code passes on 14 of 14 different channels, 100 s each. Full suite: 1483 passed, 6 failed. The 6 are packaging and release tests that fail the same way on an unchanged `origin/main` on this PC (`zip` is missing).
+- **Not solved:** the player stays 20 to 31 s behind live after such a start; a channel without a recording still waits for the ad; a second ad break in the first minutes still shows the notice.
+- **Not checked:** the owner's signed-in Chrome (UNVERIFIED). The release gate was not run. Committed on this branch, not pushed.
+- **Next:** step 5 of the plan (channels the viewer can see are prepared before the click), which also covers channels without a recording.
+
 ## Clean-slate review (2026-12-18): Phase 2 and Phase 3 hardening on `feat/clean-slate-review`
 
 - **Ask.** Harden the codebase against the Phase 1 audit findings without modifying frozen files (`src/vendor/vaft.user.js`, `src/kick.js`, `scripts/frozen-pins.json`, `scripts/release-gate.sh`) or committing a full upstream list repack, run real-browser verification probes in local Chromium and Firefox, and measure held owner-decision options in an isolated scratch workspace.

@@ -54,9 +54,9 @@ So a pool of prepared sessions, each used one time, gives the live stream throug
 
 **Channels with prerolls.** On 4 of 12 large channels that were scanned, each new session starts with an ad pod of its own (roll type `PREROLL`), also when the channel is in no break. Such a session is clean again after its pod: 24 of 24 sessions were clean at a second read about 110 s after they were opened. In one real midroll on such a channel, 6 of 6 of these sessions were clean at their third read, 0 to 43 s into the break, 6 minutes after they were opened. So on such a channel a session needs two reads before a break, the second after its own ad.
 
-## 5. A second way, not built: the recording of the running stream
+## 5. A second way: the recording of the running stream
 
-On channels that save their streams (5 of 7), the recording (VOD) of the running stream grows while the stream runs. Its playlist had no ad marker through 5 breaks and was 0 to 12 s behind the live playlist, in 10 s segments. Chrome plays it in a plain video element. It is not built: it needs its own player over Twitch's player, and it does not exist on each channel.
+On channels that save their streams (5 of 7), the recording (VOD) of the running stream grows while the stream runs. Its playlist had no ad marker through 5 breaks and was 0 to 12 s behind the live playlist, in 10 s segments. Chrome plays it in a plain video element. It does not exist on each channel. Since 2026-12-21 a first visit in an ad starts from it, in Twitch's own player (section 11).
 
 ## 6. The break pool with the real player
 
@@ -179,4 +179,35 @@ The owner's screen recording of 2026-12-15 (Chrome, 0.3.30, a channel with about
 
 Twitch gave the test browser no preroll in this hour, so the ad was simulated: for the first 30 s after the reload a network route marked the new session's playlists as a preroll (ad marker, segment titles not `live`). Result: video from 4 s after the reload, no notice, no reload, steady time across the hand-over at 32 s ("ad break over after 29 s: live stream shown from 15 prepared streams"). Without the change the same page waits until the ad is over.
 
-UNVERIFIED: a real preroll (the numbers of a real ad playlist at the hand-over), the installed build, signed in. The first visit to a channel still waits for Twitch's ad.
+UNVERIFIED: a real preroll (the numbers of a real ad playlist at the hand-over), the installed build, signed in. The first visit to a channel: section 11.
+
+## 11. A first visit in an ad: the recording of the running stream (2026-12-21)
+
+The owner's screen recording of 2026-12-21 (Chrome, 0.3.31, signed in): a channel opened black with the vendored script's notice, then the player jumped back.
+
+### Measured (not signed in)
+
+- Raw requests, 41 channels whose new `popout` sessions started with an ad: none of 60 other player type and platform pairs was clean on any of them. The recording of the running stream had no ad on 29. 10 channels had none, 2 had one for subscribers only (status 403).
+- The recording has segments of 10 s, ends 4 to 13 s behind live, and counts the same seconds of the stream as the live playlist (`#EXT-X-TWITCH-ELAPSED-SECS`).
+- After an ad the live playlist tells each time 0.235 s too late. Twitch's ad is 30.235 s long (`DURATION` in the ad's `DATERANGE`), a live segment 2 s, and the first live segment is the one that runs when the ad ends. The time stamps in the video files of 6 channels show it: 0.235 s on each.
+- The video files of the recording and of the live stream have one clock, and the recording always ends where a live segment ends (6 channels, all qualities on one). Only the playlists disagree.
+- The player leaves a hole in its video, and can stop there, in three cases: the times are 0.235 s apart (3 of 13 visits stopped, for 0.8, 4.3 and 4.5 s); `#EXT-X-DISCONTINUITY` marks the change (a hole of 1.24 s on a channel with irregular segments, also with corrected times); the segment numbers jump (a hole of 0.05 s on one channel in 4 of 4 visits, a stop of 3.9 s in one). With times and numbers that go on and no mark: no hole in 29 visits.
+
+### The change
+
+- When the player's first playlist has an ad and no kept session helps, the worker part asks Twitch for the recording of the running stream and answers the player with its newest segments, as a live playlist with the player's numbers and with times that are later by the odd part of the ad.
+- When the player's own playlist is clean, the segments that the recording already showed are left out. The next one is found by all segment edges of the recording. From then on each playlist of that session, also in later ad breaks, gets numbers and times that go on from the recording.
+- Only for a player that had no clean playlist yet. A break while the stream plays is handled as before.
+- The vendored script handles the ad as before when there is no recording, when it is for subscribers only, when it ends more than 60 s behind live, when it is not open after 5 s, or when it cannot be read for 20 s.
+
+### Live check (2026-12-21, Chromium, not signed in, 100 s for each visit)
+
+- 14 of 14 different channels: first picture 4.4 to 6.3 s after opening, 0.6 s earlier to 0.8 s later than an ad-free channel next to it. No stop, no notice, no jump back. The change to the live stream was seen on 13; on one the ads were longer than the check. 4 recordings had fMP4 segments, 10 had TS.
+- One visit of an earlier build stopped for good after 54 s with 19 s of video in hand. The ad-free channel next to it, which used no recording, was reset the same way 44 s later. Seen in no other of about 165 windows. The cause is not known.
+
+### Limits
+
+- The player stays 20 to 31 s behind live after such a start (about 2 s on a usual start). It needs that much in hand, because the recording grows only each 10 s. A reload of the page brings it back to live.
+- A channel without a recording still waits for Twitch's ad.
+- A second ad break in the first minutes still shows the notice (5 of about 80 visits). The pool is not ready then: on a channel with an ad at the start it needs about 6 minutes.
+- UNVERIFIED: the owner's signed-in Chrome.

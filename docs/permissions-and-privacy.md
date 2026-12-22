@@ -53,6 +53,7 @@ The manifest omits `history`, `cookies`, `tabs`, `activeTab`, `scripting`, `webR
 - **Using your session.** The bundled Twitch script (vaft) can request another player type or platform. Requests to `gql.twitch.tv` can reuse Twitch’s `Authorization`, `Client-Integrity`, device and session headers. It also requests playlists from `usher.ttvnw.net` and media at addresses in the playlists.
 - **Without your sign-in.** After about six seconds of viewing, Adgecko can start preparing up to 20 backup sessions. It requests fresh playback tokens from `gql.twitch.tv` using the channel name and Twitch’s public client ID. These requests omit cookies, account credentials and device IDs.
 - **Backup playlists.** Adgecko sends the new tokens and playback options to `usher.ttvnw.net`. It leaves out your original token and session ID. It replaces prepared sessions after eight minutes.
+- **Stream recording.** If a channel opens with an ad, Adgecko can ask Twitch for its recording of the running stream. It sends the channel name, the recording’s number and a fresh playback token, without cookies, account credentials or device IDs. The video comes from the address that Twitch gives.
 - [Adgecko’s Twitch code](../src/twitch-vendor-prelude.js) sets `twitchAdSolutions_updateCheck` to `false` in Twitch site data to disable vaft’s daily GitHub version check. The script ships with the extension.
 
 </details>
