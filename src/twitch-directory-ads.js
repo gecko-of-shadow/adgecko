@@ -249,7 +249,9 @@ function installTwitchDirectoryAds(target) {
   // would show beside a video of another shape.
   function makePreview(env) {
     let shown = "";
-    let playing = ""; // the channel whose stream plays, also in the small player on another page
+    let playing = ""; // the channel whose stream plays, "" when not known: it can also play in the small player on another page
+    let stream = null; // the stream's video that had a frame
+    const runs = () => !!stream && stream.isConnected !== false && stream.readyState >= 2;
     const show = (name) => {
       if (name === shown) return;
       shown = name;
@@ -259,18 +261,17 @@ function installTwitchDirectoryAds(target) {
       // The address of the page changed, or the page starts.
       page() {
         const name = env.on() ? channelOf(env.pathname()) : "";
-        if (name && name !== playing) {
-          playing = "";
-          show(name);
-        }
+        if (name) show(runs() && (!playing || playing === name) ? "" : name);
       },
       // A media event of the stream's own video.
       media(type, video) {
         if (type === "loadstart" || type === "emptied") {
           playing = "";
+          stream = null;
           show(env.on() ? channelOf(env.pathname()) : "");
         } else if (video && video.readyState >= 2 && video.videoWidth > 0) {
-          playing = channelOf(env.pathname());
+          stream = video;
+          playing = playing || channelOf(env.pathname());
           show("");
         }
       },
@@ -375,10 +376,9 @@ function startTwitchDirectoryAds() {
   // the document sees them. No timer and no scan of the page for this; the work is one
   // host check for each video that starts to load or play.
   const onMedia = (event) => {
-    if (!on) return;
     const el = event && event.target;
     if (!el || String(el.tagName || "").toLowerCase() !== "video") return;
-    if (event.type !== "emptied" && event.type !== "loadeddata") api.quietAdVideo(el, location.href, event.type);
+    if (on && event.type !== "emptied" && event.type !== "loadeddata") api.quietAdVideo(el, location.href, event.type);
     if (typeof el.closest === "function" && el.closest(".video-ref")) preview.media(event.type, el);
   };
   for (const type of ["loadstart", "loadedmetadata", "play", "playing", "emptied", "loadeddata"]) {

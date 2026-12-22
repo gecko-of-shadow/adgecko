@@ -98,7 +98,7 @@ class Twitch {
     const row = { t: this.now, url, init, kind: "other" };
     this.requests.push(row);
     // An address that never answers: only the caller's own time limit ends the request.
-    for (const d of this.silent) if (url.startsWith(d)) return new Promise((_, no) => init.signal.addEventListener("abort", () => no(init.signal.reason)));
+    for (const d of this.silent) if (url.startsWith(d)) return new Promise((_, no) => init && init.signal && init.signal.addEventListener("abort", () => no(init.signal.reason)));
     for (const d of this.down) if (url.startsWith(d)) return Promise.reject(new TypeError("Failed to fetch"));
     if (url === GQL) {
       row.kind = "token";
@@ -145,7 +145,7 @@ class Twitch {
       // the form of the v1 API (VIDEO="chunked").
       for (const k of this.o.keys) {
         const [name, codec = "avc1.4D401F"] = k.split("~");
-        const size = name === "1080p60" ? "1920x1080" : name === "720p60" ? "1280x720" : "";
+        const size = name === "1080p60" ? "1920x1080" : name === "720p60" ? "1280x720" : name === "160p30" ? "284x160" : "";
         if (this.o.old) {
           text += '#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID="' + name + '",NAME="' + name + '",AUTOSELECT=YES,DEFAULT=YES\n';
           text += '#EXT-X-STREAM-INF:BANDWIDTH=1000,RESOLUTION=' + (size || "0x0") + ',CODECS="' + codec + ',mp4a.40.2",VIDEO="' + name + '",FRAME-RATE=60.000\n';
@@ -160,7 +160,7 @@ class Twitch {
       row.kind = "recording master";
       if (this.o.recording === "subscribers") return Promise.resolve(new Response("[]", { status: 403 }));
       let text = "#EXTM3U\n";
-      for (const [name, size] of [["chunked", "1920x1080"], ["720p60", "1280x720"]]) {
+      for (const [name, size] of this.o.recordingSizes || [["chunked", "1920x1080"], ["720p60", "1280x720"]]) {
         text += '#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID="' + name + '",NAME="' + name + '",AUTOSELECT=YES,DEFAULT=YES\n';
         text += '#EXT-X-STREAM-INF:BANDWIDTH=1000,CODECS="avc1.4D401F,mp4a.40.2",RESOLUTION=' + size + ',VIDEO="' + name + '",FRAME-RATE=60.000\n';
         text += RECORDING + size + "/index-dvr.m3u8\n";
@@ -201,7 +201,8 @@ class Twitch {
   }
   // The recording: from the start of the stream, segments of 10 s, the last one complete.
   recorded() {
-    const whole = Math.floor((UPTIME + (this.now - T0) / 1000 + 2 - 4 - (this.o.recordingLate || 0)) / 10);
+    // `recordingEnds`: it gets nothing new after this time.
+    const whole = Math.floor((UPTIME + (Math.min(this.now, T0 + (this.o.recordingEnds ?? Infinity) * 1000) - T0) / 1000 + 2 - 4 - (this.o.recordingLate || 0)) / 10);
     const mp4 = this.o.recordingFormat === "fmp4";
     let out = "#EXTM3U\n#EXT-X-VERSION:" + (mp4 ? 6 : 3) + "\n#EXT-X-TARGETDURATION:10\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-TWITCH-ELAPSED-SECS:0.000\n#EXT-X-TWITCH-TOTAL-SECS:" + whole * 10 + ".000\n";
     if (mp4) out += '#EXT-X-MAP:URI="init-0.mp4"\n';
@@ -285,6 +286,13 @@ async function player(twitch, w, { key = "1080p60", token: more = {} } = {}) {
   p.poll = async (seconds = 2) => {
     for (let s = 0; s < seconds; s += 2) {
       twitch.now += 2000;
+      let fresh = 0;
+      // A low-latency player fetches the hinted segments as soon as they exist (measured
+      // 2026-12-22: through the worker's `fetch`, before it asks for the next playlist).
+      for (const h of p.hints) {
+        if (h.seq === p.last + 1 && twitch.now >= h.at) { w.self.fetch(h.url); p.seen.set(h.seq, { title: h.url.includes("_ad_") ? "Amazon" : "live", url: h.url, length: 2, at: twitch.now }); p.last = h.seq; fresh++; }
+      }
+      p.hints = [];
       const response = await w.self.fetch(p.urls[p.key]);
       const text = await response.text();
       p.status = response.status;
@@ -293,25 +301,24 @@ async function player(twitch, w, { key = "1080p60", token: more = {} } = {}) {
       let seq = Number(/#EXT-X-MEDIA-SEQUENCE:(\d+)/.exec(text)[1]);
       let title = "";
       let length = 0;
-      let fresh = 0;
-      // A low-latency player fetches the hinted segments as soon as they exist.
-      for (const h of p.hints) {
-        if (h.seq === p.last + 1 && twitch.now >= h.at) { p.seen.set(h.seq, { title: h.url.includes("_ad_") ? "Amazon" : "live", url: h.url, length: 2, at: twitch.now }); p.last = h.seq; fresh++; }
-      }
-      p.hints = [];
+      let time = null;
+      let cut = false;
       for (const l of text.split("\n")) {
         if (l.startsWith("#EXT-X-TWITCH-PREFETCH:")) {
           const n = seq + p.hints.length;
           p.hints.push({ seq: n, url: l.slice(23), at: T0 + (n - 5000) * 2000 });
           continue;
         }
-        if (l.startsWith("#EXTINF:")) { title = l.slice(l.indexOf(",") + 1); length = parseFloat(l.slice(8)); }
+        if (l.startsWith("#EXT-X-PROGRAM-DATE-TIME:")) time = Date.parse(l.slice(25));
+        else if (l.trim() === "#EXT-X-DISCONTINUITY") cut = true;
+        else if (l.startsWith("#EXTINF:")) { title = l.slice(l.indexOf(",") + 1); length = parseFloat(l.slice(8)); }
         else if (l && !l.startsWith("#")) {
           if (!p.seen.has(seq)) {
             if (p.last >= 0 && seq > p.last + 1) p.problems.push("gap before segment " + seq + " at +" + (twitch.now - T0) / 1000 + " s");
-            if (seq > p.last) { p.seen.set(seq, { title, url: l, length, at: twitch.now }); p.last = seq; fresh++; }
+            if (seq > p.last) { p.seen.set(seq, { title, url: l, length, time, cut, at: twitch.now }); p.last = seq; fresh++; }
           }
           seq++;
+          cut = false;
         }
       }
       if (fresh) { p.longestWait = Math.max(p.longestWait, twitch.now - p.lastNew); p.lastNew = twitch.now; }
@@ -338,6 +345,24 @@ function watched(p) {
   // Seconds of the stream that are shown again (minus) or left out (plus) at each change.
   const jumps = parts.slice(1).map((x, i) => x.from - parts[i].to).filter((x) => x !== 0);
   return { parts, stopped, jumps };
+}
+// The same for a viewer at the live edge, who has only `hand` seconds of video at the start:
+// the stops of the picture, and the holes in the segments' times that no mark announces.
+function atTheEdge(p, hand = 6) {
+  const stops = [];
+  const holes = [];
+  let end = null;
+  let time = null;
+  for (const s of p.seen.values()) {
+    if (end === null || s.at === p.seen.values().next().value.at) end = s.at + hand * 1000;
+    else {
+      if (s.at > end) { stops.push([(end - T0) / 1000, (s.at - end) / 1000]); end = s.at; }
+      end += s.length * 1000;
+    }
+    if (s.time != null && time != null && !s.cut && Math.abs(s.time - time) > 500) holes.push(((s.time - time) / 1000).toFixed(1) + " s before " + s.url.split("/").at(-1));
+    time = (s.time ?? time) === null ? null : (s.time ?? time) + s.length * 1000;
+  }
+  return { stops, stopped: stops.reduce((sum, x) => sum + x[1], 0), holes };
 }
 const STARTS = { preroll: 30, odd: 0.235, fresh: true, prefetch: true };
 const recordingRequests = (twitch, kind) => twitch.requests.filter((r) => r.kind === kind).length;
@@ -2187,4 +2212,217 @@ Deno.test("seen channels: an answer with a failed field is no fact: the channel 
     await d.pass(60);
     assert(Object.keys(d.kept()).join() === "aaa", kind + ": kept " + Object.keys(d.kept()).join());
   }
+});
+
+// ---- the findings of the review of 2026-12-22 ----
+
+const RECORDED = { recording: "clean", fresh: true, prefetch: true };
+
+for (const [pod, at] of [[30, 18], [30, 22], [60, 8], [60, 24], [90, 14], [120, 20], [120, 28], [180, 22], [180, 90]]) {
+  Deno.test("a break of " + pod + " s, " + at + " s after a clean start, a viewer at the live edge: no ad, no stop, no hole in the times", async () => {
+    const twitch = new Twitch({ ...RECORDED, pod, window: pod });
+    const w = worker(twitch);
+    const p = await player(twitch, w);
+    await p.poll(at);
+    twitch.startBreak();
+    await p.poll(pod + 200);
+    const e = atTheEdge(p);
+    assert(adSegments(p) === 0 && p.problems.length === 0, adSegments(p) + " ad segments, " + p.problems.join("; "));
+    assert(e.stopped === 0, "stops: " + JSON.stringify(e.stops));
+    assert(e.holes.length === 0, "holes: " + e.holes.join("; "));
+    assert(falls(p).length === 0, "numbers fell: " + falls(p).join("; "));
+    assert(watched(p).jumps.filter((j) => Math.abs(j) >= 0.05).every((j) => j < 0 && j >= -40), "nothing left out: " + watched(p).jumps.join(" "));
+  });
+}
+
+Deno.test("a recording that stops growing after the break: the player's own stream is shown as soon as it is clean", async () => {
+  const twitch = new Twitch({ ...RECORDED, pod: 60, window: 60, recordingEnds: 60 });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(10);
+  twitch.startBreak();
+  await p.poll(30);
+  assert(p.text.includes("/recording/"), "on the recording");
+  twitch.down.add(GQL); // no session can be prepared either
+  await p.poll(200);
+  const own = p.texts.findIndex((t, i) => i > 10 && !t.includes("/recording/") && !MARKS.test(t));
+  assert(own > 0 && own * 2 <= 104, "live again at +" + own * 2 + " s");
+});
+
+for (const [name, more, at] of [["kept", {}, 10], ["kept", {}, 20], ["new", { viewerOnly: true }, 10], ["new", { viewerOnly: true }, 20], ["new", { viewerOnly: true }, 30]]) {
+  Deno.test("first visit in an ad, a break " + at + " s later on the " + name + " session that is shown: the recording takes over at once", async () => {
+    const twitch = new Twitch({ ...STARTS, recording: "clean", pod: 90, window: 90, ...more });
+    let w;
+    if (name === "kept") {
+      const d = directory(twitch, { cards: ["streamer"] });
+      w = d.startWorker();
+      twitch.o.recording = null; // a channel with a recording is not prepared: this one gets it later
+      await d.pass(80);
+      twitch.o.recording = "clean";
+    } else w = worker(twitch);
+    const p = await player(twitch, w);
+    await p.poll(at);
+    assert(!p.text.includes("/recording/"), "a session is shown first");
+    twitch.startBreak();
+    await p.poll(260);
+    assert(adSegments(p) === 0 && p.problems.length === 0, adSegments(p) + " ad segments, " + p.problems.join("; "));
+    assert(p.longestWait <= 14000, "longest wait for new video " + p.longestWait + " ms");
+    assert(falls(p).length === 0, "numbers fell: " + falls(p).join("; "));
+  });
+}
+
+Deno.test("paused in a long start pod and resumed in a later ad: the new recording is shown to the end, no number falls", async () => {
+  const twitch = new Twitch({ ...STARTS, preroll: 120, recording: "clean" });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(10);
+  twitch.now += 60000;
+  p.lastNew = twitch.now;
+  p.longestWait = 0;
+  const from = p.texts.length;
+  await p.poll(240);
+  assert(falls(p, from).length === 0, "numbers fell: " + falls(p, from).join("; "));
+  assert(p.longestWait <= 14000, "longest wait " + p.longestWait);
+});
+
+Deno.test("prepared sessions whose host never answers: the player gets an answer, the recording goes on", async () => {
+  const twitch = new Twitch({ ...RECORDED, pod: 60, window: 60 });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(90);
+  for (const s of poolSessions(twitch)) twitch.silent.add(WEAVER + s.id + "_");
+  twitch.startBreak();
+  const real = AbortSignal.timeout;
+  AbortSignal.timeout = (ms) => real.call(AbortSignal, Math.min(ms, 20)); // not the real 4 s in a test
+  try {
+    await p.poll(30);
+  } finally {
+    AbortSignal.timeout = real;
+  }
+  assert(p.text.includes("/recording/") && adSegments(p) === 0, "the recording: " + p.text.slice(0, 200));
+});
+
+Deno.test("each request of the pool has a time limit", async () => {
+  const twitch = new Twitch({ ...RECORDED, pod: 60, window: 60 });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(90);
+  twitch.startBreak();
+  await p.poll(20);
+  const own = twitch.requests.filter((r) => (r.kind === "token" || (r.session && !r.session.token.viewer)) && !(r.init && r.init.signal));
+  assert(own.length === 0, "without a limit: " + own.map((r) => r.kind).join(" "));
+});
+
+Deno.test("a clean answer asked for before the break, late and of another quality: the break is still covered", async () => {
+  const twitch = new Twitch({ pod: 60, window: 75 });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(90);
+  let release;
+  const plain = w.self.fetch;
+  const real = twitch.fetch;
+  // The player's 720p60 request is answered by Twitch now and arrives later.
+  twitch.fetch = function (url, init) {
+    const answer = real.call(this, url, init);
+    return url === p.urls["720p60"] ? new Promise((done) => { release = () => done(answer); }) : answer;
+  };
+  const late = plain(p.urls["720p60"]);
+  twitch.startBreak();
+  await p.poll(4);
+  release();
+  assert(!MARKS.test(await (await late).text()), "the late answer passes");
+  twitch.fetch = real;
+  await p.poll(80);
+  assert(adSegments(p) === 0, adSegments(p) + " ad segments");
+});
+
+for (const at of [66, 68, 70]) {
+  Deno.test("a break " + at + " s after a start on the recording, right at the change to live: no number below the ones before", async () => {
+    const twitch = new Twitch({ ...STARTS, recording: "clean", pod: 60, window: 60 });
+    const w = worker(twitch);
+    const p = await player(twitch, w);
+    await p.poll(at);
+    twitch.startBreak();
+    await p.poll(150);
+    const first = p.texts.map((t) => Number(/#EXT-X-MEDIA-SEQUENCE:(-?\d+)/.exec(t)[1]));
+    assert(first.every((n, i) => n >= 0 && (!i || n >= first[i - 1])), "first numbers: " + first.join(" "));
+    assert(adSegments(p) === 0 && p.problems.length === 0, adSegments(p) + " ad segments, " + p.problems.join("; "));
+  });
+}
+
+Deno.test("back on a channel with the addresses of the first visit: the numbers do not fall", async () => {
+  const twitch = new Twitch({ ...STARTS, viewerOnly: true });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(100);
+  twitch.o.channel = "other";
+  const q = await player(twitch, w);
+  await q.poll(60);
+  twitch.o.channel = "streamer";
+  await w.self.fetch(p.masterUrl); // the vendored script's list: the first visit's addresses
+  const first = [...twitch.sessions.values()][0];
+  first.pod = [twitch.now, twitch.now + 30000];
+  first.live = twitch.now + 30000;
+  const from = p.texts.length;
+  p.lastNew = twitch.now;
+  p.longestWait = 0;
+  p.last = -1;
+  p.seen = new Map();
+  await p.poll(160);
+  assert(falls(p, from).length === 0, "numbers fell: " + falls(p, from).join("; "));
+});
+
+Deno.test("the recording in another video codec is not used, the vendored script handles the ad", async () => {
+  for (const [key, used] of [["1080p60~hev1.1.6.L120", false], ["1080p60~av01.0.09M.08", false], ["1080p60~avc1.64002A", true]]) {
+    const twitch = new Twitch({ ...STARTS, recording: "clean", keys: ["1080p60~hev1.1.6.L120", "1080p60~av01.0.09M.08", "1080p60~avc1.64002A", "720p60"] });
+    const w = worker(twitch);
+    const p = await player(twitch, w, { key });
+    await p.poll(10);
+    assert(p.text.includes("/recording/") === used, key + ": " + (used ? "the recording" : "not the recording"));
+    if (!used) assert(MARKS.test(p.text), key + ": the player's own ad playlist passes");
+  }
+});
+
+Deno.test("a quality that the recording does not have: the next smaller one, never the largest; sound only: none", async () => {
+  const run = async (key, recordingSizes) => {
+    const twitch = new Twitch({ ...STARTS, recording: "clean", keys: ["1080p60", "720p60", "160p30", "audio_only"], recordingSizes });
+    const w = worker(twitch);
+    const p = await player(twitch, w, { key });
+    await p.poll(10);
+    return (/\/recording\/(\d+x\d+)/.exec(p.text) || [])[1] || "none";
+  };
+  assert(await run("160p30", [["chunked", "1920x1080"], ["720p60", "1280x720"], ["360p30", "640x360"]]) === "640x360", "the smallest");
+  assert(await run("1080p60", [["chunked", "2560x1440"], ["720p60", "1280x720"]]) === "1280x720", "the next smaller one");
+  assert(await run("audio_only", undefined) === "none", "sound only");
+});
+
+Deno.test("the recording after prepared sessions of another clock: the times go on at the change to live", async () => {
+  for (const clock of [1700, -1700]) {
+    const twitch = new Twitch({ ...RECORDED, pod: 180, window: 180, clock });
+    const w = worker(twitch);
+    const p = await player(twitch, w);
+    await p.poll(22);
+    twitch.startBreak();
+    await p.poll(100);
+    const from = p.last;
+    assert(p.text.includes("/recording/"), "on the recording");
+    await p.poll(300);
+    assert(!p.text.includes("/recording/"), "live again");
+    let time = null;
+    for (const [n, s] of p.seen) {
+      if (n > from && s.time != null && time != null) assert(Math.abs(s.time - time) < 300, "clock " + clock + ": " + (s.time - time) + " ms before " + s.url);
+      if (n > from) time = (s.time ?? time) + s.length * 1000;
+    }
+  }
+});
+
+Deno.test("prepared sessions, then the recording: the page does not speed the picture up on it", async () => {
+  const twitch = new Twitch({ ...RECORDED, pod: 90, window: 90 });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(18);
+  twitch.startBreak();
+  await p.poll(250);
+  assert(p.texts.some((t) => t.includes("/recording/")), "the recording was used");
+  assert(!w.told.some((m) => m.data && m.data.covered), "no message to catch up");
 });

@@ -321,7 +321,7 @@ Deno.test("stream display ad: the switch-off takes the marks off, and the switch
 Deno.test("stream display ad: the content script listens for media events in the capture phase and obeys the switch", () => {
   assert(source.includes('for (const type of ["loadstart", "loadedmetadata", "play", "playing", "emptied", "loadeddata"])'), "media events");
   assert(source.includes("document.addEventListener(type, onMedia, true);"), "capture phase");
-  assert(/const onMedia = \(event\) => \{\s*if \(!on\) return;/.test(source), "nothing happens while the switch is off");
+  assert(/if \(on && [^)]*\) api\.quietAdVideo\(el/.test(source), "no ad video is touched while the switch is off");
   assert(source.includes("api.quietAdVideo(el, location.href, event.type);"), "the event type goes to quietAdVideo");
   assert(source.includes("if (!on) api.releaseAdVideos(document);"), "switch off takes the marks off");
   assert(source.includes("if (on) api.quietAdVideos(document, location.href);"), "switch on looks at the videos on the page");
@@ -398,4 +398,42 @@ Deno.test("preview: not behind Twitch's question about the content, and the shee
   assert(api.previewCss("streamer").startsWith('.video-player__container:not(:has([data-a-target^="content-classification-gate"])){'), "the question");
   assert(!/adgecko|gecko/i.test(api.PREVIEW_ID + api.previewCss("streamer")), "no product name in the page");
   assert(/closest\("\.video-ref"\)\) preview\.media\(/.test(source), "only the stream's own video counts, not an ad video or a card's");
+});
+
+Deno.test("preview: it does not come back behind a stream that plays on", () => {
+  // An event of the small player on another page, then back.
+  let e = previewStage();
+  e.preview.page();
+  e.preview.media("loadeddata", FRAME);
+  e.path = "/directory";
+  e.preview.page();
+  e.preview.media("playing", FRAME);
+  e.path = "/streamer";
+  e.preview.page();
+  assert(e.css === "", "after the small player");
+  // The player was loaded on a page below the channel.
+  e = previewStage("/streamer/about");
+  e.preview.page();
+  e.preview.media("loadeddata", FRAME);
+  e.path = "/streamer";
+  e.preview.page();
+  assert(e.css === "", "after a page below the channel");
+  // The stream started while the switch was off.
+  e = previewStage();
+  e.on = false;
+  e.preview.page();
+  e.preview.media("loadeddata", FRAME);
+  e.on = true;
+  e.preview.page();
+  assert(e.css === "", "after the switch");
+  // The small player was closed: the next channel starts black, so it gets its picture.
+  e = previewStage();
+  const video = { ...FRAME, isConnected: true };
+  e.preview.media("loadeddata", video);
+  e.path = "/directory";
+  e.preview.page();
+  video.isConnected = false;
+  e.path = "/streamer";
+  e.preview.page();
+  assert(e.css.includes("live_user_streamer-"), "a video that is gone does not count");
 });
