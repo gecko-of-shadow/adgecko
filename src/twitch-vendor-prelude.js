@@ -1271,6 +1271,12 @@
     tell({ turbo });
   }
 
+  // The page part's only way to the console (the worker part has its own).
+  function sayIn(win) {
+    const say = (text) => { try { win.console.log("[Adgecko] " + text); } catch { /* no console */ } };
+    return say;
+  }
+
   // 3. After a break the pool covered (measured 2026-12-09, docs/twitch-ad-breaks-2026-12.md,
   //    section 9), the player plays about 7 s behind the newest video it has,
   //    not the usual 1 to 2 s: in the break each prepared session brings video
@@ -1293,7 +1299,7 @@
     try {
       if (typeof win.BroadcastChannel !== "function" || typeof win.setInterval !== "function" || !win.document) return;
       const clock = win.Date || Date;
-      const say = (text) => { try { win.console.log("[Adgecko] " + text); } catch { /* no console */ } };
+      const say = sayIn(win);
       const ahead = (v) => (v.buffered.length ? v.buffered.end(v.buffered.length - 1) - v.currentTime : 0);
       const playing = () => {
         for (const v of win.document.querySelectorAll("video")) if (!v.paused && v.readyState >= 3 && v.buffered.length) return v;
@@ -1484,7 +1490,7 @@
       const doc = win.document;
       if (!doc || typeof doc.addEventListener !== "function" || typeof doc.querySelector !== "function" || typeof win.setInterval !== "function" || typeof win.clearInterval !== "function") return;
       const now = () => (win.Date || Date).now();
-      const say = (text) => { try { win.console.log("[Adgecko] " + text); } catch { /* no console */ } };
+      const say = sayIn(win);
       const runs = (v) => !v.paused && !v.ended && v.readyState >= 2;
       let timer = null;
       let where = null;       // the page's path while its stream is kept, null: nothing to keep
