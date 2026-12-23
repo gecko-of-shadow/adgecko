@@ -173,6 +173,9 @@ button.primary[data-allowed="true"] {
   color: var(--outline);
   box-shadow: none;
 }
+/* Also right after the click, with the mouse still on it: the rule for a filled
+   button under the mouse is stronger than the one above. */
+button.primary[data-allowed="true"]:hover:not(:disabled) { background: transparent; }
 button.big {
   padding: 11px 12px;
   font-size: 15px;
