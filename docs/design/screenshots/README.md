@@ -8,9 +8,9 @@ high-contrast mode (`--force-high-contrast`), not an emulation.
 
 | File | What it shows |
 |---|---|
-| `popup-purple.webp`, `popup-contrast.webp`, `popup-forced.webp` | Twelve states of the real toolbar popup in each look |
+| `popup-purple.webp`, `popup-contrast.webp`, `popup-forced.webp` | Fifteen states of the real toolbar popup in each look |
 | `settings.webp` | The settings page: normal, off, high contrast, system colours, unfolded, 320 px wide |
-| `notice.webp` | The notice on a page after a copied command was blocked |
+| `notice.webp` | The notice on a page after a copied command was blocked, also over a modal dialog of the page |
 | `toolbar.webp` | The toolbar icon at 200 %: lit, grey on an allowed site, with the dot |
 | `firefox.webp` | The pages that only the Firefox build has |
 

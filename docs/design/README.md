@@ -159,7 +159,7 @@ holds only `manifest.json`, `src/` and `icons/`).
       picture is black then: "Only ads from Twitch right now. The stream comes back on
       its own." Whether that one should go too is open (the owner).
     - **Settings.** One list for all own sites, and every change there can be undone.
-      Words went from 588 to 141.
+      Words went from 588 to 149.
     - **Firefox.** The script panel is direction 1. The settings page of the scripts
       and the "no access to websites" panel were not drawn; they follow the same look.
     - **After a review** by someone who had not built it: three labels no longer promise
