@@ -40,7 +40,7 @@ Deno.test("prelude: it turns the update check of the vendored script off and rem
   assert(reads === 0 && ls.map.get(KEY) === "false" && ls.map.size === 2, "same value, nothing read");
 });
 
-Deno.test("prelude: a page without storage gives no error; outside the worker part it sends no request and changes only window.Worker", () => {
+Deno.test("prelude: a page without storage gives no error; outside the worker part it asks only Twitch, without account, from one place, and changes only window.Worker", () => {
   new Function("localStorage", prelude)(broken);
   const code = prelude.split("\n").filter((l) => !l.trimStart().startsWith("//")).join("\n");
   // The worker part is the function `pool`. Its own rules are in test/twitch-break-pool.test.js.
@@ -52,7 +52,16 @@ Deno.test("prelude: a page without storage gives no error; outside the worker pa
   assert(!/\bglobalThis\.|\bself\./.test(pagePart), "no global");
   const sets = pagePart.match(/\bwindow\.[A-Za-z]+ =[^=]/g) || [];
   assert(sets.length === 1 && sets[0].startsWith("window.Worker ="), "the only change to the page: " + sets.join());
-  assert(!/\bfetch\s*\(|sendBeacon|WebSocket|\bchrome\.|\bbrowser\./.test(pagePart), "no request and no extension API");
+  assert(!/\bfetch\s*\(|sendBeacon|WebSocket|\bchrome\.|\bbrowser\./.test(pagePart), "no request past the one place below, and no extension API");
+  // The channels in view (prepareSeen): one place that sends, with the fetch taken at the start, never with an account.
+  assert((pagePart.match(/own\.apply\(request, win, /g) || []).length === 1 && pagePart.includes('own.apply(request, win, [url, { credentials: "omit", '), "one place that sends");
+  assert(!/credentials: ?"(?:include|same-origin)"|Authorization|Device-Id|Client-Integrity|document\.cookie/.test(pagePart), "no account");
+  const hosts = [...new Set([...pagePart.matchAll(/https?:\/\/([a-z0-9.-]+)/g)].map((m) => m[1]))].sort();
+  assert(hosts.join() === "gql.twitch.tv,usher.ttvnw.net", "its addresses: " + hosts.join());
+  assert(pagePart.includes("const PLAYLIST = /^https:\\/\\/[a-z0-9.-]+\\.(?:ttvnw\\.net|live-video\\.net)\\/[^?#\\s]+\\.m3u8$/;") && pagePart.includes("if (!PLAYLIST.test(url)) throw"), "a playlist is read from Twitch's hosts only");
+  const poolPart = code.slice(start, end);
+  for (const same of [/"([0-9a-f]{64})"/, /"([a-z0-9]{30})"/]) assert(same.exec(pagePart)[1] === same.exec(poolPart)[1], "the same public client id and query as the worker part");
+  for (const mark of poolPart.match(/const MARKS = \[(.+)\];/)[1].split(", ")) assert(pagePart.includes(mark), "the same ad marker: " + mark);
   // One synchronous read, and only of a blob: address (a text the page made itself, no network).
   // The XMLHttpRequest it uses is the one taken at document_start.
   assert((pagePart.match(/XMLHttpRequest/g) || []).length === 1 && pagePart.includes("const XHR = window.XMLHttpRequest;"), "one XMLHttpRequest, taken at the start");
@@ -60,14 +69,17 @@ Deno.test("prelude: a page without storage gives no error; outside the worker pa
   const guard = pagePart.indexOf('if (!href || !apply(own.startsWith, href, ["blob:"])) return null;');
   assert(guard !== -1 && guard < pagePart.indexOf("new own.XHR()") && pagePart.includes('apply(own.open, request, ["GET", href, false]);'), "it reads blob: addresses only");
   assert(!/\beval\s*\(|new Function|innerHTML/.test(code), "no eval and no HTML");
-  // The one DOM use: the catch-up after a covered break reads the page's <video> elements,
+  // Two DOM uses. The links to channels in view, read only: their address and their place.
+  assert((code.match(/\bdoc\.(?!hidden|querySelectorAll)/g) || []).length === 0 && (code.match(/doc\.querySelectorAll\(/g) || []).length === 2, "the links of the cards and of the sidebar");
+  // And the catch-up after a covered break reads the page's <video> elements,
   // and only the video it speeds up gets a speed property, removed again at the end
   // (test/twitch-break-pool.test.js, "catch-up").
-  assert((code.match(/document\./g) || []).length === 1 && code.includes('win.document.querySelectorAll("video")'), "the page part reads the video elements, nothing else of the DOM");
+  assert((code.match(/document\./g) || []).length === 1 && code.includes('win.document.querySelectorAll("video")'), "the catch-up reads the video elements");
   const defines = code.match(/Object\.defineProperty\(([a-z]+), "([A-Za-z]+)"/g) || [];
   assert(defines.length === 1 && defines[0] === 'Object.defineProperty(v, "playbackRate"' && code.includes("delete v.playbackRate;"), "one property, on the video, removed again: " + defines.join());
   // It listens on one channel of its own, with a new random name for each page; never to the page's messages.
-  assert(/const tag = "gk-twitch-" \+ Math\.random\(\)/.test(pagePart) && pagePart.includes("new win.BroadcastChannel(name)") && !/addEventListener\(|window\.onmessage|\.postMessage\(/.test(pagePart), "its own channel only");
+  assert(/const tag = "gk-twitch-" \+ Math\.random\(\)/.test(pagePart) && pagePart.includes("new win.BroadcastChannel(name)") && !/addEventListener\(|window\.onmessage/.test(pagePart), "its own channel only");
+  assert((pagePart.match(/\.postMessage\(/g) || []).length === 1 && pagePart.includes("channel.postMessage({ seed: list })"), "one message, to the player's worker: the kept sessions");
 });
 
 Deno.test("manifest: the prelude is listed right before the vendored script, in the same entry", () => {

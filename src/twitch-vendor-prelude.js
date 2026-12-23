@@ -1,5 +1,5 @@
 // Twitch, MAIN world, document_start, all frames. Listed in manifest.json right
-// before src/vendor/vaft.user.js, so it runs first. It does two things.
+// before src/vendor/vaft.user.js, so it runs first. It does four things.
 //
 // 1. No update check. The vendored script reads its options from the page's
 //    localStorage. Without this option it asks raw.githubusercontent.com for a
@@ -40,12 +40,34 @@
 //    the page before is past its ad, and a read of it is clean. So the worker
 //    part tells the page, at most once a minute, the playlist addresses of the
 //    player's clean session; the page keeps them under the key
-//    "gk.twitch.warm" (8 minutes, 8 channels). The next player's worker gets
+//    "gk.twitch.warm" (8 minutes, 16 channels). The next player's worker gets
 //    them in its start text and answers an ad playlist at the start from that
 //    session, read again at each request of the player, as long as it stays
 //    clean. Only addresses of Twitch's own playlist hosts are used. What the
 //    page writes under the key can at most give the player another Twitch
 //    playlist or none: it cannot switch the pool off.
+//
+//    A first visit in an ad has no such session (measured 2026-12-21: more than
+//    30 s black). Then the worker part shows Twitch's own recording of the
+//    running stream: it had no ad on 29 of 41 such channels, counts the same
+//    seconds of the stream as the live playlist, and is 4 to 13 s behind it.
+//    When the player's own playlist is clean, it takes over where the recording
+//    ended, with the segment numbers and times going on, so the player sees one
+//    stream. Without a recording the vendored script handles the ad as before.
+//
+//    The recording also stands in for a break that the pool cannot cover: one
+//    in the first seconds after a clean start, or one that is longer than the
+//    prepared sessions last. The player is at the live edge then, so the last
+//    20 to 30 s are shown a second time, and the picture goes on. And at a
+//    start with an ad one new session is opened at the same time: at times
+//    Twitch gives the start ad to the page's own player type only (measured
+//    2026-12-22), and that session is live at once.
+//
+// 4. The channels the viewer can see (`prepareSeen` in the page part). For a
+//    channel without a recording a session is opened while its link is in
+//    view, and is kept as in 3. A click on it then shows the live stream at
+//    once (measured 2026-12-22: 2 s; without it 33 to 35 s). One worker plays
+//    all channels opened in the page, so the page also sends it the list.
 //
 //    The pool has no switch in the page. Until 0.3.29 the page's localStorage
 //    key "gk.twitch.breakPool" = "off" turned it off, and any script of the
@@ -83,49 +105,74 @@
     const GAP_MAX = 26000;    // a playlist holds 30 s: a later read would leave a hole
     const QUIET = 60000;      // no new session for this time after a break or a session that kept its ads
     const AFTER = 10000;      // a session that starts with an ad is read again this long after that ad
+    const DUE = 3;            // up to this many are read again at the same time
+    const RENEW = 120000;     // such a session gets its successor this long before it is replaced
     const BACKOFF = 30000;    // and for this time after a failed request, doubled each time, up to TTL
     const KNOWN = 400;        // playlist addresses kept
     const WARM_EVERY = 60000; // the page is told the player's clean session at most this often
+    const OPEN_LIMIT = 5000;  // the recording must be open after this time, or the vendored script handles the ad
+    const NEW_LIMIT = 1500;   // a new session at a start ad must be read after this time, or the recording is shown
+    const RECORD_EVERY = 4000; // the recording gets a new segment each 10 s: it is read at most this often
+    const GET_LIMIT = 4000;   // a playlist without an answer after this time counts as failed
+    const GAP_SPARE = 10000;  // longest time between two reads from the pool while the recording stands by
+    const RECORD_STUCK = 15000; // no new segment for this time: the recording is not used after the ad
+    const RECORD_START = 3;   // segments of the recording the player starts with (30 s)
+    const RECORD_BACK = 2;    // and when it goes back to the recording from the live stream (20 s)
+    const RECORD_LAST = 20000; // after a failed read its last playlist is used for this time
+    const RECORD_LATE = 60;   // a recording that ends this many seconds before the live stream is not the running one
+    const AWAY = 20000;       // no request of the player for this time in an ad: it left the channel
+    const LIVE_LEFT = 4;      // live segments (8 s) behind a finished ad that are enough to play
     const WARM_HOSTS = [".ttvnw.net", ".live-video.net"]; // Twitch's playlist hosts
 
     const native = self.fetch;
     const now = () => self.Date.now();
     const say = (text) => { try { self.console.log("[Adgecko] " + text); } catch { /* no console */ } };
     const hasAds = (text) => MARKS.some((m) => text.includes(m));
-    const get = (url) => native.call(self, url, { credentials: "omit" });
+    const get = (url) => native.call(self, url, { credentials: "omit", signal: AbortSignal.timeout(GET_LIMIT) });
 
     let channel = null;       // login name of the watched channel
     let base = "";            // the player's master playlist address without its query
     let query = "";           // the copied stream parameters
-    let known = new Map();    // playlist address of the player -> rendition
+    const known = new Map();    // playlist address of the player -> { login, rendition, all }, of each channel in this worker
     let ready = [];           // prepared sessions: { born, urls: rendition -> address, used, again }
     let clean = 0;            // clean playlist requests of the player
     let busy = 0;             // sessions being prepared or read a second time now
     let told = false;         // the console line for a full pool was written
     let proven = false;       // on this channel a session that started with an ad was clean at its second read
+    let starts = false;       // the player's own session started with an ad: so do the prepared ones
+    let soon = null;          // the recording asked for with the player's first playlist (`openEarly`)
+    let taped = null;         // the recording the player is on, also after its ad, until the pool is ready (`stay`)
     let hold = 0;             // no session is prepared before this time
     let fails = 0;            // failed tries in a row
     let anchor = null;        // numbers and times of the player's last clean playlist
+    let latest = "";          // the player's last clean playlist
+    const hints = new Map();  // address of a hinted segment that the player got -> it asked for it
     let ads = null;           // the running break
     let gone = new Set();     // the ids of the ads of the last break
     let goneEnd = 0;          // the end of the last break's pod, as Twitch told it
     let turn = 0;             // changes with the channel: a late answer for the old one is dropped
     let page = null;          // the page's channel (catchUp below)
     let adFree = false;       // the player's own token says this viewer gets no ads (Turbo, a subscription)
+    let turbo = false;        // the same token says Turbo: no ads on any channel, the page prepares none
     let adsSeen = false;      // an ad came on this channel anyway: the token is not trusted then
     let current = new Map();  // rendition -> address, from the player's newest master playlist
+    let played = null;        // the same of the session that was asked for last
     let warmAt = 0;           // the page was last told the player's clean session then
     let warmSaid = false;     // the console line for a session of an earlier page was written
+    const sizes = new Map();  // rendition -> resolution, from all master playlists of this channel
+    let joint = null;         // the recording as the player last got it: { edges, end, shift, next, text, time, rec }, a kept session's end also with `live`, Twitch's number of the segment after it; null: nothing to join
+    let heard = 0;            // Twitch last answered a playlist request of the player then
 
     // The player's token (a JSON text in the master playlist's address) says
     // whether Twitch shows this viewer ads. With "hide_ads": true or
     // "show_ads": false no session is prepared (audit of 0.3.28, LOW-03):
-    // about 60 requests each 8 minutes saved. Only these two fields are read,
-    // and nothing of the token leaves the worker. On any doubt: false, and the
+    // about 60 requests each 8 minutes saved. Only these two fields and
+    // "turbo" are read, and nothing of the token leaves the worker. On any doubt: false, and the
     // pool works as before.
     function tokenSaysAdFree(url) {
       try {
         const t = JSON.parse(url.searchParams.get("token") || "");
+        turbo = !!t && t.turbo === true;
         return !!t && typeof t === "object" && (t.hide_ads === true || t.show_ads === false);
       } catch {
         return false;
@@ -135,18 +182,20 @@
     // rendition -> playlist address, from a master playlist. A rendition is
     // its name and its video codec: "1080p60 avc1", "1080p60 hev1", "audio_only mp4a".
     // The name is STABLE-VARIANT-ID in Twitch's v2 API and VIDEO in the v1 API.
-    function renditions(text) {
-      const out = new Map();
+    function variants(text) {
+      const out = [];
       const lines = text.split("\n");
       for (let i = 0; i < lines.length - 1; i++) {
         if (!lines[i].startsWith("#EXT-X-STREAM-INF")) continue;
-        const name = /STABLE-VARIANT-ID="([^"]+)"/.exec(lines[i]) || /VIDEO="([^"]+)"/.exec(lines[i]) || /RESOLUTION=([^,]+)/.exec(lines[i]);
+        const size = (/RESOLUTION=([^,]+)/.exec(lines[i]) || [])[1] || "";
+        const name = (/STABLE-VARIANT-ID="([^"]+)"/.exec(lines[i]) || /VIDEO="([^"]+)"/.exec(lines[i]) || [])[1] || size;
         const codec = /CODECS="([a-z0-9]+)/.exec(lines[i]);
         const url = lines[i + 1].trim();
-        if (name && url && !url.startsWith("#")) out.set(name[1] + " " + (codec ? codec[1] : ""), url);
+        if (name && url && !url.startsWith("#")) out.push({ rendition: name + " " + (codec ? codec[1] : ""), size, url });
       }
       return out;
     }
+    const renditions = (text) => new Map(variants(text).map((v) => [v.rendition, v.url]));
 
     // First number, first time, last time and time per segment of a playlist.
     function shape(text) {
@@ -157,7 +206,10 @@
       const last = Date.parse(times[times.length - 1].slice(25).trim());
       const step = (last - first) / (times.length - 1);
       if (!(step > 0)) return null;
-      return { seq: Number(seq[1]), first, last, step };
+      // Twitch's own number of the first segment, the same in every session (measured
+      // 2026-12-22). Null: the list starts with an ad, or it has no such number.
+      const live = /^#EXT-X-TWITCH-LIVE-SEQUENCE:(\d+)/m.exec(text.slice(0, text.search(/^#EXTINF:/m)));
+      return { seq: Number(seq[1]), first, last, step, live: live ? Number(live[1]) : null };
     }
 
     // The ids of the ads that a playlist lists.
@@ -172,13 +224,14 @@
     // the first ad the playlist lists. Twitch tells the length of the pod.
     function rest(text) {
       const line = text.split("\n").find((l) => l.startsWith("#EXT-X-DATERANGE") && l.includes("stitched-ad"));
-      const edge = shape(text);
+      // By the last time alone: also a list of one segment tells it.
+      const edge = Date.parse((text.match(/^#EXT-X-PROGRAM-DATE-TIME:.+$/gm) || []).slice(-1).join("").slice(25).trim());
       if (line && edge) {
         const start = Date.parse((/START-DATE="([^"]+)"/.exec(line) || [])[1]);
         const filled = Number((/POD-FILLED-DURATION="?([\d.]+)/.exec(line) || [])[1]);
         const length = Number((/POD-LENGTH="?(\d+)/.exec(line) || [])[1]);
         const position = Number((/POD-POSITION="?(\d+)/.exec(line) || [])[1]);
-        const left = start + (filled * 1000 * (length - position)) / length - edge.last;
+        const left = start + (filled * 1000 * (length - position)) / length - edge;
         if (left > 0 && left < 600000) return left + TAIL;
       }
       return 180000 + TAIL;
@@ -188,14 +241,54 @@
     // player's segment numbers if this session counts in another way. Its hints at
     // the next two segments stay (low latency): a segment file is the same for each
     // session, so they bring the player 4 s of live video more before the next read.
-    function fit(text) {
+    // A kept session is read many times: its first shift stays (segments of odd lengths
+    // would change it). At the start it keeps its own numbers: the player has none yet,
+    // and a session with an ad at its start counts from 0, so older segments would get
+    // numbers below 0 (measured 2026-12-22: the player then lost a segment). `join` puts
+    // the player's own session behind it.
+    function fit(text, session) {
       let out = text;
       const mine = shape(out);
       if (anchor && mine) {
-        const shift = anchor.seq + Math.round((mine.first - anchor.first) / anchor.step) - mine.seq;
-        if (Math.abs(shift) > 2) out = out.replace(/^(#EXT-X-(?:MEDIA|TWITCH-LIVE)-SEQUENCE:)(\d+)/gm, (all, tag, n) => tag + (Number(n) + shift));
+        // By Twitch's own segment numbers. The times can be off by the ads a session had
+        // (0.235 s for each), and rounding then took the segment next to the right one.
+        const exact = clean && anchor.live !== null && mine.live !== null;
+        let shift = session.shift;
+        if (exact) shift = anchor.seq + mine.live - anchor.live - mine.seq;
+        else if (shift === undefined) shift = session.warm && !clean ? 0 : anchor.seq + Math.round((mine.first - anchor.first) / anchor.step) - mine.seq;
+        if (session.warm) session.shift = shift;
+        if (exact) out = shift ? out.replace(/^(#EXT-X-MEDIA-SEQUENCE:)(\d+)/m, (all, tag, n) => tag + (Number(n) + shift)) : out;
+        else if (Math.abs(shift) > 2) out = out.replace(/^(#EXT-X-(?:MEDIA|TWITCH-LIVE)-SEQUENCE:)(\d+)/gm, (all, tag, n) => tag + (Number(n) + shift));
       }
       return out;
+    }
+
+    // Twitch lists an ad for about 30 s after its end, with the live segments behind it.
+    // The same playlist from its first live segment on: with the number and the time Twitch
+    // itself gives that segment once the ad is off the list (measured 2026-12-22). Without
+    // LIVE_LEFT live segments behind the last ad the text stays as it is.
+    function pastAd(text) {
+      if (!hasAds(text)) return text;
+      const lines = text.split("\n");
+      const isAd = (l) => l.startsWith("#EXTINF") && !/,live\s*$/.test(l);
+      let from = 0;
+      lines.forEach((l, i) => { if (isAd(l)) from = i; });
+      while (from < lines.length && (!lines[from] || lines[from].startsWith("#"))) from++;
+      const before = lines.slice(0, from + 1);
+      const after = lines.slice(from + 1).filter((l) => l && !l.startsWith("#EXT-X-DATERANGE") && l.trim() !== "#EXT-X-DISCONTINUITY");
+      if (after.filter((l) => l.startsWith("#EXTINF")).length < LIVE_LEFT) return text;
+      const cut = before.filter((l) => l.startsWith("#EXTINF"));
+      const time = cut.reduce((sum, l) => sum + parseFloat(l.slice(8)), 0);
+      // The first live segment behind the ad brings its own number.
+      const numbered = after.some((l) => l.startsWith("#EXT-X-TWITCH-LIVE-SEQUENCE:"));
+      const head = before
+        .filter((l) => !(numbered && l.startsWith("#EXT-X-TWITCH-LIVE-SEQUENCE:")))
+        .filter((l) => /^#(?:EXTM3U|EXT-X-(?:VERSION|TARGETDURATION|MEDIA-SEQUENCE|TWITCH-))/.test(l))
+        .map((l) => l
+          .replace(/^(#EXT-X-(?:MEDIA|TWITCH-LIVE)-SEQUENCE:)(\d+)/, (all, tag, n) => tag + (Number(n) + cut.length))
+          .replace(/^(#EXT-X-TWITCH-ELAPSED-SECS:)([\d.]+)/, (all, tag, n) => tag + (Number(n) + time).toFixed(3)));
+      const map = before.filter((l) => l.startsWith("#EXT-X-MAP")).slice(-1);
+      return [...head, ...map, ...after, ""].join("\n");
     }
 
     // The player's master playlist: which channel, which renditions.
@@ -205,29 +298,41 @@
       const login = name[1].toLowerCase();
       if (login !== channel) {
         channel = login;
-        known = new Map();
         ready = [];
         told = false;
         proven = false;
+        starts = false;
+        soon = null;
+        taped = null;
         clean = 0;
         hold = 0;
         fails = 0;
         anchor = null;
+        latest = "";
+        for (const k of known.values()) k.all.step = null;
         ads = null;
         gone = new Set();
         goneEnd = 0;
         adsSeen = false;
         warmAt = 0;
         warmSaid = false;
+        joint = null;
+        sizes.clear();
         turn++;
-        seed();
       }
-      adFree = !adsSeen && tokenSaysAdFree(url);
+      adFree = tokenSaysAdFree(url) && !adsSeen;
+      tell({ turbo: turbo && adFree });
       base = url.origin + url.pathname;
       query = KEEP.filter((k) => url.searchParams.has(k)).map((k) => k + "=" + encodeURIComponent(url.searchParams.get(k))).join("&");
-      if (known.size > KNOWN) known = new Map();
       current = renditions(text);
-      for (const [rendition, address] of current) known.set(address, rendition);
+      // A backup of the vendored script lists low qualities only: the player's own stay known.
+      for (const v of variants(text)) sizes.set(v.rendition, v.size);
+      for (const [rendition, address] of current) known.set(address, { login, rendition, all: current });
+      // The oldest addresses go, never those of the session that plays.
+      for (const [address, k] of known) {
+        if (known.size <= KNOWN) break;
+        if (k.all !== played && k.all !== current) known.delete(address);
+      }
     }
 
     // A playlist address of Twitch's own hosts, nothing else.
@@ -240,8 +345,8 @@
       }
     }
 
-    // The player's session of an earlier page of this channel (from the start
-    // text), past its own ad: ready for an ad at the start of this page.
+    // The kept session of this channel, past its own ad: the player's of an earlier
+    // page, or one the page prepared. Looked up when an ad comes, behind the pool's sessions.
     function seed() {
       try {
         const entry = warm && typeof warm === "object" && Object.prototype.hasOwnProperty.call(warm, channel) ? warm[channel] : null;
@@ -252,7 +357,13 @@
         for (const pair of entry.urls.slice(0, 16)) {
           if (Array.isArray(pair) && typeof pair[0] === "string" && pair[0].length <= 60 && typeof pair[1] === "string" && pair[1].length <= 2000 && twitchPlaylist(pair[1])) urls.set(pair[0], pair[1]);
         }
-        if (urls.size) ready.push({ born: entry.at, urls, used: false, again: 0, warm: true });
+        // Not the player's own session, which has the ad now, and none that is here already.
+        const here = (u) => known.has(u) || ready.some((s) => [...s.urls.values()].includes(u));
+        if (!urls.size || [...urls.values()].some(here)) return;
+        const kept = { born: entry.at, urls, used: false, again: 0, warm: true };
+        // At a start before the pool's own ones: these can be from a visit long ago.
+        if (clean) ready.push(kept);
+        else ready.unshift(kept);
       } catch { /* no such session then */ }
     }
 
@@ -263,8 +374,11 @@
       } catch { /* the page is not told */ }
     }
 
-    // A session can be used when it is not spent and does not wait for its second read.
-    const free = (rendition) => (s) => !s.used && !s.again && (!rendition || s.urls.has(rendition));
+    // A session can be used when it is not spent and does not wait for its second read. In a
+    // break in the middle of a stream that read is left out: it would use the session up, and
+    // one that was read only at its opening is clean too once its own ad is over (16 of 16,
+    // measured 2026-12-22).
+    const free = (rendition) => (s) => !s.used && (!s.again || (!!ads && !ads.start && now() >= s.again)) && (!rendition || s.urls.has(rendition));
 
     const afterFail = () => now() + Math.min(TTL, BACKOFF * 2 ** fails++);
 
@@ -284,7 +398,7 @@
           variables: { isLive: true, login: channel, isVod: false, vodID: "", playerType: "embed", platform: "site" },
           extensions: { persistedQuery: { version: 1, sha256Hash: "ed230aa1e33e07eebb8928504583da78a5173989fadfb1ac94be06a04f3cdbe9" } },
         };
-        const answer = await native.call(self, GQL, { method: "POST", headers: { "Client-ID": CLIENT }, body: JSON.stringify(body), credentials: "omit" });
+        const answer = await native.call(self, GQL, { method: "POST", headers: { "Client-ID": CLIENT }, body: JSON.stringify(body), credentials: "omit", signal: AbortSignal.timeout(OPEN_LIMIT) });
         const token = (await answer.json()).data.streamPlaybackAccessToken;
         const master = await get(base + "?" + query + (query ? "&" : "") + "p=" + Math.floor(Math.random() * 9999999) + "&sig=" + token.signature + "&token=" + encodeURIComponent(token.value));
         if (master.status !== 200) throw new Error("master");
@@ -293,20 +407,37 @@
         const read = await get(urls.values().next().value);
         if (read.status !== 200) throw new Error("playlist");
         const text = await read.text();
-        if (mine !== turn || ads) return; // another channel now, or a break began in between
+        if (mine !== turn || (ads && !ads.start)) return; // another channel now, or a break began in between
         // An ad right at the start: the channel has prerolls. The session is kept
         // and read again after its ad. Until that has worked one time on this
-        // channel, it is the only one.
-        const again = hasAds(text) ? now() + rest(text) + AFTER : 0;
-        ready.push({ born: now(), urls, used: false, again });
+        // channel, it is the only one. Where the player's own session started with an
+        // ad, all are opened at once, and read again when enough live segments follow
+        // the ad, also while Twitch still lists it.
+        const again = hasAds(text) ? now() + rest(text) + AFTER - (starts ? TAIL : 0) : 0;
+        const session = { born: now(), urls, used: false, again, ad: !!again, late: !starts };
+        ready.push(session);
         fails = 0;
-        if (again && !proven) hold = again;
+        if (again && !proven && !starts) hold = again;
         full();
+        return session;
       } catch {
         if (mine === turn) hold = afterFail();
       } finally {
         busy--;
       }
+      return null;
+    }
+
+    // At a start with an ad: a new session without account. Mostly it has an ad too, but
+    // at times Twitch gives only the page's own player type one (measured 2026-12-22: for
+    // some minutes 23 of 60 channels for that type, 0 of 60 for each other one). Without an
+    // ad it plays from here on as a kept session does, until the player's own ad is over.
+    async function newStream(mine) {
+      const session = await prepare();
+      if (!session || session.again || ads !== mine || clean || taped) return;
+      session.warm = true;
+      session.fresh = true;
+      ready = [session, ...ready.filter((s) => s !== session)];
     }
 
     // The second read of a session that started with an ad.
@@ -314,14 +445,25 @@
       busy++;
       const mine = turn;
       const drop = () => { ready = ready.filter((s) => s !== session); };
+      session.again = Infinity; // not for a break while it is read
       try {
         const read = await get(session.urls.values().next().value);
         if (read.status !== 200) throw new Error("playlist");
-        const text = await read.text();
-        if (mine !== turn || ads) return;
+        const text = pastAd(await read.text());
+        if (mine !== turn || (ads && !ads.start)) {
+          drop(); // a break began meanwhile: this was its one clean read
+          return;
+        }
         if (hasAds(text)) {
+          // Too few live segments behind the ad yet: once more when Twitch no longer lists it.
+          if (!session.late) {
+            session.late = true;
+            session.again = now() + TAIL;
+            return;
+          }
           drop();
           proven = false;
+          starts = false;
           hold = now() + QUIET;
           return;
         }
@@ -343,18 +485,30 @@
     function onClean(text) {
       const t = now();
       if (ads) {
-        say("ad break over after " + Math.round((t - ads.at) / 1000) + " s: " + (ads.reads ? "live stream shown from " + ads.reads + " prepared streams" : "no prepared stream was used"));
+        say("ad break over after " + Math.round((t - ads.at) / 1000) + " s: " + (joint && joint.live == null ? "the recording of the running stream was shown" : ads.reads ? "live stream shown from " + ads.reads + " prepared streams" : "no prepared stream was used"));
         // The page catches up to the usual distance from live. After a break the
         // vendored script handled, it reloads the player itself: no message then.
-        if (ads.reads && !ads.off && !ads.warm) tell({ covered: true, at: ads.at });
+        // Not on the recording: it brings video each 10 s only, the player needs its distance there.
+        if (ads.reads && !ads.off && !ads.warm && !taped) tell({ covered: true, at: ads.at });
         gone = ads.ids;
-        goneEnd = ads.end;
+        // After a start that a kept session covered, ads that come now are of a new break: the
+        // vendored script played no backup. Also after `nextBreak`: the player's own session
+        // can still get the ads of that break.
+        goneEnd = ads.next || (ads.start && ads.reads) ? 0 : ads.end;
+        // The sessions prepared during the player's own ad had an ad of their own: they
+        // are for the next break. After any other break the pool is made again.
+        if (ads.start) ready = ready.filter((s) => !s.used && (s.warm || s.born >= ads.at));
+        else if (ads.next) ready = ready.filter((s) => !s.used);
+        else {
+          ready = [];
+          told = false;
+          hold = t + QUIET;
+        }
         ads = null;
-        ready = [];
-        told = false;
-        hold = t + QUIET;
       }
       anchor = shape(text) || anchor;
+      latest = text;
+      hinted(text);
       clean++;
       ready = ready.filter((s) => t - s.born < TTL);
       // This session is past any ad of its start: the next page of this channel may use it.
@@ -363,61 +517,143 @@
         const urls = [...current].filter(([, address]) => twitchPlaylist(address));
         if (urls.length) tell({ warm: { channel, at: t, urls } });
       }
-      if (adFree || clean < WATCH || busy) return;
-      const due = ready.find((s) => s.again && t >= s.again);
-      if (due) {
-        reread(due);
+      if (clean >= WATCH || starts) fill(t);
+    }
+
+    // The next sessions of the pool, at a request of the player.
+    function fill(t) {
+      if (adFree || busy) return;
+      const due = ready.filter((s) => s.again && t >= s.again).slice(0, DUE);
+      if (due.length) {
+        due.forEach(reread);
         return;
       }
-      if (t < hold || ready.length >= SIZE) return;
-      // Two at a time while the pool is small, once a session of this channel was clean at once.
-      const two = ready.length + 2 <= EARLY && ready.some((s) => !s.again);
+      // Sessions with an ad at their start need a minute: the next ones are opened before
+      // the old ones go, or a break in that minute would find none.
+      if (t < hold || ready.filter((s) => !s.ad || s.again || t - s.born < TTL - RENEW).length >= SIZE) return;
+      // Two at a time while the pool is small, once a session of this channel was clean
+      // at once, or when all of them start with an ad.
+      const two = ready.length + 2 <= EARLY && (starts || ready.some((s) => !s.again));
       prepare();
       if (two) prepare();
     }
 
     // A session for this break: not spent, and not read in the last seconds before it.
     // A session of an earlier page is the player's own one: it was read to the end of that page.
-    const usable = (rendition) => (s) => free(rendition)(s) && (s.warm ? now() - s.born < TTL : s.born < ads.at - RECENT);
+    const usable = (rendition, start = ads && ads.at) => (s) => free(rendition)(s) && (s.warm ? now() - s.born < TTL : s.born < start - RECENT);
 
-    // Time to wait between two reads, so that the unused sessions last to the end.
+    // The time that the sessions must cover: to the end of the ads and a little more. Twitch
+    // lists the ads longer, but the player's own stream can be shown without them by then
+    // (`pastAd`). At a start, where a kept session is shown, to the end of that list.
+    const lasts = () => (clean ? ads.end - TAIL + AFTER : ads.end);
+
+    // Time to wait between two reads, so that the unused sessions last to the end. Twitch can
+    // play ads longer than it told: they are read at the shortest distance then.
     function gap(t, rendition) {
       const left = ready.filter(usable(rendition)).length;
-      if (!left || t >= ads.end) return GAP_MAX;
-      return Math.min(GAP_MAX, Math.max(GAP_MIN, (ads.end - t) / left));
+      if (!left) return GAP_MAX;
+      return Math.min(ads.spare && !ads.spare.off ? GAP_SPARE : GAP_MAX, Math.max(GAP_MIN, (lasts() - t) / left));
+    }
+
+    // Too few sessions for this break: a player at the live edge has only a few seconds in
+    // hand, so reads that are far apart stop the picture. The recording is opened at the
+    // start of the break then. The sessions are read close together, and it takes over
+    // when they are spent. Without a recording that is up to date they are spread over the
+    // break as before.
+    function standBy(mine, rendition, t) {
+      const left = ready.filter(usable(rendition)).length;
+      if (!left || (lasts() - t) / left <= (left < SIZE - 2 ? 10000 : 14000)) return;
+      mine.recording = openRecording();
+      const live = seconds(latest);
+      mine.recording.then(async (rec) => {
+        const pick = !rec.off && live && choose(rec, rendition);
+        if (pick && upToDate(await recorded(pick), live)) mine.spare = rec;
+      }).catch(() => { /* it cannot be read: the sessions are spread */ });
+    }
+
+    // The kept session that is shown since the start gets an ad: a break for the whole channel
+    // began, while Twitch still lists the ad that the player's own session started with (seen
+    // live 2026-12-22). From here on it is a break as in the middle of a stream: the sessions
+    // prepared since the start are older than it, and the player's numbers are the ones of
+    // the kept session.
+    function nextBreak(text) {
+      const mine = shape(ads.last);
+      if (!mine || mine.live === null) return false;
+      const t = now();
+      clean = 1;
+      anchor = mine;
+      latest = ads.last;
+      ads.start = false;
+      ads.next = true;
+      ads.at = t;
+      ads.end = t + rest(text);
+      say("a new ad break on " + channel + " right after the start: " + ready.filter(usable()).length + " prepared streams");
+      return true;
     }
 
     // The next unused session, read one time. Null: nothing to show from the pool.
     async function take(rendition) {
+      const failed = new Set();
+      const own = turn;
       for (let tries = 0; tries < 2; tries++) {
-        const session = ready.find(usable(rendition));
+        if (!ads || own !== turn) return null; // it ended during a read that failed
+        const session = ready.find((s) => !failed.has(s) && usable(rendition)(s));
         if (!session) return null;
-        session.used = true;
+        session.used = !session.warm;
         let text;
         try {
           const read = await get(session.urls.get(rendition));
-          if (read.status !== 200) return null;
+          if (read.status !== 200) {
+            session.used = true;
+            say("a " + (session.warm ? "kept" : "prepared") + " stream is gone (status " + read.status + ")");
+            continue; // the next one
+          }
           text = await read.text();
+          // Twitch has closed this session: it gets nothing new. The next one goes on. (The mark
+          // alone does not stop Twitch's player, tried on a live channel 2026-12-22.)
+          if (text.includes("#EXT-X-ENDLIST")) {
+            session.used = true;
+            say("a " + (session.warm ? "kept" : "prepared") + " stream was closed by Twitch");
+            continue;
+          }
+          if (session.warm || session.ad) text = pastAd(text);
         } catch {
-          return null;
+          failed.add(session); // no network for a moment: a kept one is asked again at the player's next request
+          continue;
         }
-        if (!ads) return null;
+        if (!ads || own !== turn) return null;
         if (!hasAds(text)) {
           ads.bad = 0;
           ads.reads++;
           // A session of an earlier page is past its ad and stays clean: it is read
           // again at each request of the player, as the player read it on that page.
           if (session.warm) {
-            session.used = false;
-            ads.warm = true;
+            if (!clean) ads.warm = true;
             if (!warmSaid) {
               warmSaid = true;
-              say("an ad at the start of " + channel + ": the stream of the last visit is shown, it is past its ad");
+              say("an ad at the start of " + channel + (session.fresh ? ": a new stream without an ad is shown" : ": a kept stream is shown, it is past its ad"));
             }
           }
-          const shown = { text: fit(text), at: now(), warm: !!session.warm };
+          const shown = { text: fit(text, session), at: now(), warm: !!session.warm };
           ads.shown.set(rendition, shown);
+          ads.last = shown.text;
+          hinted(shown.text);
+          // The player's own session goes on where this one ends, as after a recording.
+          // Its end is counted from the segments: Twitch's total also has the hinted ones.
+          const at = (session.warm && !clean) || ads.next ? seconds(shown.text) : null;
+          const last = at && shape(shown.text);
+          if (last) {
+            const lengths = shown.text.match(/^#EXTINF:[\d.]+/gm).map((l) => parseFloat(l.slice(8)));
+            const end = at.from + lengths.reduce((sum, x) => sum + x, 0);
+            if (!(joint && joint.end > end)) joint = { edges: [end], end, shift: 0, next: last.seq + lengths.length, text: shown.text, live: last.live === null ? null : last.live + lengths.length, time: last.last + lengths.at(-1) * 1000, rec: null };
+          }
           return shown.text;
+        }
+        if (session.warm && session.used) continue; // another quality saw this ad at the same moment
+        session.used = true;
+        if (session.warm && !clean && ads.reads && nextBreak(text)) {
+          tries = -1; // the sessions of this break are asked now
+          continue;
         }
         ads.bad++;
         say("a prepared stream has ads on its first read");
@@ -430,37 +666,504 @@
       return null;
     }
 
+    // ---- a first visit in an ad: Twitch's recording of the running stream ----
+
+    // First and last second of the stream that a live playlist tells.
+    function seconds(text) {
+      const from = /^#EXT-X-TWITCH-ELAPSED-SECS:([\d.]+)/m.exec(text);
+      const to = /^#EXT-X-TWITCH-TOTAL-SECS:([\d.]+)/m.exec(text);
+      return from && to ? { from: Number(from[1]), to: Number(to[1]) } : null;
+    }
+
+    // After an ad pod the live playlist counts from the end of the pod, but its first
+    // segment is the one that was running then. Twitch's live segments are 2 s long and
+    // its ads 30.235 s: the live playlist then tells each time 0.235 s too late
+    // (measured 2026-12-21, by the time stamps in the video files of 6 channels). The
+    // recording gets the same times, or a hole of 0.235 s between the two stops the player.
+    // On a channel with segments of other lengths it is off by more: `join` finds the rest.
+    function podShift(text) {
+      const line = text.split("\n").find((l) => l.startsWith("#EXT-X-DATERANGE") && l.includes("stitched-ad"));
+      const one = Number((/[:,]DURATION="?([\d.]+)/.exec(line || "") || [])[1]);
+      const ads = Number((/POD-LENGTH="?(\d+)/.exec(line || "") || [])[1]) || 1;
+      return one > 0 ? (one * ads) % 2 : 0;
+    }
+
+    // Opens the recording: its id, a token without account, its master playlist. `off`: none to show.
+    async function openRecording() {
+      const t = now();
+      const limit = { credentials: "omit", signal: AbortSignal.timeout(OPEN_LIMIT) };
+      const ask = async (body) => (await (await native.call(self, GQL, { method: "POST", headers: { "Client-ID": CLIENT }, body: JSON.stringify(body), ...limit })).json()).data;
+      try {
+        const stream = (await ask({ query: "query($login:String!){user(login:$login){stream{archiveVideo{id}}}}", variables: { login: channel } })).user.stream;
+        const id = stream && stream.archiveVideo && stream.archiveVideo.id;
+        if (!/^\d+$/.test(id || "")) throw new Error("the channel has none");
+        const token = (await ask({
+          operationName: "PlaybackAccessToken",
+          variables: { isLive: false, login: "", isVod: true, vodID: id, playerType: "site", platform: "web" },
+          extensions: { persistedQuery: { version: 1, sha256Hash: "ed230aa1e33e07eebb8928504583da78a5173989fadfb1ac94be06a04f3cdbe9" } },
+        })).videoPlaybackAccessToken;
+        const codecs = new URLSearchParams(query).get("supported_codecs") || "h264";
+        const answer = await native.call(self, "https://" + HOST + "/vod/" + id + ".m3u8?allow_source=true&allow_audio_only=true&player_type=site&supported_codecs=" + encodeURIComponent(codecs) + "&sig=" + token.signature + "&token=" + encodeURIComponent(token.value), limit);
+        if (answer.status !== 200) throw new Error(answer.status === 403 ? "for subscribers only" : "status " + answer.status);
+        const list = variants(await answer.text());
+        if (!list.length) throw new Error("no qualities");
+        const note = "the recording of the running stream is shown (opened in " + (now() - t) + " ms)";
+        return { note, at: t, list, first: null, shown: new Map() };
+      } catch (e) {
+        return { note: "no recording to show (" + (e && e.message) + "), the stream script handles it", off: true };
+      }
+    }
+
+    // At the first playlist of the player on a channel nobody knows yet whether it has an ad.
+    // The recording takes four requests, one after the other (0.5 s, measured 2026-12-22).
+    // They start with the player's own request, so an ad at the start costs no time.
+    // `back`: a new start on this channel, which `newStart` sees only at the answer.
+    function openEarly(rendition, back) {
+      if (back) soon = null; // the recording of the visit before
+      if (adFree || (!back && (soon || clean || ads))) return;
+      // A kept session of this channel is quicker: `onAds` asks it first.
+      if (ready.some(usable(rendition, 0)) || (warm && Object.prototype.hasOwnProperty.call(warm, channel))) return;
+      soon = openRecording().then((rec) => {
+        const pick = !rec.off && choose(rec, rendition);
+        if (pick) {
+          rec.read = { url: pick.url, at: now(), list: recorded(pick) };
+          rec.read.list.catch(() => { /* `readRecording` sees it */ });
+        }
+        return rec;
+      });
+    }
+
+    // The hinted segments of a playlist that goes to the player. It asks for them through
+    // `fetch` here (measured 2026-12-22, on 2 channels: each of them, at most 2 s after it was
+    // listed), and it has them then under the next numbers.
+    function hinted(text) {
+      for (const m of text.matchAll(/^#EXT-X-TWITCH-PREFETCH:(.+)$/gm)) if (!hints.has(m[1].trim())) hints.set(m[1].trim(), false);
+      for (const address of hints.keys()) {
+        if (hints.size <= 40) break;
+        hints.delete(address);
+      }
+    }
+
+    // How many segments from number `next` on the player has from `text`, its last clean
+    // playlist: listed ones (Twitch can put an ad in the place of one it showed as live just
+    // before) and hinted ones.
+    function taken(text, next) {
+      let number = Number((/^#EXT-X-MEDIA-SEQUENCE:(\d+)/m.exec(text) || [])[1]) + (text.match(/^#EXTINF:/gm) || []).length;
+      let free = Math.max(next, number || 0);
+      for (const m of text.matchAll(/^#EXT-X-TWITCH-PREFETCH:(.+)$/gm)) {
+        if (number === free) {
+          if (!hints.get(m[1].trim())) break;
+          free++;
+        }
+        number++;
+      }
+      return free - next;
+    }
+
+    // The quality of the recording for a rendition of the player. Never another video codec:
+    // the player would have to change its decoder without a mark. Without the same size, the
+    // next smaller one, or the smallest. A size that is not known: the first, the source.
+    // Undefined: none fits.
+    function choose(rec, rendition) {
+      const family = (r) => (r.split(" ")[1] || "").replace(/^hvc1$/, "hev1").replace(/^avc3$/, "avc1");
+      const height = (size) => Number((size || "").split("x")[1]) || 0;
+      const list = rec.list.filter((v) => !family(rendition) || !family(v.rendition) || family(v.rendition) === family(rendition));
+      const size = sizes.get(rendition);
+      return list.find((v) => height(size) && v.size === size) ||
+        list.find((v) => v.rendition.split(" ")[0] === rendition.split(" ")[0]) ||
+        (height(size) ? list.filter((v) => height(v.size) <= height(size)).sort((a, b) => height(b.size) - height(a.size))[0] : null) ||
+        (height(size) ? [...list].sort((a, b) => height(a.size) - height(b.size))[0] : list[0]);
+    }
+
+    // Where the recording stands in the player's numbers and times. `text`: the player's ad
+    // playlist at a start. With `step` the last playlist that the player has shown from the
+    // live stream, or its ad playlist: the recording goes on behind its last live segment.
+    function place(rec, text, step) {
+      const live = seconds(text);
+      const numbers = {
+        seq: Number((/^#EXT-X-MEDIA-SEQUENCE:(\d+)/m.exec(text) || [])[1]),
+        first: Date.parse((/^#EXT-X-PROGRAM-DATE-TIME:(.+)$/m.exec(text) || [])[1]),
+      };
+      if (!live || !(numbers.seq >= 0) || !numbers.first) {
+        rec.off = true;
+        rec.note = "no recording to show (the live playlist does not tell its time), the stream script handles it";
+        return;
+      }
+      // `zero`: the time of the stream's second 0. `back`: the last second shown live.
+      Object.assign(rec, { live, seq: numbers.seq, shift: podShift(text), zero: numbers.first - live.from * 1000, back: null });
+      if (!step) return;
+      rec.back = live.from;
+      let length = 2;
+      for (const l of text.match(/^#EXTINF:.*$/gm)) {
+        if (!/,live\s*$/.test(l)) break;
+        rec.seq++;
+        length = parseFloat(l.slice(8));
+        rec.back += length;
+      }
+      // The hinted segments behind it that the player has already.
+      const more = taken(hasAds(text) ? latest : text, rec.seq);
+      rec.seq += more;
+      rec.back += more * length;
+      rec.seq -= step.ahead;
+      rec.late = step.late;
+      rec.zero -= (step.clock - step.late) * 1000;
+      rec.note = "the last seconds are shown again from the recording, it goes on through the ads";
+    }
+
+    // The segments of the recording in one quality, and where it ends.
+    async function recorded(pick) {
+      const answer = await native.call(self, pick.url, { credentials: "omit", signal: AbortSignal.timeout(OPEN_LIMIT) });
+      if (answer.status !== 200) throw new Error("status " + answer.status);
+      const segments = [];
+      let at = 0;
+      let length = 0;
+      let map = "";
+      let cut = false;
+      for (const line of (await answer.text()).split("\n")) {
+        if (line.startsWith("#EXTINF:")) length = parseFloat(line.slice(8));
+        else if (line.startsWith("#EXT-X-DISCONTINUITY") && !line.startsWith("#EXT-X-DISCONTINUITY-")) cut = true;
+        else if (line.startsWith("#EXT-X-MAP:")) map = new URL((/URI="([^"]+)"/.exec(line) || [])[1], pick.url).href;
+        else if (line.trim() && !line.startsWith("#")) {
+          segments.push({ at, length, map, cut, url: new URL(line.trim(), pick.url).href });
+          at += length;
+          cut = false;
+        }
+      }
+      return { segments, at };
+    }
+
+    // Also not one that is longer than the stream: it is of a broadcast before this one.
+    const upToDate = ({ segments, at }, live) => segments.length >= RECORD_START && Math.abs(live.to - at) <= RECORD_LATE;
+
+    // The newest segments of the recording, as a live playlist that follows the player's numbers.
+    async function readRecording(rec, rendition) {
+      const old = rec.shown.get(rendition);
+      if (old && now() - old.at < RECORD_EVERY) return old.text;
+      const pick = choose(rec, rendition);
+      if (!pick) throw new Error("not in this quality");
+      const first = rec.read && rec.read.url === pick.url && now() - rec.read.at < RECORD_EVERY ? rec.read.list : null;
+      rec.read = null;
+      const { segments, at } = await (first || recorded(pick));
+      if (!(at <= rec.end)) {
+        rec.end = at;
+        rec.grew = now();
+      }
+      // The player has no more than 30 s in hand: a recording that stands still that long is over.
+      if (now() - rec.grew > RECORD_STUCK * 2) throw new Error("it does not go on");
+      if (rec.first === null) {
+        if (!upToDate({ segments, at }, rec.live)) throw new Error("it is not up to date");
+        rec.first = segments.length - RECORD_START;
+        if (rec.back !== null) {
+          // Nothing is left out: from the segment with the last second shown, or an earlier one.
+          const last = segments.findLastIndex((s) => s.at <= rec.back);
+          rec.first = Math.max(0, Math.min(segments.length - RECORD_BACK, last));
+          rec.shift = rec.back - rec.late - segments[rec.first].at;
+        }
+      }
+      // The change from the live stream to the recording, as Twitch marks the one to an ad.
+      if (rec.back !== null && segments[rec.first]) segments[rec.first].cut = true;
+      const from = Math.max(rec.first, segments.length - RECORD_START - 1);
+      const part = segments.slice(from);
+      if (!part.length) throw new Error("it became shorter");
+      const seq = rec.seq + from - rec.first;
+      let out = "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:" + Math.ceil(Math.max(...part.map((s) => s.length))) + "\n#EXT-X-MEDIA-SEQUENCE:" + seq + "\n#EXT-X-TWITCH-LIVE-SEQUENCE:" + seq + "\n#EXT-X-TWITCH-ELAPSED-SECS:" + (part[0].at + rec.shift).toFixed(3) + "\n#EXT-X-TWITCH-TOTAL-SECS:" + (at + rec.shift).toFixed(3) + "\n";
+      let shownMap = "";
+      for (const s of part) {
+        if (s.cut) out += "#EXT-X-DISCONTINUITY\n";
+        if (s.map !== shownMap) out += '#EXT-X-MAP:URI="' + s.map + '"\n';
+        shownMap = s.map;
+        out += "#EXT-X-PROGRAM-DATE-TIME:" + new Date(rec.zero + (s.at + rec.shift) * 1000).toISOString() + "\n#EXTINF:" + s.length.toFixed(3) + ",live\n" + s.url + "\n";
+      }
+      rec.shown.set(rendition, { at: now(), text: out });
+      return { text: out, edges: [...part.map((s) => s.at), at], end: at, next: seq + part.length, time: rec.zero + (at + rec.shift) * 1000 };
+    }
+
+    async function fromRecording(mine, rendition, text, step) {
+      const own = turn;
+      mine.recording = mine.recording || openRecording();
+      const rec = await mine.recording;
+      if (own !== turn) return null;
+      if (!mine.noted) {
+        mine.noted = true;
+        if (!rec.off) place(rec, text, step);
+        say((mine.start ? "an ad at the start of " : "an ad on ") + channel + ": " + rec.note);
+      }
+      if (!rec.off && !taped) taped = rec;
+      return tape(rec, rendition);
+    }
+
+    // The recording goes on after the player's own ad, until enough sessions are ready
+    // for the next break. The player is 20 to 31 s behind live on it and stays so after
+    // the change to live, so this costs nothing, and a second break in the first
+    // minutes is not seen. Null: the live stream takes over.
+    async function stay(rendition) {
+      if (!taped) return null;
+      const t = now();
+      const enough = ready.filter((s) => free()(s) && !s.warm && s.born < t - RECENT).length >= EARLY;
+      if (enough || taped.off || !joint || joint.live != null || t - taped.at > TTL || t - taped.grew > RECORD_STUCK) {
+        taped = null;
+        return null;
+      }
+      return tape(taped, rendition);
+    }
+
+    async function tape(rec, rendition) {
+      if (rec.off) return null;
+      const own = turn;
+      try {
+        const read = await readRecording(rec, rendition);
+        if (typeof read === "string") return read;
+        if (own === turn && !(joint && joint.rec === rec && joint.end >= read.end)) joint = { ...read, rec, shift: rec.shift, back: rec.back !== null };
+        return read.text;
+      } catch (e) {
+        // One failed read: the last playlist still fits while the player has its segments.
+        const old = rec.shown.get(rendition);
+        const stands = now() - rec.grew > RECORD_STUCK * 2;
+        if (old && !stands && now() - old.at < RECORD_LAST) return old.text;
+        rec.off = true;
+        // At a start it was never shown: the new stream can still be, when it is ready.
+        if (taped === rec && !clean && !rec.shown.size) taped = null;
+        say("the recording of " + channel + " cannot be read (" + (e && e.message) + "): the stream script handles the ad");
+        return null;
+      }
+    }
+
+    // The player's own clean playlist after the recording, without the segments the
+    // recording already showed. Both are cut from the same files' clock (measured
+    // 2026-12-21), so the player must see one stream that goes on: a mark for a change
+    // (EXT-X-DISCONTINUITY) or a jump in the segment numbers makes it start its buffer
+    // again, and that left holes of 0.05 to 1.2 s where the picture could stop.
+    // Null: the playlist passes as it is.
+    function join(text, step) {
+      const live = joint ? seconds(text) : null;
+      const first = Number((/^#EXT-X-MEDIA-SEQUENCE:(\d+)/m.exec(text) || [])[1]);
+      if (!live || !(first >= 0)) { joint = null; return inStep(text, step); }
+      // The player has seen this stream already (`asPlayers`): the same numbers and times again.
+      if (joint.own) {
+        goOn(text, step);
+        joint = null;
+        return inStep(text, step);
+      }
+      const parts = text.split(/(?=^#EXT-X-PROGRAM-DATE-TIME:)/m).slice(1);
+      const starts = [live.from];
+      for (const part of parts) starts.push(starts.at(-1) + (parseFloat((/^#EXTINF:([\d.]+)/m.exec(part) || [])[1]) || 0));
+      // After a kept session: by Twitch's own segment numbers. The recording has none.
+      const mine = joint.live != null ? shape(text) : null;
+      step.exact = !!mine && mine.live !== null;
+      const skip = step.exact ? joint.live - mine.live : nextSegment(starts);
+      if (step.exact) step.ahead = first + skip - joint.next; // also when an ad comes next
+      // The live stream has nothing newer yet.
+      if (skip >= parts.length) return joint.text;
+      // Found before, and the next segment is off the list now, after a break: it stays.
+      if (joint.back && joint.at && skip <= 0) { joint = null; return inStep(text, step); }
+      if (skip > 0 || joint.back) step.ahead = first + skip - joint.next;
+      if (skip > 0 || (step.exact && skip === 0) || joint.back) {
+        joint.at = starts[skip];
+        const limit = joint.back ? RECORD_LATE * 2 : 10;
+        const near = (off) => (Math.abs(off) > 0.02 && Math.abs(off) < limit ? off : 0);
+        step.late = near(starts[skip] - joint.end - joint.shift);
+        step.clock = joint.time ? near((Date.parse(parts[skip].slice(25, parts[skip].indexOf("\n"))) - joint.time) / 1000) : step.late;
+      }
+      if (skip <= 0) { joint = null; return inStep(text, step); }
+      const cut = without(text, skip);
+      return inStep(cut, step) || cut;
+    }
+
+    // A live playlist without its first `count` segments.
+    function without(text, count) {
+      const parts = text.split(/(?=^#EXT-X-PROGRAM-DATE-TIME:)/m);
+      const head = parts.shift();
+      if (!(count > 0) || count >= parts.length) return text;
+      const time = parts.slice(0, count).reduce((sum, p) => sum + (parseFloat((/^#EXTINF:([\d.]+)/m.exec(p) || [])[1]) || 0), 0);
+      return head
+        .replace(/^#EXT-X-DISCONTINUITY\n/gm, "")
+        .replace(/^(#EXT-X-(?:MEDIA|TWITCH-LIVE)-SEQUENCE:)(\d+)/gm, (all, tag, n) => tag + (Number(n) + count))
+        .replace(/^(#EXT-X-TWITCH-ELAPSED-SECS:)([\d.]+)/m, (all, tag, n) => tag + (Number(n) + time).toFixed(3)) + parts.slice(count).join("");
+    }
+
+    // The live segment that starts where the recording ends. Each segment of the recording
+    // is made of whole live segments, and the live times are late by one amount: it is the
+    // smallest one that puts all edges of the recording on edges of live segments. Found
+    // one time (`joint.at`): later playlists no longer have the older edges.
+    function nextSegment(starts) {
+      const near = (x) => starts.some((s) => Math.abs(s - x) < 0.05);
+      const after = starts.findIndex((s) => s >= (joint.at || joint.end) - 0.05);
+      if (after === -1) return starts.length;
+      if (joint.at) return after;
+      for (let i = after; i < starts.length && starts[i] - joint.end < 10; i++) {
+        const by = starts[i] - joint.end;
+        if (joint.edges.every((e) => e + by < starts[0] - 0.05 || near(e + by))) return i;
+      }
+      return after;
+    }
+
+    // What is taken from the times and numbers of one session of the player, so that they
+    // go on from the recording or the kept session shown before it. It belongs to the
+    // session (its addresses `all`): a backup that the vendored script opens has its own.
+    //   late   seconds, of Twitch's stream clock; clock: of the wall clock
+    //   ahead  segment numbers; exact: Twitch's own live number is right as it is
+    function stepOf(all) {
+      if (!all.step) all.step = { late: 0, clock: 0, ahead: 0, exact: false };
+      return all.step;
+    }
+
+    // Null: nothing to change.
+    function inStep(text, step) {
+      const { late, clock, ahead, exact } = step;
+      if (!late && !clock && !ahead) return null;
+      return text
+        .replace(exact ? /^(#EXT-X-MEDIA-SEQUENCE:)(\d+)/gm : /^(#EXT-X-(?:MEDIA|TWITCH-LIVE)-SEQUENCE:)(\d+)/gm, (all, tag, n) => tag + (Number(n) - ahead))
+        .replace(/^(#EXT-X-PROGRAM-DATE-TIME:)(.+)$/gm, (all, tag, time) => tag + new Date(Date.parse(time) - clock * 1000).toISOString())
+        .replace(/^(#EXT-X-TWITCH-(?:ELAPSED|TOTAL)-SECS:)([\d.]+)/gm, (all, tag, n) => tag + (Number(n) - late).toFixed(3));
+    }
+
+    // The kept session is gone while the player's own ad still runs: the numbers of the
+    // player's session go on from the last kept playlist, for whatever is shown now.
+    function goOn(text, step) {
+      const mine = shape(text);
+      if (!mine) return;
+      const live = joint.live == null ? null : /^#EXT-X-TWITCH-LIVE-SEQUENCE:(\d+)/m.exec(text); // the recording has none
+      const next = live
+        ? mine.seq + (text.slice(0, live.index).match(/^#EXTINF:/gm) || []).length + joint.live - Number(live[1])
+        : mine.seq + Math.round((joint.time - mine.first) / mine.step);
+      step.ahead = next - joint.next;
+      step.exact = true;
+    }
+
     // An ad playlist of the player. Answer: the text to show, or null for the player's own.
-    async function onAds(rendition, text) {
+    async function onAds(rendition, text, step) {
       const t = now();
       const ids = adIds(text);
       if (adFree) say("an ad on " + channel + " although the player's token says no ads: sessions are prepared from now on");
+      if (adFree) tell({ turbo: false });
       adFree = false;
       adsSeen = true;
+      // The player left in an ad and comes back to the same session in another one.
+      if (ads && t - ads.asked > AWAY && !ids.some((id) => ads.ids.has(id))) {
+        ads = null;
+        joint = null;
+        taped = null;
+      }
       if (!ads) {
         // The break that just ended, still listed by the player's session while the vendored
         // script plays a clean backup: its ads, or a later ad of its pod. No new break.
-        if (ids.length && (t < goneEnd || ids.every((id) => gone.has(id)))) {
+        // On the recording no backup plays: an ad that is new there begins a break, also when
+        // Twitch's clocks (they differ by up to 2 s) put it before the end of the last one.
+        const old = ids.every((id) => gone.has(id));
+        if (ids.length && (old || (t < goneEnd && !taped))) {
           for (const id of ids) gone.add(id);
-          return null;
+          return taped ? tape(taped, rendition) : null;
         }
-        ads = { at: t, end: t + rest(text), shown: new Map(), waiting: new Map(), reads: 0, bad: 0, off: false, warm: false, ids: new Set() };
+        seed();
+        if (!clean) starts = true;
+        ads = { start: !clean, at: t, asked: t, end: t + rest(text), shown: new Map(), waiting: new Map(), reads: 0, asks: 0, bad: 0, off: false, spare: null, own: false, warm: false, ids: new Set(), recording: null };
         say("ad break on " + channel + ", about " + Math.round((ads.end - t - TAIL) / 1000) + " s of ads: " + ready.filter(usable()).length + " prepared streams");
       }
       const mine = ads;
+      mine.asked = t;
       for (const id of ids) mine.ids.add(id);
-      if (mine.off) return null;
       // No clean playlist of the player yet (an ad at the start): its numbers come from this one.
       if (!anchor) anchor = shape(text);
+      // The kept session of this channel can still have been in its own ad at the click.
+      if (mine.start && !clean && !mine.reads) seed();
+      // The new session and the recording are opened at the same time, and the first one that
+      // can be shown is shown. Without a recording that can, the new session is waited for.
+      if (mine.start && !clean && !mine.reads && !mine.trial && !ready.some(usable(rendition))) {
+        mine.trial = newStream(mine);
+        mine.recording = soon || openRecording();
+        const live = seconds(text);
+        const recording = mine.recording.then(async (rec) => {
+          const pick = !rec.off && choose(rec, rendition);
+          if (pick && !rec.read) {
+            rec.read = { url: pick.url, at: now(), list: recorded(pick) };
+            rec.read.list.catch(() => { /* `readRecording` sees it */ });
+          }
+          const list = pick ? await rec.read.list.catch(() => null) : null;
+          if (!list || !live || !upToDate(list, live)) await mine.trial;
+        });
+        await Promise.race([recording, mine.trial, new Promise((done) => setTimeout(done, NEW_LIMIT))]);
+        if (ads !== mine) return null;
+      } else if (mine.start) fill(t);
+      // The player is on the recording still: this break is not in it.
+      if (taped && clean) {
+        const old = await tape(taped, rendition);
+        if (old != null) return old;
+        taped = null;
+        mine.off = true;
+      }
+      if (clean && !mine.asks++ && !mine.off) standBy(mine, rendition, t);
+      const shown = taped ? null : await fromPool(mine, rendition, t);
+      if (shown != null && !spent(mine, rendition, t)) return shown;
+      // The sessions are spent. When the ads are over and only still listed: the player's own
+      // stream, without them. That can be before the end that Twitch told.
+      if (clean && mine.reads && !taped) {
+        let own = pastAd(text);
+        if (!hasAds(own)) {
+          if (mine.next && joint) {
+            own = asPlayers(own);
+            joint.own = true;
+          }
+          // More ads can follow in this break: the recording goes on behind this playlist then.
+          mine.last = own;
+          mine.own = true;
+          hinted(own);
+          return own;
+        }
+        // Some seconds more: what the last session brought reaches that far.
+        const end = mine.end - TAIL;
+        if (shown != null && !mine.own && t >= end && t < end + AFTER && end - mine.shown.get(rendition).at <= GAP_MIN) return shown;
+      }
+      // No prepared session helps: the recording. When the player has shown the live stream
+      // already (a break in its first seconds, or one that is longer than the prepared
+      // sessions last), the last 20 to 30 s are shown again: the picture goes on, where it
+      // would stand still for the rest of the break.
+      const again = await fromRecording(mine, rendition, mine.last || text, clean || mine.reads ? step : null);
+      if (again != null) return again;
+      if (shown != null && !mine.own) return shown; // it is older than the player's own stream
+      if (!clean && !mine.reads) return null;
+      // Right behind the start ad the next session can be some seconds from the end of its own
+      // ad. The player gets the last playlist again until then: the break is not given up.
+      if (mine.next && !mine.off && ready.some((s) => !s.used && s.again > t && s.again - t < GAP_SPARE)) return mine.last;
+      // The vendored script shows something else now.
+      if (joint && joint.live != null) {
+        goOn(text, step);
+        mine.off = true;
+      }
+      joint = null;
+      return null;
+    }
+
+    // In a break right behind the start ad the player's own session was never clean: its
+    // numbers are not the player's yet. `step` stays as it is, because the prepared sessions
+    // of this break have the player's numbers already.
+    function asPlayers(text) {
+      const to = { late: 0, clock: 0, ahead: 0 };
+      goOn(text, to);
+      return inStep(text, to) || text;
+    }
+
+    // The last prepared session is read, and the player soon needs more.
+    function spent(mine, rendition, t) {
+      const last = mine.shown.get(rendition);
+      return !!last && !last.warm && t - last.at >= GAP_MIN && !ready.some(usable(rendition));
+    }
+
+    // The live stream from the prepared sessions. Null: nothing to show from them.
+    async function fromPool(mine, rendition, t) {
+      if (mine.off) return null;
       const shown = mine.shown.get(rendition);
-      if (shown && !shown.warm && t - shown.at < gap(t, rendition)) return shown.text;
+      // The player asks each 2 s: at the request nearest to that time, not at the one after it.
+      if (shown && !shown.warm && t - shown.at < gap(t, rendition) - 1000) return shown.text;
       if (!mine.waiting.has(rendition)) {
         mine.waiting.set(rendition, take(rendition).finally(() => { mine.waiting.delete(rendition); }));
       }
       const fresh = await mine.waiting.get(rendition);
       if (fresh != null) return fresh;
       // Nothing new: the last playlist still fits while its segments reach the live edge.
-      return shown && !mine.off && now() - shown.at < GAP_MAX ? shown.text : null;
+      // A kept session is read at each request, so the player has all of its last playlist:
+      // it helps only while the session can be asked again.
+      const again = !!shown && (!shown.warm || ready.some((s) => s.warm && usable(rendition)(s)));
+      return again && !mine.off && now() - shown.at < GAP_MAX ? shown.text : null;
     }
 
     async function master(url, args) {
@@ -471,14 +1174,69 @@
       return response;
     }
 
-    async function media(rendition, args) {
+    // The player comes back to the channel with a new session: nothing of the old one counts.
+    function newStart() {
+      clean = 0;
+      anchor = null;
+      latest = "";
+      ads = null;
+      joint = null;
+      taped = null;
+      gone = new Set();
+      goneEnd = 0;
+      warmSaid = false;
+      ready = ready.filter((s) => !s.used && now() - s.born < TTL);
+    }
+
+    async function media({ rendition, all }, args) {
+      // The vendored script gives a player that comes back to a channel the addresses
+      // of the first visit: the session that plays is the one asked for here.
+      current = all;
+      const other = all !== played;
+      if (other) {
+        played = all;
+        // Kept until an answer has used it: the first request can fail.
+        all.back = now() - heard > AWAY;
+        for (const address of all.values()) { // the newest ones now
+          const k = known.get(address);
+          known.delete(address);
+          known.set(address, k);
+        }
+      }
+      const own = turn;
+      const asked = now();
+      openEarly(rendition, other && all.back);
       const response = await native.apply(self, args);
       let out = null;
       try {
         if (response.status !== 200) return response;
         const text = await response.clone().text();
-        if (hasAds(text)) out = await onAds(rendition, text);
-        else onClean(text);
+        if (own !== turn) return response; // a late answer for the channel before
+        if (all.back) {
+          all.back = false;
+          newStart();
+          all.step = null;
+        }
+        const step = stepOf(all);
+        heard = now();
+        if (hasAds(text)) {
+          out = await onAds(rendition, text, step);
+          // The recording has the player's numbers and times already.
+          if (!(taped && out != null)) {
+            // Right after the change from the recording to live: not from before that change,
+            // the recording used fewer numbers for that time.
+            if (out != null && joint && joint.at && joint.live == null) out = without(out, joint.next + step.ahead - Number((/^#EXT-X-MEDIA-SEQUENCE:(\d+)/m.exec(out) || [])[1]));
+            out = inStep(out == null ? text : out, step) || out;
+          }
+        } else if (ads && asked < ads.at) {
+          // Asked for before the break began, answered after another quality's ads: no end of the break.
+          out = ads.next && joint ? asPlayers(text) : inStep(text, step);
+        } else {
+          onClean(text);
+          out = await stay(rendition);
+          if (own !== turn) return response;
+          if (out == null) out = join(text, step);
+        }
       } catch { /* the player gets its answer anyway */ }
       return out == null ? response : new Response(out, { status: 200, headers: { "Content-Type": "application/vnd.apple.mpegurl" } });
     }
@@ -488,8 +1246,9 @@
         ? input
         : (input && typeof input.url === "string" ? input.url : (input && typeof input.href === "string" ? input.href : ""));
       if (href) {
-        const rendition = known.get(href);
-        if (rendition !== undefined) return media(rendition, arguments);
+        if (hints.has(href)) hints.set(href, true);
+        const asked = known.get(href);
+        if (asked && asked.login === channel) return media(asked, arguments);
         if (href.includes("/channel/hls/")) {
           let url = null;
           try { url = new URL(href); } catch { /* not an address */ }
@@ -498,6 +1257,18 @@
       }
       return native.apply(self, arguments);
     };
+
+    // The page's newest list of kept sessions: one worker plays all channels opened in
+    // the page, so its start text gets old. `seed` checks each entry as before. The
+    // message sent here asks the page for the list.
+    try {
+      page = new self.BroadcastChannel(tag);
+      page.onmessage = (event) => {
+        const list = event && event.data && event.data.seed;
+        if (list && typeof list === "object") warm = list;
+      };
+    } catch { /* the list of the start text stays */ }
+    tell({ turbo });
   }
 
   // 3. After a break the pool covered (measured 2026-12-09, docs/twitch-ad-breaks-2026-12.md,
@@ -627,7 +1398,8 @@
   //    each address again before it reads one.
   const WARM_KEY = "gk.twitch.warm";
   const WARM_TTL = 480000;    // as the pool's TTL
-  const WARM_CHANNELS = 8;
+  const WARM_CHANNELS = 16;
+  const WARM_AHEAD = 300000;  // a prepared session's time is the end of its ad, at most this far ahead
   // A denied storage getter must not prevent the ordinary pool from starting.
   let warmStore;
   try { warmStore = localStorage; } catch { /* no saved sessions */ }
@@ -648,8 +1420,9 @@
         if (!old || !(old.at > update.at && old.at <= t)) all[update.channel] = update;
       }
       const keys = Object.keys(all)
-        .filter((c) => /^[a-z0-9_]{1,40}$/.test(c) && c !== "__proto__" && all[c] && typeof all[c].at === "number" && all[c].at <= t && t - all[c].at < WARM_TTL && Array.isArray(all[c].urls))
-        .sort((a, b) => all[b].at - all[a].at);
+        .filter((c) => /^[a-z0-9_]{1,40}$/.test(c) && c !== "__proto__" && all[c] && typeof all[c].at === "number" && all[c].at - t <= WARM_AHEAD && t - all[c].at < WARM_TTL && Array.isArray(all[c].urls))
+        // A time ahead (a session still in its ad) ranks as now, not before a session that plays.
+        .sort((a, b) => Math.min(all[b].at, t) - Math.min(all[a].at, t));
       let oldest = t;
       let count = 0;
       for (const c of keys) {
@@ -684,6 +1457,182 @@
         warmList(w);
       };
     } catch { /* nothing is kept */ }
+  }
+
+  // 4. The channels the viewer can see (measured 2026-12-21, docs/twitch-ad-breaks-2026-12.md,
+  //    section 12). A channel without a recording has nothing to show when it opens with
+  //    an ad. So while its link is in view, one session is opened without account and read
+  //    one time. If that read has an ad, the session is kept with the time when it is past
+  //    the ad. If not, the channel has no ad at its start and nothing is kept. One channel
+  //    at a time, only in the visible tab, at most TRIES in 8 minutes for each page.
+  function prepareSeen(win, name) {
+    const LOOK = 1000;        // a link must be in view at three looks
+    const ROOM = 8;           // channels in view with a kept session: then no more are prepared
+    const TRIES = 20;
+    const RENEW = 360000;     // a kept session of a channel in view is read again after 6 minutes
+    const AFTER = 11000;      // enough live segments follow the ad then (pastAd in the worker part)
+    const PAUSE = 30000;      // after a failed request, doubled each time, up to 8 minutes
+    const LIMIT = 10000;      // a request without an answer ends after this time
+    const GQL = "https://gql.twitch.tv/gql";
+    const HEADERS = { "Client-ID": "kimne78kx3ncx6brgo4mv6wki5h1ko" };
+    const PLAYLIST = /^https:\/\/[a-z0-9.-]+\.(?:ttvnw\.net|live-video\.net)\/[^?#\s]+\.m3u8$/;
+    const ADS = ["stitched-ad", "EXT-X-CUE-OUT", "twitch-stitched", 'EXT-X-DATERANGE:CLASS="twitch-maf-ad"', 'EXT-X-DATERANGE:CLASS="twitch-trigger"'];
+    try {
+      if (win.top !== win || !win.location || win.location.hostname !== "www.twitch.tv") return;
+      const { fetch: request, document: doc, AbortSignal: signal } = win;
+      if (typeof request !== "function" || typeof win.setInterval !== "function" || !doc || !signal) return;
+      const now = () => (win.Date || Date).now();
+      const ask = async (url, more) => {
+        const answer = await own.apply(request, win, [url, { credentials: "omit", signal: signal.timeout(LIMIT), ...more }]);
+        if (answer.status === 200) return answer;
+        // 403, 404: this channel only. Anything else: Twitch or the network, everything waits.
+        throw Object.assign(new Error("status " + answer.status), { one: answer.status === 403 || answer.status === 404 });
+      };
+      const gql = async (body) => (await ask(GQL, { method: "POST", headers: HEADERS, body: stringify(body) })).json();
+      const channel = new win.BroadcastChannel(name);
+      let turbo = false;      // the player's token says Turbo: this viewer gets no ads
+      let handed = "";        // the list the worker has
+      let last = [];          // the names in view at the last look
+      let before = [];        // and at the one before
+      let tries = [];         // when a session was opened
+      let hold = 0;
+      let fails = 0;
+      let busy = false;
+      const facts = new Map(); // name -> { need, until }: nothing more is asked about it before `until`
+      channel.onmessage = (event) => {
+        const d = event && event.data;
+        if (!d || typeof d.turbo !== "boolean") return;
+        turbo = d.turbo;
+        handed = "";
+      };
+
+      const inView = (links) => {
+        const names = [];
+        for (const a of links) {
+          const m = /^\/([a-z0-9_]{1,40})$/i.exec(a.getAttribute("href") || "");
+          const box = a.getBoundingClientRect();
+          if (m && box.width > 0 && box.height > 0 && box.bottom > 0 && box.right > 0 && box.top < win.innerHeight && box.left < win.innerWidth) names.push(m[1].toLowerCase());
+        }
+        return names;
+      };
+
+      // Which of these are live and have no recording that everyone can see?
+      const learnFacts = async (names) => {
+        const { data: { users }, errors } = await gql({ query: "query($logins:[String!]!){users(logins:$logins){login stream{archiveVideo{id}}}}", variables: { logins: names } });
+        const until = now() + WARM_TTL;
+        // A field that Twitch could not answer is null, as one that has no value.
+        const failed = errors && errors.length ? names.filter((n) => !users.some((u) => u && u.login === n && u.stream)) : [];
+        const live = users.filter((u) => u && u.stream && names.includes(u.login));
+        const recorded = live.filter((u) => u.stream.archiveVideo && /^\d+$/.test(u.stream.archiveVideo.id));
+        const need = live.filter((u) => !recorded.includes(u));
+        if (recorded.length) {
+          // Only the recording's token tells that it is for subscribers (measured 2026-12-22).
+          const { data: tokens } = await gql({ query: "query{" + recorded.map((u, i) => "v" + i + ':videoPlaybackAccessToken(id:"' + u.stream.archiveVideo.id + '",params:{platform:"web",playerBackend:"mediaplayer",playerType:"site"}){value}').join(" ") + "}" });
+          recorded.forEach((u, i) => {
+            const token = tokens["v" + i] ? parse(tokens["v" + i].value) : null;
+            if (!token || (token.chansub && token.chansub.restricted_bitrates && token.chansub.restricted_bitrates.length)) need.push(u);
+          });
+        }
+        for (const n of names) facts.set(n, { need: false, until: failed.includes(n) ? now() + PAUSE : until });
+        for (const u of need) facts.set(u.login, { need: true, until: 0 });
+      };
+
+      const hasAd = (text) => ADS.some((m) => text.includes(m));
+      const read = async (url) => {
+        if (!PLAYLIST.test(url)) throw Object.assign(new Error("address"), { one: true });
+        return (await ask(url)).text();
+      };
+
+      // One session as the player opens it, and one read.
+      const open = async (login) => {
+        tries.push(now());
+        const { data, errors } = await gql({
+          operationName: "PlaybackAccessToken",
+          variables: { isLive: true, login, isVod: false, vodID: "", playerType: "popout", platform: "web" },
+          extensions: { persistedQuery: { version: 1, sha256Hash: "ed230aa1e33e07eebb8928504583da78a5173989fadfb1ac94be06a04f3cdbe9" } },
+        });
+        const token = data.streamPlaybackAccessToken;
+        if (!token && errors && errors.length) facts.set(login, { need: false, until: now() + PAUSE });
+        if (!token) throw Object.assign(new Error("token"), { one: true });
+        const master = await (await ask("https://usher.ttvnw.net/api/v2/channel/hls/" + login + ".m3u8?platform=web&allow_source=true&allow_audio_only=true&playlist_include_framerate=true&supported_codecs=av1,h265,h264&transcode_mode=cbr_v1&cdm=wv&player_backend=mediaplayer&reassignments_supported=true&fast_bread=true&p=" + Math.floor(Math.random() * 9999999) + "&sig=" + token.signature + "&token=" + encodeURIComponent(token.value))).text();
+        // The same names as `variants` in the worker part.
+        const urls = [];
+        const lines = master.split("\n");
+        for (let i = 0; i < lines.length - 1; i++) {
+          const id = /^#EXT-X-STREAM-INF.*STABLE-VARIANT-ID="([^"]+)"/.exec(lines[i]);
+          const codec = /CODECS="([a-z0-9]+)/.exec(lines[i]);
+          if (id && PLAYLIST.test(lines[i + 1].trim())) urls.push([id[1] + " " + (codec ? codec[1] : ""), lines[i + 1].trim()]);
+        }
+        if (!urls.length) throw Object.assign(new Error("qualities"), { one: true });
+        const text = await read(urls[0][1]);
+        if (!hasAd(text)) return;
+        const pod = Number((/POD-FILLED-DURATION="?([\d.]+)/.exec(text) || [])[1]) * 1000;
+        warmList({ channel: login, at: now() + Math.min(WARM_AHEAD, (pod > 0 ? pod : 180000) + AFTER), urls });
+      };
+
+      // Still past its ad: kept for 8 minutes more. If not: dropped.
+      const renew = async (login, entry) => {
+        let good = false;
+        try {
+          const text = await read(entry.urls[0][1]);
+          good = text.includes("#EXTINF") && !hasAd(text);
+        } catch (e) {
+          if (!e.one) throw e;
+        }
+        warmList({ channel: login, at: now(), urls: good ? entry.urls : [] });
+      };
+
+      const look = async () => {
+        const list = warmList();
+        const text = stringify(list);
+        if (text !== handed) {
+          handed = text;
+          channel.postMessage({ seed: list });
+        }
+        const t = now();
+        if (doc.hidden || turbo) {
+          last = [];
+          before = [];
+          return;
+        }
+        const watched = win.location.pathname.split("/")[1].toLowerCase();
+        const seen = [...new Set([
+          ...inView(doc.querySelectorAll('article a[href^="/"]')),
+          ...inView(doc.querySelectorAll('[data-a-target="side-nav-bar"] a[href^="/"]')),
+        ])].filter((n) => n !== watched && n !== "directory");
+        const names = seen.filter((n) => last.includes(n) && before.includes(n));
+        before = last;
+        last = seen;
+        if (busy || t < hold) return;
+        busy = true;
+        let login = "";
+        try {
+          tries = tries.filter((x) => t - x < WARM_TTL);
+          for (const [n, f] of facts) if (!f.need && t >= f.until) facts.delete(n);
+          const old = names.find((n) => list[n] && t - list[n].at >= RENEW);
+          const unknown = names.filter((n) => !facts.has(n)).slice(0, 15);
+          if (old) {
+            login = old;
+            await renew(old, list[old]);
+          } else if (unknown.length) {
+            await learnFacts(unknown);
+          } else if (tries.length < TRIES && names.filter((n) => list[n]).length < ROOM) {
+            login = names.find((n) => !list[n] && facts.get(n).need) || "";
+            if (!login) return;
+            facts.set(login, { need: false, until: t + WARM_TTL });
+            await open(login);
+          }
+          fails = 0;
+        } catch (e) {
+          if (login && e && e.one) return;
+          if (facts.has(login)) facts.set(login, { need: true, until: 0 }); // tried again after the pause
+          hold = now() + Math.min(WARM_TTL, PAUSE * 2 ** fails++);
+        } finally {
+          busy = false;
+        }
+      };
+      win.setInterval(() => { look().catch(() => { /* the next look tries again */ }); }, LOOK);
+    } catch { /* nothing is prepared: the page is as before */ }
   }
 
   // The vendored script starts the player's worker from a text of its own
@@ -762,4 +1711,5 @@
       }
     }
   };
+  prepareSeen(window, tag);
 })();

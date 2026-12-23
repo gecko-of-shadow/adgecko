@@ -54,9 +54,9 @@ So a pool of prepared sessions, each used one time, gives the live stream throug
 
 **Channels with prerolls.** On 4 of 12 large channels that were scanned, each new session starts with an ad pod of its own (roll type `PREROLL`), also when the channel is in no break. Such a session is clean again after its pod: 24 of 24 sessions were clean at a second read about 110 s after they were opened. In one real midroll on such a channel, 6 of 6 of these sessions were clean at their third read, 0 to 43 s into the break, 6 minutes after they were opened. So on such a channel a session needs two reads before a break, the second after its own ad.
 
-## 5. A second way, not built: the recording of the running stream
+## 5. A second way: the recording of the running stream
 
-On channels that save their streams (5 of 7), the recording (VOD) of the running stream grows while the stream runs. Its playlist had no ad marker through 5 breaks and was 0 to 12 s behind the live playlist, in 10 s segments. Chrome plays it in a plain video element. It is not built: it needs its own player over Twitch's player, and it does not exist on each channel.
+On channels that save their streams (5 of 7), the recording (VOD) of the running stream grows while the stream runs. Its playlist had no ad marker through 5 breaks and was 0 to 12 s behind the live playlist, in 10 s segments. Chrome plays it in a plain video element. It does not exist on each channel. Since 2026-12-21 a first visit in an ad starts from it, in Twitch's own player (section 11).
 
 ## 6. The break pool with the real player
 
@@ -179,4 +179,155 @@ The owner's screen recording of 2026-12-15 (Chrome, 0.3.30, a channel with about
 
 Twitch gave the test browser no preroll in this hour, so the ad was simulated: for the first 30 s after the reload a network route marked the new session's playlists as a preroll (ad marker, segment titles not `live`). Result: video from 4 s after the reload, no notice, no reload, steady time across the hand-over at 32 s ("ad break over after 29 s: live stream shown from 15 prepared streams"). Without the change the same page waits until the ad is over.
 
-UNVERIFIED: a real preroll (the numbers of a real ad playlist at the hand-over), the installed build, signed in. The first visit to a channel still waits for Twitch's ad.
+UNVERIFIED: a real preroll (the numbers of a real ad playlist at the hand-over), the installed build, signed in. The first visit to a channel: section 11.
+
+## 11. A first visit in an ad: the recording of the running stream (2026-12-21)
+
+The owner's screen recording of 2026-12-21 (Chrome, 0.3.31, signed in): a channel opened black with the vendored script's notice, then the player jumped back.
+
+### Measured (not signed in)
+
+- Raw requests, 41 channels whose new `popout` sessions started with an ad: none of 60 other player type and platform pairs was clean on any of them. The recording of the running stream had no ad on 29. 10 channels had none, 2 had one for subscribers only (status 403).
+- The recording has segments of 10 s, ends 4 to 13 s behind live, and counts the same seconds of the stream as the live playlist (`#EXT-X-TWITCH-ELAPSED-SECS`).
+- After an ad the live playlist tells each time 0.235 s too late. Twitch's ad is 30.235 s long (`DURATION` in the ad's `DATERANGE`), a live segment 2 s, and the first live segment is the one that runs when the ad ends. The time stamps in the video files of 6 channels show it: 0.235 s on each.
+- The video files of the recording and of the live stream have one clock, and the recording always ends where a live segment ends (6 channels, all qualities on one). Only the playlists disagree.
+- The player leaves a hole in its video, and can stop there, in three cases: the times are 0.235 s apart (3 of 13 visits stopped, for 0.8, 4.3 and 4.5 s); `#EXT-X-DISCONTINUITY` marks the change (a hole of 1.24 s on a channel with irregular segments, also with corrected times); the segment numbers jump (a hole of 0.05 s on one channel in 4 of 4 visits, a stop of 3.9 s in one). With times and numbers that go on and no mark: no hole in 29 visits.
+
+### The change
+
+- When the player's first playlist has an ad and no kept session helps, the worker part asks Twitch for the recording of the running stream and answers the player with its newest segments, as a live playlist with the player's numbers and with times that are later by the odd part of the ad.
+- When the player's own playlist is clean, the segments that the recording already showed are left out. The next one is found by all segment edges of the recording. From then on each playlist of that session, also in later ad breaks, gets numbers and times that go on from the recording.
+- Only for a player that had no clean playlist yet. A break while the stream plays is handled as before.
+- The vendored script handles the ad as before when there is no recording, when it is for subscribers only, when it ends more than 60 s behind live, when it is not open after 5 s, or when it cannot be read for 20 s.
+
+### Live check (2026-12-21, Chromium, not signed in, 100 s for each visit)
+
+- 14 of 14 different channels: first picture 4.4 to 6.3 s after opening, 0.6 s earlier to 0.8 s later than an ad-free channel next to it. No stop, no notice, no jump back. The change to the live stream was seen on 13; on one the ads were longer than the check. 4 recordings had fMP4 segments, 10 had TS.
+- One visit of an earlier build stopped for good after 54 s with 19 s of video in hand. The ad-free channel next to it, which used no recording, was reset the same way 44 s later. Seen in no other of about 165 windows. The cause is not known.
+
+### Limits
+
+- The player stays 20 to 31 s behind live after such a start (about 2 s on a usual start). It needs that much in hand, because the recording grows only each 10 s. A reload of the page brings it back to live.
+- A channel without a recording still waits for Twitch's ad.
+- A second ad break in the first minutes still showed the notice (5 of about 80 visits). Changed in section 13.
+- UNVERIFIED: the owner's signed-in Chrome.
+
+## 12. Channels in view: a session prepared before the click (2026-12-22)
+
+A channel without a recording had nothing to show when it opened with an ad. The page now prepares one session for such a channel while its link is on the screen.
+
+### Measured (not signed in)
+
+- A channel that starts with ads gives an ad to each new session: 126 of 126 sessions on 21 channels, 6 on each. So one read tells whether a channel needs a prepared session.
+- A session that had its ad and was then left alone was clean at the next read on 30 of 30, and stayed clean for 70 s of reads each 2 s on 28 of 30. A session whose first read was clean got ads as soon as a break came for the whole channel (0 of 18 stayed clean). So only sessions that had an ad are kept.
+- Twitch lists the ad for about 30 s after its end. The live segments stand behind it from the end on, so the finished ad can be cut off the front of the list. Without that cut a click after 60 s failed on 2 of 2 channels.
+- `#EXT-X-TWITCH-LIVE-SEQUENCE` is Twitch's own number of a segment. It is the same in every session: 45 of 45 pairs on 3 channels, with the same file in all 12 pairs that were compared. `#EXT-X-MEDIA-SEQUENCE` is not: a session that starts with an ad counts from 0.
+- The clocks of two sessions can differ. `ELAPSED-SECS` is 0.235 s late for each ad. The wall clock (`PROGRAM-DATE-TIME`) of the same segment was 1.765 s apart on one channel.
+- Only the token of a recording tells that it is for subscribers (`chansub.restricted_bitrates`). `resourceRestriction` and `isRestricted` said "free" for one that Twitch then refused with status 403.
+- GraphQL answers at most 15 fields of the first level in one question.
+
+### The change
+
+- Page part (`prepareSeen`): which channels, how often and with what limits is in [how-it-works.md](how-it-works.md).
+- The first live check failed on 2 channels because the kept session and the player's own one were put together by their times. With 0.235 s between the clocks the next segment was taken for one already shown: 2 s were lost and the picture stood for 2 to 3 s. A replay of real playlists showed the same loss. They are now put together by Twitch's own segment numbers. In a replay of 8 recorded starts, and 4 more with the clocks moved by 0.235 s, no number and no time jumped.
+- The same fault gave wrong numbers in a break in the middle of a stream when the prepared session had an ad at its start. It has the same fix.
+- What is corrected in the player's numbers and times now belongs to the session. Before, a backup that the vendored script opened set it back, and the numbers fell.
+
+### Live check (2026-12-22, Chromium, not signed in)
+
+`scripts/twitch-start-probe.mjs --case directory --channels 10 --seconds 90 --seen 60`: the card of a channel without a usable recording is in view for 60 s, is clicked, and the player is watched for 90 s.
+
+| Run | PASS | FAIL | BLOCKED |
+|---|---|---|---|
+| 1, first build | 5 | 5 | 3 |
+| 2, stopped because the code had to change | 4 | 1 | 1 |
+| 3, final code | 10 | 0 | 8 |
+
+- Run 3: first picture 1.6 to 1.9 s after the click, at most 0.1 s later than an ad-free channel next to it. No stop, no notice, no jump back. The change to the player's own stream was seen on all 10.
+- Requests for channels in view: 17 to 32 for each page in about 2.5 minutes (534 on 22 pages). None was refused.
+- The failures of run 1: 2 lost a segment at the change (above); 1 had a recording for subscribers only and was not prepared (fixed); 1 had a second ad break after 69 s; 1 showed its first picture 1.7 s after the control, cause not known, and passed in run 3.
+
+### Limits
+
+- A click less than about 50 s after the channel came into view, a link from outside Twitch, or a channel that was not on the screen: no session is ready.
+- A second ad break in the first minutes still showed the notice. None of the 10 visits of run 3 had one. Changed in section 13.
+- At most 20 channels in 8 minutes for each page, and 8 kept ones in view.
+- In a break in the middle of a stream the wall clock of a prepared session can differ from the player's (1.765 s on one channel). It is not corrected there, as before. No stop was traced to it.
+- UNVERIFIED: the owner's signed-in Chrome.
+
+## 13. Breaks in the first minutes, and the first picture (2026-12-22, for 0.3.32)
+
+Two cases were left. A break in the first minutes found no prepared session and froze the picture (77 s in one live visit). And the player was a black box until the first frame.
+
+### Measured (not signed in)
+
+- Which player types get an ad at the start changes from minute to minute. At 19:32 UTC 23 of 60 channels had one for the page's own type (`site`) and 0 of 60 for `popout` and `embed`. At 19:44 all types had one on the same channels, at 20:08 only `site` again. In 14 variants of the request on 14 channels no other parameter made a difference.
+- Twitch's player loads every hinted segment (`#EXT-X-TWITCH-PREFETCH`) through the worker's `fetch`, at most 2 s after it was listed (2 channels). So the worker part knows which segments the player has. The hint's address is not the one under which the segment is listed later.
+- The first list of a session with an ad at its start had 3 or 4 segments in 48 of 48 cases.
+- A break for the whole channel reaches a prepared session that is being read, at the same moment as every other session. Of 105 channels with an ad at the start, 16 had such a break within 100 to 180 s. Two sessions that were read each 2 s both got the ads, on 16 of 16. A third one, opened at the same time, read once and left alone, was clean at that moment on 16 of 16.
+- Before the first frame only `.video-player__container` and `.video-player` are painted. The video element is transparent, so a background of the container is visible.
+
+### The change
+
+- **Sessions during the player's own ad.** Where the player's session started with an ad, 20 sessions are opened during that ad and read again 10 s after theirs, up to 3 at a time. The player stays on the recording until 10 are ready. This costs nothing, because it is 20 to 31 s behind live after such a start anyway.
+- **A break that the sessions do not cover** goes on from the recording: from the segment that holds the last second shown live. The last 20 to 30 s are shown again. The new numbers start behind the segments that the player already has from hints.
+- **A click before the prepared stream is past its ads.** It is looked for at each request until something is shown, not only at the click. On channels with several ads in a row that is the difference between some seconds and a minute.
+- **Few sessions.** When they would be read more than 10 s apart, the recording is opened at the start of the break. The sessions are then read at most 10 s apart and the recording follows the last one. Only the length of the ads is covered, not the 30 s that Twitch lists them longer: the player's own stream is shown without them by then.
+- **One new session at a start with an ad**, beside the recording. Without an ad it is shown, live, when it is ready before the recording.
+- **The recording is asked for with the player's first playlist.** It takes four requests one after the other. Asked for after the ad was seen, the first picture came 1.2 to 2.1 s after the player started (4 channels); now 1.1 to 1.4 s (3 channels). Without an ad: 0.8 to 1.6 s (8 channels).
+- **A break right behind the start ad.** The player's own session can go from the listed start ad straight into a break, with no clean playlist in between. The first directory check of this version stopped for 26 s there: it all counted as one break that began at the click, so 20 ready sessions were taken for too new. An ad in the prepared session that is shown now begins a new break. Sessions that were read only at their opening are used in it as well.
+- **The recording is left** when it gets nothing new for 15 s after the ad, and is not used in another video codec than the player's.
+- **Preview picture** behind the player until the first frame (`src/twitch-directory-ads.js`).
+- Each request of the pool has a time limit (4 s for a playlist, 5 s for a token). After a failed one the next session is tried.
+- **More, longer or shorter ads than Twitch told.** The player's own stream is shown as soon as it is past its ads, and the recording goes on from there when more ads follow.
+
+### Review and tests
+
+Three rounds of review by independent readers, each finding checked by a second one: 21 findings in the first round (19 confirmed), 9 in the second, about the fixes of the first (9 confirmed), and 9 different ones in the third, about the last two changes (9 confirmed). All are fixed, and the tests for them fail on the code before. Then random sweeps in the model (breaks with wrong told lengths, further ads, refused requests and clocks that differ) found two more faults, also fixed: a new break right after a start on the recording was taken for the old one when the clocks differ, and numbers fell when a recording was not up to date. In the model, for a viewer with 6 s of video in hand, breaks of 30 to 180 s that begin 8 to 60 s after the start have no stop, no ad and no hole in the times. The code before stopped for up to 16 s there. The last sweeps had 2,579 breaks after a usual start. With a usable recording and no refused request none had an ad, a stop of more than 2 s (8 s after a start with an ad), a hole or a falling number. With refused requests the picture stopped for 2 to 6 s in some. 900 more began from a prepared session on a channel without a recording: 151 were not clean, nearly all with a break in the first 40 s, a second ad block, or ads longer than Twitch told.
+
+### Live check (2026-12-22, Chromium, not signed in)
+
+`scripts/twitch-start-probe.mjs`, 90 to 100 s for each visit, an ad-free channel next to it.
+
+| Case | PASS | FAIL | Notes |
+|---|---|---|---|
+| Channel with a recording, quiet PC, before the last fixes | 20 | 0 | First picture between 1.1 s earlier and 0.3 s later than on the ad-free channel. 10 more visits had no valid comparison; they were clean too |
+| The same, last build but one, a game was running | 7 | 3 | Ad-free channels needed 5.5 s for the first picture (3.5 s on the quiet PC). Proves nothing, repeated below |
+| **Channel with a recording, final build** | 10 | 0 | First picture between 0.2 s earlier and 0.7 s later. 3 more visits had no valid comparison |
+| Card in view for 60 s, then a click, five builds before the final one | 38 | 12 | Causes below |
+| **Card in view for 60 s, then a click, final build** | 8 | 2 | One break for the whole channel 31 s after the click (stops of 2.7, 2.2 and 1.8 s, notice for 2.8 s). One break of 3 minutes 80 s after the click (stops of 3.8 and 2.0 s, no notice) |
+
+The 12 failures before the final build:
+
+- 3: a break for the whole channel within 24 s of the click (Limits).
+- 2: the prepared stream was still in its own ads at the click, and it was looked for only once: 64 s of waiting. Now it is looked for until something is shown. For one of the two this is assumed, the check did not record it yet.
+- 1: the break right behind the start ad (above). Fixed.
+- 2: the broadcast itself came late. Twitch's newest segment was 4 to 9 s behind in every stream of the channel at once.
+- 2: the PC was busy with something else.
+- 2: a stop without a known cause (`TODO.md`).
+
+After a click that is too early (20 s in view) the prepared stream took over from the vendored script after 26 s on 2 of 2 channels, and the change to live came later without a further notice.
+
+### Limits
+
+- A channel without a recording for everyone, opened with an ad before a session was prepared, still waits for the ad: about 34 s, and 64.5 s in one live visit that fell into a break for the whole channel (`TODO.md`).
+- Without a recording, a break of 3 minutes soon after the start can pause the picture: a viewer at the live edge has about 2 s of video in hand, and 18 sessions for 180 s are read 10 s apart. The model gives the same 4 and 2 s. With 0.3.31 the vendored script got the ads in 104 of 130 playlists there, now in none.
+- A break of 4 minutes with a full pool stopped the picture two times for 2 s in the model.
+- A break of 4 minutes in which Twitch also refuses four requests stopped the picture for 2, 2 and 6 s in the model. Twitch refused none in the live checks.
+- Without a recording, a break for the whole channel in the first 35 to 40 s after the click stops the picture until the player's own ad is over (28.6 s in one live visit): no other session is past its ad by then. A second ad block soon after the first can do the same later on, and up to 12 s of video can be left out.
+- After a start on the recording the player stays 20 to 31 s behind live, as in section 11.
+- The preview picture can be 5 minutes old.
+
+### The owner's signed-in Chrome (2026-12-22)
+
+The final build, loaded from its folder, on five live channels that raw requests showed to open with an ad (the ad was not seen on the page, and the player's own requests were not recorded).
+
+| Channel | First picture after the click | Watched | Stops, notice, ad text, jumps back |
+|---|---|---|---|
+| With a recording | 1.3 s | 74 s, the change to live included | none |
+| With a recording | 1.7 s | 24 s | none |
+| With a recording | 2.0 s | 20 s | none |
+| Without one, card in view before | 2.0 s | 74 s, partly in a background tab | none |
+| Without one, card in view before | 1.1 s | 20 s | none |
+
+The channels were changed in the same page, after a reload of the directory too. UNVERIFIED there: an ad break in the middle of a stream (none came in about 9 minutes).

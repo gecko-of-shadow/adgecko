@@ -244,7 +244,9 @@ Deno.test("twitch prelude accepts URL objects in withPool and Request/URL object
     await selfObj.fetch(new URL(playlistUrl));
     await new Promise((r) => setTimeout(r, 0));
   }
-  assert(calls[0].isReq && calls[1].isUrl && calls[2].isUrl && calls[3].isUrl, "Request and URL forwarded intact: " + JSON.stringify(calls));
+  // The pool's own requests come in between: only the player's are looked at.
+  const own = calls.filter((c) => c.href === playlistUrl);
+  assert(calls[0].isReq && own.length >= 3 && own.filter((c) => c.isUrl).length === 3, "Request and URL forwarded intact: " + JSON.stringify(calls));
   assert(calls.some((c) => c.href === "https://gql.twitch.tv/gql"), "master Request learned playlist and URL playlist triggered pool prepare: " + JSON.stringify(calls));
 });
 

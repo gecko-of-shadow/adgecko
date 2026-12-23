@@ -1,0 +1,71 @@
+# Journal: what works and what doesn’t
+
+What we saw on Twitch, YouTube, Kick and other websites, and what came of it. Newest first within each site.
+
+**Result**
+
+- ✅ **Works.** Tested, and in Adgecko.
+- ❌ **Doesn’t work.** Tried and failed, or made things worse. Read these before trying the same idea again.
+- 🔍 **Behaviour.** How the site itself acts. Nothing to fix by itself.
+- ⏳ **Open.** Not solved, or not checked yet.
+
+Sites change without notice, so each line is true for its date. Unless a line says otherwise, the test browser was not signed in.
+
+## Twitch
+
+| Date | What we saw | Result | Proof |
+|---|---|---|---|
+| 2026-12-22 | A channel opens with an ad, has no public recording, and no stream was prepared: about 34 s until the live picture, over a minute in a long break. | ⏳ Open | [To do](../TODO.md#twitch-a-channel-without-a-recording-opened-before-a-stream-is-prepared) |
+| 2026-12-22 | A break for the whole channel reaches every stream that is being read, prepared or not. One that was read once and then left alone is still clean: 16 of 16 channels. | 🔍 Behaviour | [Section 13](twitch-ad-breaks-2026-12.md#13-breaks-in-the-first-minutes-and-the-first-picture-2026-12-22-for-0332) |
+| 2026-12-22 | A 3-minute break soon after the start on a channel without a recording: prepared streams keep the ads away, but the picture pauses for 4 s and 2 s. | ⏳ Open | [To do](../TODO.md#twitch-a-channel-without-a-recording-opened-before-a-stream-is-prepared) |
+| 2026-12-22 | The start from the recording and from a prepared stream in a signed-in Chrome: first picture after 1.1 to 2.0 s on 5 of 5 channels. | ✅ Works | [Section 13](twitch-ad-breaks-2026-12.md#13-breaks-in-the-first-minutes-and-the-first-picture-2026-12-22-for-0332) |
+| 2026-12-22 | Twitch’s player stops by itself: video gone, paused, no ad and no message. Seen in two test browsers at nearly the same moment, one on an ad-free channel. | ⏳ Open | [To do](../TODO.md#twitch-a-channel-without-a-recording-opened-before-a-stream-is-prepared) |
+| 2026-12-22 | A short stop of 3 s without an ad: Twitch’s newest segment came 4 to 5 s late in every stream of that channel at once. The broadcast itself was late. | 🔍 Behaviour | [Section 13](twitch-ad-breaks-2026-12.md#13-breaks-in-the-first-minutes-and-the-first-picture-2026-12-22-for-0332) |
+| 2026-12-22 | The mark for the end of a stream (`EXT-X-ENDLIST`) in a playlist that goes on: Twitch’s player ignores it. | 🔍 Behaviour | [To do](../TODO.md#twitch-a-channel-without-a-recording-opened-before-a-stream-is-prepared) |
+| 2026-12-22 | The same break in the first 35 to 40 s after the click, on a channel without a recording: nothing is free of ads yet, and the picture stops for up to about 30 s. | ⏳ Open | [To do](../TODO.md#twitch-a-channel-without-a-recording-opened-before-a-stream-is-prepared) |
+| 2026-12-22 | An ad break in the first seconds, before any stream is prepared: going on from the recording keeps the picture moving. The last 20 to 30 s play again. | ✅ Works | [Section 13](twitch-ad-breaks-2026-12.md#13-breaks-in-the-first-minutes-and-the-first-picture-2026-12-22-for-0332) |
+| 2026-12-22 | Which kind of player gets an ad at the start changes from minute to minute: at 19:32 UTC only Twitch’s own page player, 12 minutes later all kinds. | 🔍 Behaviour | [Section 13](twitch-ad-breaks-2026-12.md#13-breaks-in-the-first-minutes-and-the-first-picture-2026-12-22-for-0332) |
+| 2026-12-22 | Changing the other details of the stream request (14 variants on 14 channels) to avoid the ad at the start. | ❌ Doesn’t work | [Section 13](twitch-ad-breaks-2026-12.md#13-breaks-in-the-first-minutes-and-the-first-picture-2026-12-22-for-0332) |
+| 2026-12-22 | Preparing a stream while the channel’s card is on the screen: first picture 1.6 to 1.9 s after the click, on 10 of 10 channels. | ✅ Works | [Section 12](twitch-ad-breaks-2026-12.md#12-channels-in-view-a-session-prepared-before-the-click-2026-12-22) |
+| 2026-12-22 | Joining two streams by their clocks lost 2 s of video, because the clocks can differ by up to 2 s. | ❌ Doesn’t work | [Section 12](twitch-ad-breaks-2026-12.md#12-channels-in-view-a-session-prepared-before-the-click-2026-12-22) |
+| 2026-12-22 | Joining them by Twitch’s own segment number (`TWITCH-LIVE-SEQUENCE`), which is the same in every session. | ✅ Works | [Section 12](twitch-ad-breaks-2026-12.md#12-channels-in-view-a-session-prepared-before-the-click-2026-12-22) |
+| 2026-12-21 | A channel opens with an ad: starting from Twitch’s recording of the running stream. It had no ad on 29 of 41 such channels and ends 4 to 13 s behind live. | ✅ Works | [Section 11](twitch-ad-breaks-2026-12.md#11-a-first-visit-in-an-ad-the-recording-of-the-running-stream-2026-12-21) |
+| 2026-12-21 | A “discontinuity” mark or a jump in the segment numbers at the change from recording to live: the player leaves a hole and can stop. | ❌ Doesn’t work | [Section 11](twitch-ad-breaks-2026-12.md#11-a-first-visit-in-an-ad-the-recording-of-the-running-stream-2026-12-21) |
+| 2026-12-21 | After an ad, Twitch’s live playlist tells each time 0.235 s too late. | 🔍 Behaviour | [Section 11](twitch-ad-breaks-2026-12.md#11-a-first-visit-in-an-ad-the-recording-of-the-running-stream-2026-12-21) |
+| 2026-12-19 | Playback sometimes pauses for longer than expected after switching windows with Alt+Tab. Not reproduced in tests. | ⏳ Open | [To do](../TODO.md#twitch-pauses-after-alttab) |
+| 2026-12-16 | Reloading a channel that starts with ads: the stream of the page before is past its ad and can be used again. | ✅ Works | [Section 10](twitch-ad-breaks-2026-12.md#10-prerolls-at-a-reload-the-stream-of-the-last-visit-2026-12-16) |
+| 2026-12-09 | Sound out of step with the picture after covered breaks: sound and picture had the same time stamps before and after (64 minutes, 5 breaks). The reported drift was not reproduced. | 🔍 Behaviour | [Section 9](twitch-ad-breaks-2026-12.md#9-after-a-covered-break-audio-and-video-and-the-distance-to-live-2026-12-09) |
+| 2026-12-09 | Setting the page video’s speed to catch up with live: Twitch’s player sets it back at once. Holding the speed for up to 35 s after a break works. | ✅ Works | [Section 9](twitch-ad-breaks-2026-12.md#9-after-a-covered-break-audio-and-video-and-the-distance-to-live-2026-12-09) |
+| 2026-12-08 | A stream session opened before a break, read once and then left alone, is free of ads at its next read in the break: 42 of 42. | ✅ Works | [Section 4](twitch-ad-breaks-2026-12.md#4-what-does-avoid-it-a-session-that-is-prepared-and-then-left-alone) |
+| 2026-12-08 | A backup stream opened before the break and read every few seconds gets the ads too. | ❌ Doesn’t work | [Section 3](twitch-ad-breaks-2026-12.md#3-what-does-not-avoid-a-break) |
+| 2026-12-08 | No account, no cookies, a new device id, other player types, other platforms, or audio only: all got the ads. | ❌ Doesn’t work | [Section 3](twitch-ad-breaks-2026-12.md#3-what-does-not-avoid-a-break) |
+| 2026-12-08 | A break is on for the whole channel for 60 to 180 s, and Twitch gives no warning. | 🔍 Behaviour | [Section 2](twitch-ad-breaks-2026-12.md#2-how-a-break-reaches-a-viewer) |
+
+## YouTube
+
+| Date | What we saw | Result | Proof |
+|---|---|---|---|
+| 2026-11-27 | A video opened directly can wait 4 to 12 s before it plays. YouTube’s server tells the player to wait (6 of 8 loads with Adgecko, 0 of 8 without). | 🔍 Behaviour | [Slow start](youtube-slow-start.md) |
+| 2026-11-27 | Setting that wait to 0: the player asks for video in a fast loop, and starts get slower (5 to 9 s). | ❌ Doesn’t work | [Slow start](youtube-slow-start.md#fixes-that-were-examined-and-not-made) |
+| 2026-11-20 | Is 0.3.7 slower than 0.3.6? No. One click on a related video took 2.4 s against 2.3 s, within the noise. | 🔍 Behaviour | [A/B test](youtube-ab-test-2026-11-20.md) |
+| 2026-11-20 | On a signed-in account a video can stay black for 6 to 21 s when YouTube refuses all fallback steps. | ⏳ Open | [Changelog, 0.3.7](../CHANGELOG.md#037-2026-11-20) |
+
+## Kick
+
+| Date | What we saw | Result | Proof |
+|---|---|---|---|
+| 2026-12-22 | No measurement of live ads on Kick is recorded yet. An ad in the player is skipped only when the player can seek back to the stream without a long rewind. Otherwise it plays. | ⏳ Open | [How it works](how-it-works.md#kick) |
+
+## Other websites
+
+| Date | What we saw | Result | Proof |
+|---|---|---|---|
+| 2026-12-14 | An ad network loads its ads from a new backup host that no list names yet. Hiding its boxes by the name that it gives them still works then. | ✅ Works | [Changelog, 0.3.30](../CHANGELOG.md#0330-2026-12-14) |
+| 2026-12-08 | 181 popular home pages: one was broken by a block list (a site’s own data host). It is lifted on that site only. | ✅ Works | [Popular sites check](popular-sites-check-2026-12.md) |
+
+## Adding a line
+
+1. Add it at the top of the site’s table: date, what was seen, result, proof.
+2. Link the proof: a measurement, a test or a recording. Without one, the result is ⏳ Open.
+3. Keep lines that turned out wrong. Add a new line that says what changed.
+4. This page is public: no names of channels or people, no addresses, no links to private files.

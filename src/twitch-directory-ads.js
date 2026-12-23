@@ -31,6 +31,10 @@ function installTwitchDirectoryAds(target) {
   // The box of the stream video in a display-ad layout, as a child of the
   // player container (for querySelector on that container).
   const SDA_LAYOUT_SELECTOR = ":scope>.video-ref[class*=\"video-player--stream-display-ad\"]";
+  // The same for an ad of pictures, which has no ad video: Twitch's wrapper of the
+  // display ad is hidden above, so the shrunken stream would stand in an empty frame.
+  // Not while a video that this script does not know is beside the stream.
+  const SDA_IMAGE_SELECTOR = ".video-player__container:has(" + SDA_SELECTOR + "):not(:has(>:not(.video-ref) video:not([" + AD_VIDEO_ATTR + "])))>.video-ref[class*=\"video-player--stream-display-ad\"]";
   const CSS = [
     BANNER_SELECTOR,
     '[aria-label="Advertisement"]',
@@ -39,7 +43,7 @@ function installTwitchDirectoryAds(target) {
     AD_VIDEO_SELECTOR,
     AD_BOX_SELECTOR,
   ].join(",") + "{display:none!important;}" +
-    SDA_SHRINK_SELECTOR + "{width:100%!important;height:100%!important;inset:0!important;transform:none!important;}";
+    SDA_SHRINK_SELECTOR + "," + SDA_IMAGE_SELECTOR + "{width:100%!important;height:100%!important;inset:0!important;transform:none!important;}";
 
   // Hosts that serve ad media only. A video file from one of them is an ad
   // video anywhere on the page.
@@ -220,6 +224,63 @@ function installTwitchDirectoryAds(target) {
     return p === "/" || p === "/directory" || p.startsWith("/directory/") || p === "/search" || p.startsWith("/search/");
   }
 
+  // Until a channel's first picture the player is a black box: about 2 s on a usual
+  // start, about 34 s when Twitch opens the channel with an ad and nothing can stand in
+  // for it. The player box gets Twitch's own preview picture of the channel as its
+  // background, the picture that the channel's card shows. The video element is
+  // transparent until its first frame (measured 2026-12-22), so nothing is put over it.
+  // Not behind Twitch's question about the content of the channel.
+  const PREVIEW_ID = "gk-t2"; // neutral id (no product name in the page)
+  const PREVIEW = "https://static-cdn.jtvnw.net/previews-ttv/live_user_";
+  const NO_CHANNEL = ["directory", "downloads", "drops", "following", "friends", "inventory", "jobs", "login", "messages", "p", "payments", "prime", "search", "settings", "signup", "store", "subscriptions", "team", "turbo", "videos", "wallet"];
+  function channelOf(pathname) {
+    const m = /^\/([a-z0-9_]{1,40})\/?$/i.exec(String(pathname || ""));
+    const name = m ? m[1].toLowerCase() : "";
+    return NO_CHANNEL.includes(name) ? "" : name;
+  }
+  function previewCss(name) {
+    if (!/^[a-z0-9_]{1,40}$/.test(name)) return "";
+    // The small one is the card's own file, mostly in the browser's cache already.
+    return '.video-player__container:not(:has([data-a-target^="content-classification-gate"])){background:url("' + PREVIEW + name + '-1280x720.jpg") center/contain no-repeat,url("' + PREVIEW + name + '-440x248.jpg") center/contain no-repeat,#000!important;}';
+  }
+
+  // The picture is there from the start of a channel to its first frame, and again for
+  // the next channel in the same player. A stream that plays never has it behind it: it
+  // would show beside a video of another shape.
+  function makePreview(env) {
+    let shown = "";
+    let playing = ""; // the channel whose stream plays, "" when not known: it can also play in the small player on another page
+    let stream = null; // the stream's video that had a frame
+    const runs = () => !!stream && stream.isConnected !== false && stream.readyState >= 2;
+    const show = (name) => {
+      if (name === shown) return;
+      shown = name;
+      env.setCss(previewCss(name));
+    };
+    return {
+      // The address of the page changed, or the page starts.
+      page() {
+        const name = env.on() ? channelOf(env.pathname()) : "";
+        if (name) show(runs() && (!playing || playing === name) ? "" : name);
+      },
+      // A media event of the stream's own video.
+      media(type, video) {
+        if (type === "loadstart" || type === "emptied") {
+          playing = "";
+          stream = null;
+          show(env.on() ? channelOf(env.pathname()) : "");
+        } else if (video && video.readyState >= 2 && video.videoWidth > 0) {
+          stream = video;
+          playing = playing || channelOf(env.pathname());
+          show("");
+        }
+      },
+      off() {
+        show("");
+      },
+    };
+  }
+
   // Mutation-driven sweep, at most once per SWEEP_MS, only on directory
   // pages and only while the switch is on (M-5).
   const SWEEP_MS = 250;
@@ -244,6 +305,7 @@ function installTwitchDirectoryAds(target) {
   target.SWEEP_MS = SWEEP_MS;
   target.SDA_SELECTOR = SDA_SELECTOR;
   target.SDA_SHRINK_SELECTOR = SDA_SHRINK_SELECTOR;
+  target.SDA_IMAGE_SELECTOR = SDA_IMAGE_SELECTOR;
   target.AD_VIDEO_ATTR = AD_VIDEO_ATTR;
   target.adVideoHost = adVideoHost;
   target.adSlotVideoHost = adSlotVideoHost;
@@ -259,6 +321,10 @@ function installTwitchDirectoryAds(target) {
   target.hideDirectoryAds = sweep;
   target.isDirectoryPage = isDirectoryPage;
   target.makeScheduler = makeScheduler;
+  target.PREVIEW_ID = PREVIEW_ID;
+  target.channelOf = channelOf;
+  target.previewCss = previewCss;
+  target.makePreview = makePreview;
 }
 
 function startTwitchDirectoryAds() {
@@ -281,8 +347,26 @@ function startTwitchDirectoryAds() {
   // storage says otherwise; live (storage.onChanged). Hidden cards stay hidden
   // until the next load; the sheet and the sweeps stop at once.
   let on = true;
+  const picture = document.createElement("style");
+  picture.id = api.PREVIEW_ID;
+  const preview = api.makePreview({
+    on: () => on,
+    pathname: () => location.pathname,
+    setCss: (css) => {
+      picture.textContent = css;
+      if (!css) picture.remove();
+      else if (!picture.isConnected) (document.documentElement || document.head || document).appendChild(picture);
+    },
+  });
+  preview.page();
+  // Twitch changes the page without a load. Where the browser does not tell it, the
+  // start of the next stream does.
+  if (typeof navigation !== "undefined" && navigation && typeof navigation.addEventListener === "function") {
+    navigation.addEventListener("currententrychange", () => preview.page());
+  }
   watchSwitch((next) => {
     on = next;
+    if (!on) preview.off();
     if (!on && style.isConnected) style.remove();
     if (!on) api.releaseAdVideos(document);
     if (on && !style.isConnected) (document.documentElement || document.head || document).appendChild(style);
@@ -292,11 +376,12 @@ function startTwitchDirectoryAds() {
   // the document sees them. No timer and no scan of the page for this; the work is one
   // host check for each video that starts to load or play.
   const onMedia = (event) => {
-    if (!on) return;
     const el = event && event.target;
-    if (el && String(el.tagName || "").toLowerCase() === "video") api.quietAdVideo(el, location.href, event.type);
+    if (!el || String(el.tagName || "").toLowerCase() !== "video") return;
+    if (on && event.type !== "emptied" && event.type !== "loadeddata") api.quietAdVideo(el, location.href, event.type);
+    if (typeof el.closest === "function" && el.closest(".video-ref")) preview.media(event.type, el);
   };
-  for (const type of ["loadstart", "loadedmetadata", "play", "playing"]) {
+  for (const type of ["loadstart", "loadedmetadata", "play", "playing", "emptied", "loadeddata"]) {
     document.addEventListener(type, onMedia, true);
   }
   if (typeof MutationObserver !== "function") return;
