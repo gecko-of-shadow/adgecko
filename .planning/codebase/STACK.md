@@ -44,7 +44,7 @@ Extension APIs in use:
 | `chrome.storage.local`, `chrome.storage.session`, `chrome.storage.onChanged` | Settings, list data, hide rules, feed state, tab signals |
 | `chrome.declarativeNetRequest` | `updateEnabledRulesets`, `getDynamicRules`, `updateDynamicRules`, `getSessionRules`, `updateSessionRules` (worker only) |
 | `chrome.alarms` | `create`, `get`, `onAlarm` (worker only) |
-| `chrome.action` | Icon, title and badge (worker only). It needs no permission. |
+| `chrome.action` | Icon and title (worker only). The badge is used only in the Firefox build, for the "!" while the website permission is missing (`firefox/src/platform.js`). It needs no permission. |
 | `chrome.runtime` | Messages, `getURL`, `getManifest`, `onInstalled`, `onStartup`, `openOptionsPage` |
 | `chrome.tabs` | `query`, `sendMessage`, `reload`, `create` in the popup only. The manifest does not request the `tabs` permission. |
 

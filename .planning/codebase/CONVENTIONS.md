@@ -51,7 +51,6 @@ Names that a web page can see. `test/hardening.test.js` enforces the rule for `S
 | `gk-c1` | `<style>` id of the cosmetic fallback sheet (`src/cosmetic.js`). The adopted sheet has no id. |
 | `gk-t1` | `<style>` id of the Twitch directory hide. |
 | `data-gk-av` | Attribute on a separate Twitch ad video and its box (`src/twitch-directory-ads.js`). |
-| `gk-n1` | Id of the YouTube notice element. |
 | `gk-w1` | Key of the message that a child frame posts to the top frame when its whole text is an ad-blocker wall (`src/cosmetic.js`, wall part). |
 | `gk-p1`, `gk-r1` | Event names of the private flag channel (`ARCHITECTURE.md` section 12). |
 | `Symbol.for("gk.y")` | Guard against a second start of `src/youtube.js`. |

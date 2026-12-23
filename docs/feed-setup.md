@@ -28,10 +28,11 @@ signs, by hand or automatically (D-7). The scripts below work for either.
   `scripts/lib/package_files.py` and add it to the required files of the gate.
   Without the file no snapshot rule is applied.
   The snapshot is the packed threat list, so it is not used when the user
-  switched off "Block known malware hosts" (then no feed rules until a valid
+  switched off "Known bad sites" (then no feed rules until a valid
   file arrives). A worker wake with the right rules in place changes nothing.
-- The popup shows serial, rule count, time of the last check, the last
-  problem, and paused/killed.
+- The popup shows when the last check was. The settings page shows serial, rule
+  count, the last problem and paused/killed, under "For troubleshooting", "Last
+  list update".
 
 ## Steps for the owner (PowerShell, one command at a time)
 
@@ -126,8 +127,9 @@ signs, by hand or automatically (D-7). The scripts below work for either.
   `"rollbackTo": <earlier serial>`. Clients re-apply that earlier file if they
   still have it (they keep the last two); otherwise they keep their current
   rules.
-- **Pause (one browser):** the "Pause threat feed" switch on the settings page
-  drops the feed rules without deleting the saved file.
+- **Pause (one browser):** the switch "Get newer bad-site lists between updates"
+  on the settings page (it shows only while a feed is set up) drops the feed
+  rules without deleting the saved file.
 
 ## Never
 

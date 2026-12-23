@@ -9,6 +9,17 @@ Updated 2026-12-22 for 0.3.32.
 - The full network refresh stays separate from 0.3.31. The list generator now preserves the dedicated blocks, but a saved upstream threat list introduces a public address in three generated files.
 - The window freeze in issue 83 is unresolved. For video freezes, distinguish a stalled picture from an unresponsive window. Check audio, address bar response and recovery after switching windows. The diagnostic in PR 84 stays separate. Android and Spotify remain separate from the browser package.
 
+## The interface of 2026-12-23
+
+Built on `feat/ui-research`, not released (`HANDOFF.md`, first section; pictures in `docs/design/screenshots/2026-12-23/`). Seen in test browsers only. UNVERIFIED in the owner's own Chrome and Firefox:
+
+- [ ] After the install: the gecko in the popup is lit on a normal site and dark after **Allow this site**; the toolbar icon turns grey there and comes back with **Block again**.
+- [ ] A blocked pop-up or copied command puts a round dot on the icon; the popup says what it was; the dot is gone after that.
+- [ ] Settings: change a site and take it back with **Undo**; switch the look; **Check now**.
+- [ ] Twitch, signed in, through an ad break: no "Blocking ads" in the player. If Twitch has only ads, the player says "Only ads from Twitch right now. The stream comes back on its own."
+- [ ] Firefox: **Fix this site** can be clicked; the scripts panel (button in the address bar) shows whole site names, and **Allow** moves a site to the allowed ones at once.
+- [ ] Decide: does the notice for a copied command stay until it is closed (as built), or also leave by itself?
+
 ## Twitch: a channel without a recording, opened before a stream is prepared
 
 - [ ] **Find a way to start live at once.** Owner decision of 2026-12-22: 0.3.32 may be released with this case as a known issue, and it must be debugged further. When Twitch opens a channel with an ad, the live picture can still take about 34 s if the channel has no recording that everyone can watch **and** no stream was prepared: the click came less than about 50 s after the channel came into view, or the channel was opened from an outside link, a bookmark or a new tab.
@@ -88,7 +99,7 @@ Updated 2026-12-22 for 0.3.32.
 
 The automatic test was not signed in. The black screen of 6 to 21 s (`CHANGELOG.md`, section 0.3.7) was seen on a signed-in account; no click in the automatic chain test had it. The suspect that the automatic test could not reach (A) acts only after all recovery steps fail on one video.
 
-- [ ] In your own Chrome, signed in: open the Adgecko settings page and tick **YouTube start times**, **Record how long each YouTube video takes to start** (one time; it is off by default).
+- [ ] In your own Chrome, signed in: open the Adgecko settings page, unfold **For troubleshooting** and switch on **Record how long YouTube videos take to start** (one time; it is off by default).
 - [ ] Watch YouTube as usual, then use Settings, YouTube start times, Copy as text and send it.
 - Note: only builds with this log (`main` after the "YouTube start times" change) record. v0.3.6, v0.3.7 and the `adgecko-ab` folders (`v036`, `noA`) do not have it, so the log shows the waits of the current build only. A comparison with 0.3.6 or noA needs the log in those builds too (not done).
 - [ ] Check that the "Experiencing interruptions?" popup does not show, and that "Link copied to clipboard" still shows after Share, Copy link.
@@ -112,15 +123,15 @@ The automatic test was not signed in. The black screen of 6 to 21 s (`CHANGELOG.
 ### 0e. Ad-blocker walls: check 0.3.14 as an installed build
 
 - [ ] In your own Chrome, with 0.3.14 installed: open an article on howtogeek.com or nypost.com, wait 15 seconds and scroll. No "turn off your ad blocker" box shows and the page scrolls. If a wall stays, record the site.
-- [ ] If a box that you need is gone on a site: record the site and the text of the box, then turn the wall remover off for that site (settings page, per-site list) or click **Allow this site**.
+- [ ] If a box that you need is gone on a site: record the site and the text of the box, then click **Allow this site** there, or switch **"Turn off your ad blocker" messages** off in the settings.
 - Open ideas (`HANDOFF.md`, news-sites session): stand-ins for the detector libraries, the wall remover in **Fix this site**, the whole-host block of `npttech.com`.
 
 ### 0f. Ad landing pages of pop-unders (0.3.15): check in Chrome
 
-- [ ] In your own Chrome, with 0.3.15 installed: open the settings page and click **Update lists** one time (or wait a day). Then use a site with pop-unders as usual. A pop-under tab to a known ad host shows "This page has been blocked by an extension" in place of the ad. Record a site where an ad page still opens, with the address of the ad page.
-- [ ] Record each page that is blocked and should open (the address). **Allow this domain** on the settings page opens it at once.
+- [ ] In your own Chrome, with 0.3.15 installed: open the settings page and click **Check now** (before the interface of 2026-12-23: **Update lists**) one time (or wait a day). Then use a site with pop-unders as usual. A pop-under tab to a known ad host shows "This page has been blocked by an extension" in place of the ad. Record a site where an ad page still opens, with the address of the ad page.
+- [ ] Record each page that is blocked and should open (the address). **Never block** on the settings page (before: **Allow this domain**) opens it at once.
 - [x] Owner decision of 2026-12-08: the pop-up guard is on by default (`guardPopups`), with the dot on the icon and **Allow pop-ups on this site** in the popup. Done in 0.3.15.
-- [ ] In your own Chrome, with 0.3.15 installed: on a site that opens a pop-up without a click, look for the magenta dot on the Adgecko icon, hold the mouse over the icon (the text names the pop-up), open the popup, click **Allow pop-ups on this site** and click the link on the page again. Record each site where a wanted window was blocked.
+- [ ] In your own Chrome, with 0.3.15 installed: on a site that opens a pop-up without a click, look for the magenta dot on the Adgecko icon, hold the mouse over the icon (the text names the pop-up), open the popup, click **Allow pop-ups here** and click the link on the page again. Record each site where a wanted window was blocked.
 - [ ] Not covered: a pop-under that a click on a link or a button opens with `window.open` (the guard lets the first window of such a click through), and links or forms with `target=_blank`. A rule for the first case needs the owner's word, because coupon and download sites open wanted windows the same way.
 
 ### 0d. Research commits of 2026-12-06 (branch `research/2026-12-06`, seven commits on top of the held Spotify port)

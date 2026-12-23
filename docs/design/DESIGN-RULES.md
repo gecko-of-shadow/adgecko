@@ -30,4 +30,5 @@ The owner picked a mix of two drawn directions (`proposals/README.md`) and confi
 - **Allow this site** is the filled button, **Fix this site** an outlined one in its card, with a line that says it keeps ad blocking on. **Block again** is outlined. A red power sign marks an allowed site.
 - Notice on a page and settings page: direction 2, with the big neon gecko. About the notice the owner said: "i like this".
 - Toolbar icon: grey on an allowed site too, and the magenta dot is a round dot ("better method").
-- No label on the screen that says ads are being blocked: "just do the work silently". This ends the "Blocking ads" label on YouTube. The warning about a blocked copied command stays, because the visitor has to act on it.
+- No label on the screen that says ads are being blocked: "just do the work silently". This ends the "Blocking ads" label on YouTube and Twitch. The warning about a blocked copied command stays, because the visitor has to act on it.
+- As built (`README.md`, step 11): one filled button at most, the next step; a button that could do nothing is not shown; "Test with the ad lists off" is now "Test without ad blocking"; the notice stays until it is closed. Two points wait for the owner: should the notice also leave by itself, and should Twitch's one line about a black picture stay.

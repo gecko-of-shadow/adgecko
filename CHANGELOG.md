@@ -4,6 +4,25 @@
 
 Release dates use local time (UTC−6). Filter list and package timestamps use UTC.
 
+## Unreleased
+
+**A clearer Adgecko: the gecko lights up while ads are blocked, and the settings speak plain words.** No new browser permissions.
+
+### What changed
+
+- **Menu:** The gecko is lit while ads are blocked on the open page and dark while they aren’t. Only the next step is a filled button, and a button that can’t do anything on the page isn’t shown. After a blocked pop-up or copied command, the menu says so until you leave the page.
+- **Toolbar icon:** It turns gray on a site that you allowed. The dot after a blocked pop-up or copied command is round, and the same in Chrome and Firefox.
+- **Settings:** One list holds all your sites, with **Undo** after each change. There is one switch for each thing that gets blocked. What only helps with a problem is folded under **For troubleshooting**.
+- **Copied commands:** The notice on the page says that it comes from Adgecko, stays until you close it, and follows your system’s high contrast.
+- **Twitch and YouTube:** Adgecko no longer writes “Blocking ads” on the video. While Twitch has only ads, the player still says why the picture stays black.
+- **Firefox:** The scripts panel is easier to read, and a choice shows at once. Without access to websites, Adgecko shows a dark gecko and one button.
+
+### Fixed
+
+- **Firefox:** **Fix this site** was always grayed out, and the card for a blocked pop-up never appeared. On Twitch, YouTube and Kick, **Allow this site** was grayed out too.
+- **Firefox:** The scripts panel broke site names into one letter per line, and its pages ignored **High contrast**.
+- **Block again** couldn’t be read while the mouse was on it.
+
 ## 0.3.33 (2026-12-23)
 
 **A Twitch stream that stops in a background tab starts again by itself.** Until now it stayed paused until you opened the tab. No new browser permissions.

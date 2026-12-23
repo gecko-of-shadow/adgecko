@@ -148,7 +148,10 @@ Deno.test("how-it-works.md: pack numbers, $all and the YouTube Music popup match
   const flagsHosts = manifest.content_scripts.some((c) => (c.js || []).includes("src/settings/flags.js") && c.matches.includes("*://*.youtube.com/*"));
   if (flagsHosts) {
     assert(!/YouTube hosts such as YouTube Music\) give no answer/.test(doc), "how-it-works.md says YouTube Music gives the popup no answer");
-    assert(/Malware blocking only/.test(doc), "how-it-works.md names the 'Malware blocking only' status");
+    // The words of the popup since 2026-12-23 (before: "Malware blocking only").
+    const words = "Only known bad sites are blocked here";
+    assert(read("src/popup.js").includes(words), "code fact: the status on such a page");
+    assert(doc.includes(words) && !/Malware blocking only/.test(doc), "how-it-works.md names the status '" + words + "'");
   }
 });
 
