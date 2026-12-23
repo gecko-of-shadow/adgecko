@@ -3,6 +3,7 @@
 // who blocked what, what to do now, and Close. The guard itself is tested in
 // test/guards.test.js.
 import source from "../src/guards/clipboard.js" with { type: "text" };
+import "../src/settings/features.js";
 import popupHtml from "../src/popup.html" with { type: "text" };
 import { unwrapMain } from "./fixtures/main-source.mjs";
 import { element, sheet } from "./fixtures/css-cascade.js";
@@ -11,18 +12,19 @@ function assert(c, l) { if (!c) throw new Error(l); }
 
 // A page with what the notice needs: elements, a window with a constructed sheet
 // and capture listeners, and the browser's showPopover.
-function page({ platform = "Win32", popover = true } = {}) {
-  const p = { t: 100000, timers: 0, raised: [], clicks: [] };
+function page({ platform = "Win32", popover = true, look = "", modal = false } = {}) {
+  const p = { t: 100000, timers: 0, raised: [], clicks: [], keys: [], look };
   const node = (tag, ns = "") => {
     const el = {
       tag, ns, attrs: {}, children: [], style: { cssText: "" }, textContent: "", heard: {}, parent: null,
       setAttribute(k, v) { el.attrs[k] = String(v); },
-      appendChild(c) { c.parent = el; el.children.push(c); return c; },
+      appendChild(c) { if (c.parent) c.remove(); c.parent = el; el.children.push(c); return c; },
+      get isConnected() { return el === body || (!!el.parent && el.parent.isConnected); },
       remove() { if (el.parent) el.parent.children = el.parent.children.filter((c) => c !== el); el.parent = null; },
       attachShadow({ mode }) { el.shadow = node("#shadow"); el.shadow.mode = mode; return el.shadow; },
       addEventListener(type, fn) { (el.heard[type] ||= []).push(fn); },
       // The button has a place only while the notice is in the page.
-      getBoundingClientRect: () => (el.tag === "button" && body.children.length ? { left: 700, right: 820, top: 500, bottom: 540 } : { left: 0, right: 0, top: 0, bottom: 0 }),
+      getBoundingClientRect: () => (el.tag === "button" && p.hosts().length ? { left: 700, right: 820, top: 500, bottom: 540 } : { left: 0, right: 0, top: 0, bottom: 0 }),
       set innerHTML(_) { throw new Error("HTML text"); },
     };
     return el;
@@ -30,28 +32,31 @@ function page({ platform = "Win32", popover = true } = {}) {
   const view = {
     navigator: { platform },
     CSSStyleSheet: class { replaceSync(text) { this.text = text; } },
-    addEventListener(type, fn, capture) { assert(type === "click" && capture === true, "listener on the window: " + type); p.clicks.push(fn); },
-    removeEventListener(type, fn, capture) { assert(type === "click" && capture === true, "listener off the window"); p.clicks = p.clicks.filter((f) => f !== fn); },
+    addEventListener(type, fn, capture) { assert(/^(?:click|keydown)$/.test(type) && capture === true, "listener on the window: " + type); (type === "click" ? p.clicks : p.keys).push(fn); },
+    removeEventListener(type, fn, capture) { assert(capture === true, "listener off the window"); p.clicks = p.clicks.filter((f) => type !== "click" || f !== fn); p.keys = p.keys.filter((f) => type !== "keydown" || f !== fn); },
   };
   const body = node("body");
+  // A modal dialog of the page: everything outside of it is out of reach.
+  p.dialog = modal ? body.appendChild(node("dialog")) : null;
   const doc = {
     body, documentElement: { namespaceURI: "http://www.w3.org/1999/xhtml" }, defaultView: view,
     createElement: (tag) => node(tag), createElementNS: (ns, tag) => node(tag, ns),
+    querySelectorAll: (q) => { assert(q === "dialog:modal", "asked for: " + q); return p.dialog && p.dialog.isConnected && !p.dialog.closed ? [p.dialog] : []; },
   };
   const real = { now: Date.now, later: globalThis.setTimeout };
   const make = new Function(`${unwrapMain(source)}\nreturn clipboardGuardNotice;`);
   let block;
   Date.now = () => p.t;
-  try { block = make()(doc, popover ? function () { p.raised.push(this); } : undefined); } finally { Date.now = real.now; }
+  try { block = make()(doc, popover ? function () { p.raised.push(this); } : undefined, () => p.look); } finally { Date.now = real.now; }
   // The guard blocked a command, `after` ms after the last one.
   p.block = (after = 0) => {
     p.t += after;
     globalThis.setTimeout = () => { p.timers++; return 0; };
     try { block({}); } finally { globalThis.setTimeout = real.later; }
   };
-  p.hosts = () => body.children;
+  p.hosts = () => (p.dialog ? body.children.concat(p.dialog.children) : body.children).filter((el) => el.shadow);
   const all = (el) => [el, ...el.children.flatMap(all)];
-  p.inside = (host = body.children[0]) => all(host.shadow);
+  p.inside = (host = p.hosts()[0]) => all(host.shadow);
   p.find = (test) => p.inside().filter(test);
   p.words = () => p.find((el) => el.textContent).map((el) => el.textContent);
   p.button = () => p.find((el) => el.tag === "button")[0];
@@ -61,6 +66,7 @@ function page({ platform = "Win32", popover = true } = {}) {
     for (const fn of [...p.clicks]) fn(e);
     return e;
   };
+  p.key = (key, isTrusted = true) => { for (const fn of [...p.keys]) fn({ key, isTrusted }); };
   return p;
 }
 
@@ -108,7 +114,7 @@ Deno.test("notice: it stays until it is closed", () => {
   assert(p.timers === 0 && p.hosts().length === 1, "no timer takes it away");
   assert((p.button().heard.click || []).length === 1, "Close listens");
   p.button().heard.click[0]({});
-  assert(p.hosts().length === 0 && p.clicks.length === 0, "gone, with its listener");
+  assert(p.hosts().length === 0 && p.clicks.length === 0 && p.keys.length === 0, "gone, with its listeners");
   p.block(1000);
   assert(p.hosts().length === 0, "a page that tries again at once does not bring it back at once");
   p.block(3000);
@@ -144,6 +150,35 @@ Deno.test("notice: opened as a manual popover in the top layer, a plain fixed bo
   }
 });
 
+// The button stands after the whole page in the Tab order.
+Deno.test("notice: Escape closes it, wherever the keyboard is", () => {
+  const p = page();
+  p.block();
+  p.key("a");
+  p.key("Escape", false);
+  assert(p.hosts().length === 1, "another key, or a key that the page made up");
+  p.key("Escape");
+  assert(p.hosts().length === 0 && p.keys.length === 0, "closed");
+});
+
+// Outside of a modal dialog nothing takes the keyboard and nothing is read out.
+Deno.test("notice: over a modal dialog of the page it stands inside of it, and stays when that closes", () => {
+  const p = page({ modal: true });
+  p.block();
+  const host = p.hosts()[0];
+  assert(host.parent === p.dialog && p.raised.length === 1, "inside the dialog, on top");
+  p.dialog.closed = true;
+  p.dialog.heard.close[0]({});
+  assert(host.isConnected && host.parent !== p.dialog && p.raised.length === 2 && p.hosts().length === 1, "moved to the page and shown again");
+  p.key("Escape");
+  assert(!p.hosts().length, "and closed as usual");
+  const gone = page({ modal: true });
+  gone.block();
+  gone.button().heard.click[0]({});
+  gone.dialog.heard.close[0]({});
+  assert(!gone.hosts().length, "a closed notice does not come back with the dialog's end");
+});
+
 // While a modal dialog is open the browser gives no click to anything outside of it,
 // also not to a popover above it. The window still gets the click.
 Deno.test("notice: Close works above a modal dialog of the page, and the page does not get that click", () => {
@@ -164,7 +199,7 @@ Deno.test("notice: Close works above a modal dialog of the page, and the page do
 });
 
 // ---------- the look ----------
-const sheetOf = () => { const p = page(); p.block(); return p.hosts()[0].shadow.adoptedStyleSheets.map((s) => s.text).join("\n"); };
+const sheetOf = (look) => { const p = page({ look }); p.block(); return p.hosts()[0].shadow.adoptedStyleSheets.map((s) => s.text).join("\n"); };
 const luminance = (hex) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -207,10 +242,58 @@ Deno.test("notice: the picked look, and enough contrast in both looks", () => {
   // A white head over the edge of the frame cannot be seen on a white page.
   const bold = under("(prefers-contrast: more)");
   assert(parseFloat(bold(t.svg, "top")) >= 0 && parseFloat(bold(t.box, "padding-top")) >= parseFloat(bold(t.svg, "top")) + 104, "high contrast: the gecko stands inside the frame");
-  // System colours: a drawing keeps its fill there, so it needs one.
-  assert(under("(forced-colors: active)")(t.svg, "fill") === "CanvasText", "forced colours");
+  // System colours: a drawing keeps its fill there, so it needs one; the line of the
+  // frame would run through a head that leans over it.
+  const system = under("(forced-colors: active)");
+  assert(system(t.svg, "fill") === "CanvasText" && parseFloat(system(t.svg, "top")) >= 0 && parseFloat(system(t.box, "padding-top")) >= 118, "forced colours");
   // In a low frame the words come first: no gecko, and what does not fit scrolls.
   const low = under("(max-height: 300px)");
   assert(low(t.svg, "display") === "none" && low(t.box, "overflow") === "auto" && low(t.box, "top") === "8px" && low(t.box, "bottom") === "auto", "a low frame");
   assert(!look.unknown().length, "selectors that this test cannot read: " + look.unknown());
+});
+
+Deno.test("notice: a look that was picked in the settings wins over the system's", () => {
+  const box = element("div", { cls: "box" });
+  const panel = (look, ...media) => COLOUR.exec(sheet(sheetOf(look)).value(box, "background", media))[0];
+  const MORE = "(prefers-contrast: more)";
+  assert(panel("contrast") === "#000000", "High contrast, on a system without it: " + panel("contrast"));
+  assert(panel("purple", MORE) === panel(""), "Purple, on a system with it");
+  assert(panel("", MORE) === "#000000" && panel("") !== "#000000", "Automatic follows the system");
+});
+
+// The guard runs in the page's world and cannot read the settings: the private flag
+// channel brings the look (src/settings/flags.js).
+Deno.test({
+  name: "notice: the picked look reaches the guard over the private channel, also when it changes",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const flags = Deno.readTextFileSync(new URL("../src/settings/flags.js", import.meta.url));
+    const run = async (uiTheme) => {
+      const store = { settings: { v: 2, enabled: true, features: {} }, ...(uiTheme ? { uiTheme } : {}) };
+      const changed = [], got = [];
+      const chrome = {
+        runtime: { lastError: undefined, onMessage: { addListener() {} }, getManifest: () => ({ content_scripts: [] }), sendMessage() {} },
+        storage: { local: { get(keys, cb) { cb(Object.fromEntries(keys.filter((k) => k in store).map((k) => [k, structuredClone(store[k])]))); } }, onChanged: { addListener(f) { changed.push(f); } } },
+      };
+      const win = new EventTarget();
+      win.top = win;
+      let port = null;
+      win.addEventListener("gk-p1", (e) => { port = port || e.ports[0]; }, true);
+      new Function("chrome", "window", "location", "globalThis", flags)(chrome, win, { hostname: "news.example", origin: "https://news.example" }, globalThis);
+      port.onmessage = (m) => got.push(m.data);
+      const tick = () => new Promise((r) => setTimeout(r, 5));
+      await tick();
+      return { got, port, set: async (v) => { store.uiTheme = v; changed[0]({ uiTheme: { newValue: v } }, "local"); await tick(); } };
+    };
+    const picked = await run("contrast");
+    assert(picked.got.at(-1).look === "contrast" && picked.got.at(-1).f.guardClipboard === true, JSON.stringify(picked.got));
+    await picked.set("auto");
+    assert(!("look" in picked.got.at(-1)), "Automatic: the system decides: " + JSON.stringify(picked.got.at(-1)));
+    const none = await run("");
+    assert(!("look" in none.got.at(-1)), "nothing picked");
+    assert(/clipboardGuardNotice\(document, showPopoverFn, \(\) => look\)/.test(source) && /look = dataOf\(m\)\.look;/.test(source), "the guard gives it to the notice");
+    picked.port.close();
+    none.port.close();
+  },
 });

@@ -5,7 +5,7 @@
   const api = typeof browser !== "undefined" ? browser : chrome;
   const $ = (id) => document.getElementById(id);
   const MODE_TEXT = {
-    off: "All scripts run.",
+    off: "All scripts run, except ads and known bad sites.",
     balanced: "This site's own scripts run. Others need your OK.",
     strict: "No script runs until you allow it.",
   };
@@ -96,14 +96,16 @@
       b.addEventListener("click", () => change(Object.assign({}, c, { site, host: g.site }), g.site + " " + said, li));
       li.appendChild(b);
     };
-    const undo = (scope) => add("Undo", { op: "forget", scope }, "is back to the rule of this site.");
+    const undo = (scope) => add("Undo", Object.assign({ op: "forget", scope }, scope === "tab" ? { tabId: tab.id } : {}), "is back to the rule of this site.");
     if (g.block) {
       add("Allow", { op: "allow" }, "is allowed.");
       add("This tab", { op: "allow", scope: "tab", tabId: tab.id }, "is allowed for this tab.");
       if (g.reason === "your-block") undo("everywhere");
-    } else if (g.reason === "rule" || g.reason === "everywhere") {
-      undo(g.reason === "everywhere" ? "everywhere" : "site");
-    } else if (g.reason !== "tab") {
+    } else if (g.reason === "rule") {
+      undo("site");
+    } else if (g.reason === "everywhere" || g.reason === "tab") {
+      undo(g.reason);
+    } else {
       add("Block", { op: "block" }, "is blocked.");
     }
     return li;

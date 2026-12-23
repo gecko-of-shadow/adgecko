@@ -20,8 +20,9 @@ Before that: 2026-12-19, Adgecko 0.3.31. [The release](https://github.com/gecko-
 - **A trap:** a test that reads the source text finds none of these. The new models run the pages (`test/fixtures/popup-page.js`, `settings-page.js`, `fx-page.js`) and compute the sheet (`css-cascade.js`).
 - **Another trap:** the browser drops a tab's own icon and title on each new page, but not on `pushState`. The title is the marker that a stored event still belongs to the open page.
 - **Not changed:** permissions, the frozen files, the allow rules behind the popup, the storage keys.
+- **Checked:** every popup state in test Chromium 159 in both looks and in the system's colours; the toolbar of Chromium 159 and Firefox 162; the pages of the Firefox build in Firefox 162; `scripts/chrome-smoke.mjs` 7 of 7, `scripts/firefox-smoke.mjs --popups` 45 of 45. Live, not signed in: a YouTube video and a Twitch channel play, and no label shows.
 - **Not checked:** the owner's own Chrome and Firefox, a live Twitch ad break with the hidden label (UNVERIFIED). The list for that is in `TODO.md`.
-- **Next:** the owner's look at the installed build; then merge. PR 97 (the allow list) touches `src/general-background.js`, `docs/how-it-works.md`, `HANDOFF.md` and the notes in `.planning/codebase/` too: the second one to merge needs a rebase.
+- **Next:** the owner's look at the installed build; then merge. PR 97 (the allow list) clashes in three files, none of them program code: `HANDOFF.md`, `docs/how-it-works.md` and `test/fixtures/fake-firefox.js` (`getManifest`: keep both changes). The second one to merge joins them by hand.
 
 ## Twitch breaks in the first minutes and the first picture (2026-12-22), for 0.3.32, branch `feat/twitch-first-visit`
 

@@ -1180,7 +1180,7 @@ const showPopoverFn = typeof HTMLElement === "function" && HTMLElement.prototype
   : undefined;
 // The page's own rules, also its "!important" ones, stop here.
 const NOTICE_HOST = "all:initial!important;position:fixed!important;inset:auto!important;width:0!important;height:0!important;overflow:visible!important;z-index:2147483647!important;";
-const NOTICE_SHEET = `
+const NOTICE_LOOK = `
 .box { position: fixed; right: 16px; bottom: 16px; box-sizing: border-box; width: 330px; max-width: calc(100vw - 32px); padding: 66px 16px 16px; border: 1.5px solid #a254ff; border-radius: 16px; background: radial-gradient(170px 90px at 50% 14px, rgba(143, 61, 255, 0.36), transparent) #120d1c; box-shadow: 0 6px 26px rgba(0, 0, 0, 0.5), 0 0 10px rgba(143, 61, 255, 0.45), inset 0 0 10px rgba(143, 61, 255, 0.18); color: #f3effb; font: 14px/1.4 system-ui, "Segoe UI", sans-serif; text-align: center; direction: ltr; }
 svg { position: absolute; top: -44px; left: 50%; width: 128px; transform: translateX(-50%); overflow: visible; fill: #a254ff; filter: drop-shadow(0 0 1px #c99bff) drop-shadow(0 0 6px rgba(162, 84, 255, 0.85)) drop-shadow(0 0 22px rgba(143, 61, 255, 0.6)); }
 .ad { fill: #eadbff; }
@@ -1190,7 +1190,10 @@ p { margin: 4px 0 0; }
 button { min-width: min(120px, 100%); min-height: 40px; margin-top: 12px; padding: 6px 14px; border: 1px solid #b88aff; border-radius: 12px; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 button:hover { background: rgba(184, 138, 255, 0.14); }
 button:focus-visible { outline: 2px solid #e0c8ff; outline-offset: 2px; }
-@media (prefers-contrast: more) {
+`;
+// The gecko stands inside the frame here: a white head over its edge cannot be seen
+// on a white page.
+const NOTICE_CONTRAST = `
   .box { padding-top: 128px; border-color: #ffffff; background: #000000; box-shadow: none; color: #ffffff; }
   svg { top: 14px; fill: #ffffff; filter: none; }
   .ad { fill: #ffffff; }
@@ -1198,9 +1201,11 @@ button:focus-visible { outline: 2px solid #e0c8ff; outline-offset: 2px; }
   button { border-color: #ffffff; }
   button:hover { background: #333333; }
   button:focus-visible { outline-color: #ffd400; }
-}
+`;
+const NOTICE_LAST = `
 @media (forced-colors: active) {
-  svg { fill: CanvasText; filter: none; }
+  .box { padding-top: 128px; }
+  svg { top: 14px; fill: CanvasText; filter: none; }
   .ad { fill: CanvasText; }
 }
 @media (max-height: 300px) {
@@ -1212,7 +1217,11 @@ const GECKO_HEAD = "M559 230L476 237L426 245L402 251L372 269L346 288L331 300L289
 const GECKO_TONGUE = "M465 512L440 518L425 524L416 530L463 536L480 540L501 548L538 568L605 618L633 635L668 652L698 662L730 668L750 669L767 668L795 662L813 654L831 639L840 628L847 610L847 590L844 577L840 571L820 570L808 572L805 573L806 573L806 575L801 575L800 589L819 590L821 594L821 600L820 607L816 616L805 627L783 638L764 642L744 643L711 638L679 627L644 609L615 589L558 545L526 526L507 518L492 514L479 512Z";
 const GECKO_AD = "M804 485h10v10h-10zM833 495h12v12h-12zM785 504h14v14h-14zM815 515h15v15h-15zM846 516h14v14h-14zM771 531h13v13h-13zM799 529h16v16h-16zM831 529h15v15h-15zM799 545h15v15h-15zM854 544h13v13h-13zM784 558h15v15h-15zM858 580h8v8h-8z";
 
-function clipboardGuardNotice(doc, showPopover = showPopoverFn) {
+// The look that was picked in the settings, else the system's.
+const noticeSheet = (look) => NOTICE_LOOK +
+  (look === "contrast" ? NOTICE_CONTRAST : look === "purple" ? "" : "@media (prefers-contrast: more) {" + NOTICE_CONTRAST + "}") + NOTICE_LAST;
+
+function clipboardGuardNotice(doc, showPopover = showPopoverFn, lookOf = () => "") {
   let shown = 0;
   let close = () => {};
   const add = (parent, el, attrs, text) => {
@@ -1233,7 +1242,7 @@ function clipboardGuardNotice(doc, showPopover = showPopoverFn) {
       host.style.cssText = NOTICE_HOST;
       const root = host.attachShadow({ mode: "closed" });
       const sheet = new view.CSSStyleSheet();
-      sheet.replaceSync(NOTICE_SHEET);
+      sheet.replaceSync(noticeSheet(lookOf()));
       root.adoptedStyleSheets = [sheet];
 
       const box = add(root, doc.createElement("div"), { class: "box", role: "group", "aria-label": "Adgecko" });
@@ -1249,8 +1258,9 @@ function clipboardGuardNotice(doc, showPopover = showPopoverFn) {
       add(words, doc.createElement("p"), { class: "way" }, "Wanted it? Select the text and press " + (/^Mac/.test(view.navigator.platform) ? "Cmd" : "Ctrl") + "+C.");
       const button = add(box, doc.createElement("button"), { type: "button" }, "Close");
 
-      // While the page has a modal dialog open, the browser gives no click to what is
-      // outside of it, also not to a popover above it. The window still sees the click.
+      // For a modal dialog that is not found below (in a shadow tree of the page): the
+      // browser gives no click to what is outside of it, also not to a popover above
+      // it. The window still sees the click.
       const onClick = (e) => {
         const r = button.getBoundingClientRect();
         const onButton = e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom;
@@ -1259,18 +1269,31 @@ function clipboardGuardNotice(doc, showPopover = showPopoverFn) {
         e.stopImmediatePropagation();
         close();
       };
+      // The button stands after the whole page in the Tab order.
+      const onKey = (e) => { if (e.isTrusted && e.key === "Escape") close(); };
       close = () => {
         view.removeEventListener("click", onClick, true);
+        view.removeEventListener("keydown", onKey, true);
         host.remove();
       };
-      button.addEventListener("click", close); // the keyboard
+      button.addEventListener("click", close); // Enter or Space on it
       view.addEventListener("click", onClick, true);
+      view.addEventListener("keydown", onKey, true);
 
-      if (typeof showPopover === "function") host.setAttribute("popover", "manual");
-      (doc.body || doc.documentElement).appendChild(host);
-      if (typeof showPopover === "function") {
+      const popover = typeof showPopover === "function";
+      if (popover) host.setAttribute("popover", "manual");
+      const showIn = (parent) => {
+        parent.appendChild(host);
+        if (!popover) return;
         try { apply(showPopover, host, []); } catch { /* stays a plain fixed box */ }
-      }
+      };
+      // While the page has a modal dialog open, nothing outside of it takes the keyboard
+      // or is read out, so the notice stands inside of it until it closes.
+      const home = doc.body || doc.documentElement;
+      const dialogs = doc.querySelectorAll("dialog:modal");
+      const dialog = dialogs[dialogs.length - 1];
+      if (dialog) dialog.addEventListener("close", () => { if (host.isConnected) showIn(home); }, { once: true });
+      showIn(dialog || home);
     } catch {
       // the block itself still happened
     }
@@ -1301,6 +1324,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && typeof n
       const d = dataOf(m);
       return d && typeof d === "object" ? d.f : null;
     };
+    let look = ""; // for the notice: "contrast" or "purple" when that was picked in the settings
     const take = (event) => {
       const ps = portsOf(event);
       const p = ps && ps[0];
@@ -1310,6 +1334,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && typeof n
       p.addEventListener("message", (m) => {
         const f = flagsOf(m);
         if (f && typeof f === "object" && typeof f.guardClipboard === "boolean") on = f.guardClipboard;
+        if (f) look = dataOf(m).look;
       });
       p.start();
     };
@@ -1325,7 +1350,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && typeof n
         // no dot
       }
     };
-    const notice = clipboardGuardNotice(document);
+    const notice = clipboardGuardNotice(document, showPopoverFn, () => look);
     const api = {};
     installClipboardGuard(api);
     api.install({ window, document, navigator, location, notify: (hit) => { notice(hit); signal(); }, flagOn: () => on });

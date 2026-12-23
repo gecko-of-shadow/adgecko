@@ -8,7 +8,7 @@ To open Adgecko, click the gecko in Chrome’s toolbar or choose **Extensions �
 
 ## Fix this site first
 
-On most sites, this keeps the ad and malware lists active and stops hiding ad boxes. **It also turns off Adgecko’s checks for unwanted pop-ups and commands copied to your clipboard.** Only try this on a site you trust.
+On most sites, this keeps the ad and bad-site lists active and stops hiding ad boxes. **It also turns off Adgecko’s checks for unwanted pop-ups and commands copied to your clipboard.** Only try this on a site you trust.
 
 1. Open Adgecko on the broken page. Under **Something broke?**, click **Fix this site**.
 2. Save any unfinished work, click **Reload page** and try the broken button or form again.
@@ -27,7 +27,7 @@ If Adgecko reports a blocked pop-up, click **Allow pop-ups here** and try the li
 
 After **No**, click **Test without ad blocking** if offered. This temporarily [allows the site](#what-allowing-changes). Click **Reload page**, try again and reopen Adgecko.
 
-- **Yes** keeps the site allowed.
+- **Yes** keeps the site allowed: ads stay unblocked there.
 - **No** restores blocking. Click **Reload page**.
 - If you don’t answer, blocking resumes at the first check after 24 hours. Adgecko checks when Chrome starts, when you open Adgecko and every three hours.
 
@@ -71,7 +71,7 @@ To review saved fixes and allowed sites, click the **Settings** gear and look un
 If Chrome says **“This page has been blocked by an extension”**, Adgecko can’t read the site address. The usual **Allow this site** button won’t work.
 
 > [!WARNING]
-> **Never block** bypasses Adgecko’s malware and ad lists for the domain and all its subdomains, even when other sites load content from them. If you’re unsure about the address, keep the block.
+> **Never block** bypasses Adgecko’s bad-site and ad lists for the domain and all its subdomains, even when other sites load content from them. If you’re unsure about the address, keep the block.
 
 1. Click the gecko, then **Website blocked by mistake? Allow it**.
 2. Enter the exact domain you trust, such as `shop.example.com`, or paste the address. Adgecko keeps only the domain. Click **Never block**.
@@ -86,7 +86,7 @@ Adgecko shows only the buttons that can do something on the open page. The line 
 - **Checking this page…** — Wait for the site name.
 - **No website found** — Chrome’s own pages, including new tabs, can’t be allowed. If a website was open before you installed or reloaded Adgecko, reload it.
 - **Adgecko is off** — Click **Turn on**.
-- **Ad lists off – turned off in settings** — Click **Turn the ad lists on**.
+- **Ad blocking is off** — Click **Turn ad blocking on**.
 - **Only known bad sites are blocked here** or **Nothing is blocked here** — There are no ad filters to change here.
 
 ## For developers

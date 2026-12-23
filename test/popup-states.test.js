@@ -2,6 +2,7 @@
 // (docs/design/DESIGN-RULES.md, update of that day): the gecko is lit only while
 // ads are blocked on the open page, one button at most is filled, no state is a
 // dead end, and a blocked command never leads to the button that lowers the guard.
+import popupHtml from "../src/popup.html" with { type: "text" };
 import { openPopup } from "./fixtures/popup-page.js";
 
 function assert(c, l) { if (!c) throw new Error(l); }
@@ -16,7 +17,7 @@ const top = (p) => [p.el["brand-icon"].dataset.lit, p.el["status-mark"].dataset.
 // The filled buttons that show. A quiet or allowed main button is outlined.
 function filled(p) {
   const out = [];
-  if (!p.el["fix-ask"].hidden) out.push("fix-reload");
+  if (!p.el["fix-ask"].hidden && p.el["fix-reload"].dataset.quiet !== "true") out.push("fix-reload");
   for (const id of ["turn-on", "reload-page"]) if (!p.el[id].hidden && p.el[id].dataset.quiet !== "true") out.push(id);
   if (!p.el["fix-lists"].hidden) out.push("fix-lists");
   const b = p.button;
@@ -34,7 +35,8 @@ Deno.test("popup states: the gecko is lit only while ads are blocked on the open
     ["Kick, allowed", { pageHref: "https://kick.com/x", scripted: false, streamTop: true, stored: allowed("kick.com") }, ["off", "stop", "Allowed – not blocking here"]],
     ["YouTube Studio", { pageHref: "https://studio.youtube.com/", scripted: false, streamTop: true, limited: { threat: true } }, ["off", "none", "Only known bad sites are blocked here"]],
     ["Adgecko off", { pageHref: PAGE, stored: { settings: on({}, false) } }, ["off", "stop", "Adgecko is off"]],
-    ["the ad lists off", { pageHref: PAGE, stored: { settings: on({ network: false }) } }, ["off", "stop", "Ad lists off – turned off in settings"]],
+    ["the ad lists off", { pageHref: PAGE, stored: { settings: on({ network: false }) } }, ["off", "stop", "Ad blocking is off"]],
+    ["Adgecko off, on YouTube", { ...YOUTUBE, stored: { settings: on({}, false) } }, ["off", "stop", "Off – built-in YouTube ad blocking still runs"]],
     ["the ad lists off, on YouTube", { ...YOUTUBE, stored: { settings: on({ network: false }) } }, ["on", "ok", "Protected"]],
     ["no website", { pageHref: "chrome://extensions/", scripted: false }, ["off", "none", "Adgecko works on websites only"]],
   ];
@@ -68,9 +70,36 @@ Deno.test("popup states: at most one button is filled, and which one", async () 
   same([filled(p), p.button.hidden], [[], false], "an allowed site: Block again is outlined and the only button");
 });
 
+Deno.test("popup states: a reload that was asked for is done, so the button steps back", async () => {
+  let p = await openPopup({ pageHref: PAGE });
+  await p.el["fix-site"].fire("click");
+  await p.el["fix-reload"].fire("click");
+  same([filled(p), p.el["fix-ask"].hidden, p.el["fix-reload"].hidden], [[], false, false], "the question stays, and Yes and No are next");
+  await p.el["fix-no"].fire("click");
+  await p.el["fix-lists"].fire("click");
+  same(filled(p), ["fix-reload"], "the second test needs a reload of its own");
+
+  p = await openPopup({ pageHref: PAGE });
+  await p.button.fire("click");
+  same([p.el["reload-page"].hidden, p.el.said.textContent], [false, "Reload the page to see the change."], "just allowed; a screen reader hears what is next");
+  await p.el["reload-page"].fire("click");
+  same([p.el["reload-page"].hidden, p.el.said.textContent, p.button.textContent], [true, "", "Block again"], "reloaded");
+});
+
+Deno.test("popup states: the question about ad blocking says what Yes does", async () => {
+  const p = await openPopup({ pageHref: PAGE });
+  await p.el["fix-site"].fire("click");
+  same(p.el["fix-ask-note"].textContent, "Reload the page and look.", "the first question");
+  await p.el["fix-no"].fire("click");
+  await p.el["fix-lists"].fire("click");
+  same(p.el["fix-ask-note"].textContent, "Reload the page and look. Yes keeps ad blocking off here.", "the second one");
+});
+
 Deno.test("popup states: a blocked command shows first, and no filled button lowers the guard that blocked it", async () => {
   const p = await openPopup({ pageHref: PAGE, signal: { kind: "clipboard", at: 1 } });
   assert(!p.el["copy-card"].hidden, "the card says what happened");
+  // Someone who wanted the text gets the safe way, in the words of the notice on the page.
+  assert(/Wanted it\? Select the text and press <span id="copy-keys">Ctrl\+C<\/span>\./.test(popupHtml), "and how to copy it on purpose");
   same(filled(p), [], "no filled button");
   assert(/^Turns off the guard/.test(p.el["fix-hint"].textContent), "Fix says what it would do: " + p.el["fix-hint"].textContent);
   const calm = await openPopup({ pageHref: PAGE });
@@ -90,7 +119,7 @@ Deno.test("popup states: Adgecko off can be turned on here, the ad lists too; th
   assert(!p.el["reload-page"].hidden, "the open page needs a reload");
 
   p = await openPopup({ pageHref: PAGE, stored: { settings: on({ network: false, cosmetic: false }) } });
-  same([p.el["turn-on"].hidden, p.el["turn-on"].textContent], [false, "Turn the ad lists on"], "the lists");
+  same([p.el["turn-on"].hidden, p.el["turn-on"].textContent], [false, "Turn ad blocking on"], "ad blocking");
   await p.el["turn-on"].fire("click");
   same(p.storage.settings, on({ network: true, cosmetic: false }), "only the lists switch changed");
 
@@ -117,6 +146,14 @@ Deno.test("popup states: one card at a time, what was blocked before the welcome
   assert(off.el.welcome.hidden, "not while Adgecko is off");
 });
 
+Deno.test("popup states: You're protected is said on a website, and waits for one", async () => {
+  const none = await openPopup({ pageHref: "chrome://extensions/", scripted: false });
+  same([none.el.welcome.hidden, none.storage.popupWelcomed], [true, undefined], "not above No website found, and not used up by it");
+  const first = await openPopup({ pageHref: PAGE });
+  same([first.el.welcome.hidden, first.storage.popupWelcomed], [false, true], "the first website");
+  assert((await openPopup({ pageHref: PAGE, stored: { popupWelcomed: true } })).el.welcome.hidden, "never again");
+});
+
 Deno.test("popup states: Show more says how old the lists are in plain words", async () => {
   const lists = async (stored) => (await openPopup({ pageHref: PAGE, stored: Object.assign({ popupWelcomed: true }, stored) })).el["lists-status"].textContent;
   const ago = (min) => Date.now() - min * 60000;
@@ -124,6 +161,6 @@ Deno.test("popup states: Show more says how old the lists are in plain words", a
   same(await lists({ generalListStatus: "Lists updated (154291 domains).", generalListUpdatedAt: ago(130) }), "Updated 2 hours ago", "refreshed");
   same(await lists({ generalListStatus: "Lists updated (154291 domains).", generalListUpdatedAt: ago(3) }), "Updated 3 minutes ago", "just now");
   same(await lists({ generalListStatus: "Lists updated (154291 domains).", generalListUpdatedAt: ago(60 * 24 * 3) }), "Updated 3 days ago", "a while ago");
-  const failed = await lists({ generalListStatus: "Using packed lists (refresh failed; will retry later). Problems: easylist.to: network error (Failed to fetch)." });
+  const failed = await lists({ generalListStatus: "Using the built-in lists (refresh failed; will retry later). Problems: easylist.to: network error (Failed to fetch)." });
   same(failed, "Built in, will try to update again", "no raw errors in the popup");
 });

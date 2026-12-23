@@ -75,7 +75,7 @@ Deno.test("one default list-status text on the settings page and in the shared s
     /generalListStatus: "([^"]+)"/.exec(settingsSource),
     /stored\.generalListStatus \|\| "([^"]+)"/.exec(pageSource),
   ].map((m) => m && m[1]);
-  assertEquals(texts, ["Packed lists (checked every 3 hours).", "Packed lists (checked every 3 hours)."], "default list status");
+  assertEquals(texts, ["Built-in lists, checked every 3 hours.", "Built-in lists, checked every 3 hours."], "default list status");
   assert(!/generalListStatus/.test(popupSource), "the popup reads no status text of its own");
   const update = Deno.readTextFileSync(new URL("../src/general/update.js", import.meta.url));
   assert(/ALARM_PERIOD_MINUTES = 180\b/.test(update), "the refresh alarm runs every 3 hours");

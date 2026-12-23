@@ -41,9 +41,9 @@
   // so only chrome://extensions gives a page with no Adgecko at all.
   const SCOPE_NAMES = [
     ["network", "ad blocking"],
-    ["threatTier", "known bad sites"],
-    ["cosmetic", "hidden ad boxes"],
-    ["guardClipboard", "copied commands"],
+    ["threatTier", "the bad-site check"],
+    ["cosmetic", "hiding of empty ad boxes"],
+    ["guardClipboard", "the copy guard"],
     ["guardPopups", "the pop-up guard"],
   ];
   // A frame under the tested host (login.example.com under example.com)
@@ -51,7 +51,7 @@
   // cover subdomains. Only frames from addresses outside the host keep their
   // own filters, so the line names the host.
   const SCOPE_FRAMES = "Embedded pages from outside {host} keep their own filters.";
-  const SCOPE_FIX_STREAM = "Off: Adgecko's hiding helpers. On: the built-in ad blocking.";
+  const SCOPE_FIX_STREAM = "Off: hiding of ads around the video. On: the built-in ad blocking.";
   // What stands in the card after a "No": [title, text].
   const AFTER_FIX = ["Still broken?", "All filters are back on. You can allow this site instead."];
   const AFTER_FIX_NEXT = ["Still broken?", "All filters are back on. Next, test the page without ad blocking."];
@@ -68,6 +68,8 @@
   // Never "not Adgecko": the page guards stay installed whatever the switches
   // say, and embedded pages from other addresses kept their own filters.
   const AFTER_LISTS = ["Ad blocking is probably not the cause", "The page stayed broken without it. All filters are back on. Embedded pages from outside {host} kept their own filters. To rule out Adgecko fully, turn it off in {addons} and reload the page."];
+  const ASK = "Reload the page and look.";
+  const ASK_LISTS = ASK + " Yes keeps ad blocking off here.";
   const HINT_FIX = "Keeps ad blocking on";
   // Fix turns off the clipboard guard too (FIXABLE below).
   const HINT_FIX_COPIED = "Turns off the guard that blocked this";
@@ -119,6 +121,9 @@
   const reloadPage = el("reload-page");
   const openAllowDomain = el("open-allow-domain");
   const fixScope = el("fix-scope");
+  const fixAskNote = el("fix-ask-note");
+  const said = el("said"); // for a screen reader only
+  const copyKeys = el("copy-keys");
   const fixLists = el("fix-lists");
   const popupCard = el("popup-card");
   const popupTitle = el("popup-title");
@@ -137,6 +142,8 @@
   // popup: then the Reload page button shows. Nothing reloads by itself (a
   // reload can lose what was typed into a form).
   let offerReload = false;
+  // "Did that fix it?" asks for a reload first; true once that button was used.
+  let reloadDone = false;
   // Set only by a "No" to the first test in this popup: then "Test with the
   // ad lists off" shows (render() checks that it still applies).
   let offerLists = false;
@@ -420,13 +427,13 @@
   // The status line: [mark, words]. The mark is a tick, a power sign or none;
   // the words alone say it too.
   function statusLine(origin, host, limited, allowed, fewer) {
-    if (!extensionOn()) return ["stop", "Adgecko is off"];
+    if (!extensionOn()) return ["stop", builtInBlocker(host) ? "Off – built-in " + builtInBlocker(host) + " ad blocking still runs" : "Adgecko is off"];
     if (!origin) return ["none", pageChecked ? "Adgecko works on websites only" : ""];
     if (limited) return ["none", threatHere() ? "Only known bad sites are blocked here" : "Nothing is blocked here"];
     if (allowed) return builtInBlocker(host) ? ["none", "Allowed – built-in " + builtInBlocker(host) + " ad blocking still runs"] : ["stop", "Allowed – not blocking here"];
     // The "ads and trackers" switch is off. The lists never act on stream
     // sites, so the line is for ordinary sites.
-    if (!listsOn() && !streamHere(host)) return ["stop", "Ad lists off – turned off in settings"];
+    if (!listsOn() && !streamHere(host)) return ["stop", "Ad blocking is off"];
     return ["ok", fewer ? "Protected – fewer filters here" : "Protected"];
   }
 
@@ -453,7 +460,7 @@
     const listsOff = works && !listsOn() && !streamHere(host);
     if (turnOn) {
       turnOn.hidden = !(!on || listsOff);
-      turnOn.textContent = on ? "Turn the ad lists on" : "Turn on";
+      turnOn.textContent = on ? "Turn ad blocking on" : "Turn on";
       turnOn.disabled = busy;
     }
 
@@ -495,6 +502,8 @@
     }
     fixAsk.hidden = !pending;
     if (fixScope) fixScope.textContent = pending ? scopeLine(host) : "";
+    if (fixAskNote) fixAskNote.textContent = pending && pending.lists ? ASK_LISTS : ASK;
+    if (fixReload) fixReload.dataset.quiet = reloadDone ? "true" : "false";
     const next = !!after && offerLists && !pending && listsTestable(origin, host);
     if (fixLists) {
       fixLists.hidden = !next;
@@ -510,6 +519,7 @@
       reloadPage.hidden = !reload;
       reloadPage.dataset.quiet = next ? "true" : "false";
     }
+    if (said) said.textContent = reload ? "Reload the page to see the change." : "";
     allowSite.disabled = !works;
     // Not next to the second question: its "No" brings the blocking back.
     allowSite.hidden = (pageChecked || !on) && (!works || !!(pending && pending.lists));
@@ -673,13 +683,18 @@
       } finally {
         busy = false;
         render();
-        try {
-          if (target && !target.hidden && !target.disabled) target.focus();
-        } catch {
-          // fake DOM
-        }
+        focusOn(target);
       }
     };
+  }
+
+  // A button that goes away takes the keyboard focus with it: hand it on.
+  function focusOn(target) {
+    try {
+      if (target && !target.hidden && !target.disabled) target.focus();
+    } catch {
+      // fake DOM
+    }
   }
 
   // Allow writes this page's own host (other addresses of the same site count
@@ -738,11 +753,12 @@
     o[host] = entry;
     fixes[host] = { at: Date.now(), prev };
     after = null;
+    reloadDone = false;
     await save(...fixWrite(fixes, { [KEYS.overrides]: o }));
     await refreshInfo();
     render();
     applyRules();
-    return fixYes;
+    return fixReload;
   }));
 
   function pageHost() {
@@ -801,11 +817,12 @@
       const fixes = fixMap();
       fixes[host] = { at: Date.now(), prev: {}, lists: true };
       after = null;
+      reloadDone = false;
       if (await save(...fixWrite(fixes, { [KEYS.overrides]: o }))) offerLists = false;
       await refreshInfo();
       render();
       applyRules();
-      return fixYes;
+      return fixReload;
     }));
   }
 
@@ -870,8 +887,22 @@
     }));
   }
 
-  if (fixReload) fixReload.addEventListener("click", reloadTab);
-  if (reloadPage) reloadPage.addEventListener("click", reloadTab);
+  // Reloaded: the button steps back, and what comes after it is next.
+  if (fixReload) {
+    fixReload.addEventListener("click", () => {
+      reloadTab();
+      reloadDone = true;
+      render();
+    });
+  }
+  if (reloadPage) {
+    reloadPage.addEventListener("click", () => {
+      reloadTab();
+      offerReload = false;
+      render();
+      focusOn(allowSite);
+    });
+  }
 
   // Opens the settings page at the Never block box. tabs.create needs no
   // "tabs" permission; openOptionsPage is the fallback (no jump to the box).
@@ -907,6 +938,7 @@
   if (welcomeClose) {
     welcomeClose.addEventListener("click", () => {
       welcome.hidden = true;
+      focusOn(fixCard.hidden || fixSite.hidden ? allowSite : fixSite);
     });
   }
 
@@ -914,20 +946,26 @@
     // A busy page answers late, so show the stored state before asking it.
     await load();
     applyTheme();
-    // One small "You're protected" card on the very first open, never again.
-    if (welcome && all[KEYS.welcomed] !== true && extensionOn()) {
-      welcome.hidden = false;
-      await save({ [KEYS.welcomed]: true });
-      saveError = ""; // nothing the visitor did or can retry
-    }
+    if (copyKeys && typeof navigator !== "undefined" && /^Mac/.test(navigator.platform)) copyKeys.textContent = "Cmd+C";
+    // One small "You're protected" card on the first website, never again.
+    let first = !!welcome && all[KEYS.welcomed] !== true && extensionOn();
+    if (first) welcome.hidden = false;
     render();
     await queryActiveTab();
     pageChecked = true;
+    if (first && !currentOrigin()) {
+      first = false; // it waits for a website
+      welcome.hidden = true;
+    }
     // Both answers before the page is drawn, so no card pushes a button away
     // from under the mouse.
     await Promise.all([refreshInfo(), readSignal()]);
     settled = true;
     render();
     applyRules();
+    if (first) {
+      await save({ [KEYS.welcomed]: true });
+      saveError = ""; // nothing the visitor did or can retry
+    }
   })();
 })();

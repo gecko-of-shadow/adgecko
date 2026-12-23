@@ -2,8 +2,9 @@
 
 Round 1 of the interface study, 2026-12-23, measured on version 0.3.32.
 **The owner picked the mix of 1 and 2 on 2026-12-23** (see "Recommendation") and
-confirmed the style profile. This folder stays as the record of that choice; the
-built version can differ in details.
+confirmed the style profile. It was built the same day: `../README.md`, step 11,
+says where the built version differs, and `../screenshots/2026-12-23/` shows it.
+This folder stays as the record of the choice.
 
 **Look and click:** open `index.html` in a browser. It needs no server and loads
 nothing from the internet. The mockups play the states; they block nothing.

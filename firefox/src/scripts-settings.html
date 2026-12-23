@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Adgecko scripts: all sites</title>
+  <title>Adgecko script control for all sites</title>
   <link rel="stylesheet" href="../src/popup.css">
   <link rel="stylesheet" href="scripts.css">
 </head>
@@ -14,14 +14,14 @@
   <main>
     <header class="top">
       <svg class="code" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 9 4 16l7 7M21 9l7 7-7 7M18.5 5l-5 22"/></svg>
-      <h1>Scripts on all sites</h1>
+      <h1>Script control for all sites</h1>
     </header>
 
     <section class="card" aria-labelledby="default-title">
       <h2 id="default-title" class="card-title">For every site</h2>
       <fieldset id="modes" class="modes">
         <legend class="sr">For every site</legend>
-        <label><input type="radio" name="mode" value="off"> <span>Off <span class="note">All scripts run.</span></span></label>
+        <label><input type="radio" name="mode" value="off"> <span>Off <span class="note">All scripts run, except ads and known bad sites.</span></span></label>
         <label><input type="radio" name="mode" value="balanced"> <span>Balanced <span class="note">A site's own scripts run. Others need your OK.</span></span></label>
         <label><input type="radio" name="mode" value="strict"> <span>Strict <span class="note">No script runs until you allow it.</span></span></label>
       </fieldset>
@@ -45,6 +45,7 @@
       <ul id="everywhere" class="rows"></ul>
       <p id="everywhere-empty" class="note">Nothing allowed or blocked on every site.</p>
       <button id="forget-tabs" type="button" class="secondary small">Undo all "This tab" choices</button>
+      <p id="tabs-said" class="note" role="status"></p>
     </section>
 
     <details class="card">

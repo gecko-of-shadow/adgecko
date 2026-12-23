@@ -54,6 +54,7 @@
       <section id="copy-card" class="card" aria-labelledby="copy-title" hidden>
         <p id="copy-title" class="card-title">Copied command blocked</p>
         <p class="note">This page tried to put a command in your clipboard. Don't paste anything it tells you to run.</p>
+        <p class="note">Wanted it? Select the text and press <span id="copy-keys">Ctrl+C</span>.</p>
       </section>
     </div>
 
@@ -67,7 +68,7 @@
       </div>
       <div id="fix-ask" role="group" aria-labelledby="fix-question" hidden>
         <p id="fix-question" class="card-title">Did that fix it?</p>
-        <p class="note">Reload the page and look.</p>
+        <p id="fix-ask-note" class="note">Reload the page and look.</p>
         <button id="fix-reload" type="button" class="primary">Reload page</button>
         <div class="pair">
           <button id="fix-yes" type="button" class="secondary">Yes</button>
@@ -90,6 +91,7 @@
     <button id="reload-page" type="button" class="primary big" hidden>Reload page</button>
     <button id="allow-site" type="button" class="primary big">Allow this site</button>
     <p id="page-status" class="note" aria-live="polite"></p>
+    <p id="said" class="sr" role="status"></p>
     <button id="open-allow-domain" type="button" class="link" hidden>Website blocked by mistake? Allow it</button>
 
     <details id="more" name="fold">
@@ -99,7 +101,7 @@
         <div><dt>Bad-site list</dt><dd id="feed-status"></dd></div>
         <div><dt>Version</dt><dd id="version-line"></dd></div>
       </dl>
-      <p class="note credit">Filter lists by the EasyList authors.</p>
+      <p class="note credit">Filter lists by the EasyList authors and others.</p>
     </details>
   </main>
   <script src="popup.js"></script>

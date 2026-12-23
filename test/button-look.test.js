@@ -45,6 +45,14 @@ Deno.test("popup: the label of every button can be read, also under the mouse", 
   }
 });
 
+// The space above a card's own button pushed the one beside the words down (seen 2026-12-23).
+Deno.test("popup: a button beside words stands in the middle of its card", () => {
+  const body = element("body", { parent: element("html") });
+  const card = element("section", { cls: "card", parent: body }), side = element("section", { cls: "card side", parent: body });
+  assert(css.value(element("button", { cls: "secondary", parent: card }), "margin-top") === "10px", "under the words: with a gap");
+  assert(css.value(element("button", { id: "welcome-close", cls: "secondary small", parent: side }), "margin-top") === "0", "beside them: none");
+});
+
 Deno.test("settings page: every button and switch is as big as a finger needs, and can be read, also under the mouse", () => {
   const buttons = [...settingsHtml.matchAll(/<button id="([\w-]+)"[^>]*class="([^"]+)"/g)].map((m) => ({ id: m[1], cls: m[2] }));
   assert(buttons.length === 6, "buttons found: " + buttons.length);

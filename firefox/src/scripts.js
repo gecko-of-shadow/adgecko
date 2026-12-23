@@ -529,6 +529,14 @@ function installGeckoFxScripts(root, api, platform) {
         // which shows each entry): that one entry only.
         const h = cleanHost(o.host);
         if (!h) throw new Error("no host");
+        if (o.scope === "tab") {
+          const mine = temp.get(o.tabId);
+          if (!mine || !topSite) throw new Error("tab rule needs a tab and a site");
+          mine.delete(topSite + " " + target);
+          if (!mine.size) temp.delete(o.tabId);
+          await saveTemp();
+          return config;
+        }
         const hit = o.exact === true ? (e) => e === h : (e) => e === h || h.endsWith("." + e) || e.endsWith("." + h);
         const keep = (list) => (Array.isArray(list) ? list.filter((e) => !hit(e)) : []);
         if (topSite && config.sites[topSite]) {

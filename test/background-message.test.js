@@ -131,7 +131,7 @@ Deno.test("the list status text names each failed host and reason once", () => {
     easyprivacy: [down("easylist.to"), down("ublockorigin.github.io")].join("; "),
     adguard_base: "filters.adtidy.org: HTTP 403",
   } }, { ok: false });
-  assert(text === "Using packed lists (refresh failed; will retry later). Problems: " + down("easylist.to") + "; " + down("ublockorigin.github.io") + "; filters.adtidy.org: HTTP 403.", "got: " + text);
+  assert(text === "Using the built-in lists (refresh failed; will retry later). Problems: " + down("easylist.to") + "; " + down("ublockorigin.github.io") + "; filters.adtidy.org: HTTP 403.", "got: " + text);
 });
 
 const popupSender = { id: EXT, url: "chrome-extension://" + EXT + "/src/popup.html" };

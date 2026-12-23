@@ -55,6 +55,19 @@ Deno.test("firefox script choices: the panel's list follows a choice at once, an
   assert(/1 blocked/.test(w.pageButton.title[1] || ""), "the button: " + w.pageButton.title[1]);
 });
 
+Deno.test("firefox script choices: Undo of an allow for this tab leaves the other tabs and the other sites of the tab", async () => {
+  const w = await load({ v: 1, mode: "balanced" });
+  await w.request({ url: PAGE, type: "main_frame" });
+  const W = "https://cdn.widgets.example/w.js", O = "https://cdn.other-widgets.example/o.js";
+  for (const [host, tabId] of [["widgets.example", 1], ["other-widgets.example", 1], ["widgets.example", 2]]) await change(w, { op: "allow", scope: "tab", site: "news.example", host, tabId });
+  assert(!blocked(await w.request(script(W))) && !blocked(await w.request(script(W, { tabId: 2 }))), "allowed in both tabs");
+  const res = await change(w, { op: "forget", scope: "tab", tabId: 1, site: "news.example", host: "widgets.example" });
+  assert(res.ok, JSON.stringify(res));
+  assert(blocked(await w.request(script(W))), "blocked again in this tab");
+  assert(!blocked(await w.request(script(O))) && !blocked(await w.request(script(W, { tabId: 2 }))), "the others stay");
+  assert(JSON.stringify(w.session.fxScriptsTemp || w.session).includes("other-widgets.example"), "kept for a restart of the background page: " + JSON.stringify(w.session));
+});
+
 Deno.test("firefox script choices: Undo in the panel (it names the site) still takes away an imported host of that site", async () => {
   const w = await load({ v: 1, mode: "balanced", allowEverywhere: ["ajax.widgets.example", "other.example"], blockEverywhere: ["bad.widgets.example"] });
   const res = await change(w, { op: "forget", site: "news.example", host: "widgets.example", scope: "everywhere" });

@@ -38,6 +38,7 @@
     .row + .row { border-top: 1px solid var(--line); }
     label.row { cursor: pointer; }
     .row button, .buttons button, .sites button, .add-row button { width: auto; }
+    button[aria-disabled="true"] { opacity: 0.5; cursor: default; }
     .row input[type="radio"] { flex: none; width: 20px; height: 20px; margin: 0 12px; accent-color: var(--outline); }
     .buttons, .add-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 
@@ -109,17 +110,17 @@
         <form id="allow-form">
           <label for="allow-domain">Browser shows a blocked page for a site you trust? Add it here.</label>
           <div class="add-row">
-            <input id="allow-domain" type="text" placeholder="example.com or paste the address" autocomplete="off" spellcheck="false">
+            <input id="allow-domain" type="text" placeholder="example.com or paste the address" autocomplete="off" spellcheck="false" aria-describedby="allow-note">
             <button id="allow-add" type="submit" class="secondary">Never block</button>
           </div>
-          <p class="note">Adgecko then blocks nothing there, not even known bad sites.</p>
+          <p id="allow-note" class="note">The site then always opens, even when a list calls it bad. Most ads on it stay blocked.</p>
           <p id="allow-said" role="status"></p>
         </form>
       </section>
 
       <div class="stack">
         <fieldset class="block">
-          <legend>Look</legend>
+          <legend><h2>Look</h2></legend>
           <label class="row"><span>Automatic <span class="note">(follows your system)</span></span> <input id="look-auto" type="radio" name="look" value="auto" checked></label>
           <label class="row"><span>Purple</span> <input id="look-purple" type="radio" name="look" value="purple"></label>
           <label class="row"><span>High contrast</span> <input id="look-contrast" type="radio" name="look" value="contrast"></label>
@@ -131,13 +132,13 @@
       </div>
 
       <fieldset class="block">
-        <legend>On all websites</legend>
+        <legend><h2>Block on all websites</h2></legend>
         <div id="features-web"></div>
       </fieldset>
 
       <fieldset class="block">
-        <legend>On video sites</legend>
-        <p class="note">Ad blocking inside Twitch streams and YouTube videos is always on.</p>
+        <legend><h2>On video sites</h2></legend>
+        <p class="note">Blocking of ads in Twitch streams, YouTube videos and the YouTube feed is always on.</p>
         <div id="features-video"></div>
       </fieldset>
     </div>

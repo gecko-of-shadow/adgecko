@@ -85,8 +85,10 @@
   // src/settings/features.js. Features that cannot be switched have none.
   const PLACES = {
     "features-web": ["network", "threatTier", "cosmetic", "guardPopups", "guardClipboard", "adblockWalls"],
-    "features-video": ["twitchDisplay", "youtubeCosmetic", "youtubeWatchdog", "kick"],
-    "features-more": ["fakeReplies", "threatFeed"],
+    "features-video": ["twitchDisplay", "kick", "youtubeWatchdog"],
+    // What hides the ads in the YouTube feed always runs (src/youtube-ads.css), so
+    // that switch only helps to find a problem.
+    "features-more": ["youtubeCosmetic", "fakeReplies", "threatFeed"],
   };
   const switches = new Map(); // feature id -> its checkbox, built once
 
@@ -319,13 +321,14 @@
   let checking = false;
   let listProblem = "";
   function renderLists() {
-    const text = stored.generalListStatus || "Packed lists (checked every 3 hours).";
+    const text = stored.generalListStatus || "Built-in lists, checked every 3 hours.";
     const at = stored.generalListUpdatedAt ? " Last update: " + new Date(stored.generalListUpdatedAt).toLocaleString() + "." : "";
     show("lists-status", checking ? "Checking…" : listProblem || F.listLines(stored, Date.now()).lists);
     const feed = stored.feedState || {};
     show("lists-detail", text + at + (feedIsSetUp() && feed.text ? " " + feed.text : ""));
-    $("update-lists").disabled = checking;
-    $("revert-lists").disabled = checking;
+    // Not `disabled`: that drops the keyboard focus from the button.
+    for (const id of ["update-lists", "revert-lists"]) $(id).setAttribute("aria-disabled", String(checking));
+    $("revert-lists").hidden = !/^Lists updated/.test(text);
   }
 
   // ---- YouTube start times ----
@@ -362,6 +365,7 @@
     });
   }
   $("update-lists").addEventListener("click", async () => {
+    if (checking) return;
     checking = true;
     listProblem = "";
     renderLists();
@@ -371,10 +375,12 @@
     await load();
   });
   $("revert-lists").addEventListener("click", async () => {
+    if (checking) return;
     const r = await send("revertLists");
     listProblem = "";
     show("revert-status", r && r.ok ? "Back to the built-in lists." : "Could not go back. Try again.");
     await load();
+    if ($("revert-lists").hidden) $("update-lists").focus();
   });
   $("yt-start-on").addEventListener("change", () => {
     const on = $("yt-start-on").checked;

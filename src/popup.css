@@ -277,7 +277,8 @@ button.primary[data-allowed="true"] {
    button under the mouse is stronger than the one above. */
 button.primary[data-allowed="true"]:hover:not(:disabled) { background: var(--tint); }
 .side button.secondary { width: auto; }
-.card > button, .card [role="group"] > button { margin-top: 10px; }
+.card:not(.side) > button, .card [role="group"] > button { margin-top: 10px; }
+.side > button { margin-top: 0; }
 button.big {
   min-height: 44px;
   font-size: 15px;

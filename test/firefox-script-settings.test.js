@@ -30,7 +30,7 @@ Deno.test("script settings: the default for every site says in one line what eac
   assert(p.radio("balanced").checked && !p.radio("off").checked, "the default");
   const text = p.page.replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   // The same words as in the panel (firefox/src/scripts-panel.js).
-  for (const words of ["All scripts run.", "A site's own scripts run. Others need your OK.", "No script runs until you allow it."]) assert(text.includes(words), "missing: " + words);
+  for (const words of ["All scripts run, except ads and known bad sites.", "A site's own scripts run. Others need your OK.", "No script runs until you allow it."]) assert(text.includes(words), "missing: " + words);
   assert(/<summary[^>]*>What runs without asking<\/summary>/.test(p.page), "the exceptions are folded");
   await p.pick("strict");
   assert(json(p.sent.at(-1).change) === json({ op: "default-mode", mode: "strict" }) && p.el.status.textContent === "", "saved without a word");
@@ -58,6 +58,15 @@ Deno.test("script settings: what is allowed or blocked on every site", async () 
   assert(json(p.sent.at(-1).change) === json({ op: "forget", host: "bad.example", scope: "everywhere", exact: true }), "that one entry only");
   const none = await open({}, { mode: "off", sites: {}, allowEverywhere: [], blockEverywhere: [] });
   assert(none.shown("sites-empty") && none.shown("everywhere-empty"), "empty lists say so");
+});
+
+Deno.test("script settings: the button for all tab choices says that it did something", async () => {
+  const p = await open();
+  await p.press(p.el["forget-tabs"]);
+  assert(json(p.sent.at(-1).change) === json({ op: "forget-tab-rules" }) && p.el["tabs-said"].textContent === "Done. A tab follows once it is loaded again.", p.el["tabs-said"].textContent);
+  const bad = await open({ "forget-tab-rules": { ok: false, error: "no storage" } });
+  await bad.press(bad.el["forget-tabs"]);
+  assert(!bad.el["tabs-said"].textContent && /Not saved/.test(bad.el.status.textContent), "nothing is claimed when it failed");
 });
 
 Deno.test("script settings: a change that was not saved is said", async () => {

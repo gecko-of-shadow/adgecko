@@ -117,6 +117,8 @@
     $("import-details").hidden = true;
     $("import-result").textContent = "The import is undone.";
   });
-  $("forget-tabs").addEventListener("click", () => change({ op: "forget-tab-rules" }));
+  $("forget-tabs").addEventListener("click", async () => {
+    $("tabs-said").textContent = await change({ op: "forget-tab-rules" }) ? "Done. A tab follows once it is loaded again." : "";
+  });
   send({ type: "scripts-config" }).then((res) => render(res.config), (e) => { $("status").textContent = "Error: " + e.message; });
 })();

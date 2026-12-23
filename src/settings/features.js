@@ -47,15 +47,15 @@
     { id: "twitchPlayer", label: "Twitch: ads in the stream", layer: "main", default: true, apply: "always", perSite: false, sites: ["twitch.tv"], scripts: ["src/twitch-vendor-prelude.js", "src/vendor/vaft.user.js"], ads: true },
     { id: "twitchDisplay", label: "Twitch: ads around the stream", layer: "isolated", default: true, apply: "live", perSite: true, sites: ["twitch.tv"], scripts: ["src/twitch-directory-ads.js"] },
     { id: "youtubeScriptlets", label: "YouTube: ads in videos", layer: "main", default: true, apply: "always", perSite: false, sites: ["youtube.com", "youtubekids.com"], scripts: ["src/vendor/ubo-youtube.js", "src/vendor/ubo-youtube-isolated.js"], ads: true },
-    { id: "youtubeWatchdog", label: "YouTube: restart a video that gets stuck", layer: "main", default: true, apply: "live", perSite: true, sites: ["youtube.com"], scripts: ["src/youtube.js"] },
-    { id: "youtubeCosmetic", label: "YouTube: sponsored videos in the feed", layer: "main", default: true, apply: "live", perSite: true, sites: ["youtube.com"], scripts: ["src/youtube.js"] },
+    { id: "youtubeWatchdog", label: "YouTube: reload a video that does not start", layer: "main", default: true, apply: "live", perSite: true, sites: ["youtube.com"], scripts: ["src/youtube.js"] },
+    { id: "youtubeCosmetic", label: "YouTube: leftover ad boxes and the \"interruptions\" message", layer: "main", default: true, apply: "live", perSite: true, sites: ["youtube.com"], scripts: ["src/youtube.js"] },
     { id: "kick", label: "Kick: ads in the stream", layer: "main", default: true, apply: "live", perSite: true, sites: ["kick.com"], scripts: ["src/kick.js"], ads: true },
     { id: "guardClipboard", label: "Commands that a page copies to trick you", layer: "main", default: true, apply: "live", perSite: true, keepOnAllow: true, sites: ["ordinary"], scripts: ["src/guards/clipboard.js"] },
     { id: "guardPopups", label: "Pop-ups you did not ask for", layer: "main", default: true, apply: "live", perSite: true, sites: ["ordinary"], scripts: ["src/guards/popups.js"] },
     // Part A of docs/proposals/stand-ins.md. On by default with the stage A1
     // table only (owner decision 27). perSite without keepOnAllow:
     // "Allow this site" turns it off. Not in the popup FIXABLE list (decision 28).
-    { id: "fakeReplies", label: "Answer blocked ad requests, so fewer pages break", layer: "main", default: true, apply: "live", perSite: true, sites: ["ordinary"], scripts: ["src/guards/fake-replies.js"] },
+    { id: "fakeReplies", label: "Answer blocked ad requests on CNN, discovery+ and HBO Max", layer: "main", default: true, apply: "live", perSite: true, sites: ["ordinary"], scripts: ["src/guards/fake-replies.js"] },
     // Hides a "turn off your ad blocker" wall and gives the page its
     // scrolling back. Never a subscriber wall (the text must name an ad
     // blocker). "Allow this site" turns it off.

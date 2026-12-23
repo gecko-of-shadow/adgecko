@@ -1240,7 +1240,7 @@ function listStatusText(state, result, writeError) {
   const storageText = werr && werr.message ? " Storage error: " + werr.message + "." : "";
   return (state.dynamicActive
     ? "Lists updated (" + (state.domainCount || 0) + " domains)."
-    : "Using packed lists" + (result.ok ? "." : " (refresh failed; will retry later).")) + errText + storageText;
+    : "Using the built-in lists" + (result.ok ? "." : " (refresh failed; will retry later).")) + errText + storageText;
 }
 
 async function refreshLists(manual, opts) {

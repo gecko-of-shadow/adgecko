@@ -16,7 +16,7 @@
     generalEnabled: true,
     generalAllowedOrigins: [],
     generalListUpdatedAt: null,
-    generalListStatus: "Packed lists (checked every 3 hours).",
+    generalListStatus: "Built-in lists, checked every 3 hours.",
     generalListUpdateRequestAt: null,
   };
 

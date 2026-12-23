@@ -42,6 +42,8 @@
   const REQ_EVENT = "gk-r1";
   const MAX_PORTS = 8; // one per page-world script in this frame (at most 3 today)
   const KEYS = ["settings", "siteOverrides"];
+  // The look that was picked in the settings: the notice of the clipboard guard wears it.
+  const LOOK_KEY = "uiTheme";
   // The user's "Never block" list (settings page). Read only for the
   // fake replies: an allowed request host gets no fake reply, because the
   // user's allow rule lifts the network block for it. The list never goes to
@@ -68,6 +70,7 @@
     // no start times here
   }
   let timingOn = false;
+  let look = ""; // "contrast" or "purple"; "" is Automatic
   let flags = null;
   let fakeSkip = [];
   const under = (h, d) => h === d || h.endsWith("." + d);
@@ -143,7 +146,7 @@
       out.fakeReplies = flags.fakeReplies === true && flags.network === true && !underStream;
       if (out.fakeReplies && fakeSkip.length) out.fakeSkip = fakeSkip.slice();
       if (ytTop) out.ytTiming = timingOn === true;
-      port.postMessage({ f: out });
+      port.postMessage(look ? { f: out, look } : { f: out });
     } catch {
       // page-world features keep their defaults
     }
@@ -298,12 +301,14 @@
 
   function load() {
     try {
-      chrome.storage.local.get(ytTop ? KEYS.concat(ST.KEY) : KEYS.concat(ALLOW_KEY), (stored) => {
+      chrome.storage.local.get(ytTop ? KEYS.concat(ST.KEY) : KEYS.concat(ALLOW_KEY, LOOK_KEY), (stored) => {
         void chrome.runtime.lastError;
         try {
           if (ytTop) timingOn = ST.normalize(stored && stored[ST.KEY]).on;
           const rawSkip = stored && stored[ALLOW_KEY];
           fakeSkip = skipList(rawSkip);
+          const picked = stored && stored[LOOK_KEY];
+          look = picked === "contrast" || picked === "purple" ? picked : "";
           flags = F.resolve(stored && stored.settings, stored && stored.siteOverrides, siteHost());
           for (const p of ports) send(p);
         } catch {
@@ -369,7 +374,7 @@
           for (const p of ports) send(p);
         }
       }
-      if (!changes.settings && !changes.siteOverrides && !changes[ALLOW_KEY]) return;
+      if (!changes.settings && !changes.siteOverrides && !changes[ALLOW_KEY] && !changes[LOOK_KEY]) return;
       load();
     });
   } catch {

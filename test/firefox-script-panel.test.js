@@ -75,10 +75,17 @@ Deno.test("script panel: Allow moves the site to the allowed ones, and the next 
   assert(p.document.activeElement === p.rows("blocked")[0].buttons[0] && p.rows("blocked")[0].name === widgets.name, "focus on the next row");
   await p.press(p.rows("blocked")[0].buttons[1]);
   assert(p.sent.at(-1).change.scope === "tab" && p.sent.at(-1).change.tabId === 7, "for this tab: " + json(p.sent.at(-1).change));
-  assert(p.rows("allowed").some((r) => r.name === "widgets.example" && r.what === "Allowed for this tab" && !r.buttons.length), "no way back needed: it ends with the tab");
+  const tab = p.rows("allowed").find((r) => r.name === "widgets.example");
+  assert(tab.what === "Allowed for this tab" && json(tab.buttons.map((b) => b.textContent)) === '["Undo"]', "with a way back too");
   assert(p.shown("blocked-empty") && p.document.activeElement === p.el.reload, "focus on the reload after the last one");
   await p.press(p.el.reload);
   assert(json(p.reloaded) === "[7]" && p.closed === 1, "the page is loaded again and the panel closes");
+});
+
+Deno.test("script panel: Undo of an allow for this tab takes back that one only", async () => {
+  const p = await open({ items: [{ ...ITEMS[1], block: false, reason: "tab" }] });
+  await p.press(p.rows("allowed")[0].buttons[0]);
+  assert(json(p.sent.at(-1).change) === json({ op: "forget", scope: "tab", tabId: 7, site: "news.example", host: "widgets.example" }), json(p.sent.at(-1).change));
 });
 
 Deno.test("script panel: Undo of an own allow", async () => {
@@ -106,7 +113,9 @@ Deno.test("script panel: another mode for this site is a change too", async () =
   assert(json(p.sent.at(-1).change) === json({ op: "site-mode", site: "news.example", mode: "strict" }), json(p.sent.at(-1).change));
   assert(p.el["mode-note"].textContent === "No script runs until you allow it." && p.shown("reload"), "strict");
   await p.pick("off");
-  assert(p.el["mode-note"].textContent === "All scripts run.", "off");
+  assert(p.el["mode-note"].textContent === "All scripts run, except ads and known bad sites.", "off: the filter lists still block");
+  // "Scripts: Off" read as "no scripts run".
+  assert(/<h1>Script control<\/h1>/.test(p.page), "the title says what is off");
   assert(!p.shown("blocked-card") && !p.shown("allowed-fold") && p.shown("lists-fold"), "with nothing to allow, only the filter lists' blocks stay");
   await p.pick("default");
   assert(p.sent.at(-1).change.mode === null && p.shown("blocked-card"), "back to the default");

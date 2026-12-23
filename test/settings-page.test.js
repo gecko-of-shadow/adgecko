@@ -30,6 +30,29 @@ Deno.test("every feature that can be switched has one switch on the page, with p
   }
 });
 
+// Review of 2026-12-23: three labels promised more than their switch does.
+Deno.test("a label says what its switch really does", () => {
+  const css = Deno.readTextFileSync(new URL("../src/youtube-ads.css", import.meta.url));
+  assert(/ytd-ad-slot-renderer/.test(css), "code fact: the sheet that always runs hides the ads in the YouTube feed");
+  const label = (id) => F.byId(id).label;
+  assert(!/feed/.test(label("youtubeCosmetic")) && /leftover/.test(label("youtubeCosmetic")), "so that switch is not about the feed: " + label("youtubeCosmetic"));
+  assert(/does not start/.test(label("youtubeWatchdog")), "it reloads a video that does not start, not one that stops: " + label("youtubeWatchdog"));
+  const table = Deno.readTextFileSync(new URL("../src/guards/fake-replies.js", import.meta.url));
+  for (const [host, name] of [["cnn.com", "CNN"], ["discoveryplus.com", "discovery+"], ["hbomax.com", "HBO Max"]]) {
+    assert(table.includes('"' + host + '"') && label("fakeReplies").includes(name), "the fake replies act on " + name + " only: " + label("fakeReplies"));
+  }
+  const text = settingsHtml.replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  assert(text.includes("Blocking of ads in Twitch streams, YouTube videos and the YouTube feed is always on."), "what no switch can turn off");
+  // The rule behind Never block opens the site; ads of other companies on it stay blocked (src/threat/compile.js).
+  assert(text.includes("The site then always opens, even when a list calls it bad. Most ads on it stay blocked."), "Never block");
+});
+
+Deno.test("each box of the page is a heading for a screen reader, and the box for a site says what adding does", () => {
+  const heads = [...settingsHtml.matchAll(/<h2\b[^>]*>([^<]+)<\/h2>/g)].map((m) => m[1]);
+  same(heads, ["Your sites", "Look", "Filter lists", "Block on all websites", "On video sites"], "headings");
+  assert(/<input id="allow-domain"[^>]*aria-describedby="allow-note"/.test(settingsHtml) && /<p id="allow-note" class="note">The site then always opens/.test(settingsHtml), "the note belongs to the box");
+});
+
 Deno.test("no jargon: neither on the page nor in the words of the switches", () => {
   const text = settingsHtml.replace(/<style>[\s\S]*?<\/style>|<!--[\s\S]*?-->|<svg[\s\S]*?<\/svg>/g, " ").replace(/<[^>]+>/g, " ") + " " + F.FEATURES.map((f) => f.label).join(" ");
   for (const word of ["vendored", "scriptlet", "hide sheet", "clickfix", "threat", "packed", "malware host", "in-stream", "stream swap", "shell", "script part", "ruleset", "domain", "live,", "http"]) {
@@ -211,24 +234,33 @@ Deno.test("filter lists: how old they are in a few words, the full text only for
 });
 
 Deno.test("Check now says what it does, what came of it, and never blames the visitor", async () => {
-  let ok = true;
+  let ok = true, back = false;
   const answer = (type, storage) => {
     if (type === "updateLists" && ok) Object.assign(storage, { generalListStatus: "Lists updated (5 domains).", generalListUpdatedAt: Date.now() });
+    if (type === "revertLists" && back) Object.assign(storage, { generalListStatus: "Back to the built-in lists.", generalListUpdatedAt: null });
     return { ok };
   };
   const p = await openSettings({ settings: on() }, { answer });
   same(p.el["lists-status"].textContent, "Built in", "before the first update");
   const run = p.el["update-lists"].fire("click");
-  same([p.el["lists-status"].textContent, p.el["update-lists"].disabled], ["Checking…", true], "under way");
+  // Not disabled: a disabled button drops the keyboard focus.
+  same([p.el["lists-status"].textContent, p.el["update-lists"].attrs["aria-disabled"], p.el["update-lists"].disabled], ["Checking…", "true", false], "under way");
+  await p.press(p.el["update-lists"]);
+  same(p.sent, ["updateLists"], "a second press while it checks does nothing");
   await run;
   await settle();
-  same([p.el["lists-status"].textContent, p.el["update-lists"].disabled], ["Updated just now", false], "done");
+  same([p.el["lists-status"].textContent, p.el["update-lists"].attrs["aria-disabled"]], ["Updated just now", "false"], "done");
   ok = false;
   await p.press(p.el["update-lists"]);
   same(p.el["lists-status"].textContent, "Could not check. Your lists stay in use.", "failed");
   ok = true;
+  p.el["revert-lists"].focus();
+  assert(!p.el["revert-lists"].hidden, "newer lists are in use: there is a way back");
+  back = true;
   await p.press(p.el["revert-lists"]);
   same([p.sent, p.el["revert-status"].textContent], [["updateLists", "updateLists", "revertLists"], "Back to the built-in lists."], "the way back");
+  assert(p.el["revert-lists"].hidden && p.document.activeElement === p.el["update-lists"], "nothing to go back from now; the focus moves on");
+  assert((await openSettings({ settings: on() })).el["revert-lists"].hidden, "not before the first update either");
 });
 
 Deno.test("the switch for list updates between versions shows only when such a feed exists", async () => {

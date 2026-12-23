@@ -80,7 +80,7 @@ Deno.test("the lists switch comes from settings; a stale generalEnabled mirror c
   const seen = (p) => [p.status.textContent, p.el["brand-icon"].dataset.lit];
   const pageHref = "https://news.example.com/";
   const off = await openPopup({ pageHref, stored: { popupWelcomed: true, settings: { v: 1, enabled: true, features: { network: false } }, generalEnabled: true } });
-  assertEquals(seen(off), ["Ad lists off – turned off in settings", "off"], "settings say off");
+  assertEquals(seen(off), ["Ad blocking is off", "off"], "settings say off");
   const on = await openPopup({ pageHref, stored: { popupWelcomed: true, settings: { v: 1, enabled: true, features: {} }, generalEnabled: false } });
   assertEquals(seen(on), ["Protected", "on"], "settings say on");
   await on.el["fix-site"].fire("click");
@@ -88,7 +88,7 @@ Deno.test("the lists switch comes from settings; a stale generalEnabled mirror c
   assertEquals(on.el["fix-lists"].hidden, false, "the second test is offered: the lists are on");
   // Before the worker's first migration (no settings key), the old key decides.
   const legacy = await openPopup({ pageHref, stored: { popupWelcomed: true, generalEnabled: false } });
-  assertEquals(seen(legacy), ["Ad lists off – turned off in settings", "off"], "no settings yet");
+  assertEquals(seen(legacy), ["Ad blocking is off", "off"], "no settings yet");
 });
 
 Deno.test("a page with no content script has nothing to press and says why", async () => {
@@ -108,13 +108,13 @@ Deno.test("a page with no content script has nothing to press and says why", asy
 Deno.test("a slow page doesn't hold up the rest of the popup; the welcome card shows once", async () => {
   const p = await openPopup({ pageHref: "https://busy.example.com/", answerLater: true });
   assertEquals(p.el.welcome.hidden, false, "first open: the You're protected card");
-  assertEquals(p.storage.popupWelcomed, true, "never again");
   assertEquals(p.button.disabled, true);
   assertEquals(p.el["site-host"].textContent, "Checking this page…");
   await p.button.fire("click");
   assertEquals(p.storage.siteOverrides, undefined, "a click while waiting saves nothing");
   await p.answer();
   assertEquals(p.button.disabled, false, "button turns on once the page answers");
+  assertEquals(p.storage.popupWelcomed, true, "said on a website: never again");
   assertEquals(p.status.textContent, "Protected");
   await p.el["welcome-close"].fire("click");
   assertEquals(p.el.welcome.hidden, true, "dismissible");
@@ -403,7 +403,7 @@ Deno.test("Something broke?: the first test says what is off and that the ad lis
   const p = await openPopup({ pageHref: "https://news.example.com/a", storage });
   assertEquals(p.el["fix-lists"].hidden, true, "no second test before the first one");
   await p.el["fix-site"].fire("click");
-  assertEquals(p.el["fix-scope"].textContent, "Off: hidden ad boxes, copied commands and the pop-up guard. On: ad blocking and known bad sites. Embedded pages from outside news.example.com keep their own filters.");
+  assertEquals(p.el["fix-scope"].textContent, "Off: hiding of empty ad boxes, the copy guard and the pop-up guard. On: ad blocking and the bad-site check. Embedded pages from outside news.example.com keep their own filters.");
   await p.el["fix-no"].fire("click");
   assertEquals(p.el["fix-note"].textContent, "All filters are back on. Next, test the page without ad blocking.");
   assertEquals(p.el["fix-lists"].hidden, false, "Test without ad blocking shows");
@@ -419,7 +419,7 @@ Deno.test("Something broke?: the first test says what is off and that the ad lis
   assertEquals(p.status.textContent, "Allowed – not blocking here", "the status line does not look normal during the test");
   assertEquals([p.button.textContent, p.button.hidden], ["Block again", true], "No ends the test, so no second button for it");
   const scope = p.el["fix-scope"].textContent;
-  assertEquals(scope, "Off: ad blocking, hidden ad boxes and the pop-up guard. On: known bad sites and copied commands. Embedded pages from outside news.example.com keep their own filters.");
+  assertEquals(scope, "Off: ad blocking, hiding of empty ad boxes and the pop-up guard. On: the bad-site check and the copy guard. Embedded pages from outside news.example.com keep their own filters.");
 
   // The popup closed for the reload; the question is still there.
   const q = await openPopup({ pageHref: "https://news.example.com/b", storage });
@@ -480,7 +480,7 @@ Deno.test("the second test applies only where the ad lists act: not on stream si
   const yt = ON();
   const y = await openPopup({ pageHref: "https://www.youtube.com/watch?v=x", storage: yt, streamTop: true });
   await y.el["fix-site"].fire("click");
-  assertEquals(y.el["fix-scope"].textContent, "Off: Adgecko's hiding helpers. On: the built-in ad blocking.");
+  assertEquals(y.el["fix-scope"].textContent, "Off: hiding of ads around the video. On: the built-in ad blocking.");
   await y.el["fix-no"].fire("click");
   assertEquals(y.el["fix-lists"].hidden, true, "the ad lists never act on YouTube");
   assertEquals(y.el["fix-note"].textContent, "All filters are back on. You can allow this site instead.");
@@ -519,7 +519,7 @@ Deno.test("the scope line follows the switches: no claim that a filter is on whe
   const a = await openPopup({ pageHref: "https://news.example.com/", storage: listsOff });
   await a.el["fix-site"].fire("click");
   const first = a.el["fix-scope"].textContent;
-  assertEquals(first, "Off: ad blocking, hidden ad boxes, copied commands and the pop-up guard. On: known bad sites. Embedded pages from outside news.example.com keep their own filters.");
+  assertEquals(first, "Off: ad blocking, hiding of empty ad boxes, the copy guard and the pop-up guard. On: the bad-site check. Embedded pages from outside news.example.com keep their own filters.");
   assert(!/On:[^.]*ad blocking/.test(first), "the ad lists are not claimed to block: " + first);
 
   const fewOn = { popupWelcomed: true, settings: { v: 1, enabled: true, features: { threatTier: false, guardClipboard: false } } };
@@ -528,7 +528,7 @@ Deno.test("the scope line follows the switches: no claim that a filter is on whe
   await b.el["fix-no"].fire("click");
   await b.el["fix-lists"].fire("click");
   const second = b.el["fix-scope"].textContent;
-  assertEquals(second, "Off: ad blocking, known bad sites, hidden ad boxes, copied commands and the pop-up guard. Embedded pages from outside news.example.com keep their own filters.");
+  assertEquals(second, "Off: ad blocking, the bad-site check, hiding of empty ad boxes, the copy guard and the pop-up guard. Embedded pages from outside news.example.com keep their own filters.");
   assert(!second.includes("On:"), "nothing is claimed to stay on: " + second);
 });
 
