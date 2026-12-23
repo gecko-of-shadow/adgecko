@@ -14,7 +14,9 @@
 //   - alarms.create throws on a key it does not know;
 //   - tabs: onCreated / onRemoved, get, query, remove, and windows.getAll,
 //     over a small table of tabs that the test fills (openTab below);
-//   - extension URLs start with moz-extension://<uuid>/.
+//   - extension URLs start with moz-extension://<uuid>/, and getManifest() gives
+//     the files of the content scripts as such full addresses (seen in Firefox
+//     162; Chrome gives them as the manifest has them).
 // UNVERIFIED: that a real Firefox behaves like this model.
 import "../../firefox/src/engine.js";
 import platformSource from "../../firefox/src/platform.js" with { type: "text" };
@@ -181,7 +183,11 @@ export function loadFirefoxBackground(opts = {}) {
       id: "@adgecko.test",
       get lastError() { return lastError; },
       getURL: (p) => ORIGIN + "/" + String(p).replace(/^\//, ""),
-      getManifest: () => chromeManifest,
+      getManifest: () => {
+        const m = structuredClone(chromeManifest);
+        for (const cs of m.content_scripts) for (const k of ["js", "css"]) if (cs[k]) cs[k] = cs[k].map((p) => ORIGIN + "/" + p);
+        return m;
+      },
       onMessage: { addListener(f) { messageListeners.push(f); } },
       onInstalled: { addListener(f) { installListeners.push(f); } },
       onStartup: { addListener(f) { startupListeners.push(f); } },

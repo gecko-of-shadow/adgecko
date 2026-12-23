@@ -1560,12 +1560,15 @@ function patternMatchesHost(pattern, host) {
 function scriptRunsOn(script, host) {
   if (!manifestScripts) {
     try {
-      manifestScripts = (chrome.runtime.getManifest() || {}).content_scripts || [];
+      // Firefox gives the files as full extension addresses, Chrome as written.
+      const base = chrome.runtime.getURL("");
+      manifestScripts = ((chrome.runtime.getManifest() || {}).content_scripts || [])
+        .map((cs) => Object.assign({}, cs, { js: (cs.js || []).map((p) => (p.startsWith(base) ? p.slice(base.length) : p)) }));
     } catch {
       manifestScripts = [];
     }
   }
-  return manifestScripts.some((cs) => (cs.js || []).includes(script)
+  return manifestScripts.some((cs) => cs.js.includes(script)
     && (cs.matches || []).some((p) => patternMatchesHost(p, host))
     && !(cs.exclude_matches || []).some((p) => patternMatchesHost(p, host)));
 }
