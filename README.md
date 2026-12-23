@@ -123,7 +123,7 @@ The master switch in Settings stops the YouTube network rules. Some Twitch and Y
 
 **Why does Chrome say “Read and change all your data on all websites”?** Adgecko needs page access to hide ad boxes and check what pages try to copy. It processes pages in your browser. It doesn’t send your browsing history to its developers.
 
-A fresh install downloads the lists at once. Adgecko checks nine public filter lists and [Adgecko's own list](filters/adgecko.txt) for updates automatically. Twitch can receive extra playback requests.
+A fresh install downloads the lists at once. Adgecko checks nine public filter lists and [Adgecko's own list](filters/adgecko.txt) for updates automatically. A [short list of exceptions](filters/adgecko-exceptions.txt) repairs pages that a list breaks. Twitch can receive extra playback requests.
 
 [See what gets saved, what goes online and how to limit access](docs/permissions-and-privacy.md)
 

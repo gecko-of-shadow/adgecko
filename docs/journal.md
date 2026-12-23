@@ -60,6 +60,8 @@ Sites change without notice, so each line is true for its date. Unless a line sa
 
 | Date | What we saw | Result | Proof |
 |---|---|---|---|
+| 2026-12-23 | 13 sign-in pages and dashboards were blank or lost their layout, because a list made for DNS blockers names the page’s own address. An exception for that address on its own page repaired the 12 it was tried on. Their separate trackers stayed blocked. | ✅ Works | [Own-page check](own-page-check-2026-12.md) |
+| 2026-12-23 | An exception line in Adgecko’s live list of blocks: installed versions reject the whole file, so exceptions need a file of their own. | ❌ Doesn’t work | [`test/own-list.test.js`](../test/own-list.test.js) |
 | 2026-12-14 | An ad network loads its ads from a new backup host that no list names yet. Hiding its boxes by the name that it gives them still works then. | ✅ Works | [Changelog, 0.3.30](../CHANGELOG.md#0330-2026-12-14) |
 | 2026-12-08 | 181 popular home pages: one was broken by a block list (a site’s own data host). It is lifted on that site only. | ✅ Works | [Popular sites check](popular-sites-check-2026-12.md) |
 

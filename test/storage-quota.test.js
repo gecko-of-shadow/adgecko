@@ -26,6 +26,9 @@ const UPDATE = { source: "adgecko-general", type: "updateLists" };
 // About the size of the real lists: 9 lists, 300,000 host rules together and
 // some hide rules. Parsed, the host rules alone take more than the quota.
 const OWN_URL = U.SOURCES.find((s) => s.own).url;
+// The live exceptions file holds no blocks: a valid one with no line.
+const EXCEPTIONS_URL = U.SOURCES.find((s) => s.exceptions).url;
+const NO_EXCEPTIONS = "! Expires: 4 days\n";
 const PER_LIST = 34000;
 const OWN_LIST = 2000;
 const tagOf = (url) => new URL(url).pathname.replace(/[^a-z0-9]/gi, "").slice(-10);
@@ -37,7 +40,7 @@ function listFetch() {
     if (url.startsWith("chrome-extension://") && url.endsWith("/src/rules/threat-network.json")) {
       return new Response(Deno.readTextFileSync(new URL("../src/rules/threat-network.json", import.meta.url)));
     }
-    return new Response(body(tagOf(url), url === OWN_URL ? OWN_LIST : PER_LIST), { headers: { ETag: '"e"' } });
+    return new Response(url === EXCEPTIONS_URL ? NO_EXCEPTIONS : body(tagOf(url), url === OWN_URL ? OWN_LIST : PER_LIST), { headers: { ETag: '"e"' } });
   };
 }
 
@@ -55,7 +58,7 @@ Deno.test({
     let parsed = 0;
     for (const s of U.SOURCES) {
       const v = db.stores && db.stores.kv ? db.stores.kv.get("listData:" + s.name) : null;
-      assert(v && Array.isArray(v.domains) && v.domains.length >= (s.own ? OWN_LIST : PER_LIST), "in the database: " + s.name);
+      assert(v && Array.isArray(v.domains) && v.domains.length >= (s.exceptions ? 0 : s.own ? OWN_LIST : PER_LIST), "in the database: " + s.name);
       parsed += JSON.stringify(v).length;
     }
     assert(parsed > QUOTA, "the parsed lists are larger than the quota: " + parsed);

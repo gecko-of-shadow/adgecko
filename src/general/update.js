@@ -112,12 +112,22 @@ function installGeneralAdblockUpdate(target) {
     // next check, with no release.
     // test/own-list.test.js checks each line of the file.
     { name: "adgecko_own", url: "https://raw.githubusercontent.com/gecko-of-shadow/adgecko/main/filters/adgecko.txt", minDomains: 0, maxDomains: 5000, mirrors: [], own: true, fast: true },
+    // Adgecko's live exceptions: filters/adgecko-exceptions.txt of this
+    // repository. A DNS-style list names a site's working part, and the page
+    // then loses its own files: a line lifts that block on the site's own
+    // pages only, by a commit to main. `exceptions`: read by
+    // parseLiveExceptions, never as blocks; one wrong line rejects the whole
+    // file (the last good copy stays). Not packed: without a download there
+    // are no exceptions, only blocks. test/live-exceptions.test.js.
+    { name: "adgecko_allow", url: "https://raw.githubusercontent.com/gecko-of-shadow/adgecko/main/filters/adgecko-exceptions.txt", minDomains: 0, mirrors: [], own: true, exceptions: true, fast: true },
   ];
   // Adgecko's own lists (see adgecko_own above) and their runtime invariants.
   const OWN_LISTS = new Set(SOURCES.filter((s) => s.own).map((s) => s.name));
   const OWN_MAX_LINES = 5000;
   const OWN_MAX_BYTES = 256 * 1024;
   const OWN_FORBIDDEN_FIELDS = ["allow", "allowScoped", "cancel", "cancelAllow", "limit", "popup", "popupCancel", "popupAllow", "important", "importantScoped", "alldoc"];
+  const EXCEPTIONS_MAX = 500;
+  const EXCEPTIONS_MAX_BYTES = 64 * 1024;
   // A `fast` list is fetched (conditional request) on an alarm tick between
   // the 12 h runs when its last copy is older than this. Under the 3 h alarm
   // period, so the alarm's jitter does not skip a tick.
@@ -125,7 +135,7 @@ function installGeneralAdblockUpdate(target) {
   const FAST_SOURCES = SOURCES.filter((s) => s.fast);
   // Lists that feed only the threat tier, and the lists of the ordinary list rules.
   const THREAT_ONLY = new Set(SOURCES.filter((s) => s.threatOnly).map((s) => s.name));
-  const LIST_TIER_SOURCES = SOURCES.filter((s) => !s.threatOnly);
+  const LIST_TIER_SOURCES = SOURCES.filter((s) => !s.threatOnly && !s.exceptions);
   const LIST_HOSTS = ["pgl.yoyo.org", "malware-filter.gitlab.io", "easylist.to", "ublockorigin.github.io", "easylist-downloads.adblockplus.org", "secure.fanboy.co.nz", "raw.githubusercontent.com", "filters.adtidy.org"];
   // Dynamic allow rule so no block rule (ours or a stale one) can stop the
   // extension's own list downloads. Outside the list and user-allow id ranges.
@@ -421,6 +431,39 @@ function installGeneralAdblockUpdate(target) {
     return out;
   }
 
+  // The live exceptions file (SOURCES `exceptions`): { entries, error }.
+  // Only `@@||host^$domain=site`, where host and site belong to the same
+  // registrable domain, so no line can lift a block for another site. Never a
+  // protected host or a parent of one. One line that is anything else gives
+  // no entries at all and the reason. Without the public-suffix data "the
+  // same site" cannot be told, so nothing is accepted.
+  const LIVE_EXCEPTION_RE = /^@@\|\|([a-z0-9][a-z0-9.-]*[a-z0-9])\^\$domain=([a-z0-9][a-z0-9.-]*[a-z0-9])$/;
+  function parseLiveExceptions(text) {
+    const PS = typeof globalThis !== "undefined" && globalThis.GeckoPublicSuffix;
+    const fail = (error) => ({ entries: [], error });
+    // A suffix or a hosting platform itself (github.io) is no single site; a
+    // host below a one-owner platform (ads.apple.com) is.
+    const shared = (h) => {
+      const why = PS.suffixReason(h);
+      return !!why && !why.startsWith("part of shared platform");
+    };
+    const entries = new Map();
+    for (const raw of String(text || "").split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line || (line.startsWith("!") && !line.startsWith("!#"))) continue;
+      const m = LIVE_EXCEPTION_RE.exec(line);
+      if (!m || /\.\d+$/.test(m[1])) return fail("not a site exception: " + line.slice(0, 80));
+      if (!PS) return fail("public-suffix data not loaded");
+      const [, host, site] = m;
+      const own = looksLikeDomain(host) && looksLikeDomain(site) && !shared(host) && !shared(site) ? PS.registrableDomain(host) : null;
+      if (!own || own !== PS.registrableDomain(site)) return fail("not the site's own host: " + line.slice(0, 80));
+      if (protectedHits({ domains: [host, site] }).length) return fail("names a protected host: " + line.slice(0, 80));
+      entries.set(line, [host, site]);
+      if (entries.size > EXCEPTIONS_MAX) return fail("more than " + EXCEPTIONS_MAX + " exceptions");
+    }
+    return { entries: Array.from(entries.values()), error: "" };
+  }
+
   // The per-list result only (domains, scoped, popup), as the shared fixture
   // test/fixtures/filter-options-cases.json pins it.
   function parseEntries(text) {
@@ -549,7 +592,10 @@ function installGeneralAdblockUpdate(target) {
   // (whole-domain or scoped) on it, on a parent or on a subdomain: the allow
   // rule covers the subdomains too. Never for an exception that a
   // `@@...$badfilter` line withdraws (cross.cancelAllow).
-  function exceptionAllows(cross, blockedHosts) {
+  // live: [host, site] pairs of Adgecko's own live exceptions
+  // (parseLiveExceptions), under the same conditions, for requests that the
+  // site's own pages send.
+  function exceptionAllows(cross, blockedHosts, live) {
     const covered = (h, set) => {
       for (let d = h; d;) {
         if (set.has(d)) return true;
@@ -567,7 +613,9 @@ function installGeneralAdblockUpdate(target) {
     const cancelled = (cross && cross.cancelAllow) || new Set();
     const usable = (h) => looksLikeDomain(h) && covered(h, blockedHosts) && !covered(h, important) && !underIt(h);
     const whole = Array.from((cross && cross.allow) || []).filter((h) => usable(h) && !cancelled.has(h + "\n")).sort();
-    const scoped = ((cross && cross.allowScoped) || []).filter(([h, k]) => usable(h) && !cancelled.has(h + "\n" + k)).sort((a, b) => (a[1] + a[0] < b[1] + b[0] ? -1 : 1));
+    const FO = filterOptions();
+    const own = FO ? (live || []).filter(([h]) => usable(h)).map(([h, site]) => [h, FO.conditionKey({ initiatorDomains: [site] })]) : [];
+    const scoped = ((cross && cross.allowScoped) || []).filter(([h, k]) => usable(h) && !cancelled.has(h + "\n" + k)).concat(own).sort((a, b) => (a[1] + a[0] < b[1] + b[0] ? -1 : 1));
     return { whole, scoped };
   }
 
@@ -1318,7 +1366,7 @@ function installGeneralAdblockUpdate(target) {
                 // Security review L-2: the body is read while the timeout still
                 // runs, and cut at MAX_LIST_BYTES (OWN_MAX_BYTES for own lists),
                 // so a slow or huge answer cannot hold the refresh or fill memory.
-                const cap = src.own ? OWN_MAX_BYTES : (deps.maxListBytes || MAX_LIST_BYTES);
+                const cap = src.exceptions ? EXCEPTIONS_MAX_BYTES : src.own ? OWN_MAX_BYTES : (deps.maxListBytes || MAX_LIST_BYTES);
                 if (r.ok) bodyText = await readListText(r, cap);
                 res = r;
                 usedUrl = url;
@@ -1340,7 +1388,7 @@ function installGeneralAdblockUpdate(target) {
           }
           if (!res.ok) throw new Error("HTTP " + res.status);
           const text = bodyText;
-          if (src.own) {
+          if (src.own && !src.exceptions) {
             if (new TextEncoder().encode(text).length > OWN_MAX_BYTES) throw new Error("own list larger than " + OWN_MAX_BYTES + " bytes");
             let ruleLines = 0;
             for (const raw of String(text || "").split(/\r?\n/)) {
@@ -1351,19 +1399,22 @@ function installGeneralAdblockUpdate(target) {
               if (ruleLines > OWN_MAX_LINES) throw new Error("own list has too many rule lines (> " + OWN_MAX_LINES + ")");
             }
           }
-          const parsed = parseEntriesFull(text);
-          const total = parsed.domains.length + parsed.scoped.length;
+          // The exceptions file is never read as blocks.
+          const live = src.exceptions ? parseLiveExceptions(text) : null;
+          const parsed = live ? { domains: [], scoped: [] } : parseEntriesFull(text);
+          const total = live ? live.entries.length : parsed.domains.length + parsed.scoped.length;
           const floor = src.minDomains != null ? src.minDomains : 50;
           if (total < floor) throw new Error("parsed too few domains (" + total + " < " + floor + ")");
           const payload = { domains: parsed.domains, scoped: parsed.scoped, parser: PARSER_VERSION };
           if (parsed.popup) payload.popup = parsed.popup;
           for (const k of ["popupCancel", "popupAllow", "cancel", "allow", "allowScoped", "limit", "important", "importantScoped", "cancelAllow", "alldoc"]) if (parsed[k]) payload[k] = parsed[k];
+          if (live) payload.live = live.entries;
           const sitesOnly = src.cosmetic === "sites";
           if (src.cosmetic && CP) payload.cosmetic = CP.parseCosmetic(text, sitesOnly ? { sitesOnly: true } : undefined);
           const hits = protectedHits(parsed);
           // A sites-only list's hide rules are checked apart: over a cosmetic
           // cap they are dropped for this refresh, its network rules are kept.
-          const rejected = checkListChange(meta, parsed, sitesOnly ? null : payload.cosmetic, src.name, hits, now);
+          const rejected = live ? live.error || null : checkListChange(meta, parsed, sitesOnly ? null : payload.cosmetic, src.name, hits, now);
           let cosmeticDropped = "";
           if (!rejected && sitesOnly && payload.cosmetic) {
             // Absolute caps only (no prev): its generic count is always 0.
@@ -1671,7 +1722,7 @@ function installGeneralAdblockUpdate(target) {
     const blockedHosts = new Set(domains.concat(packed));
     for (const e of scoped) blockedHosts.add(e[0]);
     for (const e of packedScoped) blockedHosts.add(e[0]);
-    const addRules = buildListRules(domains, scoped, exceptionAllows(cross, blockedHosts)).concat(keptBundledRules(bundled.rules, bundled.extraIds));
+    const addRules = buildListRules(domains, scoped, exceptionAllows(cross, blockedHosts, Object.values(payloads).flatMap((p) => p.live || []))).concat(keptBundledRules(bundled.rules, bundled.extraIds));
     const existing = (await deps.getDynamicRules()) || [];
     const removeRuleIds = existing.filter((r) => isOurRule(r.id)).map((r) => r.id);
     await deps.updateDynamicRules({ removeRuleIds, addRules });
@@ -1861,7 +1912,7 @@ function installGeneralAdblockUpdate(target) {
 
   Object.assign(target, {
     POLICY, REFRESH_ALARM, RETRY_ALARM, RETRY_DELAY_MINUTES, CLOCK_SKEW_MS, ALARM_PERIOD_MINUTES, FETCH_TIMEOUT_MS, MAX_LIST_BYTES, readListText, RETRY_MIN_MS, MIN_INTERVAL_MS, DOMAINS_PER_RULE, MAX_LIST_RULES, listMeta,
-    RETIRED_LISTS, dropRetiredLists, dropRetiredCosmetic, PARSER_VERSION, parseEntries, parseEntriesFull, crossListRules, crossScoped, exceptionAllows, mergeScoped, staleParserLists,
+    RETIRED_LISTS, dropRetiredLists, dropRetiredCosmetic, PARSER_VERSION, parseEntries, parseEntriesFull, parseLiveExceptions, EXCEPTIONS_MAX, EXCEPTIONS_MAX_BYTES, crossListRules, crossScoped, exceptionAllows, mergeScoped, staleParserLists,
     THREAT_RULE_ID_BASE, THREAT_RULE_ID_END, DYNAMIC_RULE_LIMIT, isThreatRule, isOurRule, applyThreatRules,
     MAX_CHANGE_RATIO, REJECT_CONFIRM_COOLDOWN_MS, PROTECTED_HITS_MAX, PROTECTED_HITS_SEED_BY_LIST, PROTECTED_HITS_MARGIN, PROTECTED_HITS_SPIKE, protectedHitsCap, MAX_GENERIC_SELECTORS, MAX_PAGE_ROOT_SITE_RULES, checkListChange, checkCosmeticChange, protectedHits, revertLists,
     PREPROCESSOR_TRUE, preprocessorValue, activeLines,

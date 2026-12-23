@@ -22,7 +22,10 @@ const U = {};
 new Function(`${updateSource}\nreturn installGeneralAdblockUpdate;`)()(U);
 const NAMES = U.SOURCES.map((s) => s.name);
 const OWN_URL = U.SOURCES.find((s) => s.own).url;
-const expectedCount = (n, c) => (n === "adgecko_own" ? Math.floor(c / 10) : c);
+// The live exceptions file holds no blocks: a valid one with no line.
+const EXCEPTIONS_URL = U.SOURCES.find((s) => s.exceptions).url;
+const NO_EXCEPTIONS = "! Expires: 4 days\n";
+const expectedCount = (n, c) => (n === "adgecko_allow" ? 0 : n === "adgecko_own" ? Math.floor(c / 10) : c);
 const urlCount = (url, c) => (url === OWN_URL ? Math.floor(c / 10) : c);
 const UPDATE = { source: "adgecko-general", type: "updateLists" };
 const REVERT = { source: "adgecko-general", type: "revertLists" };
@@ -42,7 +45,7 @@ function listFetch(log, mode) {
     const headers = (init && init.headers) || {};
     log.push({ url, etag: headers["If-None-Match"] });
     if (mode.value === "304" && headers["If-None-Match"] === mode.etag) return new Response(null, { status: 304 });
-    return new Response(listBody(tagOf(url), urlCount(url, mode.count)), { headers: { ETag: mode.etag } });
+    return new Response(url === EXCEPTIONS_URL ? NO_EXCEPTIONS : listBody(tagOf(url), urlCount(url, mode.count)), { headers: { ETag: mode.etag } });
   };
 }
 async function gunzipB64(d) {
@@ -103,7 +106,8 @@ Deno.test("phase 2: a refresh stores every list packed under listData:z:<name>, 
     assert(!(plainKey(n) in w.store), n + " has no plain copy");
     const p = await gunzipB64(z.d);
     assert(Array.isArray(p.domains) && p.domains.length === expectedCount(n, 30000) && p.parser === U.PARSER_VERSION, n + " unpacks to the parsed payload");
-    assert(z.d.length < JSON.stringify(p).length, n + " smaller than plain: " + z.d.length + " vs " + JSON.stringify(p).length);
+    // An exceptions file with no line is a few bytes: nothing to pack.
+    if (n !== "adgecko_allow") assert(z.d.length < JSON.stringify(p).length, n + " smaller than plain: " + z.d.length + " vs " + JSON.stringify(p).length);
   }
   assert(w.store.listState.dynamicActive === true && w.dnr.dynamic.length > 0, "list rules installed");
 });

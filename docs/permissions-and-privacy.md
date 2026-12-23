@@ -94,7 +94,7 @@ Removing Adgecko [clears its local Chrome settings](https://developer.chrome.com
 
 ### Host permissions
 
-Adgecko downloads the nine public lists below. It also gets [Adgecko's own list](../filters/adgecko.txt) from GitHub.
+Adgecko downloads the nine public lists below. It also gets [Adgecko's own list](../filters/adgecko.txt) and [its exceptions](../filters/adgecko-exceptions.txt) from GitHub.
 
 <details>
 <summary>List servers, backup sources and update schedule</summary>
@@ -106,12 +106,12 @@ Adgecko downloads the nine public lists below. It also gets [Adgecko's own list]
 | `malware-filter.gitlab.io` | URLhaus hosts |
 | `ublockorigin.github.io` | uBlock Origin Badware and backup copies of EasyList and EasyPrivacy |
 | `easylist-downloads.adblockplus.org`, `secure.fanboy.co.nz` | Backup copies of EasyList and EasyPrivacy |
-| `raw.githubusercontent.com` | HaGeZi Pro mini, HaGeZi Fake, Dandelion Sprout’s Anti-Malware List and Adgecko’s own list |
+| `raw.githubusercontent.com` | HaGeZi Pro mini, HaGeZi Fake, Dandelion Sprout’s Anti-Malware List, Adgecko’s own list and its exceptions |
 | `filters.adtidy.org` | AdGuard Base |
 
-[Chrome ignores the path](https://developer.chrome.com/docs/extensions/develop/concepts/match-patterns) in host permissions. The [manifest](../manifest.json) names eight hosts in nine patterns. The [downloader](../src/general/update.js) chooses specific files, including `raw.githubusercontent.com/gecko-of-shadow/adgecko/main/filters/adgecko.txt`. It uses HTTPS, rejects redirects and may send the last version identifier or modification date back to the server.
+[Chrome ignores the path](https://developer.chrome.com/docs/extensions/develop/concepts/match-patterns) in host permissions. The [manifest](../manifest.json) names eight hosts in nine patterns. The [downloader](../src/general/update.js) chooses specific files, including `adgecko.txt` and `adgecko-exceptions.txt` in `raw.githubusercontent.com/gecko-of-shadow/adgecko/main/filters/`. It uses HTTPS, rejects redirects and may send the last version identifier or modification date back to the server.
 
-Every three hours Adgecko checks what’s due. Full automatic checks are at least 12 hours apart after success. Each list has its own expiry, normally 24 hours. Adgecko’s own list can refresh between checks once its copy is at least 2½ hours old. A failed refresh schedules one retry after 31 minutes. Bundled or previously accepted rules remain available.
+Every three hours Adgecko checks what’s due. Full automatic checks are at least 12 hours apart after success. Each list has its own expiry, normally 24 hours. Adgecko’s own list and its exceptions can refresh between checks once a copy is at least 2½ hours old. A failed refresh schedules one retry after 31 minutes. Bundled or previously accepted rules remain available.
 
 The separate [signed threat feed](feed-setup.md) has no server configured and sends no requests.
 
