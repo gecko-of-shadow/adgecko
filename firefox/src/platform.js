@@ -38,6 +38,7 @@ function installGeckoFxPlatform(root, api) {
   const KEY_DYNAMIC = "fxDynamicRules"; // the big store: JSON text of the dynamic rules
   const KEY_RULESETS = "fxRulesets"; // storage.local: { rulesetId: bool }, only the changed ones
   const KEY_SESSION = "fxSessionRules"; // storage.session: array of the session rules
+  const KEY_RULES_OFF = "fxRulesOff"; // storage.local: { version, off: { rulesetId: [rule id] } }, of this add-on version only
   const RULESETS_FILE = "fx/rulesets.json"; // written by scripts/build-firefox.mjs
   // The big store: an IndexedDB database of the background page, for the data
   // that is megabytes large (the dynamic rules, the parsed lists). Not
@@ -86,6 +87,7 @@ function installGeckoFxPlatform(root, api) {
   const engine = E.createEngine({ site });
   let rulesets = []; // [{ id, path, enabled }] from RULESETS_FILE
   let rulesetState = {}; // overrides of "enabled"
+  let rulesOff = {}; // rulesetId -> Set of rule ids: single rules that are off
   const dynamic = new Map(); // id -> rule
   const session = new Map();
   const deciders = []; // fn(details, { listBlocked }) -> { cancel: true } | undefined | Promise of one
@@ -305,8 +307,14 @@ function installGeckoFxPlatform(root, api) {
   async function loadStatic(id) {
     const entry = rulesets.find((r) => r.id === id);
     if (!entry) return;
-    engine.setRules("static:" + id, await readRuleset(entry));
+    const rules = await readRuleset(entry);
+    const off = rulesOff[id];
+    engine.setRules("static:" + id, off && off.size ? rules.filter((r) => !off.has(r.id)) : rules);
   }
+
+  const version = () => {
+    try { return String(api.runtime.getManifest().version); } catch { return ""; }
+  };
 
   // fetch for the background page: the Chrome path of a cut ruleset file
   // gives the whole array (the worker reads src/rules/general-network.json
@@ -340,8 +348,14 @@ function installGeckoFxPlatform(root, api) {
 
   async function load() {
     const t0 = Date.now();
-    const got = await storageGet(api.storage.local, [KEY_RULESETS]);
+    const got = await storageGet(api.storage.local, [KEY_RULESETS, KEY_RULES_OFF]);
     if (got[KEY_RULESETS] && typeof got[KEY_RULESETS] === "object") rulesetState = got[KEY_RULESETS];
+    // Like Chrome, an update of the add-on switches every rule on: the new
+    // package numbers its rules anew.
+    const saved = got[KEY_RULES_OFF];
+    if (saved && saved.version === version() && saved.off && typeof saved.off === "object") {
+      for (const [id, ids] of Object.entries(saved.off)) if (Array.isArray(ids)) rulesOff[id] = new Set(ids);
+    }
     try {
       const list = await (await realFetch(api.runtime.getURL(RULESETS_FILE))).json();
       rulesets = Array.isArray(list) ? list.filter((r) => r && typeof r.id === "string" && typeof r.path === "string") : [];
@@ -430,6 +444,33 @@ function installGeckoFxPlatform(root, api) {
     },
     getEnabledRulesets(cb) {
       return answer(exclusive(() => rulesets.filter(rulesetOn).map((r) => r.id)), cb);
+    },
+    getDisabledRuleIds(opts, cb) {
+      return answer(exclusive(() => Array.from(rulesOff[opts && opts.rulesetId] || [])), cb);
+    },
+    // Single rules of one static ruleset, off or on. The ruleset is read
+    // again before anything changes, so a failed read leaves the old state.
+    updateStaticRules(opts, cb) {
+      return answer(exclusive(async () => {
+        const o = opts || {};
+        const id = o.rulesetId;
+        if (!rulesets.some((r) => r.id === id)) return;
+        const before = rulesOff[id];
+        const next = new Set(before || []);
+        for (const n of Array.isArray(o.disableRuleIds) ? o.disableRuleIds : []) if (Number.isInteger(n)) next.add(n);
+        for (const n of Array.isArray(o.enableRuleIds) ? o.enableRuleIds : []) next.delete(n);
+        rulesOff[id] = next;
+        try {
+          if (engine.has("static:" + id)) await loadStatic(id);
+        } catch (e) {
+          if (before) rulesOff[id] = before;
+          else delete rulesOff[id];
+          throw e;
+        }
+        const off = {};
+        for (const [k, v] of Object.entries(rulesOff)) if (v.size) off[k] = Array.from(v);
+        await storageSet(api.storage.local, { [KEY_RULES_OFF]: { version: version(), off } }).catch((e) => noteError("single rule store", e));
+      }), cb);
     },
     updateEnabledRulesets(opts, cb) {
       return answer(exclusive(async () => {

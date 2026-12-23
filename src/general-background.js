@@ -1008,13 +1008,16 @@ function listDeps() {
       on ? { enableRulesetIds: [GS.RULESET_ID], disableRulesetIds: [] } : { enableRulesetIds: [], disableRulesetIds: [GS.RULESET_ID] },
       done,
     )),
+    setPackedRulesOff,
     loadBundled: async () => {
       const res = await fetch(chrome.runtime.getURL("src/rules/general-network.json"));
       const meta = await fetch(chrome.runtime.getURL("src/rules/dnr-merge-meta.json")).then((r) => r.json()).catch(() => ({}));
       // Pack-time $badfilter / @@ data, used for a list with no current copy.
       const packedCross = await fetch(chrome.runtime.getURL("src/rules/packed-cross.json")).then((r) => r.json()).catch(() => null);
-      return { rules: await res.json(), extraIds: meta.extra_tracker_rule_id ? [meta.extra_tracker_rule_id] : [], packedCross };
+      const pack = await packInfo();
+      return { rules: await res.json(), extraIds: meta.extra_tracker_rule_id ? [meta.extra_tracker_rule_id] : [], packedCross, packedAt: pack.packedAt, packId: pack.packId };
     },
+    packId: async () => (await packInfo()).packId,
     // Baseline for the per-refresh cap on new threat hosts (first refresh only).
     loadPackedThreatRules: async () => (await fetch(chrome.runtime.getURL("src/rules/threat-network.json"))).json(),
     enabled: () => currentEnabled,
@@ -1022,6 +1025,43 @@ function listDeps() {
     cosmeticParse: CP,
     writeCosmetic,
   };
+}
+
+// When the packed lists were read (they are replaced only by newer copies),
+// and a name for this set of rules: a new pack or merge numbers them anew.
+// The file does not change while the worker runs.
+let packInfoRead = null;
+function packInfo() {
+  if (!packInfoRead) {
+    packInfoRead = fetch(chrome.runtime.getURL("src/rules/meta.json")).then((r) => r.json()).then((m) => ({
+      packedAt: Date.parse(m.packed_at_utc) || 0,
+      packId: m.packed_at_utc && m.general_network_merged_at_utc ? m.packed_at_utc + " " + m.general_network_merged_at_utc : "",
+    })).catch(() => {
+      packInfoRead = null;
+      return { packedAt: 0, packId: "" };
+    });
+  }
+  return packInfoRead;
+}
+
+// Switches single rules of the packed ruleset: exactly `ids` are off after it
+// ([] = every rule on). Writes only a difference. Called inside a DNR queue
+// section. A browser without the call keeps every rule on.
+async function setPackedRulesOff(ids) {
+  const dnr = chrome.declarativeNetRequest;
+  if (!dnr || !dnr.updateStaticRules || !dnr.getDisabledRuleIds) return;
+  let now = [];
+  const read = () => cb((done) => dnr.getDisabledRuleIds({ rulesetId: GS.RULESET_ID }, (r) => { now = r || []; done(); }));
+  await read();
+  const want = new Set(ids);
+  const have = new Set(now);
+  const disableRuleIds = ids.filter((id) => !have.has(id));
+  const enableRuleIds = now.filter((id) => !want.has(id));
+  if (!disableRuleIds.length && !enableRuleIds.length) return;
+  await cb((done) => dnr.updateStaticRules({ rulesetId: GS.RULESET_ID, disableRuleIds, enableRuleIds }, done));
+  // Read back: the callers remove the downloaded rules only when this worked.
+  await read();
+  if (now.length !== want.size || now.some((id) => !want.has(id))) throw new Error("packed rules not switched");
 }
 
 // Cosmetic rules live in chrome.storage.local, one key per host (see

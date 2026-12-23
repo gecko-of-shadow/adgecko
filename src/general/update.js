@@ -7,7 +7,9 @@
 // Conditional requests (ETag / If-Modified-Since). Lists are parsed to
 // domain block rules and swapped into dynamic DNR rules; the bundled static
 // "general" ruleset stays enabled as the floor (only the lists switch turns it
-// off). The threat lists also feed the dynamic threat tier (src/threat/).
+// off); its domain rules are switched off one by one while a complete
+// refreshed set replaces them (packedRulesToSwitchOff). The threat lists also
+// feed the dynamic threat tier (src/threat/).
 //
 // Storage split: deps.getState()/setState() hold only small run metadata (per
 // list: url, etag, lastModified, fetchedAt, expiresMs, count, cosmetic flag).
@@ -904,6 +906,66 @@ function installGeneralAdblockUpdate(target) {
       .map((r) => Object.assign({}, r, { id: id++ }));
   }
 
+  // ---- outdated packed blocks ----
+  // The packed domain rules stand in until the lists are downloaded. Left on
+  // next to the downloaded rules, they went on blocking each host that every
+  // list had dropped, until the next release (app.dub.co, 2026-12-23). So
+  // they are switched off, but only while the downloaded set really replaces
+  // them:
+  //   - every public list has a parsed copy, each confirmed by its server
+  //     after the package was made (a package can be newer than a stored copy);
+  //   - at most MAX_DROPPED_RATIO of the packed hosts is gone (4% in the 15
+  //     days after the pack of 2026-12-08). More looks like a cut-off
+  //     download, which a first copy has nothing to be compared with;
+  //   - the browser's limit for single rules allows it.
+  // The packed URL rules, the malware ruleset and the hand-written rules are
+  // never switched off: no download replaces them.
+  const MAX_DROPPED_RATIO = 0.15;
+  const MAX_PACKED_RULES_OFF = 5000; // Chrome: MAX_NUMBER_OF_DISABLED_STATIC_RULES
+  function packedRulesToSwitchOff(bundled, extra, lists, packedHosts, refreshedHosts) {
+    const packedAt = Number(bundled.packedAt) || 0;
+    if (!packedAt || !packedHosts.length) return [];
+    const current = (s) => !!(lists && lists[s.name] && lists[s.name].fetchedAt > packedAt);
+    if (!LIST_TIER_SOURCES.every((s) => s.own || current(s))) return [];
+    let dropped = 0;
+    for (const d of packedHosts) if (!refreshedHosts.has(d)) dropped += 1;
+    if (dropped / packedHosts.length > MAX_DROPPED_RATIO) return [];
+    const ids = (bundled.rules || []).filter((r) => isPackedListRule(r, extra) && r.condition.requestDomains).map((r) => r.id);
+    return ids.length <= MAX_PACKED_RULES_OFF ? ids : [];
+  }
+
+  // What the last swap switched off, for listState: the package (packId) and
+  // the rule ids as [first, last] runs. A browser can switch the rules on by
+  // itself (a restart of a test browser did, 2026-12-23); applyEnabled puts
+  // them back. Ids count only for the package that they come from.
+  function packedOffState(packId, ids) {
+    const runs = [];
+    for (const id of ids.slice().sort((a, b) => a - b)) {
+      const last = runs[runs.length - 1];
+      if (last && last[1] === id - 1) last[1] = id;
+      else runs.push([id, id]);
+    }
+    return { pack: String(packId || ""), runs };
+  }
+  async function wantedPackedOff(deps, state) {
+    const p = state && state.packedOff;
+    if (!p || !p.pack || !Array.isArray(p.runs) || !deps.packId || (await deps.packId()) !== p.pack) return [];
+    return p.runs.flatMap(([a, b]) => Array.from({ length: Math.min(b - a + 1, MAX_PACKED_RULES_OFF) }, (_, i) => a + i));
+  }
+
+  // deps.setPackedRulesOff(ids): exactly these packed rules are off, [] = all
+  // on. True when the browser did it. A failure to switch off leaves too much
+  // blocked; the callers treat a failure to switch on.
+  async function setPackedRulesOff(deps, ids) {
+    if (!deps.setPackedRulesOff) return true;
+    try {
+      await deps.setPackedRulesOff(ids);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function isThreatRule(id) {
     return id >= THREAT_RULE_ID_BASE && id < THREAT_RULE_ID_END;
   }
@@ -1261,7 +1323,9 @@ function installGeneralAdblockUpdate(target) {
    * deps: { fetch, now(), getState(), setState(patch), getListData(names),
    *         setListData(name, payload), listDataPresent?(names), getDynamicRules(),
    *         updateDynamicRules({removeRuleIds, addRules}), setStaticEnabled(bool),
-   *         loadBundled() -> {rules, extraIds}, enabled() -> bool,
+   *         setPackedRulesOff?(ids) -> exactly these packed rules are off,
+   *         packId?() -> a name of the package's rules, new with each pack,
+   *         loadBundled() -> {rules, extraIds, packedAt, packId}, enabled() -> bool,
    *         exclusive?(fn) -> the DNR queue section around the rule writes }
    * Never throws. Returns { ok, ran, reason?, rules? }.
    */
@@ -1682,7 +1746,8 @@ function installGeneralAdblockUpdate(target) {
     const perListScoped = {};
     // Lists without a current parsed copy: their pack-time cross-list data
     // stands in (final review #6).
-    const missing = LIST_TIER_SOURCES.filter((x) => !listPayloads[x.name]).map((x) => x.name);
+    // Our own list has no packed rules that could stand in.
+    const missing = LIST_TIER_SOURCES.filter((x) => !x.own && !listPayloads[x.name]).map((x) => x.name);
     const cross = crossListRules(listPayloads, missing, bundled.packedCross);
     for (const [n, p] of Object.entries(listPayloads)) {
       perList[n] = p.domains.filter((d) => cross.keepWhole(d));
@@ -1717,11 +1782,13 @@ function installGeneralAdblockUpdate(target) {
     const total = domains.length + scoped.length;
     // Sanity: a refreshed set much smaller than the bundle is a bad download.
     if (total < bundledDomains * 0.5) throw new Error("refreshed list too small");
-    // Hosts with a block anywhere (refreshed or packed: the packed ruleset
-    // stays on next to these rules) for the exception allow rules.
-    const blockedHosts = new Set(domains.concat(packed));
+    // Hosts with a block anywhere (refreshed, or packed where the packed
+    // domain rules stay on) for the exception allow rules.
+    const blockedHosts = new Set(domains);
     for (const e of scoped) blockedHosts.add(e[0]);
-    for (const e of packedScoped) blockedHosts.add(e[0]);
+    const packedHosts = packed.concat(packedScoped.map((e) => e[0]));
+    const off = missing.length ? [] : packedRulesToSwitchOff(bundled, extra, lists, packedHosts, blockedHosts);
+    if (!off.length) for (const d of packedHosts) blockedHosts.add(d);
     const addRules = buildListRules(domains, scoped, exceptionAllows(cross, blockedHosts, Object.values(payloads).flatMap((p) => p.live || []))).concat(keptBundledRules(bundled.rules, bundled.extraIds));
     const existing = (await deps.getDynamicRules()) || [];
     const removeRuleIds = existing.filter((r) => isOurRule(r.id)).map((r) => r.id);
@@ -1729,10 +1796,12 @@ function installGeneralAdblockUpdate(target) {
     // The packed "general" ruleset stays enabled next to the refreshed rules:
     // it is the offline floor (and holds the 2,000,000 stream-site allows), so
     // those never depend on dynamic rules surviving. Only the lists switch
-    // turns it off. Trade-off: domains dropped upstream stay blocked by the
-    // packed copy until the next release. (The switch may have gone off while
-    // this swap ran: never turn the packed lists back on then.)
+    // turns it off. (The switch may have gone off while this swap ran: never
+    // turn the packed lists back on then.) Its domain rules go off one by one
+    // when the new rules, which are in place now, replace them.
     if (deps.enabled()) await deps.setStaticEnabled(true);
+    await deps.setState({ packedOff: packedOffState(bundled.packId, off) });
+    await setPackedRulesOff(deps, off);
     await deps.setState({ dynamicActive: true, updatedAt: now, ruleCount: addRules.length, domainCount: total, rebuiltForParser: PARSER_VERSION });
     const TCX = typeof globalThis !== "undefined" && globalThis.GeckoThreatCompile;
     const downloaded = !!TCX && Object.keys(fresh || {}).some((n) => TCX.THREAT_LISTS.includes(n));
@@ -1741,6 +1810,9 @@ function installGeneralAdblockUpdate(target) {
   }
 
   async function fallback(deps) {
+    // The packed rules first. If they do not come on, the downloaded rules
+    // are all there is, and they stay.
+    if (!(await setPackedRulesOff(deps, []))) return;
     try {
       const existing = (await deps.getDynamicRules()) || [];
       const removeRuleIds = existing.filter((r) => isOurRule(r.id)).map((r) => r.id);
@@ -1783,6 +1855,7 @@ function installGeneralAdblockUpdate(target) {
     if (state.dynamicActive && state.lists && Object.keys(state.lists).length) {
       if (!retired.length && !staleRules && await dynamicLooksActive(deps, state)) {
         await deps.setStaticEnabled(true);
+        await setPackedRulesOff(deps, await wantedPackedOff(deps, state));
         return { ok: true, mode: "dynamic" };
       }
       try {
@@ -1793,7 +1866,8 @@ function installGeneralAdblockUpdate(target) {
       }
     }
     await deps.setStaticEnabled(true);
-    await syncPackedAllows(deps);
+    // syncPackedAllows removes downloaded rules: only with the packed ones on.
+    if (await setPackedRulesOff(deps, [])) await syncPackedAllows(deps);
     return { ok: true, mode: "static" };
   }
 
@@ -1886,6 +1960,7 @@ function installGeneralAdblockUpdate(target) {
     }
     const names = Array.from(new Set(SOURCES.map((s) => s.name).concat(RETIRED_LISTS, Object.keys(state.lists || {}))));
     if (deps.removeListData) await deps.removeListData(names);
+    await setPackedRulesOff(deps, []); // before the downloaded rules go
     const existing = (await deps.getDynamicRules()) || [];
     const removeRuleIds = existing.filter((r) => isOurRule(r.id) || isThreatRule(r.id)).map((r) => r.id);
     if (removeRuleIds.length) await deps.updateDynamicRules({ removeRuleIds, addRules: [] });
@@ -1917,7 +1992,7 @@ function installGeneralAdblockUpdate(target) {
     MAX_CHANGE_RATIO, REJECT_CONFIRM_COOLDOWN_MS, PROTECTED_HITS_MAX, PROTECTED_HITS_SEED_BY_LIST, PROTECTED_HITS_MARGIN, PROTECTED_HITS_SPIKE, protectedHitsCap, MAX_GENERIC_SELECTORS, MAX_PAGE_ROOT_SITE_RULES, checkListChange, checkCosmeticChange, protectedHits, revertLists,
     PREPROCESSOR_TRUE, preprocessorValue, activeLines,
     removeThreatRules, rebuildThreatRules,
-    LIST_RULE_ID_BASE, KEPT_RULE_ID_BASE, ALLOW_RULE_ID_BASE, SOURCES, LIST_TIER_SOURCES, THREAT_ONLY, LIST_HOSTS,
+    LIST_RULE_ID_BASE, KEPT_RULE_ID_BASE, ALLOW_RULE_ID_BASE, SOURCES, LIST_TIER_SOURCES, THREAT_ONLY, LIST_HOSTS, MAX_DROPPED_RATIO, MAX_PACKED_RULES_OFF,
     isNeverBlock, NEVER_BLOCK_SUFFIXES, NEVER_BLOCK_EXCEPTIONS, parseList, parseExpires, mergeDomains, hostsListSites, isSiteDomain, THIRD_PARTY_SCOPE, buildListRules, keptBundledRules, isPackedUrlRule, keepsWholeDomain,
     popupLandingEntries, POPUP_LANDING_LISTS, POPUP_AGREE_LISTS, MAX_POPUP_LANDING_HOSTS,
     shouldRun, fastDue, FAST_MIN_MS, OWN_LISTS, OWN_MAX_LINES, OWN_MAX_BYTES, listDue, refresh, describeError, LIST_ALLOW_RULE_ID, listAllowRule, applyEnabled, isListUrl,
