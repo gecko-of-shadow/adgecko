@@ -1,5 +1,5 @@
 // Twitch, MAIN world, document_start, all frames. Listed in manifest.json right
-// before src/vendor/vaft.user.js, so it runs first. It does four things.
+// before src/vendor/vaft.user.js, so it runs first. It does five things.
 //
 // 1. No update check. The vendored script reads its options from the page's
 //    localStorage. Without this option it asks raw.githubusercontent.com for a
@@ -72,6 +72,12 @@
 //    The pool has no switch in the page. Until 0.3.29 the page's localStorage
 //    key "gk.twitch.breakPool" = "off" turned it off, and any script of the
 //    page could write that key (audit of 0.3.28, MEDIUM-02).
+//
+// 5. No label (`quietLabel` in the page part). While the vendored script keeps
+//    an ad away, it writes "Blocking ads" in a corner of the player. Adgecko
+//    works without a word (the owner, 2026-12-23), so that label is not
+//    visible. One case is still told, in plain words: Twitch has only ads, so
+//    the picture stays black for a while.
 //
 // No global is added. The page built-ins that the worker hook needs are taken
 // here, at document_start, before any script of the page runs: a page that
@@ -1785,6 +1791,26 @@
     } catch { /* nothing is prepared: the page is as before */ }
   }
 
+  // 5. The label of the vendored script. Its worker says when an ad is kept away, and the
+  //    vendored script then makes the label and writes its text. Only `visibility` and the
+  //    one text are changed here: `display` stays as the vendored script sets it, because
+  //    keepPlaying reads there that an ad break is on.
+  function quietLabel(win, worker) {
+    const settle = (event) => {
+      try {
+        const said = event && event.data;
+        if (!said || said.key !== "UpdateAdBlockBanner") return;
+        const black = said.allBackupsAdLaden === true;
+        for (const label of win.document.querySelectorAll(".tas-adblock-overlay")) {
+          label.style.visibility = black ? "" : "hidden";
+          if (black) label.querySelector("p").textContent = "Only ads from Twitch right now. The stream comes back on its own.";
+        }
+      } catch { /* the label of the vendored script stays as it is */ }
+    };
+    // The vendored script listens first (in its own constructor, which runs now).
+    Promise.resolve().then(() => worker.addEventListener("message", settle)).catch(() => { /* no worker that speaks */ });
+  }
+
   // The vendored script starts the player's worker from a text of its own
   // (it holds the function hookWorkerFetch). That call ends here: the worker
   // gets the same text with `pool` in front. Any other worker is not touched.
@@ -1855,6 +1881,7 @@
     constructor(url, options) {
       const mine = withPool(url);
       super(mine === null ? url : mine, options);
+      if (mine !== null) quietLabel(window, this);
       if (mine !== null && typeof own.later === "function" && typeof own.revoke === "function") {
         try {
           own.apply(own.later, window, [() => { try { own.apply(own.revoke, own.URL, [mine]); } catch { /* stays until the page ends */ } }, KEEP_URL]);

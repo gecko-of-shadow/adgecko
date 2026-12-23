@@ -12,7 +12,7 @@
 // below). Text that looks
 // like a dangerous command is not written unless the visitor copied exactly
 // that text themselves, or the site is on the known-safe list (documentation
-// and code hosts). A small notice says why and how to copy on purpose.
+// and code hosts). A notice says so, and how to copy on purpose.
 //
 // "Copied it themselves" (security review M-2 and its follow-up review): the
 // text is part of the selection the visitor had when they pressed Ctrl/Cmd+C
@@ -1164,7 +1164,13 @@ function installClipboardGuard(target) {
   };
 }
 
-// A small notice in the page (closed shadow root, removed after 12 s).
+// The notice on the page (design of 2026-12-23, docs/design/README.md): the gecko
+// leans over the edge of its frame, and the words say who blocked what, what to do
+// now, and how a visitor who wanted the text still gets it. It stays until it is
+// closed; the next one takes its place.
+// All of it is in a closed shadow root, made with DOM methods and a constructed
+// sheet: a page's own policy (CSP, Trusted Types) can refuse HTML text and inline
+// styles, but not these. No file of the extension is opened to the page for it.
 // The notice goes into the top layer as a manual popover, so a page that
 // covers itself with a modal <dialog> or its own popover (a fake "verify you
 // are human" screen) cannot hide it. showPopover is captured before page
@@ -1172,31 +1178,99 @@ function installClipboardGuard(target) {
 const showPopoverFn = typeof HTMLElement === "function" && HTMLElement.prototype
   ? HTMLElement.prototype.showPopover
   : undefined;
+// The page's own rules, also its "!important" ones, stop here.
+const NOTICE_HOST = "all:initial!important;position:fixed!important;inset:auto!important;width:0!important;height:0!important;overflow:visible!important;z-index:2147483647!important;";
+const NOTICE_SHEET = `
+.box { position: fixed; right: 16px; bottom: 16px; box-sizing: border-box; width: 330px; max-width: calc(100vw - 32px); padding: 66px 16px 16px; border: 1.5px solid #a254ff; border-radius: 16px; background: radial-gradient(170px 90px at 50% 14px, rgba(143, 61, 255, 0.36), transparent) #120d1c; box-shadow: 0 6px 26px rgba(0, 0, 0, 0.5), 0 0 10px rgba(143, 61, 255, 0.45), inset 0 0 10px rgba(143, 61, 255, 0.18); color: #f3effb; font: 14px/1.4 system-ui, "Segoe UI", sans-serif; text-align: center; direction: ltr; }
+svg { position: absolute; top: -44px; left: 50%; width: 128px; transform: translateX(-50%); overflow: visible; fill: #a254ff; filter: drop-shadow(0 0 1px #c99bff) drop-shadow(0 0 6px rgba(162, 84, 255, 0.85)) drop-shadow(0 0 22px rgba(143, 61, 255, 0.6)); }
+.ad { fill: #eadbff; }
+p { margin: 4px 0 0; }
+.title { margin: 0; font-size: 16px; font-weight: 650; }
+.way { color: #bcb0d4; font-size: 13px; }
+button { min-width: min(120px, 100%); min-height: 40px; margin-top: 12px; padding: 6px 14px; border: 1px solid #b88aff; border-radius: 12px; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+button:hover { background: rgba(184, 138, 255, 0.14); }
+button:focus-visible { outline: 2px solid #e0c8ff; outline-offset: 2px; }
+@media (prefers-contrast: more) {
+  .box { padding-top: 128px; border-color: #ffffff; background: #000000; box-shadow: none; color: #ffffff; }
+  svg { top: 14px; fill: #ffffff; filter: none; }
+  .ad { fill: #ffffff; }
+  .way { color: #ffffff; }
+  button { border-color: #ffffff; }
+  button:hover { background: #333333; }
+  button:focus-visible { outline-color: #ffd400; }
+}
+@media (forced-colors: active) {
+  svg { fill: CanvasText; filter: none; }
+  .ad { fill: CanvasText; }
+}
+@media (max-height: 300px) {
+  .box { top: 8px; bottom: auto; max-height: calc(100vh - 16px); overflow: auto; padding-top: 12px; }
+  svg { display: none; }
+}`;
+// The gecko of src/popup.html: head, tongue, and the "ad" at its tip.
+const GECKO_HEAD = "M559 230L476 237L426 245L402 251L372 269L346 288L331 300L289 317L266 329L260 337L249 360L244 381L240 408L238 413L180 482L174 490L172 507L172 526L175 549L179 560L185 565L203 573L224 596L235 606L246 613L268 623L291 629L329 624L384 613L399 612L409 616L428 627L441 639L445 647L447 660L447 671L443 688L432 713L386 790L403 774L420 755L437 734L448 717L456 701L460 687L463 671L463 654L480 674L473 655L461 636L443 621L419 607L435 602L484 591L455 592L418 596L293 615L282 613L270 609L254 601L245 595L240 591L241 590L268 588L297 583L326 575L386 556L431 547L395 548L324 569L279 579L257 581L238 580L226 578L220 572L258 571L294 563L349 543L433 508L507 483L480 486L450 494L421 504L351 533L303 551L268 561L248 563L217 561L200 557L192 553L188 539L187 523L187 509L191 519L190 494L260 413L276 390L278 384L257 403L257 401L260 381L264 368L272 348L277 341L317 321L303 343L301 348L349 306L384 281L409 266L471 254L531 248L522 261L520 264L521 265L583 272L633 283L608 301L658 326L701 353L662 365L703 405L733 439L731 440L692 437L711 487L725 535L697 520L695 520L694 549L691 575L682 614L683 616L694 619L699 606L704 586L709 543L713 543L742 559L744 560L745 559L732 504L716 459L717 453L723 452L762 452L737 420L693 375L692 372L695 369L732 357L733 356L696 331L644 303L638 298L643 292L663 277L664 275L605 262L555 253L551 251L551 247L563 231ZM492 352L480 356L458 366L438 378L437 400L433 415L429 423L428 424L424 415L417 395L364 436L378 433L402 438L423 439L439 437L455 430L469 417L478 403L485 383L486 359ZM488 325L476 327L460 332L434 346L404 369L358 409L346 417L335 420L333 419L334 411L341 384L330 400L322 416L326 439L346 431L360 423L425 368L451 350L480 337L519 326L510 324ZM663 660L641 692L617 721L593 747L559 780L604 752L660 712L638 715L661 687L675 665L674 663ZM642 476L639 506L635 519L627 533L611 553L635 537L649 522L647 496ZM504 401L485 424L465 439L446 447L421 452L451 451L465 447L477 441L485 435L493 425L499 414ZM517 468L484 474L527 477L544 482L563 490L550 478L533 468ZM258 499L246 504L232 513L228 523L226 534L241 516L247 514L247 520L249 519L259 501L260 499Z";
+const GECKO_TONGUE = "M465 512L440 518L425 524L416 530L463 536L480 540L501 548L538 568L605 618L633 635L668 652L698 662L730 668L750 669L767 668L795 662L813 654L831 639L840 628L847 610L847 590L844 577L840 571L820 570L808 572L805 573L806 573L806 575L801 575L800 589L819 590L821 594L821 600L820 607L816 616L805 627L783 638L764 642L744 643L711 638L679 627L644 609L615 589L558 545L526 526L507 518L492 514L479 512Z";
+const GECKO_AD = "M804 485h10v10h-10zM833 495h12v12h-12zM785 504h14v14h-14zM815 515h15v15h-15zM846 516h14v14h-14zM771 531h13v13h-13zM799 529h16v16h-16zM831 529h15v15h-15zM799 545h15v15h-15zM854 544h13v13h-13zM784 558h15v15h-15zM858 580h8v8h-8z";
+
 function clipboardGuardNotice(doc, showPopover = showPopoverFn) {
   let shown = 0;
+  let close = () => {};
+  const add = (parent, el, attrs, text) => {
+    for (const k of Object.keys(attrs)) el.setAttribute(k, attrs[k]);
+    if (text) el.textContent = text;
+    parent.appendChild(el);
+    return el;
+  };
   return () => {
     try {
       const t = apply(dateNow, Date, []);
       if (t - shown < 3000) return;
       shown = t;
+      close();
+      const view = doc.defaultView;
       const host = doc.createElement("div");
-      const root = host.attachShadow ? host.attachShadow({ mode: "closed" }) : host;
-      const box = doc.createElement("div");
-      box.setAttribute("role", "alert");
-      box.style.cssText = "position:fixed;z-index:2147483647;right:16px;bottom:16px;max-width:360px;padding:12px 14px;border-radius:8px;background:#18181b;color:#efeff1;font:13px/1.4 sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.4);border:1px solid #f0a33a";
-      box.textContent = "Blocked: this page tried to put a command into your clipboard. If a page asks you to paste something into Run, PowerShell or a terminal to \"verify\" you, don't. If you meant to copy it yourself, select the text and press Ctrl+C (Cmd+C on a Mac).";
-      root.appendChild(box);
-      if (typeof showPopover === "function") {
-        host.setAttribute("popover", "manual");
-        host.style.cssText = "position:fixed;inset:auto;margin:0;padding:0;border:0;background:transparent;overflow:visible;width:0;height:0";
-      }
+      host.setAttribute("lang", "en");
+      host.style.cssText = NOTICE_HOST;
+      const root = host.attachShadow({ mode: "closed" });
+      const sheet = new view.CSSStyleSheet();
+      sheet.replaceSync(NOTICE_SHEET);
+      root.adoptedStyleSheets = [sheet];
+
+      const box = add(root, doc.createElement("div"), { class: "box", role: "group", "aria-label": "Adgecko" });
+      // The SVG namespace, from the page's own (".../1999/xhtml").
+      const svgNs = doc.documentElement.namespaceURI.replace("1999/xhtml", "2000/svg");
+      const svg = add(box, doc.createElementNS(svgNs, "svg"), { viewBox: "160 218 720 584", "aria-hidden": "true" });
+      add(svg, doc.createElementNS(svgNs, "path"), { "fill-rule": "evenodd", d: GECKO_HEAD });
+      add(svg, doc.createElementNS(svgNs, "path"), { d: GECKO_TONGUE });
+      add(svg, doc.createElementNS(svgNs, "path"), { class: "ad", d: GECKO_AD });
+      const words = add(box, doc.createElement("div"), { role: "alert" });
+      add(words, doc.createElement("p"), { class: "title" }, "Adgecko blocked a copied command");
+      add(words, doc.createElement("p"), {}, "Don't paste anything this page tells you to run.");
+      add(words, doc.createElement("p"), { class: "way" }, "Wanted it? Select the text and press " + (/^Mac/.test(view.navigator.platform) ? "Cmd" : "Ctrl") + "+C.");
+      const button = add(box, doc.createElement("button"), { type: "button" }, "Close");
+
+      // While the page has a modal dialog open, the browser gives no click to what is
+      // outside of it, also not to a popover above it. The window still sees the click.
+      const onClick = (e) => {
+        const r = button.getBoundingClientRect();
+        const onButton = e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom;
+        if (!e.isTrusted || !onButton) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        close();
+      };
+      close = () => {
+        view.removeEventListener("click", onClick, true);
+        host.remove();
+      };
+      button.addEventListener("click", close); // the keyboard
+      view.addEventListener("click", onClick, true);
+
+      if (typeof showPopover === "function") host.setAttribute("popover", "manual");
       (doc.body || doc.documentElement).appendChild(host);
       if (typeof showPopover === "function") {
         try { apply(showPopover, host, []); } catch { /* stays a plain fixed box */ }
       }
-      setTimeout(() => {
-        try { host.remove(); } catch { /* gone */ }
-      }, 12000);
     } catch {
       // the block itself still happened
     }

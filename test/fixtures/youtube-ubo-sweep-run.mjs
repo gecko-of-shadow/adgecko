@@ -32,7 +32,7 @@ const toast = {
 };
 const toastState = () => ({ hidden: toast.hidden === true, display: toastStyle.display || "", pointerEvents: toastStyle["pointer-events"] || "" });
 
-// #movie_player records what youtube.js appends into it ("Blocking ads" chip).
+// #movie_player records what youtube.js appends into it (nothing since 2026-12-23).
 const appended = [];
 const player = {
   id: "movie_player", className: "", querySelector: () => null,

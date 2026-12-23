@@ -5,7 +5,8 @@
 //   t       milliseconds since the page started
 //   time    currentTime of the video, -1 without a video
 //   frames  video frames shown so far
-//   notice  Adgecko's "Blocking ads" box is visible
+//   notice  the vendored script has its "Blocking ads" box on: it keeps an ad away
+//           (the box is there but not visible since 2026-12-23, src/twitch-vendor-prelude.js)
 //   adText  Twitch's ad label or countdown is on the player
 //   box     size of the video against the player, 1 = full, 0 = not known
 

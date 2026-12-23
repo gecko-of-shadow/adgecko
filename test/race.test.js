@@ -131,20 +131,15 @@ Deno.test("a reused player XHR returns the second response", async () => {
     assert(!/"adPlacements":\[\{/.test(second), "ads are removed from the second body");
     assert(xhr.response === second, "the default response getter follows responseText");
 
-    await globalThis.fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false");
-    assert(document.getElementById("gk-n1"), "a stripped player response shows the label");
+    // Ads are taken out without a word (the owner, 2026-12-23: "just do the work
+    // silently"). Before, a "Blocking ads" label showed in the player.
+    const stripped = await (await globalThis.fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")).text();
+    assert(!/"adPlacements":\[\{/.test(stripped), "ads are removed from a fetched body");
     mode = "clean";
     await globalThis.fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false");
-    assert(!document.getElementById("gk-n1"), "a clean player response clears the label");
-
-    mode = "ad";
-    player = null;
-    await globalThis.fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false");
     for (const fn of listeners["yt-navigate-start"] || []) fn();
-    for (const fn of listeners["yt-navigate-start"] || []) fn();
-    player = element();
     await new Promise((resolve) => setTimeout(resolve, 600));
-    assert(!document.getElementById("gk-n1"), "navigation cancels a label retry");
+    assert(nodes.size === 0, "something was put into the player: " + [...nodes.keys()]);
   } finally {
     delete globalThis[Symbol.for("gk.y")];
     JSON.parse = saved.JSON;

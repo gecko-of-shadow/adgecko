@@ -213,7 +213,7 @@ Deno.test("the youtube script does not swap media or phone home", () => {
   assert(!source.includes("nativeFetch(\""), "do not call a new host");
   assert(!source.includes("doubleclick"), "do not add an ad-network client");
   assert(source.includes("isInlinePlaybackNoAd"), "player requests opt out of scheduled ads");
-  assert(source.includes('notice.textContent = "Blocking ads"'), "the player label says ads are being blocked");
+  assert(!/gk-n1|textContent = "Blocking/.test(source), "no label in the player: the work is done silently (the owner, 2026-12-23)");
   assertEquals(manifest.name, "Adgecko");
   assertEquals(manifest.version, "0.3.33");
   assertEquals(manifest.action.default_popup, "src/popup.html");
@@ -945,7 +945,7 @@ Deno.test("the interruptions toast is hidden in place and other toasts stay", ()
     source.indexOf("function removeInterruptionsToast"),
     source.indexOf("function shouldNudgeStart"),
   );
-  assert(!remover.includes("notify"), "hiding the toast does not start the Blocking ads chip");
+  assert(!remover.includes("adsStripped"), "hiding the toast does not count as a stripped ad");
   assert(!remover.includes(".remove("), "the toast is not deleted");
   assert(remover.includes('setProperty("display", "none", "important")'), "the same node is hidden");
   assert(source.includes("api.removeInterruptionsToast()"), "the page watcher hides the toast");
