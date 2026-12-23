@@ -1,6 +1,6 @@
 # Handoff
 
-Updated 2026-12-22 for Adgecko 0.3.32 (PR 94): the first section below. PR 90 and 91 are older Twitch work and are superseded.
+Updated 2026-12-23 for Adgecko 0.3.33: a Twitch stream that stops in a background tab is started again (`TODO.md`, "Twitch pauses after Alt+Tab"). Before that: 2026-12-22, Adgecko 0.3.32 (PR 94), the first section below. PR 90 and 91 are older Twitch work and are superseded.
 
 Before that: 2026-12-19, Adgecko 0.3.31. [The release](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.31) is live for Chrome and Firefox. The 0.3.30 release page was removed after verification. Its tag remains. The Chrome guide, release notes, help pages and artwork are documentation only.
 
