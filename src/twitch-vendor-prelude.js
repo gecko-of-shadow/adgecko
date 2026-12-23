@@ -374,8 +374,11 @@
       } catch { /* the page is not told */ }
     }
 
-    // A session can be used when it is not spent and does not wait for its second read.
-    const free = (rendition) => (s) => !s.used && !s.again && (!rendition || s.urls.has(rendition));
+    // A session can be used when it is not spent and does not wait for its second read. In a
+    // break in the middle of a stream that read is left out: it would use the session up, and
+    // one that was read only at its opening is clean too once its own ad is over (16 of 16,
+    // measured 2026-12-22).
+    const free = (rendition) => (s) => !s.used && (!s.again || (!!ads && !ads.start && now() >= s.again)) && (!rendition || s.urls.has(rendition));
 
     const afterFail = () => now() + Math.min(TTL, BACKOFF * 2 ** fails++);
 
@@ -484,10 +487,13 @@
         // Not on the recording: it brings video each 10 s only, the player needs its distance there.
         if (ads.reads && !ads.off && !ads.warm && !taped) tell({ covered: true, at: ads.at });
         gone = ads.ids;
-        goneEnd = ads.end;
+        // After a break right behind the start ad (`nextBreak`) the player's own session can
+        // still get the ads of that break: they are new ones to it.
+        goneEnd = ads.next ? 0 : ads.end;
         // The sessions prepared during the player's own ad had an ad of their own: they
         // are for the next break. After any other break the pool is made again.
         if (ads.start) ready = ready.filter((s) => !s.used && (s.warm || s.born >= ads.at));
+        else if (ads.next) ready = ready.filter((s) => !s.used);
         else {
           ready = [];
           told = false;
@@ -560,6 +566,26 @@
       }).catch(() => { /* it cannot be read: the sessions are spread */ });
     }
 
+    // The kept session that is shown since the start gets an ad: a break for the whole channel
+    // began, while Twitch still lists the ad that the player's own session started with (seen
+    // live 2026-12-22). From here on it is a break as in the middle of a stream: the sessions
+    // prepared since the start are older than it, and the player's numbers are the ones of
+    // the kept session.
+    function nextBreak(text) {
+      const mine = shape(ads.last);
+      if (!mine || mine.live === null) return false;
+      const t = now();
+      clean = 1;
+      anchor = mine;
+      latest = ads.last;
+      ads.start = false;
+      ads.next = true;
+      ads.at = t;
+      ads.end = t + rest(text);
+      say("a new ad break on " + channel + " right after the start: " + ready.filter(usable()).length + " prepared streams");
+      return true;
+    }
+
     // The next unused session, read one time. Null: nothing to show from the pool.
     async function take(rendition) {
       const failed = new Set();
@@ -601,7 +627,7 @@
           hinted(shown.text);
           // The player's own session goes on where this one ends, as after a recording.
           // Its end is counted from the segments: Twitch's total also has the hinted ones.
-          const at = session.warm && !clean ? seconds(shown.text) : null;
+          const at = (session.warm && !clean) || ads.next ? seconds(shown.text) : null;
           const last = at && shape(shown.text);
           if (last) {
             const lengths = shown.text.match(/^#EXTINF:[\d.]+/gm).map((l) => parseFloat(l.slice(8)));
@@ -612,6 +638,10 @@
         }
         if (session.warm && session.used) continue; // another quality saw this ad at the same moment
         session.used = true;
+        if (session.warm && !clean && ads.reads && nextBreak(text)) {
+          tries = -1; // the sessions of this break are asked now
+          continue;
+        }
         ads.bad++;
         say("a prepared stream has ads on its first read");
         if (ads.bad >= 2) {
@@ -1032,8 +1062,15 @@
       // The sessions are spent. When the ads are over and only still listed: the player's own
       // stream, without them. That can be before the end that Twitch told.
       if (clean && mine.reads && !taped) {
-        const own = pastAd(text);
+        let own = pastAd(text);
         if (!hasAds(own)) {
+          // This session was never clean: its numbers are not the player's yet. `step` stays
+          // as it is, the prepared sessions of this break have the player's numbers already.
+          if (mine.next && joint && joint.live != null) {
+            const to = { late: 0, clock: 0, ahead: 0 };
+            goOn(own, to);
+            own = inStep(own, to) || own;
+          }
           // More ads can follow in this break: the recording goes on behind this playlist then.
           mine.last = own;
           mine.own = true;

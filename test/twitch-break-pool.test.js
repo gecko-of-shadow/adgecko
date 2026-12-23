@@ -198,7 +198,16 @@ class Twitch {
         else if (s.reads >= 1 && this.o.oneShot) s.pod = [t + 1, t + this.o.pod * 1000];                               // prepared and left alone: this read is clean
         else s.pod = [t, t + this.o.pod * 1000];                                                                       // new in the break
       }
-      if (s.pod && t >= this.podsOf(s).at(-1)[1] + 30000) s.pod = null;
+      if (s.pod && t >= this.podsOf(s).at(-1)[1] + 30000) {
+        s.pod = null;
+        // `through`: a break began while the last ad was listed, no clean playlist in between.
+        if (this.o.through && this.inWindow(t) && s.windowOf !== this.breakAt) {
+          s.windowOf = this.breakAt;
+          s.roll = "MIDROLL";
+          // Left alone since then: clean once (measured 2026-12-22, 6 of 6 sessions).
+          s.pod = [s.lastRead > this.breakAt - 10000 ? this.breakAt : t + 1, this.breakAt + this.o.pod * 1000];
+        }
+      }
       s.reads++;
       s.lastRead = t;
       row.reads = s.reads;
@@ -2627,3 +2636,26 @@ Deno.test("first visit in an ad, the trial of a new stream hangs: the recording 
   assert(p.text.includes("/recording/"), "the recording");
   assert(took < 1000, "answered after " + Math.round(took) + " ms");
 });
+
+// Seen live on 2026-12-22: Twitch still listed the start ad when a break for the whole channel
+// began. The player's own session was never clean in between, so it all looked like one break
+// that began at the click, and 20 ready sessions were taken for too new.
+for (const [at, more] of [[36, { through: true }], [44, { through: true }], [48, {}], [52, { through: true }], [58, { through: true }], [58, {}], [58, { through: true, pod: 180, window: 180 }], [58, { through: true, clock: 1200 }], [58, { clock: -1300 }]]) {
+  Deno.test("first visit in an ad, with a kept session, a break " + at + " s after the start while the first ad is still listed " + JSON.stringify(more) + ": the prepared sessions cover it", async () => {
+    const twitch = new Twitch({ ...STARTS, pod: 90, window: 90, ...more });
+    const d = directory(twitch, { cards: ["streamer"] });
+    const w = d.startWorker();
+    await d.pass(80);
+    const p = await player(twitch, w);
+    await p.poll(at);
+    twitch.startBreak();
+    await p.poll(320);
+    const e = atTheEdge(p);
+    assert(adSegments(p) === 0 && p.problems.length === 0, adSegments(p) + " ad segments, " + p.problems.join("; "));
+    // 3 minutes: the sessions read in the 12 s before the break cannot be used, and the other
+    // 11 are too few for a viewer at the live edge without a stop. One of 8 s is left.
+    assert(e.stopped <= (more.pod === 180 ? 8 : 4) && e.holes.every((h) => Math.abs(parseFloat(h)) < 2), "stops " + JSON.stringify(e.stops) + ", holes " + e.holes.join("; "));
+    assert(falls(p).length === 0, "numbers fell: " + falls(p).join("; "));
+    assert(p.text.includes("/s2_") || p.text.includes("/s1_") || p.text.includes(p.urls["1080p60"].split("/").at(-1).split("_")[0]), "live again at the end");
+  });
+}
