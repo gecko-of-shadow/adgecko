@@ -96,7 +96,7 @@ Deno.test("upgrade: a 0.3.4 popupFix on the parent still asks on the subdomain, 
   assertEquals(storage.siteOverrides["example.com"], { features: { network: true } }, "No turns the parent's Fix switches back on");
   assertEquals("popupFix" in storage, false, "the question is answered");
   // Site-breakage job: on an ordinary site the next step is the second test.
-  assertEquals(el["fix-note"].textContent, "Turned back on. Still broken? Test with the ad lists off too.");
+  assertEquals(el["fix-note"].textContent, "All filters are back on. Next, test the page without ad blocking.");
   assertEquals(el["fix-lists"].hidden, false, "the second test is offered");
 });
 

@@ -1,6 +1,7 @@
-// Block 4: the popup follows the design rules (update 2026-11-02):
-// header with icon, name and gear; site; one plain status line; "Something
-// broke? / Fix this site"; Allow this site / Block again; folded Show more.
+// Block 4: the popup follows the design rules (updates 2026-11-02 and
+// 2026-12-23): header with gecko, name and gear; site; one plain status line;
+// "Something broke? / Fix this site"; Allow this site / Block again; folded
+// Show more.
 // No jargon, no animation, no counters, keyboard and contrast friendly.
 import popupHtml from "../src/popup.html" with { type: "text" };
 import popupCss from "../src/popup.css" with { type: "text" };
@@ -12,7 +13,7 @@ import manifest from "../manifest.json" with { type: "json" };
 function assert(c, l) { if (!c) throw new Error(l); }
 
 Deno.test("popup layout: header, site, status, Fix card, Allow button, folded Show more", () => {
-  const order = ['id="brand-icon"', 'id="product"', 'id="open-settings"', 'id="site-host"', 'id="site-status"', "Something broke?", 'id="fix-site"', 'id="allow-site"', "<details", "<summary>Show more</summary>"];
+  const order = ['id="brand-icon"', 'id="product"', 'id="open-settings"', 'id="site-host"', 'id="site-status"', "Something broke?", 'id="fix-site"', 'id="allow-site"', '<details id="more"', "<summary>Show more</summary>"];
   let at = -1;
   for (const s of order) {
     const i = popupHtml.indexOf(s);
@@ -22,7 +23,7 @@ Deno.test("popup layout: header, site, status, Fix card, Allow button, folded Sh
   assert(!/<details[^>]*\bopen\b/.test(popupHtml), "Show more is folded by default");
   assert(/<h1 id="product">Adgecko<\/h1>/.test(popupHtml), "product name");
   assert(/id="open-settings"[^>]*aria-label="Settings"/.test(popupHtml), "gear has a label");
-  assert(/<img id="brand-icon"[^>]*alt=""/.test(popupHtml), "decorative icon");
+  assert(/<span id="brand-icon"[^>]*>\s*<svg[^>]*aria-hidden="true"/.test(popupHtml), "decorative gecko");
   assert([...popupHtml.matchAll(/<script\b/g)].length === 1 && popupHtml.includes('<script src="popup.js"></script>'), "only popup.js");
   assert(popupHtml.includes('<link rel="stylesheet" href="popup.css">'), "stylesheet");
   assert(/id="site-status"[^>]*role="status"/.test(popupHtml), "status announced");
@@ -30,7 +31,7 @@ Deno.test("popup layout: header, site, status, Fix card, Allow button, folded Sh
 
 Deno.test("popup words: plain status lines, no jargon, no counters", () => {
   const code = popupSource.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, ""); // a comment does not show on screen
-  for (const s of ["✅ Protected", "Allowed – not blocking here", "Fix this site", "Did that fix it?", "Allow this site", "Block again", "You're protected"]) {
+  for (const s of ["Protected", "Allowed – not blocking here", "Fix this site", "Did that fix it?", "Allow this site", "Block again", "You're protected"]) {
     assert(popupHtml.includes(s) || code.includes(s), "missing: " + s);
   }
   for (const s of ["streams untouched", "streams unchanged", "ads snapped", "DNR", "ruleset", "declarativeNetRequest"]) {
@@ -49,14 +50,17 @@ Deno.test("popup CSS: no animation, visible focus, automatic and manual high con
   assert(!/@import|url\(/.test(popupCss), "no fonts or images from CSS");
 });
 
-// 2026-11-03 alignment with docs/design/popup-single.jpg and popup-high-contrast.jpg.
+// 2026-11-03 alignment with docs/design/popup-single.jpg and popup-high-contrast.jpg,
+// and the owner's pick of 2026-12-23 (docs/design/proposals/1/popup.html).
 const rule = (css, sel) => {
   const m = css.replace(/\/\*[\s\S]*?\*\//g, "").match(new RegExp("(?:^|\\})\\s*" + sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*\\{([^}]*)\\}"));
   return m ? m[1] : "";
 };
 
-Deno.test("popup matches the mockups: bigger header icon, Block again outlined in the accent, Show more chevron after the text", () => {
-  assert(/<img id="brand-icon"[^>]*width="40" height="40"/.test(popupHtml) && /width:\s*40px/.test(rule(popupCss, "#brand-icon")), "40 px header icon");
+Deno.test("popup matches the mockups: a big gecko, Allow filled and Fix outlined, Block again outlined in the accent, Show more chevron after the text", () => {
+  assert(/width:\s*80px/.test(rule(popupCss, ".gecko")), "80 px gecko in the header");
+  assert(/<button id="allow-site"[^>]*class="primary big"/.test(popupHtml) && /<button id="fix-site"[^>]*class="secondary"/.test(popupHtml), "the two buttons do different things, so they look different");
+  assert(popupHtml.includes("Keeps ad blocking on"), "Fix says what stays on");
   const pressed = rule(popupCss, 'button.primary[data-allowed="true"]');
   assert(/background:\s*transparent/.test(pressed) && /color:\s*var\(--outline\)/.test(pressed), "Block again: outline + accent text");
   assert(/border:\s*1px solid var\(--card-line\)/.test(rule(popupCss, ".card")), "card border in the accent family");
@@ -66,11 +70,11 @@ Deno.test("popup matches the mockups: bigger header icon, Block again outlined i
 
 Deno.test("high contrast: white gecko and ringed yellow buttons, manual and automatic, never over an explicit Purple", () => {
   const manual = rule(popupCss, ':root[data-theme="contrast"]');
-  assert(/--icon-filter:\s*grayscale\(1\) brightness\(2\.2\)/.test(manual) && /--ring:\s*0 0 0 2px #000000, 0 0 0 4px #ffffff/.test(manual), "manual contrast tokens");
+  assert(/--gk:\s*#ffffff/.test(manual) && /--gk-shine:\s*none/.test(manual) && /--light:\s*transparent/.test(manual) && /--ring:\s*0 0 0 2px #000000, 0 0 0 4px #ffffff/.test(manual), "manual contrast tokens");
   const auto = popupCss.match(/@media \(prefers-contrast: more\)\s*\{\s*:root:not\(\[data-theme="purple"\]\)\s*\{([^}]*)\}/);
-  assert(auto && auto[1].includes("--icon-filter: grayscale(1) brightness(2.2)") && auto[1].includes("--ring:"), "automatic contrast has the same tokens, guarded by :not([data-theme=purple])");
-  assert(/filter:\s*var\(--icon-filter\)/.test(rule(popupCss, "#brand-icon")) && /box-shadow:\s*var\(--ring\)/.test(rule(popupCss, "button.primary")), "tokens used");
-  assert(/--icon-filter:\s*none/.test(rule(popupCss, ":root")) && /--ring:\s*none/.test(rule(popupCss, ":root")), "purple: no filter, no ring");
+  assert(auto && auto[1].includes("--gk: #ffffff") && auto[1].includes("--ring:"), "automatic contrast has the same tokens, guarded by :not([data-theme=purple])");
+  assert(/fill:\s*var\(--gk\)/.test(rule(popupCss, ".gk-head, .gk-tongue")) && /box-shadow:\s*var\(--ring\)/.test(rule(popupCss, "button.primary")), "tokens used");
+  assert(/--gk:\s*#a254ff/.test(rule(popupCss, ":root")) && /--ring:\s*none/.test(rule(popupCss, ":root")), "purple: a purple gecko, no ring");
 });
 
 Deno.test("settings page wears the popup's themes: tokens, manual switch, automatic contrast, forced colours, focus ring", () => {

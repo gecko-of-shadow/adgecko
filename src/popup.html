@@ -9,19 +9,40 @@
 <body>
   <main>
     <header class="top">
-      <img id="brand-icon" src="../icons/icon48-working.png" alt="" width="40" height="40" data-glow="on">
+      <!-- The gecko head of concept E, outlined from docs/design/icon-E-gecko-snap.jpg.
+           Lit while ads are blocked on the open page, dark when they are not. -->
+      <span id="brand-icon" class="gecko" data-lit="wait">
+        <svg viewBox="160 218 720 584" aria-hidden="true" focusable="false">
+          <path class="gk-head" fill-rule="evenodd" d="M559 230L476 237L426 245L402 251L372 269L346 288L331 300L289 317L266 329L260 337L249 360L244 381L240 408L238 413L180 482L174 490L172 507L172 526L175 549L179 560L185 565L203 573L224 596L235 606L246 613L268 623L291 629L329 624L384 613L399 612L409 616L428 627L441 639L445 647L447 660L447 671L443 688L432 713L386 790L403 774L420 755L437 734L448 717L456 701L460 687L463 671L463 654L480 674L473 655L461 636L443 621L419 607L435 602L484 591L455 592L418 596L293 615L282 613L270 609L254 601L245 595L240 591L241 590L268 588L297 583L326 575L386 556L431 547L395 548L324 569L279 579L257 581L238 580L226 578L220 572L258 571L294 563L349 543L433 508L507 483L480 486L450 494L421 504L351 533L303 551L268 561L248 563L217 561L200 557L192 553L188 539L187 523L187 509L191 519L190 494L260 413L276 390L278 384L257 403L257 401L260 381L264 368L272 348L277 341L317 321L303 343L301 348L349 306L384 281L409 266L471 254L531 248L522 261L520 264L521 265L583 272L633 283L608 301L658 326L701 353L662 365L703 405L733 439L731 440L692 437L711 487L725 535L697 520L695 520L694 549L691 575L682 614L683 616L694 619L699 606L704 586L709 543L713 543L742 559L744 560L745 559L732 504L716 459L717 453L723 452L762 452L737 420L693 375L692 372L695 369L732 357L733 356L696 331L644 303L638 298L643 292L663 277L664 275L605 262L555 253L551 251L551 247L563 231ZM492 352L480 356L458 366L438 378L437 400L433 415L429 423L428 424L424 415L417 395L364 436L378 433L402 438L423 439L439 437L455 430L469 417L478 403L485 383L486 359ZM488 325L476 327L460 332L434 346L404 369L358 409L346 417L335 420L333 419L334 411L341 384L330 400L322 416L326 439L346 431L360 423L425 368L451 350L480 337L519 326L510 324ZM663 660L641 692L617 721L593 747L559 780L604 752L660 712L638 715L661 687L675 665L674 663ZM642 476L639 506L635 519L627 533L611 553L635 537L649 522L647 496ZM504 401L485 424L465 439L446 447L421 452L451 451L465 447L477 441L485 435L493 425L499 414ZM517 468L484 474L527 477L544 482L563 490L550 478L533 468ZM258 499L246 504L232 513L228 523L226 534L241 516L247 514L247 520L249 519L259 501L260 499Z"/>
+          <path class="gk-tongue" d="M465 512L440 518L425 524L416 530L463 536L480 540L501 548L538 568L605 618L633 635L668 652L698 662L730 668L750 669L767 668L795 662L813 654L831 639L840 628L847 610L847 590L844 577L840 571L820 570L808 572L805 573L806 573L806 575L801 575L800 589L819 590L821 594L821 600L820 607L816 616L805 627L783 638L764 642L744 643L711 638L679 627L644 609L615 589L558 545L526 526L507 518L492 514L479 512Z"/>
+          <path class="gk-ad" d="M804 485h10v10h-10zM833 495h12v12h-12zM785 504h14v14h-14zM815 515h15v15h-15zM846 516h14v14h-14zM771 531h13v13h-13zM799 529h16v16h-16zM831 529h15v15h-15zM799 545h15v15h-15zM854 544h13v13h-13zM784 558h15v15h-15zM858 580h8v8h-8z"/>
+        </svg>
+      </span>
       <h1 id="product">Adgecko</h1>
-      <button id="open-settings" class="gear" type="button" aria-label="Settings" title="Settings">&#9881;&#xFE0E;</button>
+      <button id="open-settings" class="gear" type="button" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10.3 4.8L10.5 2.2L13.5 2.2L13.7 4.8L15.9 5.7L17.8 4L20 6.2L18.3 8.1L19.2 10.3L21.8 10.5L21.8 13.5L19.2 13.7L18.3 15.9L20 17.8L17.8 20L15.9 18.3L13.7 19.2L13.5 21.8L10.5 21.8L10.3 19.2L8.1 18.3L6.2 20L4 17.8L5.7 15.9L4.8 13.7L2.2 13.5L2.2 10.5L4.8 10.3L5.7 8.1L4 6.2L6.2 4L8.1 5.7Z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
     </header>
 
-    <section id="welcome" class="card welcome" aria-labelledby="welcome-title" hidden>
-      <p id="welcome-title" class="card-title">You're protected</p>
-      <p class="note">Nothing to set up. Ads and known bad sites are blocked while you browse.</p>
-      <button id="welcome-close" type="button" class="link">Got it</button>
+    <section id="welcome" class="card side" aria-labelledby="welcome-title" hidden>
+      <div>
+        <p id="welcome-title" class="card-title">You're protected</p>
+        <p class="note">Nothing to set up</p>
+      </div>
+      <button id="welcome-close" type="button" class="secondary small">Got it</button>
     </section>
 
     <p id="site-host" class="host">Checking this page…</p>
-    <p id="site-status" class="status" role="status" aria-live="polite"></p>
+    <div class="status-row">
+      <!-- A tick, or the power sign for "not blocking". The words say the same. -->
+      <span id="status-mark" class="mark" data-mark="none" aria-hidden="true">
+        <svg class="mark-ok" viewBox="0 0 18 18" focusable="false"><rect x="1" y="1" width="16" height="16" rx="4"/><path d="M5 9.4 7.9 12.2 13 6.4"/></svg>
+        <svg class="mark-stop" viewBox="0 0 18 18" focusable="false"><path d="M5.6 4.6a6 6 0 1 0 6.8 0M9 2v6.4"/></svg>
+      </span>
+      <p id="site-status" class="status" role="status" aria-live="polite"></p>
+    </div>
+
+    <button id="turn-on" type="button" class="primary big" hidden>Turn on</button>
 
     <section id="popup-card" class="card" aria-labelledby="popup-title" hidden>
       <p id="popup-title" class="card-title" role="status" aria-live="polite"></p>
@@ -29,35 +50,56 @@
       <button id="allow-popups" type="button" class="secondary"></button>
     </section>
 
-    <section class="card" aria-labelledby="fix-title">
-      <p id="fix-title" class="card-title">Something broke?</p>
-      <button id="fix-site" type="button" class="primary">Fix this site</button>
+    <div aria-live="polite">
+      <section id="copy-card" class="card" aria-labelledby="copy-title" hidden>
+        <p id="copy-title" class="card-title">Copied command blocked</p>
+        <p class="note">This page tried to put a command in your clipboard. Don't paste anything it tells you to run.</p>
+      </section>
+    </div>
+
+    <section id="fix-card" class="card" aria-label="Fix this site">
+      <div id="fix-start" class="side">
+        <div>
+          <p id="fix-title" class="card-title">Something broke?</p>
+          <p id="fix-hint" class="note">Keeps ad blocking on</p>
+        </div>
+        <button id="fix-site" type="button" class="secondary" aria-describedby="fix-hint">Fix this site</button>
+      </div>
       <div id="fix-ask" role="group" aria-labelledby="fix-question" hidden>
-        <p id="fix-question" class="question">Did that fix it? Reload the page and look.</p>
-        <p id="fix-scope" class="note"></p>
-        <button id="fix-reload" type="button" class="secondary">Reload page</button>
+        <p id="fix-question" class="card-title">Did that fix it?</p>
+        <p class="note">Reload the page and look.</p>
+        <button id="fix-reload" type="button" class="primary">Reload page</button>
         <div class="pair">
-          <button id="fix-yes" type="button" class="primary">Yes</button>
+          <button id="fix-yes" type="button" class="secondary">Yes</button>
           <button id="fix-no" type="button" class="secondary">No</button>
         </div>
+        <details name="fold">
+          <summary>What is off now?</summary>
+          <p id="fix-scope" class="note"></p>
+        </details>
       </div>
-      <button id="undo-fix" type="button" class="secondary" hidden>Undo fix</button>
+      <div id="fix-kept" class="side" hidden>
+        <p class="card-title">Fix is on</p>
+        <button id="undo-fix" type="button" class="secondary" hidden>Undo fix</button>
+      </div>
+      <p id="fix-after" class="card-title" aria-live="polite"></p>
       <p id="fix-note" class="note" aria-live="polite"></p>
-      <button id="fix-lists" type="button" class="secondary" hidden>Test with the ad lists off</button>
+      <button id="fix-lists" type="button" class="primary" hidden>Test without ad blocking</button>
     </section>
 
+    <button id="reload-page" type="button" class="primary big" hidden>Reload page</button>
     <button id="allow-site" type="button" class="primary big">Allow this site</button>
-    <button id="reload-page" type="button" class="link" hidden>Reload page</button>
     <p id="page-status" class="note" aria-live="polite"></p>
-    <button id="open-allow-domain" type="button" class="link" hidden>Chrome says the page is blocked? Allow its domain</button>
+    <button id="open-allow-domain" type="button" class="link" hidden>Website blocked by mistake? Allow it</button>
 
-    <details id="more">
+    <details id="more" name="fold">
       <summary>Show more</summary>
-      <p id="signal-line" class="note"></p>
-      <p id="lists-status" class="note"></p>
-      <p id="feed-status" class="note"></p>
-      <p id="version-line" class="note"></p>
-      <p class="note credit">List credit: The EasyList authors.</p>
+      <dl class="facts">
+        <div><dt>Filter lists</dt><dd id="lists-status"></dd></div>
+        <div><dt>Bad-site list</dt><dd id="feed-status"></dd></div>
+        <div><dt>Version</dt><dd id="version-line"></dd></div>
+      </dl>
+      <p class="note credit">Filter lists by the EasyList authors.</p>
     </details>
   </main>
   <script src="popup.js"></script>

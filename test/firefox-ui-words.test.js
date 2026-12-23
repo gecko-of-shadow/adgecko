@@ -1,8 +1,7 @@
 // The popup and the settings page are the same files in both builds
 // (docs/firefox.md, section 1). In the Firefox build they must not send the
 // user to chrome://extensions or speak of Chrome's blocked page: there the
-// add-ons page is about:addons. In the Chrome build the words stay as they are
-// (other tests read them there).
+// add-ons page is about:addons. Since 2026-12-23 most words name no browser.
 import "../src/settings/features.js";
 import "../src/threat/psl.js";
 import "../src/threat/compile.js";
@@ -94,15 +93,16 @@ function settingsNotes(base) {
   return notes.map((n) => n.textContent).join("\n");
 }
 
-Deno.test("Firefox build: the popup's way out of a blocked page names Firefox, not Chrome", () => {
-  assert(popupButtonText("chrome-extension://abc/").startsWith("Chrome says the page is blocked?"), "Chrome keeps its words");
-  const fx = popupButtonText("moz-extension://abc/");
-  assert(!/chrome/i.test(fx) && fx.includes("Firefox"), "Firefox words: " + fx);
+Deno.test("the popup's way out of a blocked page has the same words in both browsers and names neither", () => {
+  for (const base of ["chrome-extension://abc/", "moz-extension://abc/"]) {
+    const words = popupButtonText(base);
+    assert(words === "Website blocked by mistake? Allow it", base + ": " + words);
+  }
 });
 
 Deno.test("Firefox build: the popup's last step names about:addons", () => {
   assert(popupSource.includes('IN_FIREFOX ? "about:addons" : "chrome://extensions"'), "the add-ons page follows the build");
-  assert(/NOTE_LISTS_NO = "[^"]*turn it off in \{addons\} and reload/.test(popupSource) && popupSource.includes('.replace("{addons}", ADDONS_PAGE)'), "the verdict uses it");
+  assert(/AFTER_LISTS = \[[^\]]*turn it off in \{addons\} and reload/.test(popupSource) && popupSource.includes('.replace("{addons}", ADDONS_PAGE)'), "the verdict uses it");
 });
 
 Deno.test("Firefox build: the settings notes name about:addons and Firefox", () => {

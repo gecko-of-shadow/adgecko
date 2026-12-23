@@ -46,8 +46,8 @@ Deno.test("allow-this-page skips Twitch YouTube Kick hosts", async () => {
 });
 
 Deno.test("working and off icon variants are packaged and wired", () => {
-  assert(popupHtml.includes("icon48-working.png"), "popup uses the working icon");
-  assert(popupSource.includes("icon48-off.png"), "popup can show the off icon");
+  // The popup draws its gecko itself since 2026-12-23 (sharp at every zoom).
+  assert(!/icons\//.test(popupHtml + popupSource), "no picture file in the popup");
   for (const size of [16, 48, 128]) assertEquals(manifest.action.default_icon[size], `icons/icon${size}-working.png`);
   assert(backgroundSource.includes("icon48-working.png"), "worker sets working icon");
   assert(backgroundSource.includes("icon48-off.png"), "worker sets off icon");
