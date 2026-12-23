@@ -206,11 +206,34 @@ async function openPage(tries = 4) {
   const logs = [];
   // The requests that the extension's page part sends for the channels in view, and their answers.
   const asked = new Map();
+  // Each playlist that Twitch gave the player's worker: what a visit that failed was given.
+  const lists = [];
+  const open = new Map();
   chrome.on((m) => {
+    if (m.method === "Network.responseReceived" && /\/v1\/playlist\//.test(m.params.response.url) && m.sessionId !== page.sessionId) {
+      const row = { t: Date.now(), session: m.params.response.url.slice(-14, -5), status: m.params.response.status };
+      lists.push(row);
+      open.set(m.params.requestId, row);
+    }
+    if (m.method === "Network.loadingFinished" && open.has(m.params.requestId)) {
+      const row = open.get(m.params.requestId);
+      open.delete(m.params.requestId);
+      chrome.send("Network.getResponseBody", { requestId: m.params.requestId }, m.sessionId).then(({ body }) => {
+        const titles = [...body.matchAll(/^#EXTINF:[\d.]+,(.*)$/gm)].map((x) => x[1].trim());
+        Object.assign(row, {
+          seq: Number((/^#EXT-X-MEDIA-SEQUENCE:(\d+)/m.exec(body) || [])[1]),
+          live: Number((/^#EXT-X-TWITCH-LIVE-SEQUENCE:(\d+)/m.exec(body) || [])[1]) || null,
+          segments: titles.length,
+          ads: titles.filter((x) => x !== "live").length,
+          listed: body.includes("stitched-ad"),
+          ended: body.includes("#EXT-X-ENDLIST"),
+        });
+      }).catch(() => {});
+    }
     if (m.method === "Network.requestWillBeSent" && (m.params.initiator?.stack?.callFrames || []).some((f) => f.url.endsWith("/twitch-vendor-prelude.js"))) asked.set(m.params.requestId, { t: Date.now(), host: new URL(m.params.request.url).hostname, status: 0 });
     if (m.method === "Network.responseReceived" && asked.has(m.params.requestId)) asked.get(m.params.requestId).status = m.params.response.status;
     // The player's worker writes the extension's lines about ads.
-    if (m.method === "Target.attachedToTarget") chrome.send("Runtime.enable", {}, m.params.sessionId).catch(() => {});
+    if (m.method === "Target.attachedToTarget") for (const domain of ["Runtime.enable", "Network.enable"]) chrome.send(domain, {}, m.params.sessionId).catch(() => {});
     if (m.method !== "Runtime.consoleAPICalled") return;
     const line = m.params.args.map((a) => a.value ?? "").join(" ");
     if (/\[Adgecko\]|\[AD DEBUG\]/.test(line)) logs.push(line.slice(0, 300));
@@ -233,7 +256,7 @@ async function openPage(tries = 4) {
     await close({ chrome });
     return openPage(tries - 1);
   }
-  return { chrome, send, evaluate, logs, asked };
+  return { chrome, send, evaluate, logs, asked, lists };
 }
 async function close(p) {
   browsers.delete(p.chrome);
@@ -260,6 +283,7 @@ async function showCard(p, login, slug) {
 async function visit(found) {
   const pages = await Promise.all([openPage(), openPage()]);
   const logins = [found.login, found.control];
+  let prepared = null;
   try {
     if (found.session) {
       const kept = JSON.stringify({ [found.login]: { at: found.session.at, urls: found.session.urls } });
@@ -277,6 +301,7 @@ async function visit(found) {
       // The case needs an ad at the click, and the control none.
       const [now, free] = await Promise.all(logins.map(openSession));
       if (!now || now.state !== "ad" || !free || free.state !== "clean") return { missing: "at the click new sessions are: case " + (now && now.state) + ", control " + (free && free.state) };
+      prepared = await pages[0].evaluate(`Object.prototype.hasOwnProperty.call(JSON.parse(localStorage.getItem("gk.twitch.warm") || "{}"), ${JSON.stringify(found.login.toLowerCase())})`);
       await Promise.all(pages.map((p, i) => p.evaluate(`(() => { window.__clicked = performance.now(); window.__looks.length = 0; document.querySelector('article a[href="/${logins[i]}" i]').click(); })()`)));
     }
     const start = Date.now();
@@ -294,9 +319,10 @@ async function visit(found) {
       adBreak: p.logs.some((l) => l.includes("ad break on " + logins[i]) || l.includes("Ad detected")),
       kept: p.logs.some((l) => /a kept stream is shown|a new stream without an ad is shown/.test(l)),
       logs: p.logs,
+      lists: p.lists.map((l) => ({ ...l, t: l.t - start })),
       asked: [...p.asked.values()].filter((a) => a.host),
     })));
-    return { run, control };
+    return { run: { ...run, prepared }, control };
   } finally {
     await Promise.all(pages.map(close));
   }
@@ -323,7 +349,7 @@ async function main() {
         used.add(found.login).add(found.control);
         const { run, control, missing } = await visit(found);
         if (missing) r = { login: found.login, verdict: "BLOCKED", reasons: [missing] };
-        else r = { login: found.login, controlLogin: found.control, ...judge({ ...run, wanted: CASE === "directory" || CASE === "prepared" }, control), asked: run.asked, controlAsked: control.asked, logs: run.logs, controlLogs: control.logs, samples: run.samples, controlSamples: control.samples };
+        else r = { login: found.login, controlLogin: found.control, ...judge({ ...run, wanted: CASE === "directory" || CASE === "prepared" }, control), prepared: run.prepared, asked: run.asked, lists: run.lists, controlLists: control.lists, controlAsked: control.asked, logs: run.logs, controlLogs: control.logs, samples: run.samples, controlSamples: control.samples };
       }
     } catch (e) {
       // One broken visit ends neither the run nor an earlier FAIL.
@@ -334,7 +360,7 @@ async function main() {
     fs.writeFileSync(path.join(OUT, "report.json"), JSON.stringify({ version, case: CASE, results }, null, 1));
     const sent = [...(r.asked || []), ...(r.controlAsked || [])];
     if (CASE === "directory" && sent.length) console.log(`  requests for channels in view: ${r.asked.length} and ${r.controlAsked.length} (control); refused or failed: ${sent.filter((a) => a.status !== 200).length}`);
-    console.log(`${r.verdict}  ${r.login || "-"}  ${r.reasons.join("; ") || `first picture after ${(r.measured.firstPicture / 1000).toFixed(1)} s, control ${(r.control.firstPicture / 1000).toFixed(1)} s`}`);
+    console.log(`${r.verdict}  ${r.login || "-"}  ${r.prepared === false ? "(no stream was prepared) " : ""}${r.reasons.join("; ") || `first picture after ${(r.measured.firstPicture / 1000).toFixed(1)} s, control ${(r.control.firstPicture / 1000).toFixed(1)} s`}`);
   }
   console.log("report: " + path.join(OUT, "report.json"));
   return exitCode(results.map((r) => r.verdict), CHANNELS);

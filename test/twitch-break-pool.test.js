@@ -98,6 +98,7 @@ class Twitch {
   podsOf(s) {
     if (!s.pod) return [];
     const pods = [s.pod];
+    if (s.second) pods.push(s.second);
     if (s.roll === "MIDROLL") for (const [pause, length] of this.o.more || []) pods.push([pods.at(-1)[1] + pause * 1000, pods.at(-1)[1] + (pause + length) * 1000]);
     return pods;
   }
@@ -198,7 +199,13 @@ class Twitch {
         else if (s.reads >= 1 && this.o.oneShot) s.pod = [t + 1, t + this.o.pod * 1000];                               // prepared and left alone: this read is clean
         else s.pod = [t, t + this.o.pod * 1000];                                                                       // new in the break
       }
+      // `through: "at once"`: the ads of the break also reach a session that still lists its first ad.
+      if (this.o.through === "at once" && s.pod && !s.second && this.inWindow(t) && t >= s.pod[1] && s.windowOf !== this.breakAt) {
+        s.windowOf = this.breakAt;
+        s.second = [s.lastRead > this.breakAt - 10000 ? this.breakAt : t + 1, this.breakAt + this.o.pod * 1000];
+      }
       if (s.pod && t >= this.podsOf(s).at(-1)[1] + 30000) {
+        s.second = null;
         s.pod = null;
         // `through`: a break began while the last ad was listed, no clean playlist in between.
         if (this.o.through && this.inWindow(t) && s.windowOf !== this.breakAt) {
@@ -290,7 +297,7 @@ function worker(twitch, part = workerPart(), Channel) {
   return { self, native, logs, told };
 }
 
-const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); };
+const flush = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setImmediate(r)); }; // not setTimeout: 15 ms each on Windows
 
 // The player: master with the viewer's token, then one playlist request each 2 s.
 async function player(twitch, w, { key = "1080p60", token: more = {} } = {}) {
@@ -2640,7 +2647,7 @@ Deno.test("first visit in an ad, the trial of a new stream hangs: the recording 
 // Seen live on 2026-12-22: Twitch still listed the start ad when a break for the whole channel
 // began. The player's own session was never clean in between, so it all looked like one break
 // that began at the click, and 20 ready sessions were taken for too new.
-for (const [at, more] of [[36, { through: true }], [44, { through: true }], [48, {}], [52, { through: true }], [58, { through: true }], [58, {}], [58, { through: true, pod: 180, window: 180 }], [58, { through: true, clock: 1200 }], [58, { clock: -1300 }]]) {
+for (const [at, more] of [[44, { through: "at once" }], [52, { through: "at once" }], [58, { through: "at once", clock: 1200 }], [36, { through: true }], [44, { through: true }], [48, {}], [52, { through: true }], [58, { through: true }], [58, {}], [58, { through: true, pod: 180, window: 180 }], [58, { through: true, clock: 1200 }], [58, { clock: -1300 }]]) {
   Deno.test("first visit in an ad, with a kept session, a break " + at + " s after the start while the first ad is still listed " + JSON.stringify(more) + ": the prepared sessions cover it", async () => {
     const twitch = new Twitch({ ...STARTS, pod: 90, window: 90, ...more });
     const d = directory(twitch, { cards: ["streamer"] });
@@ -2657,5 +2664,169 @@ for (const [at, more] of [[36, { through: true }], [44, { through: true }], [48,
     assert(e.stopped <= (more.pod === 180 ? 8 : 4) && e.holes.every((h) => Math.abs(parseFloat(h)) < 2), "stops " + JSON.stringify(e.stops) + ", holes " + e.holes.join("; "));
     assert(falls(p).length === 0, "numbers fell: " + falls(p).join("; "));
     assert(p.text.includes("/s2_") || p.text.includes("/s1_") || p.text.includes(p.urls["1080p60"].split("/").at(-1).split("_")[0]), "live again at the end");
+  });
+}
+
+// The third review (2026-12-22), of the two changes above.
+// Holds back the answers that `which` names, for some turns of the event loop.
+function slow(twitch, which, turns = 40) {
+  const real = twitch.fetch;
+  twitch.fetch = function (url, init) {
+    const address = typeof url === "string" ? url : url.url;
+    const s = address.startsWith(WEAVER) ? this.sessions.get(address.slice(WEAVER.length).split("_")[0]) : null;
+    const answer = real.call(this, url, init);
+    if (!which(address, s)) return answer;
+    return (async () => { for (let i = 0; i < turns; i++) await new Promise((ok) => setImmediate(ok)); return answer; })();
+  };
+}
+
+for (const [why, more, key] of [["is not up to date", { recordingLate: 90 }, "1080p60"], ["has another codec", { keys: ["1080p60~hev1.1.6.L120", "720p60~hev1.1.6.L93"] }, "1080p60~hev1.1.6.L120"]]) {
+  Deno.test("first visit in an ad that only the page's own player gets, the recording " + why + ": the new stream is shown", async () => {
+    const twitch = new Twitch({ ...STARTS, viewerOnly: true, recording: "clean", ...more });
+    slow(twitch, (address) => address.startsWith(USHER) || (address.startsWith(WEAVER) && !address.includes("/s1_")), 10);
+    const w = worker(twitch);
+    const p = await player(twitch, w, { key });
+    await p.poll(80);
+    assert(adSegments(p) === 0 && p.problems.length === 0, adSegments(p) + " ad segments, " + p.problems.join("; "));
+    assert(!p.texts.some((t) => MARKS.test(t)), "no ad playlist for the vendored script: " + p.texts.filter((t) => MARKS.test(t)).length);
+  });
+}
+
+Deno.test("a break right behind the start ad while sessions are read again: those are not used, the others cover it", async () => {
+  const twitch = new Twitch({ ...STARTS, through: "at once", pod: 60, window: 60 });
+  const d = directory(twitch, { cards: ["streamer"] });
+  const w = d.startWorker();
+  await d.pass(80);
+  const p = await player(twitch, w);
+  await p.poll(44);
+  twitch.startBreak();
+  slow(twitch, (address, s) => !!s && !s.token.viewer && s.reads === 2 && twitch.now <= twitch.breakAt + 2000);
+  await p.poll(2);
+  for (let i = 0; i < 60; i++) await new Promise((ok) => setImmediate(ok));
+  await p.poll(120);
+  assert(!w.logs.some((l) => l.includes("has ads on its first read")), w.logs.filter((l) => l.includes("prepared stream")).join(" / "));
+  assert(adSegments(p) === 0, adSegments(p) + " ad segments");
+});
+
+Deno.test("back to a channel after its stream restarted: the recording is asked for again, the old answer does not count", async () => {
+  const twitch = new Twitch({ ...STARTS, preroll: 0, recording: null });
+  const d = directory(twitch, { cards: [] });
+  const w = d.startWorker();
+  const first = await player(twitch, w);
+  await first.poll(4);
+  await d.pass(40); // the page sends its list with this session
+  for (const id of [...twitch.sessions.keys()]) twitch.sessions.set(id, undefined);
+  Object.assign(twitch.o, { preroll: 30, recording: "clean" });
+  const p = await player(twitch, w);
+  await p.poll(60);
+  assert(adSegments(p) === 0 && p.texts[0].includes("/recording/"), adSegments(p) + " ad segments; " + w.logs.join(" / "));
+});
+
+Deno.test("a recording that is longer than the stream is of the broadcast before: not shown", async () => {
+  const twitch = new Twitch({ ...STARTS, recording: "clean", recordingLate: -4000 });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(10);
+  assert(!p.texts.some((t) => t.includes("/recording/")), "the recording of another broadcast was shown");
+});
+
+Deno.test("back with a new session whose first request fails: it is a new start all the same", async () => {
+  const twitch = new Twitch({ ...STARTS, recording: "clean" });
+  const d = directory(twitch, { cards: [] });
+  const w = d.startWorker();
+  const first = await player(twitch, w);
+  await first.poll(120);
+  await d.pass(600);
+  d.ls.map.delete("gk.twitch.warm");
+  await d.pass(2);
+  const p = await player(twitch, w);
+  twitch.down.add(p.urls["1080p60"]);
+  await w.self.fetch(p.urls["1080p60"]).catch(() => null);
+  twitch.down.clear();
+  const before = w.logs.length;
+  await p.poll(150);
+  assert(w.logs.slice(before).some((l) => l.includes("an ad at the start of")), "taken for a start: " + w.logs.slice(before).join(" / "));
+  assert(falls(p).length === 0 && adSegments(p) === 0, "numbers fell: " + falls(p).join("; ") + ", " + adSegments(p) + " ad segments");
+});
+
+for (const more of [{}, { clock: 1200 }]) {
+  Deno.test("a break right behind the start ad, then the player's own stream " + JSON.stringify(more) + ": its times change one time at most, not back again", async () => {
+    const twitch = new Twitch({ ...STARTS, through: true, pod: 60, window: 60, ...more });
+    const d = directory(twitch, { cards: ["streamer"] });
+    const w = d.startWorker();
+    await d.pass(80);
+    const p = await player(twitch, w);
+    await p.poll(56);
+    twitch.startBreak();
+    await p.poll(160);
+    const told = new Map();
+    const changed = [];
+    for (const t of p.texts) {
+      let seq = Number(/#EXT-X-MEDIA-SEQUENCE:(\d+)/.exec(t)[1]);
+      const own = t.includes(p.urls["1080p60"].split("/").at(-1).split("_")[0] + "_");
+      for (const m of t.matchAll(/^#EXT-X-PROGRAM-DATE-TIME:(.+)$/gm)) {
+        const at = Date.parse(m[1]);
+        if (own && told.has(seq) && Math.abs(told.get(seq) - at) > 20) changed.push(seq + ": " + (at - told.get(seq)) + " ms");
+        if (own) told.set(seq, at);
+        seq++;
+      }
+    }
+    assert(falls(p).length === 0 && adSegments(p) === 0, "numbers fell: " + falls(p).join("; "));
+    assert(changed.length === 0, "the same segment got another time: " + changed.slice(0, 4).join("; "));
+  });
+}
+
+Deno.test("a break right behind the start ad, the recording takes over and then stops: the numbers do not fall", async () => {
+  const twitch = new Twitch({ ...STARTS, through: true, pod: 180, window: 180, recording: "clean" });
+  const d = directory(twitch, { cards: ["streamer"] });
+  const w = d.startWorker();
+  await d.pass(300);
+  const p = await player(twitch, w);
+  await p.poll(36);
+  twitch.startBreak();
+  for (let i = 8; i < 40; i++) twitch.down.add(WEAVER + "s" + i + "_"); // few sessions: the recording takes over
+  for (let i = 0; i < 200 && !p.text.includes("/recording/"); i++) await p.poll(2);
+  assert(p.text.includes("/recording/"), "the recording is shown");
+  while (twitch.now < twitch.breakAt + 170000) await p.poll(2);
+  twitch.down.add(RECORDING);
+  await p.poll(120);
+  assert(falls(p).length === 0, "numbers fell: " + falls(p).join("; "));
+});
+
+for (const at of [50, 58, 59]) {
+  Deno.test("the player's own stream is clean for one playlist with nothing newer, then has the ads of a break " + at + " s after the start: the numbers do not fall", async () => {
+    const twitch = new Twitch({ ...STARTS, pod: 60, window: 60 });
+    const d = directory(twitch, { cards: ["streamer"] });
+    const w = d.startWorker();
+    await d.pass(200);
+    const p = await player(twitch, w);
+    // The player's own session is one segment behind the prepared ones.
+    const real = twitch.fetch;
+    twitch.fetch = function (url, init) {
+      const mine = typeof url === "string" && url === p.urls["1080p60"];
+      if (mine) this.now -= 4000;
+      try { return real.call(this, url, init); } finally { if (mine) this.now += 4000; }
+    };
+    await p.poll(at);
+    twitch.startBreak();
+    await p.poll(140);
+    // Two segments behind: its newest number can be 1 or 2 lower. Its own count is 60 lower.
+    const wrong = falls(p).filter((f) => { const [a, b] = f.split(" then ").map(Number); return a - b > 2; });
+    assert(wrong.length === 0, "numbers fell: " + wrong.join("; "));
+  });
+}
+
+for (const clock of [0, 1200, -1300]) {
+  Deno.test("a break right after the start ad has left the list, clock " + clock + " ms: the prepared sessions cover it from its first ad", async () => {
+    const twitch = new Twitch({ ...STARTS, pod: 90, window: 90, clock });
+    const d = directory(twitch, { cards: ["streamer"] });
+    const w = d.startWorker();
+    await d.pass(80);
+    const p = await player(twitch, w);
+    await p.poll(60);
+    twitch.startBreak();
+    await p.poll(200);
+    assert(adSegments(p) === 0 && p.problems.length === 0, adSegments(p) + " ad segments, " + p.problems.join("; "));
+    assert(falls(p).length === 0 && atTheEdge(p).stopped <= 4, "stops " + JSON.stringify(atTheEdge(p).stops));
   });
 }

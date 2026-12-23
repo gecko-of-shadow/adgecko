@@ -445,11 +445,15 @@
       busy++;
       const mine = turn;
       const drop = () => { ready = ready.filter((s) => s !== session); };
+      session.again = Infinity; // not for a break while it is read
       try {
         const read = await get(session.urls.values().next().value);
         if (read.status !== 200) throw new Error("playlist");
         const text = pastAd(await read.text());
-        if (mine !== turn || (ads && !ads.start)) return;
+        if (mine !== turn || (ads && !ads.start)) {
+          drop(); // a break began meanwhile: this was its one clean read
+          return;
+        }
         if (hasAds(text)) {
           // Too few live segments behind the ad yet: once more when Twitch no longer lists it.
           if (!session.late) {
@@ -487,9 +491,10 @@
         // Not on the recording: it brings video each 10 s only, the player needs its distance there.
         if (ads.reads && !ads.off && !ads.warm && !taped) tell({ covered: true, at: ads.at });
         gone = ads.ids;
-        // After a break right behind the start ad (`nextBreak`) the player's own session can
-        // still get the ads of that break: they are new ones to it.
-        goneEnd = ads.next ? 0 : ads.end;
+        // After a start that a kept session covered, ads that come now are of a new break: the
+        // vendored script played no backup. Also after `nextBreak`: the player's own session
+        // can still get the ads of that break.
+        goneEnd = ads.next || (ads.start && ads.reads) ? 0 : ads.end;
         // The sessions prepared during the player's own ad had an ad of their own: they
         // are for the next break. After any other break the pool is made again.
         if (ads.start) ready = ready.filter((s) => !s.used && (s.warm || s.born >= ads.at));
@@ -600,7 +605,8 @@
           const read = await get(session.urls.get(rendition));
           if (read.status !== 200) {
             session.used = true;
-            continue; // a session that is gone: the next one
+            say("a " + (session.warm ? "kept" : "prepared") + " stream is gone (status " + read.status + ")");
+            continue; // the next one
           }
           text = await read.text();
           if (session.warm || session.ad) text = pastAd(text);
@@ -706,6 +712,7 @@
     // They start with the player's own request, so an ad at the start costs no time.
     // `back`: a new start on this channel, which `newStart` sees only at the answer.
     function openEarly(rendition, back) {
+      if (back) soon = null; // the recording of the visit before
       if (adFree || (!back && (soon || clean || ads))) return;
       // A kept session of this channel is quicker: `onAds` asks it first.
       if (ready.some(usable(rendition, 0)) || (warm && Object.prototype.hasOwnProperty.call(warm, channel))) return;
@@ -818,7 +825,8 @@
       return { segments, at };
     }
 
-    const upToDate = ({ segments, at }, live) => segments.length >= RECORD_START && live.to - at <= RECORD_LATE;
+    // Also not one that is longer than the stream: it is of a broadcast before this one.
+    const upToDate = ({ segments, at }, live) => segments.length >= RECORD_START && Math.abs(live.to - at) <= RECORD_LATE;
 
     // The newest segments of the recording, as a live playlist that follows the player's numbers.
     async function readRecording(rec, rendition) {
@@ -906,6 +914,8 @@
         const stands = now() - rec.grew > RECORD_STUCK * 2;
         if (old && !stands && now() - old.at < RECORD_LAST) return old.text;
         rec.off = true;
+        // At a start it was never shown: the new stream can still be, when it is ready.
+        if (taped === rec && !clean && !rec.shown.size) taped = null;
         say("the recording of " + channel + " cannot be read (" + (e && e.message) + "): the stream script handles the ad");
         return null;
       }
@@ -921,6 +931,12 @@
       const live = joint ? seconds(text) : null;
       const first = Number((/^#EXT-X-MEDIA-SEQUENCE:(\d+)/m.exec(text) || [])[1]);
       if (!live || !(first >= 0)) { joint = null; return inStep(text, step); }
+      // The player has seen this stream already (`asPlayers`): the same numbers and times again.
+      if (joint.own) {
+        goOn(text, step);
+        joint = null;
+        return inStep(text, step);
+      }
       const parts = text.split(/(?=^#EXT-X-PROGRAM-DATE-TIME:)/m).slice(1);
       const starts = [live.from];
       for (const part of parts) starts.push(starts.at(-1) + (parseFloat((/^#EXTINF:([\d.]+)/m.exec(part) || [])[1]) || 0));
@@ -928,11 +944,12 @@
       const mine = joint.live != null ? shape(text) : null;
       step.exact = !!mine && mine.live !== null;
       const skip = step.exact ? joint.live - mine.live : nextSegment(starts);
+      if (step.exact) step.ahead = first + skip - joint.next; // also when an ad comes next
       // The live stream has nothing newer yet.
       if (skip >= parts.length) return joint.text;
       // Found before, and the next segment is off the list now, after a break: it stays.
       if (joint.back && joint.at && skip <= 0) { joint = null; return inStep(text, step); }
-      if (step.exact || skip > 0 || joint.back) step.ahead = first + skip - joint.next;
+      if (skip > 0 || joint.back) step.ahead = first + skip - joint.next;
       if (skip > 0 || (step.exact && skip === 0) || joint.back) {
         joint.at = starts[skip];
         const limit = joint.back ? RECORD_LATE * 2 : 10;
@@ -998,7 +1015,7 @@
     function goOn(text, step) {
       const mine = shape(text);
       if (!mine) return;
-      const live = /^#EXT-X-TWITCH-LIVE-SEQUENCE:(\d+)/m.exec(text);
+      const live = joint.live == null ? null : /^#EXT-X-TWITCH-LIVE-SEQUENCE:(\d+)/m.exec(text); // the recording has none
       const next = live
         ? mine.seq + (text.slice(0, live.index).match(/^#EXTINF:/gm) || []).length + joint.live - Number(live[1])
         : mine.seq + Math.round((joint.time - mine.first) / mine.step);
@@ -1041,11 +1058,20 @@
       // No clean playlist of the player yet (an ad at the start): its numbers come from this one.
       if (!anchor) anchor = shape(text);
       // The new session and the recording are opened at the same time, and the first one that
-      // can be shown is shown. Without a recording the new session is waited for.
+      // can be shown is shown. Without a recording that can, the new session is waited for.
       if (mine.start && !clean && !mine.reads && !mine.trial && !ready.some(usable(rendition))) {
         mine.trial = newStream(mine);
         mine.recording = soon || openRecording();
-        const recording = mine.recording.then((rec) => (rec.off ? mine.trial : rec.read && rec.read.list.catch(() => null)));
+        const live = seconds(text);
+        const recording = mine.recording.then(async (rec) => {
+          const pick = !rec.off && choose(rec, rendition);
+          if (pick && !rec.read) {
+            rec.read = { url: pick.url, at: now(), list: recorded(pick) };
+            rec.read.list.catch(() => { /* `readRecording` sees it */ });
+          }
+          const list = pick ? await rec.read.list.catch(() => null) : null;
+          if (!list || !live || !upToDate(list, live)) await mine.trial;
+        });
         await Promise.race([recording, mine.trial, new Promise((done) => setTimeout(done, NEW_LIMIT))]);
         if (ads !== mine) return null;
       } else if (mine.start) fill(t);
@@ -1064,12 +1090,9 @@
       if (clean && mine.reads && !taped) {
         let own = pastAd(text);
         if (!hasAds(own)) {
-          // This session was never clean: its numbers are not the player's yet. `step` stays
-          // as it is, the prepared sessions of this break have the player's numbers already.
-          if (mine.next && joint && joint.live != null) {
-            const to = { late: 0, clock: 0, ahead: 0 };
-            goOn(own, to);
-            own = inStep(own, to) || own;
+          if (mine.next && joint) {
+            own = asPlayers(own);
+            joint.own = true;
           }
           // More ads can follow in this break: the recording goes on behind this playlist then.
           mine.last = own;
@@ -1089,6 +1112,9 @@
       if (again != null) return again;
       if (shown != null && !mine.own) return shown; // it is older than the player's own stream
       if (!clean && !mine.reads) return null;
+      // Right behind the start ad the next session can be some seconds from the end of its own
+      // ad. The player gets the last playlist again until then: the break is not given up.
+      if (mine.next && !mine.off && ready.some((s) => !s.used && s.again > t && s.again - t < GAP_SPARE)) return mine.last;
       // The vendored script shows something else now.
       if (joint && joint.live != null) {
         goOn(text, step);
@@ -1096,6 +1122,15 @@
       }
       joint = null;
       return null;
+    }
+
+    // In a break right behind the start ad the player's own session was never clean: its
+    // numbers are not the player's yet. `step` stays as it is, because the prepared sessions
+    // of this break have the player's numbers already.
+    function asPlayers(text) {
+      const to = { late: 0, clock: 0, ahead: 0 };
+      goOn(text, to);
+      return inStep(text, to) || text;
     }
 
     // The last prepared session is read, and the player soon needs more.
@@ -1151,6 +1186,8 @@
       const other = all !== played;
       if (other) {
         played = all;
+        // Kept until an answer has used it: the first request can fail.
+        all.back = now() - heard > AWAY;
         for (const address of all.values()) { // the newest ones now
           const k = known.get(address);
           known.delete(address);
@@ -1159,15 +1196,15 @@
       }
       const own = turn;
       const asked = now();
-      const back = other && asked - heard > AWAY;
-      openEarly(rendition, back);
+      openEarly(rendition, other && all.back);
       const response = await native.apply(self, args);
       let out = null;
       try {
         if (response.status !== 200) return response;
         const text = await response.clone().text();
         if (own !== turn) return response; // a late answer for the channel before
-        if (back) {
+        if (all.back) {
+          all.back = false;
           newStart();
           all.step = null;
         }
@@ -1184,7 +1221,7 @@
           }
         } else if (ads && asked < ads.at) {
           // Asked for before the break began, answered after another quality's ads: no end of the break.
-          out = inStep(text, step);
+          out = ads.next && joint ? asPlayers(text) : inStep(text, step);
         } else {
           onClean(text);
           out = await stay(rendition);
