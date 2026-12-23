@@ -1,0 +1,187 @@
+/* Shared by the three directions: the colours of src/popup.css, the gecko, and
+   plain controls. Each direction adds its own look in its own style.css.
+   No animation, no web font, no picture file. */
+:root {
+  color-scheme: dark;
+  --bg: #0e0b14;
+  --panel: #171222;
+  --line: #3b2a5c;
+  --edge: #8a74b0;
+  --text: #f3effb;
+  --muted: #bcb0d4;
+  --accent: #8f3dff;
+  --accent-hover: #7c26f2;
+  --accent-text: #ffffff;
+  --outline: #b88aff;
+  --tint: rgba(184, 138, 255, 0.14);
+  --focus: #e0c8ff;
+  --glow: rgba(143, 61, 255, 0.45);
+  --ring: 0 0 0 0 transparent;
+  --focus-offset: 2px;
+  --ok: #1fa055;
+  --stop: #ff6b6b;
+  --alert: #e81cd8;
+  --gk: #a254ff;
+  --gk-ad: #eadbff;
+  --gk-off: #81779a;
+  --gk-off-tongue: #453c5a;
+  --gk-shine: drop-shadow(0 0 2px rgba(162, 84, 255, 0.8)) drop-shadow(0 0 10px rgba(143, 61, 255, 0.5));
+}
+:root[data-theme="contrast"] {
+  --bg: #000000;
+  --panel: #000000;
+  --line: #ffffff;
+  --edge: #ffffff;
+  --text: #ffffff;
+  --muted: #ffffff;
+  --accent: #ffd400;
+  --accent-hover: #ffe24d;
+  --accent-text: #000000;
+  --outline: #ffffff;
+  --tint: #333333;
+  --focus: #ffd400;
+  --glow: transparent;
+  --ring: 0 0 0 2px #000000, 0 0 0 4px #ffffff;
+  --focus-offset: 5px;
+  --ok: #1fa055;
+  --stop: #ff8080;
+  --alert: #ff6bf5;
+  --gk: #ffffff;
+  --gk-ad: #ffffff;
+  --gk-off: #9a9a9a;
+  --gk-off-tongue: transparent;
+  --gk-shine: none;
+}
+@media (prefers-contrast: more) {
+  :root:not([data-theme="purple"]) {
+    --bg: #000000;
+    --panel: #000000;
+    --line: #ffffff;
+    --edge: #ffffff;
+    --text: #ffffff;
+    --muted: #ffffff;
+    --accent: #ffd400;
+    --accent-hover: #ffe24d;
+    --accent-text: #000000;
+    --outline: #ffffff;
+    --tint: #333333;
+    --focus: #ffd400;
+    --glow: transparent;
+    --ring: 0 0 0 2px #000000, 0 0 0 4px #ffffff;
+    --focus-offset: 5px;
+    --stop: #ff8080;
+    --alert: #ff6bf5;
+    --gk: #ffffff;
+    --gk-ad: #ffffff;
+    --gk-off: #9a9a9a;
+    --gk-off-tongue: transparent;
+    --gk-shine: none;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body { font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+h1, h2, h3, p, ul, dl, dd, fieldset, legend { margin: 0; padding: 0; }
+ul { list-style: none; }
+fieldset { min-width: 0; border: 0; }
+button, input, select { font: inherit; color: inherit; }
+button, summary, select, label { cursor: pointer; }
+summary { list-style: none; }
+summary::-webkit-details-marker { display: none; }
+[hidden] { display: none !important; }
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+:focus-visible { outline: 2px solid var(--focus); outline-offset: var(--focus-offset); }
+
+/* The gecko: lit while Adgecko blocks, unlit when it does not. */
+[data-gecko] { display: block; flex: none; }
+[data-gecko] svg { display: block; width: 100%; height: auto; overflow: visible; filter: var(--gk-shine); }
+.gk-head, .gk-tongue { fill: var(--gk); stroke: var(--gk); stroke-width: var(--gk-weight, 0); }
+.gk-ad { fill: var(--gk-ad); }
+[data-lit="off"] svg { filter: none; }
+[data-lit="off"] .gk-head { fill: var(--gk-off); stroke: var(--gk-off); }
+[data-lit="off"] .gk-tongue { fill: var(--gk-off-tongue); stroke: var(--gk-off-tongue); }
+[data-lit="off"] .gk-ad { display: none; }
+
+/* The mark in front of the status: a tick, or a power sign. Never colour alone. */
+#status-text { text-wrap: balance; }
+.mark { flex: none; width: 18px; height: 18px; }
+.mark svg { display: block; width: 18px; height: 18px; }
+.mark .tile { fill: var(--ok); }
+.mark .tick { fill: none; stroke: #ffffff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.mark .power { fill: none; stroke: var(--stop); stroke-width: 2.2; stroke-linecap: round; }
+
+/* Buttons. One filled button per screen: the one that keeps or brings back
+   the protection, or the next step of a test. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1px solid var(--outline);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+  text-align: center;
+}
+.btn:hover { background: var(--tint); }
+.btn.fill { border-color: var(--accent); background: var(--accent); color: var(--accent-text); box-shadow: var(--ring); }
+.btn.fill:hover { background: var(--accent-hover); }
+.btn.wide { width: 100%; }
+.btn.small { min-height: 32px; padding: 4px 10px; font-size: 13px; }
+.link {
+  min-height: 24px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--outline);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.gear {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+}
+.gear:hover { border-color: var(--edge); }
+.gear svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+.chev::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 2px 3px 9px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+details[open] > .chev::after { margin-bottom: -1px; transform: rotate(-135deg); }
+
+/* Windows high contrast: the system's own colours. */
+@media (forced-colors: active) {
+  .gk-head, .gk-tongue, .gk-ad { fill: CanvasText; stroke: CanvasText; }
+  [data-gecko] svg { filter: none; }
+  [data-lit="off"] .gk-head { fill: GrayText; stroke: GrayText; }
+  [data-lit="off"] .gk-tongue { fill: none; stroke: none; }
+  .mark .tile { fill: CanvasText; }
+  .mark .tick { stroke: Canvas; }
+  .mark .power { stroke: CanvasText; }
+  .btn { border-color: ButtonText; }
+  .btn.fill { border: 1px solid Highlight; background: Highlight; color: HighlightText; forced-color-adjust: none; }
+  .link { color: LinkText; }
+  :focus-visible { outline-color: Highlight; }
+}

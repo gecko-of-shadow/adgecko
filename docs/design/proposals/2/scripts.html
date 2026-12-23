@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Adgecko scripts</title>
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="popup scripts" data-rows="buttons" data-lit="on">
+  <main>
+    <header class="top"><h1>Scripts</h1></header>
+    <span class="code-sign"><svg class="code" viewBox="0 0 32 32" aria-hidden="true"><path d="M11 9 4 16l7 7M21 9l7 7-7 7M18.5 5l-5 22"/></svg></span>
+    <p class="host">news.example</p>
+    <p class="status" role="status"><span><span id="blocked-count"></span> blocked, <span id="allowed-count"></span> allowed</span></p>
+
+    <fieldset class="tubes">
+      <legend class="sr">Scripts on this site</legend>
+      <label><input type="radio" name="mode" value="off"> <span>Off</span></label>
+      <label><input type="radio" name="mode" value="default" checked> <span>Balanced</span></label>
+      <label><input type="radio" name="mode" value="strict"> <span>Strict</span></label>
+    </fieldset>
+    <p id="mode-note" class="note" role="status"></p>
+
+    <button id="reload" class="btn fill wide tall" type="button">Reload page</button>
+    <section class="tube" aria-labelledby="h-blocked">
+      <h2 id="h-blocked">Blocked</h2>
+      <ul id="blocked" class="rows"></ul>
+      <p id="blocked-none" class="note">Nothing blocked on this page.</p>
+    </section>
+    <details class="fold">
+      <summary class="chev">Allowed</summary>
+      <ul id="allowed" class="rows"></ul>
+    </details>
+    <details class="fold">
+      <summary class="chev">Blocked by the filter lists (2)</summary>
+      <ul class="rows"><li>ads.example</li><li>track.example</li></ul>
+    </details>
+    <button class="link" type="button">Settings for all sites</button>
+  </main>
+  <script src="../shared/mock.js"></script>
+  <script src="../shared/scripts.js"></script>
+</body>
+</html>

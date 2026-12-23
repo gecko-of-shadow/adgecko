@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Adgecko settings</title>
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="settings" data-lit="on">
+  <main>
+    <header class="top">
+      <span class="gecko" data-gecko></span>
+      <h1>Adgecko settings</h1>
+    </header>
+
+    <section class="card">
+      <label class="line"><input id="master" type="checkbox" checked> <span>Adgecko is on</span></label>
+      <p class="note">When it is off, only the built-in ad blocking on Twitch and YouTube keeps running.</p>
+    </section>
+
+    <section class="card">
+      <fieldset class="looks">
+        <legend>Look</legend>
+        <label class="line"><input type="radio" name="look" value="auto"> <span>Automatic</span></label>
+        <label class="line"><input type="radio" name="look" value="purple"> <span>Purple</span></label>
+        <label class="line"><input type="radio" name="look" value="contrast"> <span>High contrast</span></label>
+      </fieldset>
+    </section>
+
+    <section class="card" aria-labelledby="h-sites">
+      <h2 id="h-sites">Your sites</h2>
+      <ul id="sites" class="sites">
+        <li><span class="name">shop.example</span> <span class="what" role="status">Allowed</span> <button class="btn small" type="button" data-done="Blocked again"><span class="do">Block again</span><span class="sr"> shop.example</span></button></li>
+        <li><span class="name">forum.example</span> <span class="what" role="status">Fixed, fewer filters</span> <button class="btn small" type="button" data-done="Fix undone"><span class="do">Undo fix</span><span class="sr"> forum.example</span></button></li>
+        <li><span class="name">bank.example</span> <span class="what" role="status">Pop-ups allowed</span> <button class="btn small" type="button" data-done="Pop-ups blocked again"><span class="do">Block pop-ups</span><span class="sr"> bank.example</span></button></li>
+        <li><span class="name">tools.example</span> <span class="what" role="status">Never blocked, no bad-site check</span> <button class="btn small" type="button" data-done="Removed"><span class="do">Remove</span><span class="sr"> tools.example</span></button></li>
+      </ul>
+      <form id="add" class="add">
+        <label for="add-site">Browser shows a blocked page for a site you trust? Add it here.</label>
+        <div class="add-row">
+          <input id="add-site" type="text" placeholder="news.example" autocomplete="off" spellcheck="false">
+          <button class="btn" type="submit">Never block</button>
+        </div>
+        <p class="note">Adgecko then blocks nothing there, not even known bad sites.</p>
+        <p id="add-said" class="note" role="status"></p>
+      </form>
+    </section>
+
+    <fieldset class="card" data-needs-on>
+      <legend class="sr">What gets blocked</legend>
+      <h2>On all websites</h2>
+      <label class="line"><input type="checkbox" checked> <span>Ads and trackers</span></label>
+      <label class="line"><input type="checkbox" checked> <span>Known bad sites</span></label>
+      <label class="line"><input type="checkbox" checked> <span>Empty ad boxes</span></label>
+      <label class="line"><input type="checkbox" checked> <span>Pop-ups you did not ask for</span></label>
+      <label class="line"><input type="checkbox" checked> <span>Commands that a page copies to trick you</span></label>
+      <label class="line"><input type="checkbox" checked> <span>"Turn off your ad blocker" messages</span></label>
+      <h2 class="next">On video sites</h2>
+      <p class="note">Ad blocking inside Twitch streams and YouTube videos is always on.</p>
+      <label class="line"><input type="checkbox" checked> <span>Twitch: ads around the stream</span></label>
+      <label class="line"><input type="checkbox" checked> <span>YouTube: sponsored videos in the feed</span></label>
+      <label class="line"><input type="checkbox" checked> <span>YouTube: restart a video that gets stuck</span></label>
+      <label class="line"><input type="checkbox" checked> <span>Kick: ads in the stream</span></label>
+    </fieldset>
+
+    <section class="card lists" aria-labelledby="h-lists">
+      <div><h2 id="h-lists">Filter lists</h2><p id="lists" class="note" role="status">Up to date</p></div>
+      <button id="check" class="btn small" type="button">Check now</button>
+    </section>
+
+    <details class="card">
+      <summary class="chev">For troubleshooting</summary>
+      <label class="line"><input type="checkbox" checked> <span>Answer blocked ad requests, so fewer pages break</span></label>
+      <label class="line"><input type="checkbox"> <span>Record how long YouTube videos take to start</span></label>
+      <p class="note">The record stays in this browser. It never holds the video, the channel or your account.</p>
+      <div class="add-row"><button class="btn small" type="button">Copy the record</button> <button class="btn small" type="button">Go back to the built-in lists</button></div>
+    </details>
+  </main>
+  <script src="../shared/gecko.js"></script>
+  <script src="../shared/mock.js"></script>
+  <script src="../shared/settings.js"></script>
+</body>
+</html>

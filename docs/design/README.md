@@ -24,6 +24,7 @@ holds only `manifest.json`, `src/` and `icons/`).
 | `icon-E-compare.png` | The original concept E picture next to the hand-drawn SVG icon rendered at 128, 48 and 16 px (added with the redrawn icon). |
 | `screenshots/` | The real popup and settings page in each state and theme, with its own README (added with the popup alignment). |
 | `rejected/` | Every option the owner did not pick, kept as the decision trail. |
+| `proposals/` | The interface study of 2026-12-23: three directions to click through, today's version next to them, the measurements, and the mix that the owner picked. |
 
 ## The decision record
 
@@ -129,6 +130,17 @@ holds only `manifest.json`, `src/` and `icons/`).
      push.
    - The 2026-11-03 build (art + filter fixes) redraws the icon as concept E
      (see "The icon as built" below) and aligns the popup with the mockups.
+
+10. **The interface study (2026-12-23).** The owner asked how the interface can
+    become better in the same style. Three directions were drawn as pages to click
+    through (`proposals/`): 1 "tidied up" (the layout of step 8), 2 "neon sign" (a
+    big gecko in the middle), 3 "one list" (three choices instead of six buttons).
+    **The owner picked a mix:** the popup and the Firefox script panel of 1, the
+    notice and the settings page of 2, and new toolbar icons. Direction 3 was not
+    picked. The style profile in `proposals/README.md` was confirmed as right.
+    The designer had favoured direction 2 for the popup too; an independent review
+    showed that it gains nothing there, takes more room and leaves the owner's
+    layout.
 
 ## The icon as built (2026-11-03)
 

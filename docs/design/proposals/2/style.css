@@ -1,0 +1,193 @@
+/* Direction 2: the gecko is a neon sign. Lit = Adgecko blocks here, dark = it
+   does not. The sign's light falls on the panel, so the whole popup changes. */
+:root {
+  --bg: #0b0911;
+  --panel: #120d1c;
+  --light: rgba(143, 61, 255, 0.36);
+  --tube: #a254ff;
+  --tube-glow: 0 0 10px rgba(143, 61, 255, 0.45), inset 0 0 10px rgba(143, 61, 255, 0.18);
+  --gk-shine: drop-shadow(0 0 1px #c99bff) drop-shadow(0 0 6px rgba(162, 84, 255, 0.85)) drop-shadow(0 0 22px rgba(143, 61, 255, 0.6));
+}
+:root[data-theme="contrast"] {
+  --light: transparent;
+  --tube: #ffffff;
+  --tube-glow: none;
+  --gk-shine: none;
+}
+@media (prefers-contrast: more) {
+  :root:not([data-theme="purple"]) {
+    --bg: #000000;
+    --panel: #000000;
+    --light: transparent;
+    --tube: #ffffff;
+    --tube-glow: none;
+      --gk-shine: none;
+  }
+}
+:root[data-theme="contrast"] { --bg: #000000; --panel: #000000; }
+
+.popup { width: 300px; }
+.popup main {
+  padding: 10px 16px 14px;
+  background: radial-gradient(190px 130px at 50% 78px, var(--light), transparent);
+  text-align: center;
+}
+.popup[data-lit="off"] main { background: none; }
+.top { display: flex; align-items: center; justify-content: space-between; height: 36px; }
+.top h1 { font-size: 15px; font-weight: 600; }
+.top .gear { margin-right: -6px; }
+.sign { width: 160px; margin: -24px auto 0; }
+.popup[data-view="card"] .sign { width: 78px; margin-top: -34px; }
+
+.host { margin-top: 8px; font-size: 21px; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+.host.long { font-size: 16px; }
+.status { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 3px 0 14px; }
+.note { color: var(--muted); font-size: 13px; }
+
+.btn { border-radius: 12px; }
+.btn.tall { min-height: 52px; font-size: 16px; }
+#fix-button { flex-direction: column; line-height: 1.25; }
+#fix-hint { margin-top: 7px; }
+#turn-on { margin-bottom: 10px; }
+#fix-start .ask { font-size: 13px; font-weight: 400; }
+#allow { margin-top: 10px; }
+#allow.fill { min-height: 52px; font-size: 16px; }
+.status + #allow, [hidden] + #allow.fill { margin-top: 0; }
+
+/* A neon tube around anything that needs an answer. */
+.tube {
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1.5px solid var(--tube);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--tube-glow);
+}
+#fix-card .tube { margin-bottom: 0; }
+.tube h2 { font-size: 15px; font-weight: 650; }
+.tube .note { margin-top: 3px; }
+.tube .btn.wide { margin-top: 10px; }
+.side { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
+.pair { display: flex; gap: 8px; margin-top: 8px; }
+.pair .btn { flex: 1; }
+.tube details { margin-top: 8px; font-size: 13px; }
+.tube summary, .more > summary { padding: 3px 0; color: var(--outline); }
+#no-page .link { margin-top: 8px; }
+
+.more { margin-top: 10px; font-size: 13px; }
+.more dl { margin-top: 4px; }
+.more dl div { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.more dt { color: var(--muted); }
+.more .note { margin-top: 8px; }
+
+@media (forced-colors: active) {
+  .tube { border-color: CanvasText; }
+}
+
+/* Settings page: the main switch turns the sign on and off. */
+.settings main { max-width: 960px; margin: 0 auto; padding: 0 20px 36px; }
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 40px;
+  padding: 30px 0 34px;
+}
+.settings { background: radial-gradient(520px 250px at calc(50% - 112px) 120px, var(--light), transparent) no-repeat var(--bg); }
+.settings[data-lit="off"] { background: var(--bg); }
+.banner .sign { width: 230px; margin: 0; }
+.banner h1 { font-size: 44px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.1; }
+.power { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: 16px; }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 16px; }
+.stack { display: grid; align-content: start; gap: 16px; }
+.settings .tube { margin: 0; padding: 16px 18px; border: 1px solid var(--line); box-shadow: none; }
+.settings details.tube { margin-top: 16px; }
+.settings .tube h2, .settings legend, .settings summary { font-size: 17px; font-weight: 650; }
+.settings legend { float: left; width: 100%; margin-bottom: 4px; }
+.settings legend + * { clear: both; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 38px; }
+.row + .row { border-top: 1px solid var(--line); }
+.row input[type="radio"] { flex: none; width: 20px; height: 20px; margin: 0 12px; accent-color: var(--outline); }
+.sites { margin-top: 4px; }
+.sites li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.sites .name { overflow-wrap: anywhere; font-weight: 600; }
+.sites .what { grid-row: 2; color: var(--muted); font-size: 13px; }
+.sites .btn { grid-row: 1 / 3; grid-column: 2; min-width: 116px; }
+.add { margin-top: 12px; }
+.add-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.add input { flex: 1 1 160px; min-width: 0; min-height: 40px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 12px; background: var(--bg); color: var(--text); }
+.add input::placeholder { color: var(--muted); opacity: 1; }
+.settings fieldset:disabled { opacity: 0.45; }
+
+/* A switch shows its state by the place of the knob, not only by colour. */
+.switch {
+  flex: none;
+  position: relative;
+  width: 44px;
+  height: 24px;
+  margin: 0;
+  border: 1.5px solid var(--edge);
+  border-radius: 12px;
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+}
+.switch::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--edge);
+}
+.switch:checked { border-color: var(--tube); background: var(--accent); box-shadow: 0 0 10px var(--glow); }
+.switch:checked::before { left: 23px; background: var(--accent-text); }
+
+@media (forced-colors: active) {
+  .switch { border-color: ButtonText; }
+  .switch::before { background: ButtonText; }
+  .switch:checked { border-color: Highlight; background: Highlight; forced-color-adjust: none; }
+  .switch:checked::before { background: HighlightText; }
+}
+
+/* Firefox: the script panel. The sign is the script mark. */
+.code { fill: none; stroke: var(--gk); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; filter: var(--gk-shine); overflow: visible; }
+.code-sign { display: block; width: 76px; margin: -20px auto 0; }
+.code-sign svg { display: block; width: 100%; }
+.scripts main { padding: 10px 12px 14px; background: radial-gradient(150px 90px at 50% 62px, var(--light), transparent); }
+.scripts .tube { padding: 12px 10px; }
+.tubes { display: flex; padding: 3px; border: 1.5px solid var(--tube); border-radius: 14px; background: var(--panel); }
+.tubes label { position: relative; flex: 1; }
+.tubes input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.tubes span { display: grid; place-items: center; min-height: 36px; border-radius: 10px; font-weight: 600; }
+.tubes label:hover span { background: var(--tint); }
+.tubes input:checked + span { background: var(--accent); box-shadow: 0 0 12px var(--glow); color: var(--accent-text); text-decoration: underline; text-underline-offset: 4px; }
+.tubes input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+#mode-note { margin: 8px 0 14px; }
+.scripts #reload { margin-bottom: 14px; }
+.rows { text-align: left; }
+.rows li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 7px 0; }
+.rows .btn { padding: 4px 8px; border-radius: 9px; }
+.rows li + li { border-top: 1px solid var(--line); }
+.rows .text { display: contents; }
+.rows .name { flex: 1 0 100%; overflow-wrap: anywhere; font-weight: 600; line-height: 1.25; }
+.rows .what { flex: 1; color: var(--muted); font-size: 12px; }
+.fold { border-bottom: 1px solid var(--line); font-size: 13px; }
+.fold summary { padding: 7px 0; color: var(--outline); }
+.scripts main > .link { margin-top: 10px; }
+@media (forced-colors: active) {
+  .code { stroke: CanvasText; filter: none; }
+  .tubes { border-color: CanvasText; }
+  .tubes input:checked + span { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+}
+
+/* On a web page: the lit sign leans over the edge of its own frame.
+   The owner saw this one and likes it (2026-12-23). */
+.notice { width: 330px; padding: 66px 16px 16px; border: 1.5px solid var(--tube); border-radius: 16px; background: radial-gradient(170px 90px at 50% 14px, var(--light), transparent) var(--panel); box-shadow: 0 6px 26px rgba(0, 0, 0, 0.5), var(--tube-glow); text-align: center; }
+.notice .sign { position: absolute; top: -44px; left: 50%; width: 128px; margin: 0; transform: translateX(-50%); }
+.notice h2 { font-size: 16px; font-weight: 650; }
+.notice p { margin-top: 4px; }
+.notice .btn { min-width: 120px; margin-top: 12px; }

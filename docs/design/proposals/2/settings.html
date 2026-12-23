@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Adgecko settings</title>
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="settings" data-lit="on">
+  <main>
+    <header class="banner">
+      <span class="sign" data-gecko></span>
+      <div>
+        <h1>Adgecko</h1>
+        <label class="power"><input id="master" class="switch" type="checkbox" role="switch" checked> <span>Block ads and bad sites</span></label>
+        <p id="master-text" class="note" role="status" data-off="Off. Only the built-in ad blocking on Twitch and YouTube runs."></p>
+      </div>
+    </header>
+
+    <div class="columns">
+      <section class="tube" aria-labelledby="h-sites">
+        <h2 id="h-sites">Your sites</h2>
+        <ul id="sites" class="sites">
+          <li><span class="name">shop.example</span> <span class="what" role="status">Allowed</span> <button class="btn small" type="button" data-done="Blocked again"><span class="do">Block again</span><span class="sr"> shop.example</span></button></li>
+          <li><span class="name">forum.example</span> <span class="what" role="status">Fixed, fewer filters</span> <button class="btn small" type="button" data-done="Fix undone"><span class="do">Undo fix</span><span class="sr"> forum.example</span></button></li>
+          <li><span class="name">bank.example</span> <span class="what" role="status">Pop-ups allowed</span> <button class="btn small" type="button" data-done="Pop-ups blocked again"><span class="do">Block pop-ups</span><span class="sr"> bank.example</span></button></li>
+          <li><span class="name">tools.example</span> <span class="what" role="status">Never blocked, no bad-site check</span> <button class="btn small" type="button" data-done="Removed"><span class="do">Remove</span><span class="sr"> tools.example</span></button></li>
+        </ul>
+        <form id="add" class="add">
+          <label for="add-site">Browser shows a blocked page for a site you trust? Add it here.</label>
+          <div class="add-row">
+            <input id="add-site" type="text" placeholder="news.example" autocomplete="off" spellcheck="false">
+            <button class="btn" type="submit">Never block</button>
+          </div>
+          <p class="note">Adgecko then blocks nothing there, not even known bad sites.</p>
+          <p id="add-said" class="note" role="status"></p>
+        </form>
+      </section>
+
+      <div class="stack">
+        <fieldset class="tube">
+          <legend>Look</legend>
+          <label class="row"><span>Automatic</span> <input type="radio" name="look" value="auto"></label>
+          <label class="row"><span>Purple</span> <input type="radio" name="look" value="purple"></label>
+          <label class="row"><span>High contrast</span> <input type="radio" name="look" value="contrast"></label>
+        </fieldset>
+        <section class="tube" aria-labelledby="h-lists">
+          <h2 id="h-lists">Filter lists</h2>
+          <div class="row"><span id="lists" role="status">Up to date</span> <button id="check" class="btn small" type="button">Check now</button></div>
+        </section>
+      </div>
+
+      <fieldset class="tube" data-needs-on>
+        <legend>On all websites</legend>
+        <label class="row"><span>Ads and trackers</span> <input class="switch" type="checkbox" role="switch" checked></label>
+        <label class="row"><span>Known bad sites</span> <input class="switch" type="checkbox" role="switch" checked></label>
+        <label class="row"><span>Empty ad boxes</span> <input class="switch" type="checkbox" role="switch" checked></label>
+        <label class="row"><span>Pop-ups you did not ask for</span> <input class="switch" type="checkbox" role="switch" checked></label>
+        <label class="row"><span>Commands that a page copies to trick you</span> <input class="switch" type="checkbox" role="switch" checked></label>
+        <label class="row"><span>"Turn off your ad blocker" messages</span> <input class="switch" type="checkbox" role="switch" checked></label>
+      </fieldset>
+
+      <fieldset class="tube" data-needs-on>
+        <legend>On video sites</legend>
+        <p class="note">Ad blocking inside Twitch streams and YouTube videos is always on.</p>
+        <label class="row"><span>Twitch: ads around the stream</span> <input class="switch" type="checkbox" role="switch" checked></label>
+        <label class="row"><span>YouTube: sponsored videos in the feed</span> <input class="switch" type="checkbox" role="switch" checked></label>
+        <label class="row"><span>YouTube: restart a video that gets stuck</span> <input class="switch" type="checkbox" role="switch" checked></label>
+        <label class="row"><span>Kick: ads in the stream</span> <input class="switch" type="checkbox" role="switch" checked></label>
+      </fieldset>
+    </div>
+
+    <details class="tube">
+      <summary class="chev">For troubleshooting</summary>
+      <label class="row"><span>Answer blocked ad requests, so fewer pages break</span> <input class="switch" type="checkbox" role="switch" checked></label>
+      <label class="row"><span>Record how long YouTube videos take to start</span> <input class="switch" type="checkbox" role="switch"></label>
+      <p class="note">The record stays in this browser. It never holds the video, the channel or your account.</p>
+      <div class="add-row"><button class="btn small" type="button">Copy the record</button> <button class="btn small" type="button">Go back to the built-in lists</button></div>
+    </details>
+  </main>
+  <script src="../shared/gecko.js"></script>
+  <script src="../shared/mock.js"></script>
+  <script src="../shared/settings.js"></script>
+</body>
+</html>

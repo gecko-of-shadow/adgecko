@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Adgecko scripts</title>
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="popup scripts" data-rows="select">
+  <main>
+    <h1 class="sr">Scripts</h1>
+    <header class="top">
+      <svg class="code" viewBox="0 0 32 32" aria-hidden="true"><path d="M11 9 4 16l7 7M21 9l7 7-7 7M18.5 5l-5 22"/></svg>
+      <div class="who">
+        <p class="host">news.example</p>
+        <p class="status" role="status"><span>Scripts: <span id="blocked-count"></span> blocked</span></p>
+      </div>
+    </header>
+
+    <fieldset class="levels">
+      <legend class="sr">Scripts on this site</legend>
+      <label class="level">
+        <input type="radio" name="mode" value="off" aria-describedby="what-off">
+        <span class="name">All scripts</span>
+        <span id="what-off" class="what">Script control is off here</span>
+      </label>
+      <label class="level">
+        <input type="radio" name="mode" value="default" aria-describedby="what-balanced" checked>
+        <span class="name">Only this site's own</span>
+        <span id="what-balanced" class="what">Your usual choice</span>
+      </label>
+      <label class="level">
+        <input type="radio" name="mode" value="strict" aria-describedby="what-strict">
+        <span class="name">None until I allow it</span>
+        <span id="what-strict" class="what">Many pages will not work at first</span>
+      </label>
+    </fieldset>
+
+    <button id="reload" class="btn fill wide" type="button">Reload page</button>
+    <section id="rows" aria-label="Scripts on this page">
+      <ul id="all" class="rows"></ul>
+    </section>
+    <details class="fold">
+      <summary class="chev">Blocked by the filter lists (2)</summary>
+      <ul class="rows"><li>ads.example</li><li>track.example</li></ul>
+    </details>
+    <button class="link" type="button">Settings for all sites</button>
+  </main>
+  <script src="../shared/mock.js"></script>
+  <script src="../shared/scripts.js"></script>
+</body>
+</html>
