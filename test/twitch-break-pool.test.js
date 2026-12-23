@@ -218,7 +218,9 @@ class Twitch {
       s.reads++;
       s.lastRead = t;
       row.reads = s.reads;
-      const text = this.playlist(s, key, t);
+      let text = this.playlist(s, key, t);
+      // `ended`: sessions that Twitch has closed, with the mark for the end of a stream.
+      if (this.ended && this.ended(s)) text += "#EXT-X-ENDLIST\n";
       row.ads = MARKS.test(text);
       return Promise.resolve(new Response(text, { status: 200, headers: { "content-type": "application/vnd.apple.mpegurl" } }));
     }
@@ -2828,5 +2830,28 @@ for (const clock of [0, 1200, -1300]) {
     await p.poll(200);
     assert(adSegments(p) === 0 && p.problems.length === 0, adSegments(p) + " ad segments, " + p.problems.join("; "));
     assert(falls(p).length === 0 && atTheEdge(p).stopped <= 4, "stops " + JSON.stringify(atTheEdge(p).stops));
+  });
+}
+
+for (const which of ["the kept session", "a prepared session"]) {
+  Deno.test("Twitch ends " + which + " (EXT-X-ENDLIST) while the channel is live: it is not shown any more", async () => {
+    const twitch = new Twitch({ ...STARTS, pod: 90, window: 90 });
+    const d = directory(twitch, { cards: ["streamer"] });
+    const w = d.startWorker();
+    await d.pass(80);
+    const p = await player(twitch, w);
+    if (which === "the kept session") {
+      await p.poll(10);
+      twitch.ended = (s) => s.id === "s1";
+      await p.poll(100);
+    } else {
+      await p.poll(120);
+      twitch.ended = (s) => ["s4", "s6"].includes(s.id);
+      twitch.startBreak();
+      await p.poll(160);
+      assert(adSegments(p) === 0 && p.problems.length === 0, adSegments(p) + " ad segments, " + p.problems.join("; "));
+    }
+    assert(!p.texts.some((t) => t.includes("#EXT-X-ENDLIST")), "the end mark was given to the player");
+    assert(falls(p).length === 0, "numbers fell: " + falls(p).join("; "));
   });
 }

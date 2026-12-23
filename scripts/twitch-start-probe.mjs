@@ -25,6 +25,7 @@
 // Exit code: 0 every channel PASS; 1 a FAIL; 2 nothing proven, or a bad option;
 // 130 stopped by Ctrl+C. Node 22 or later. Live network. Not run in CI. Google
 // Chrome 137 and later ignores --load-extension: use Chrome for Testing.
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -211,14 +212,15 @@ async function openPage(tries = 4) {
   const open = new Map();
   chrome.on((m) => {
     if (m.method === "Network.responseReceived" && /\/v1\/playlist\//.test(m.params.response.url) && m.sessionId !== page.sessionId) {
-      const row = { t: Date.now(), session: m.params.response.url.slice(-14, -5), status: m.params.response.status };
+      const row = { t: Date.now(), session: createHash("sha1").update(m.params.response.url).digest("hex").slice(0, 6), status: m.params.response.status };
       lists.push(row);
       open.set(m.params.requestId, row);
     }
     if (m.method === "Network.loadingFinished" && open.has(m.params.requestId)) {
       const row = open.get(m.params.requestId);
       open.delete(m.params.requestId);
-      chrome.send("Network.getResponseBody", { requestId: m.params.requestId }, m.sessionId).then(({ body }) => {
+      chrome.send("Network.getResponseBody", { requestId: m.params.requestId }, m.sessionId).then(({ body: raw, base64Encoded }) => {
+        const body = base64Encoded ? Buffer.from(raw, "base64").toString() : raw;
         const titles = [...body.matchAll(/^#EXTINF:[\d.]+,(.*)$/gm)].map((x) => x[1].trim());
         Object.assign(row, {
           seq: Number((/^#EXT-X-MEDIA-SEQUENCE:(\d+)/m.exec(body) || [])[1]),
@@ -236,7 +238,8 @@ async function openPage(tries = 4) {
     if (m.method === "Target.attachedToTarget") for (const domain of ["Runtime.enable", "Network.enable"]) chrome.send(domain, {}, m.params.sessionId).catch(() => {});
     if (m.method !== "Runtime.consoleAPICalled") return;
     const line = m.params.args.map((a) => a.value ?? "").join(" ");
-    if (/\[Adgecko\]|\[AD DEBUG\]/.test(line)) logs.push(line.slice(0, 300));
+    // Also the line in which Twitch's player tells why it stops.
+    if (/\[Adgecko\]|\[AD DEBUG\]|playback|MediaPlayer|Error[A-Z]/.test(line)) logs.push(line.slice(0, 300));
   });
   const send = (method, params) => chrome.send(method, params, page.sessionId);
   await send("Runtime.enable");

@@ -609,6 +609,13 @@
             continue; // the next one
           }
           text = await read.text();
+          // Twitch has closed this session: it gets nothing new. The next one goes on. (The mark
+          // alone does not stop Twitch's player, tried on a live channel 2026-12-22.)
+          if (text.includes("#EXT-X-ENDLIST")) {
+            session.used = true;
+            say("a " + (session.warm ? "kept" : "prepared") + " stream was closed by Twitch");
+            continue;
+          }
           if (session.warm || session.ad) text = pastAd(text);
         } catch {
           failed.add(session); // no network for a moment: a kept one is asked again at the player's next request
