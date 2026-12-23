@@ -70,7 +70,14 @@ Deno.test("prelude: a page without storage gives no error; outside the worker pa
   assert(guard !== -1 && guard < pagePart.indexOf("new own.XHR()") && pagePart.includes('apply(own.open, request, ["GET", href, false]);'), "it reads blob: addresses only");
   assert(!/\beval\s*\(|new Function|innerHTML/.test(code), "no eval and no HTML");
   // Two DOM uses. The links to channels in view, read only: their address and their place.
-  assert((code.match(/\bdoc\.(?!hidden|querySelectorAll)/g) || []).length === 0 && (code.match(/doc\.querySelectorAll\(/g) || []).length === 2, "the links of the cards and of the sidebar");
+  // The part for a stream that stops in the background is looked at on its own: it listens to
+  // the page's video, reads Twitch's player object from #root, and writes to nothing in the page.
+  const from = code.indexOf("function keepPlaying(win)"), to = code.indexOf("function prepareSeen(win, name)");
+  assert(from > 0 && to > from, "the background part");
+  const back = code.slice(from, to), rest = code.slice(0, from) + code.slice(to);
+  assert((back.match(/\bdoc\.\w+/g) || []).every((x) => ["doc.hidden", "doc.addEventListener", "doc.querySelector"].includes(x)) && (back.match(/doc\.querySelector\("#root"\)/g) || []).length === 1, "the background part reads the videos and the player only");
+  assert(!/fetch|XMLHttpRequest|localStorage|BroadcastChannel/.test(back), "it sends and stores nothing itself");
+  assert((rest.match(/\bdoc\.(?!hidden|querySelectorAll)/g) || []).length === 0 && (rest.match(/doc\.querySelectorAll\(/g) || []).length === 2, "the links of the cards and of the sidebar");
   // And the catch-up after a covered break reads the page's <video> elements,
   // and only the video it speeds up gets a speed property, removed again at the end
   // (test/twitch-break-pool.test.js, "catch-up").
@@ -78,8 +85,11 @@ Deno.test("prelude: a page without storage gives no error; outside the worker pa
   const defines = code.match(/Object\.defineProperty\(([a-z]+), "([A-Za-z]+)"/g) || [];
   assert(defines.length === 1 && defines[0] === 'Object.defineProperty(v, "playbackRate"' && code.includes("delete v.playbackRate;"), "one property, on the video, removed again: " + defines.join());
   // It listens on one channel of its own, with a new random name for each page; never to the page's messages.
-  assert(/const tag = "gk-twitch-" \+ Math\.random\(\)/.test(pagePart) && pagePart.includes("new win.BroadcastChannel(name)") && !/addEventListener\(|window\.onmessage/.test(pagePart), "its own channel only");
-  assert((pagePart.match(/\.postMessage\(/g) || []).length === 1 && pagePart.includes("channel.postMessage({ seed: list })"), "one message, to the player's worker: the kept sessions");
+  assert(/const tag = "gk-twitch-" \+ Math\.random\(\)/.test(pagePart) && pagePart.includes("new win.BroadcastChannel(name)") && !/addEventListener\(|window\.onmessage/.test(rest), "its own channel only");
+  assert((back.match(/addEventListener\(/g) || []).join() === "addEventListener(" && back.includes('doc.addEventListener("visibilitychange"'), "the background part listens to the tab only");
+  assert(!/core\.\w+\s*=[^=]/.test(back), "and writes nothing to Twitch's player");
+  assert((back.match(/\.postMessage\(/g) || []).length === 1 && back.includes('core.postMessage("play")'), "and sends Twitch's player one word");
+  assert((pagePart.match(/\.postMessage\(/g) || []).length === 2 && pagePart.includes("channel.postMessage({ seed: list })"), "one message, to the player's worker: the kept sessions");
 });
 
 Deno.test("manifest: the prelude is listed right before the vendored script, in the same entry", () => {

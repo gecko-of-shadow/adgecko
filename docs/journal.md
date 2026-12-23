@@ -15,6 +15,9 @@ Sites change without notice, so each line is true for its date. Unless a line sa
 
 | Date | What we saw | Result | Proof |
 |---|---|---|---|
+| 2026-12-23 | Sending Twitch’s player the word that its own Play key sends: a stream that stopped in a background tab starts again there. | ✅ Works | [To do](../TODO.md#twitch-pauses-after-alttab) |
+| 2026-12-23 | Calling the page player’s `play()`, or only loading the stream again, in a background tab. | ❌ Doesn’t work | [To do](../TODO.md#twitch-pauses-after-alttab) |
+| 2026-12-23 | Telling a pause by the viewer from a stop by looking at the video: Twitch throws the video away in both cases. | ❌ Doesn’t work | [To do](../TODO.md#twitch-pauses-after-alttab) |
 | 2026-12-23 | A stream that stops in a background tab stays stopped until the tab is opened again, with and without Adgecko: Twitch’s player starts a stream only in a tab that is on the screen. A failed request or a reload of the player after an ad break is enough. | 🔍 Behaviour | [To do](../TODO.md#twitch-pauses-after-alttab) |
 | 2026-12-22 | A channel opens with an ad, has no public recording, and no stream was prepared: about 34 s until the live picture, over a minute in a long break. | ⏳ Open | [To do](../TODO.md#twitch-a-channel-without-a-recording-opened-before-a-stream-is-prepared) |
 | 2026-12-22 | A break for the whole channel reaches every stream that is being read, prepared or not. One that was read once and then left alone is still clean: 16 of 16 channels. | 🔍 Behaviour | [Section 13](twitch-ad-breaks-2026-12.md#13-breaks-in-the-first-minutes-and-the-first-picture-2026-12-22-for-0332) |

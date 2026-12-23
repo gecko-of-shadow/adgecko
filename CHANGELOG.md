@@ -4,6 +4,37 @@
 
 Release dates use local time (UTC−6). Filter list and package timestamps use UTC.
 
+## 0.3.33 (2026-12-23)
+
+**A Twitch stream that stops in a background tab starts again by itself.** Until now it stayed paused until you opened the tab. No new browser permissions.
+
+**[Download for Chrome (.zip)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.33/adgecko-0.3.33.zip)** · [First install](https://github.com/gecko-of-shadow/adgecko#install) · [Update and keep your settings](https://github.com/gecko-of-shadow/adgecko#update)
+
+Updating from an older version? Keep Adgecko installed. Replace the files in the original folder, then click the circular **Reload** arrow on Adgecko’s card at `chrome://extensions`.
+
+### What changed
+
+- **Twitch in the background:** Twitch’s player starts a stream only in a tab that you’re looking at. After a short network problem, or after some ad breaks, the sound stayed off until you came back. Adgecko now starts the stream again. A stream that you paused yourself stays paused.
+- **Firefox** gets the same change. [Download the signed Firefox add-on (.xpi)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.33/adgecko-firefox-0.3.33.xpi) · [Firefox instructions](https://github.com/gecko-of-shadow/adgecko#install-in-firefox)
+
+### Known issues
+
+- **Some channels can still take about 34 seconds to start, or a minute and more during a long ad break.** This happens when a channel opens with an ad, has no public recording, and you open it from a link, a bookmark or a new tab, or within about 50 seconds after it came into view. We’re still working on it.
+- **On the same channels, the picture can stop for up to about 30 seconds soon after you open them.** This happens when the channel starts another ad break within about 40 seconds of your click. We’re still working on it.
+- **On the same channels, a long ad break can pause the picture for a few seconds.** We saw 4 seconds and then 2 seconds in a 3-minute break that began soon after opening the channel. We’re still working on it.
+- When an ad break comes soon after you open a channel, the last 20 to 30 seconds can play a second time.
+- An offline channel can show Twitch’s grey placeholder for a few seconds before its page is ready.
+- Keep Chrome’s built-in pop-up blocker on. A page can open a pop-up before Adgecko has loaded your settings. The [reported window freeze](https://github.com/gecko-of-shadow/adgecko/issues/83) is still under investigation.
+
+<details>
+<summary>What was tested?</summary>
+
+In a test browser on live channels, not signed in: after 12 seconds without a network, the stream played again in the background with Adgecko, and stayed stopped without it. It also came back after a simulated ad break that ended with a reload of the player. A stream that was paused stayed paused.
+
+Chrome slows down silent background tabs. If a tab has been in the background for more than five minutes, the restart can take up to a minute longer.
+
+</details>
+
 ## 0.3.32 (2026-12-22)
 
 **Twitch channels that open with an ad start playing right away.** Until now the player could stay black for about half a minute. No new browser permissions.

@@ -1459,6 +1459,139 @@
     } catch { /* nothing is kept */ }
   }
 
+  // 5. A stream that stops in a background tab (measured 2026-12-23, TODO.md, "Twitch pauses
+  //    after Alt+Tab"). Twitch's player starts a stream only in a tab that is on the screen.
+  //    So a stream that stops in the background stays stopped until the viewer comes back:
+  //    after a failed request, after a reload that the vendored script does at the end of an
+  //    ad break, and after its pause and play when no new picture is drawn (Chrome draws none
+  //    in the background). For the keyboard's Play key the player starts there too: it sends
+  //    "play" to its worker itself. The same message is sent here, after a reload where the
+  //    player has nothing loaded. The player's own flag `paused` tells what is wanted: a
+  //    pause by the viewer sets it, and then nothing is done. An error sets it too, some
+  //    seconds before Twitch shows its number in the player ("#2000"): then the player is
+  //    asked to play, as the Play key does.
+  function keepPlaying(win) {
+    const LOOK = 1000;
+    const FIRST = 2000;       // Twitch or the vendored script can still act themselves
+    const LOAD = 10000;       // time to load, before the first reload and after each
+    const WAITS = [0, 10000, 20000, 40000, 80000, 160000, 300000]; // more before each reload
+    const PLAYS = 3;          // messages for one loaded stream
+    const STEADY = 60000;     // it played this long: the next stop is a new one
+    const TOLD = 8000;        // an error shows its number within this time (measured: 3 s)
+    const ERROR = /#[1-4]000\b/;
+    try {
+      const doc = win.document;
+      if (!doc || typeof doc.addEventListener !== "function" || typeof doc.querySelector !== "function" || typeof win.setInterval !== "function" || typeof win.clearInterval !== "function") return;
+      const now = () => (win.Date || Date).now();
+      const say = (text) => { try { win.console.log("[Adgecko] " + text); } catch { /* no console */ } };
+      const runs = (v) => !v.paused && !v.ended && v.readyState >= 2;
+      let timer = null;
+      let where = null;       // the page's path while its stream is kept, null: nothing to keep
+      let since = 0;          // it plays since then, 0: it does not
+      let lost = 0;           // it stands still since then
+      let due = 0;            // the next message, not before
+      let load = 0;           // the next reload, not before
+      let plays = 0;
+      let reloads = 0;
+      let asked = 0;          // the flag says paused since then, 0: it does not
+
+      // The player object of Twitch's page, as the vendored script finds it.
+      const find = () => {
+        const root = doc.querySelector("#root");
+        if (!root) return null;
+        const old = root._reactRootContainer && root._reactRootContainer._internalRoot;
+        const key = Object.keys(root).find((k) => k.startsWith("__reactContainer") || k.startsWith("__reactFiber"));
+        const stack = [old ? old.current : key ? root[key] : null];
+        for (let n = 0; stack.length && n < 100000; n++) {
+          const node = stack.pop();
+          if (!node) continue;
+          const at = node.stateNode;
+          if (at && at.setPlayerActive && at.props && at.props.mediaPlayerInstance) {
+            const player = at.props.mediaPlayerInstance.playerInstance || at.props.mediaPlayerInstance;
+            const video = typeof player.getHTMLVideoElement === "function" ? player.getHTMLVideoElement() : null;
+            return video && player.core && typeof player.core.postMessage === "function" ? { core: player.core, video } : null;
+          }
+          stack.push(node.sibling, node.child);
+        }
+        return null;
+      };
+      const failed = () => {
+        const box = doc.querySelector('[data-a-target="video-player"]') || doc.querySelector(".video-player");
+        return !!box && ERROR.test(box.textContent || "");
+      };
+      const path = () => (win.location ? win.location.pathname : "");
+      const look = () => {
+        if (where === null) return;
+        const t = now();
+        const player = find();
+        if (!player) return; // the page builds it anew: the next look
+        const { core, video } = player;
+        // Another channel or video, or the end of a recorded one.
+        if (path() !== where || video.ended) {
+          where = null;
+          return;
+        }
+        // Paused: by an error, or by the viewer.
+        if (core.paused === false || failed()) asked = 0;
+        else {
+          asked = asked || t;
+          if (t - asked >= TOLD) where = null;
+          return;
+        }
+        if (runs(video)) {
+          if (lost) say("the stream plays again in the background");
+          lost = 0;
+          since = since || t;
+          if (t - since >= STEADY) reloads = 0;
+          return;
+        }
+        since = 0;
+        if (!lost) {
+          lost = t;
+          due = t + FIRST;
+          load = t + LOAD + (WAITS[reloads] || 0);
+          plays = 0;
+          return;
+        }
+        if (!core.isLoaded) plays = 0; // something loads it: a new stream, new messages
+        if (core.isLoaded && plays < PLAYS) {
+          if (t < due) return;
+          plays++;
+          due = t + 3000;
+          load = Math.max(load, t + LOAD);
+          if (core.paused !== false) core.play();
+          core.postMessage("play");
+          return;
+        }
+        // The vendored script shows its notice: it waits for the end of an ad break, a reload would only start another ad.
+        const notice = doc.querySelector(".tas-adblock-overlay");
+        if (t < load || (notice && notice.style && notice.style.display !== "none")) return;
+        if (reloads >= WAITS.length || typeof win.reloadTwitchPlayer !== "function") {
+          where = null; // the stream is over, or Twitch changed something: as before
+          return;
+        }
+        reloads++;
+        plays = 0;
+        load = t + LOAD + (WAITS[reloads] || 0);
+        say("the stream stopped in the background: it is loaded again (try " + reloads + ")");
+        win.reloadTwitchPlayer();
+      };
+      doc.addEventListener("visibilitychange", () => {
+        try {
+          if (timer !== null) win.clearInterval(timer);
+          timer = null;
+          where = null;
+          if (!doc.hidden) return;
+          const player = find();
+          if (!player || !runs(player.video)) return; // paused or not started: it stays so
+          where = path();
+          since = lost = reloads = asked = 0;
+          timer = win.setInterval(() => { try { look(); } catch { /* the next look tries again */ } }, LOOK);
+        } catch { /* the stream waits for the viewer, as before */ }
+      }, true);
+    } catch { /* the stream waits for the viewer, as before */ }
+  }
+
   // 4. The channels the viewer can see (measured 2026-12-21, docs/twitch-ad-breaks-2026-12.md,
   //    section 12). A channel without a recording has nothing to show when it opens with
   //    an ad. So while its link is in view, one session is opened without account and read
@@ -1692,6 +1825,7 @@
         listening = true;
         catchUp(window, tag);
         keepWarm(window, tag);
+        keepPlaying(window);
       }
       // JSON of plain data only; "<" is escaped so the text cannot end a script.
       const warm = stringify(warmList()).replace(/</g, "\\u003c");

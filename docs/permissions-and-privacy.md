@@ -1,6 +1,6 @@
 # Permissions and privacy
 
-[← Adgecko for Chrome](../README.md) · Version 0.3.32
+[← Adgecko for Chrome](../README.md) · Version 0.3.33
 
 **Adgecko checks pages in your browser.** It doesn’t send your browsing history, page contents or copied text to its developers. Adgecko has no accounts or analytics service. It downloads public filter lists. On Twitch it can request backup streams, also for channels you only see in a list, and remember recent channels.
 
