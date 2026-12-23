@@ -77,14 +77,12 @@ Deno.test("high contrast: white gecko and ringed yellow buttons, manual and auto
   assert(/--gk:\s*#a254ff/.test(rule(popupCss, ":root")) && /--ring:\s*none/.test(rule(popupCss, ":root")), "purple: a purple gecko, no ring");
 });
 
-Deno.test("settings page wears the popup's themes: tokens, manual switch, automatic contrast, forced colours, focus ring", () => {
+Deno.test("settings page wears the popup's themes: the same sheet, the picked look on load and on change, no animation", () => {
   const css = settingsHtml.match(/<style>([\s\S]*?)<\/style>/)[1].replace(/\/\*[\s\S]*?\*\//g, "");
-  assert(/:root\s*\{[^}]*--bg:\s*#0e0b14[^}]*--accent:\s*#8f3dff/.test(css), "purple tokens as in popup.css");
-  assert(/:root\[data-theme="contrast"\]\s*\{[^}]*--accent:\s*#ffd400/.test(css), "manual contrast");
-  assert(/@media \(prefers-contrast: more\)\s*\{\s*:root:not\(\[data-theme="purple"\]\)/.test(css), "automatic contrast unless Purple");
-  assert(/@media \(forced-colors: active\)[\s\S]*Canvas/.test(css) && /:focus-visible\s*\{[^}]*outline:/.test(css), "forced colours + focus ring");
+  assert(settingsHtml.includes('<link rel="stylesheet" href="popup.css">'), "the popup's sheet: colours, high contrast, focus ring");
+  assert(/@media \(forced-colors: active\)[\s\S]*Canvas/.test(css), "forced colours for what this page adds");
   assert(!/transition|animation|@keyframes|@import|url\(/.test(css), "no animation, fonts or images");
-  assert(/function applyTheme\(t\)/.test(settingsSource) && /applyTheme\(stored\.uiTheme\)/.test(settingsSource) && /applyTheme\(theme\);/.test(settingsSource), "theme applied on load and on change");
+  assert(/function applyTheme\(t\)/.test(settingsSource) && /applyTheme\(theme\);/.test(settingsSource) && /applyTheme\(t\);/.test(settingsSource), "theme applied on load and on change");
 });
 
 Deno.test("screen readers: the question names the Yes / No group, and the live notes stay rendered while empty", () => {

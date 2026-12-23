@@ -233,8 +233,10 @@ Deno.test("status text: dormant, paused, killed, snapshot, active (popup adds th
   assert(/switched off by its publisher/.test(FC.statusText({ status: "killed" })), "killed");
   assert(/packed snapshot \(200 rules\)/.test(FC.statusText({ status: "active", source: "snapshot", ruleCount: 200 })), "snapshot");
   assert(FC.statusText({ status: "active", source: "feed", appliedSerial: 7, ruleCount: 3, lastError: "fetch: timeout" }) === "Threat feed: serial 7, 3 rules. Last problem: fetch: timeout.", "active");
-  assert(popupHtml.includes('id="feed-status"') && popupSource.includes('const FEED_STATE_KEY = "feedState"'), "popup line");
-  assert(!popupSource.includes("feedCache"), "popup never reads the feed cache");
+  // Since 2026-12-23 the popup says it in two words, which the worker gives it
+  // (listLines in src/settings/features.js); the full text is on the settings page.
+  assert(popupHtml.includes('id="feed-status"') && popupSource.includes("lines.badSites"), "popup line");
+  assert(!/feedCache|feedState/.test(popupSource), "popup never reads the feed's own keys");
 });
 
 Deno.test("worker: dormant feed at start writes only a small status and adds no session rules; the alarm does not reach any feed host", async () => {

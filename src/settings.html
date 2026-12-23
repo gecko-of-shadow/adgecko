@@ -4,123 +4,170 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Adgecko settings</title>
+  <!-- Colours, buttons, the gecko and the look (purple, high contrast) are the
+       popup's. Below stands only what this page has more. -->
+  <link rel="stylesheet" href="popup.css">
   <style>
-    /* Same themes as the popup (src/popup.css): purple by default, high contrast by the
-       "Popup look" switch (data-theme="contrast") or prefers-contrast: more (unless
-       "Purple" is picked), system colours under forced-colors. No animation. */
-    :root {
-      color-scheme: dark;
-      --bg: #0e0b14; --panel: #171222; --text: #f3effb; --muted: #bcb0d4; --line: #3b2a5c;
-      --accent: #8f3dff; --accent-hover: #7c26f2; --accent-text: #ffffff; --focus: #e0c8ff; --field: #0e0b14; --status: #d9bdff;
-      --field-line: #8a74b0; --placeholder: #bcb0d4;
+    main { max-width: 960px; margin: 0 auto; padding: 0 20px 40px; }
+    h2, h3, legend, summary { margin: 0; padding: 0; color: var(--text); font-size: 17px; font-weight: 650; }
+    h3 { font-size: 15px; }
+    ul { margin: 0; padding: 0; list-style: none; }
+    fieldset { min-width: 0; margin: 0; }
+
+    /* The sign: lit while ads are blocked. Its light falls on the page. */
+    body:has(#brand-icon[data-lit="on"]) { background: radial-gradient(520px 250px at calc(50% - 112px) 120px, var(--light), transparent) no-repeat var(--bg); }
+    .banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 40px; padding: 30px 0 34px; }
+    .banner .gecko { width: 230px; }
+    .banner .gecko::before { display: none; }
+    .banner .gk-head, .banner .gk-tongue { stroke-width: 0; }
+    .banner h1 { font-size: 44px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.1; }
+    .power { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: 16px; }
+    .banner .note { max-width: 270px; margin-top: 8px; }
+
+    .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 16px; }
+    .stack { display: grid; align-content: start; gap: 16px; }
+    .block { padding: 16px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+    details.block { margin-top: 16px; font-size: inherit; }
+    .block > summary { margin: 0; color: var(--outline); }
+    /* A legend sits in the edge of its box; floated, it is a heading like the others. */
+    legend { float: left; width: 100%; margin-bottom: 4px; }
+    legend + * { clear: both; }
+
+    /* Words on the left, the switch or button on the right. */
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 38px; padding: 5px 0; }
+    .row + .row { border-top: 1px solid var(--line); }
+    label.row { cursor: pointer; }
+    .row button, .buttons button, .sites button, .add-row button { width: auto; }
+    .row input[type="radio"] { flex: none; width: 20px; height: 20px; margin: 0 12px; accent-color: var(--outline); }
+    .buttons, .add-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+
+    /* More than about six sites scroll inside the box, so the switches stay near. */
+    .sites { max-height: 345px; margin-top: 4px; overflow-y: auto; }
+    .sites li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 12px; padding: 7px 2px; border-bottom: 1px solid var(--line); }
+    .sites li:only-child:not(:has(button)) { display: block; padding: 7px 0; color: var(--muted); }
+    .sites .host { margin: 0; overflow-wrap: anywhere; font-size: 14px; font-weight: 600; }
+    .sites .what { grid-row: 2; color: var(--muted); font-size: 13px; }
+    .sites button { grid-row: 1 / 3; grid-column: 2; min-width: 116px; }
+    form { margin-top: 12px; }
+    input[type="text"] { flex: 1 1 17.5em; min-width: 0; min-height: 40px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
+    input[type="text"]::placeholder { color: var(--muted); opacity: 1; }
+
+    /* A switch shows its state by the place of the knob, not only by colour. */
+    .switch { flex: none; position: relative; width: 44px; height: 24px; margin: 0; border: 1.5px solid var(--edge); border-radius: 12px; background: transparent; appearance: none; cursor: pointer; }
+    .switch::before { content: ""; position: absolute; top: 3px; left: 3px; width: 15px; height: 15px; border-radius: 50%; background: var(--edge); }
+    .switch:checked { border-color: var(--accent); background: var(--accent); }
+    .switch:checked::before { left: 23px; background: var(--accent-text); }
+    .switch:disabled { cursor: default; }
+    .row:has(.switch:disabled) { opacity: 0.5; cursor: default; }
+
+    #trouble section { margin-top: 18px; }
+    /* A change that could not be saved: always in view. Rendered while empty, so a
+       screen reader hears it. */
+    #status { position: fixed; bottom: 16px; left: 50%; max-width: calc(100% - 40px); padding: 10px 16px; border: 1px solid var(--stop); border-radius: 10px; background: var(--panel); transform: translateX(-50%); }
+    #status:empty { padding: 0; border: 0; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+    @media (max-width: 620px) {
+      body:has(#brand-icon[data-lit="on"]) { background-position: 0 0; background-image: radial-gradient(300px 200px at 50% 110px, var(--light), transparent); }
+      .banner { text-align: center; }
+      .banner .gecko { width: 190px; }
+      .power { justify-content: center; }
+      .banner .note { margin-inline: auto; }
     }
-    :root[data-theme="contrast"] {
-      --bg: #000000; --panel: #000000; --text: #ffffff; --muted: #ffffff; --line: #ffffff;
-      --accent: #ffd400; --accent-hover: #ffe24d; --accent-text: #000000; --focus: #ffd400; --field: #000000; --status: #ffd400;
-      --field-line: #ffffff; --placeholder: #a6a6a6;
-    }
-    @media (prefers-contrast: more) {
-      :root:not([data-theme="purple"]) {
-        --bg: #000000; --panel: #000000; --text: #ffffff; --muted: #ffffff; --line: #ffffff;
-        --accent: #ffd400; --accent-hover: #ffe24d; --accent-text: #000000; --focus: #ffd400; --field: #000000; --status: #ffd400;
-        --field-line: #ffffff; --placeholder: #a6a6a6;
-      }
-    }
-    body { margin: 0; color: var(--text); background: var(--bg); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-    main { max-width: 720px; margin: 0 auto; padding: 16px; }
-    h1 { font-size: 18px; margin: 8px 0 12px; }
-    section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
-    h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0 0 8px; }
-    label { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }
-    input[type="checkbox"] { accent-color: var(--accent); }
-    .note, .fixed { color: var(--muted); font-size: 12px; margin: 4px 0; }
-    button { border: 1px solid var(--accent); border-radius: 8px; padding: 7px 12px; background: var(--accent); color: var(--accent-text); font: inherit; font-weight: 600; cursor: pointer; }
-    button:hover { background: var(--accent-hover); }
-    input[type="text"], select { background: var(--field); color: var(--text); border: 1px solid var(--field-line); border-radius: 6px; padding: 6px 8px; font: inherit; }
-    input[type="text"] { min-width: 0; flex: 1 1 18em; }
-    input[type="text"]::placeholder { color: var(--placeholder); opacity: 1; }
-    select { max-width: 100%; }
-    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    ul { margin: 6px 0; padding-left: 18px; }
-    li { margin: 3px 0; overflow-wrap: anywhere; }
-    #status { min-height: 1.2em; color: var(--status); }
-    :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
     @media (forced-colors: active) {
-      :root { color-scheme: light dark; }
-      body, section { background: Canvas; color: CanvasText; }
-      section, input[type="text"], select { border-color: CanvasText; }
-      button { background: ButtonFace; color: ButtonText; border-color: ButtonText; }
-      h2, .note, .fixed, #status { color: CanvasText; }
-      :focus-visible { outline: 2px solid Highlight; }
+      .block, input[type="text"], #status { border-color: CanvasText; background: Canvas; }
+      h2, h3, legend, .sites .what, .sites li:only-child { color: CanvasText; }
+      .switch { border-color: ButtonText; }
+      .switch::before { background: ButtonText; }
+      .switch:checked { border-color: Highlight; background: Highlight; forced-color-adjust: none; }
+      .switch:checked::before { background: HighlightText; }
     }
   </style>
 </head>
-<body>
+<body class="settings-page">
   <main>
-    <h1>Adgecko settings</h1>
-    <p id="status" role="status"></p>
-
-    <section aria-labelledby="h-master">
-      <h2 id="h-master">Everything</h2>
-      <label><input id="master" type="checkbox" checked> <span>Adgecko is on (turns every switchable feature off when unchecked)</span></label>
-      <p class="note">The Twitch ad-free stream swap and the uBlock Origin YouTube scriptlets are always on while the extension is enabled: they are vendored, unmodified code that this extension cannot switch off without extra permissions. The two YouTube hide sheets also stay on. The master switch stops the uBlock Origin YouTube network rules. To stop the other parts, turn the extension off in chrome://extensions. A site's own switch in the popup turns off this extension's other helpers on that site.</p>
-    </section>
-
-    <section aria-labelledby="h-features">
-      <h2 id="h-features">Features</h2>
-      <div id="features"></div>
-      <p class="note">"Live" switches apply at once. Switches for page scripts (YouTube, Kick) apply to the next action the script takes; nothing already running is undone and no tab is reloaded for you.</p>
-    </section>
-
-    <section aria-labelledby="h-feed">
-      <h2 id="h-feed">Threat feed and lists</h2>
-      <p id="feed-status"></p>
-      <label><input id="pause-feed" type="checkbox"> <span>Pause threat feed (removes the feed's rules, keeps the saved copy; the packed threat list stays on)</span></label>
-      <p id="lists-status"></p>
-      <div class="row">
-        <button id="update-lists" type="button">Update lists</button>
-        <button id="revert-lists" type="button">Revert lists</button>
+    <header class="banner">
+      <!-- The same outline as in popup.html (test/art-rules.test.js). -->
+      <span id="brand-icon" class="gecko" data-lit="wait">
+        <svg viewBox="160 218 720 584" aria-hidden="true" focusable="false">
+          <path class="gk-head" fill-rule="evenodd" d="M559 230L476 237L426 245L402 251L372 269L346 288L331 300L289 317L266 329L260 337L249 360L244 381L240 408L238 413L180 482L174 490L172 507L172 526L175 549L179 560L185 565L203 573L224 596L235 606L246 613L268 623L291 629L329 624L384 613L399 612L409 616L428 627L441 639L445 647L447 660L447 671L443 688L432 713L386 790L403 774L420 755L437 734L448 717L456 701L460 687L463 671L463 654L480 674L473 655L461 636L443 621L419 607L435 602L484 591L455 592L418 596L293 615L282 613L270 609L254 601L245 595L240 591L241 590L268 588L297 583L326 575L386 556L431 547L395 548L324 569L279 579L257 581L238 580L226 578L220 572L258 571L294 563L349 543L433 508L507 483L480 486L450 494L421 504L351 533L303 551L268 561L248 563L217 561L200 557L192 553L188 539L187 523L187 509L191 519L190 494L260 413L276 390L278 384L257 403L257 401L260 381L264 368L272 348L277 341L317 321L303 343L301 348L349 306L384 281L409 266L471 254L531 248L522 261L520 264L521 265L583 272L633 283L608 301L658 326L701 353L662 365L703 405L733 439L731 440L692 437L711 487L725 535L697 520L695 520L694 549L691 575L682 614L683 616L694 619L699 606L704 586L709 543L713 543L742 559L744 560L745 559L732 504L716 459L717 453L723 452L762 452L737 420L693 375L692 372L695 369L732 357L733 356L696 331L644 303L638 298L643 292L663 277L664 275L605 262L555 253L551 251L551 247L563 231ZM492 352L480 356L458 366L438 378L437 400L433 415L429 423L428 424L424 415L417 395L364 436L378 433L402 438L423 439L439 437L455 430L469 417L478 403L485 383L486 359ZM488 325L476 327L460 332L434 346L404 369L358 409L346 417L335 420L333 419L334 411L341 384L330 400L322 416L326 439L346 431L360 423L425 368L451 350L480 337L519 326L510 324ZM663 660L641 692L617 721L593 747L559 780L604 752L660 712L638 715L661 687L675 665L674 663ZM642 476L639 506L635 519L627 533L611 553L635 537L649 522L647 496ZM504 401L485 424L465 439L446 447L421 452L451 451L465 447L477 441L485 435L493 425L499 414ZM517 468L484 474L527 477L544 482L563 490L550 478L533 468ZM258 499L246 504L232 513L228 523L226 534L241 516L247 514L247 520L249 519L259 501L260 499Z"/>
+          <path class="gk-tongue" d="M465 512L440 518L425 524L416 530L463 536L480 540L501 548L538 568L605 618L633 635L668 652L698 662L730 668L750 669L767 668L795 662L813 654L831 639L840 628L847 610L847 590L844 577L840 571L820 570L808 572L805 573L806 573L806 575L801 575L800 589L819 590L821 594L821 600L820 607L816 616L805 627L783 638L764 642L744 643L711 638L679 627L644 609L615 589L558 545L526 526L507 518L492 514L479 512Z"/>
+          <path class="gk-ad" d="M804 485h10v10h-10zM833 495h12v12h-12zM785 504h14v14h-14zM815 515h15v15h-15zM846 516h14v14h-14zM771 531h13v13h-13zM799 529h16v16h-16zM831 529h15v15h-15zM799 545h15v15h-15zM854 544h13v13h-13zM784 558h15v15h-15zM858 580h8v8h-8z"/>
+        </svg>
+      </span>
+      <div>
+        <h1>Adgecko<span class="sr"> settings</span></h1>
+        <label class="power"><input id="master" class="switch" type="checkbox" role="switch" checked> <span>Block ads and bad sites</span></label>
+        <p id="master-note" class="note" role="status"></p>
       </div>
-      <p class="note">Revert lists drops every downloaded list and goes back to the lists packed with this version.</p>
-    </section>
+    </header>
 
-    <section aria-labelledby="h-allow">
-      <h2 id="h-allow">Allow this domain</h2>
-      <p class="note">A domain added here (and its subdomains) is never blocked: not by the malware lists and not by the filter lists. Use it when Chrome shows a blocked page ("blocked by an extension") for a site you trust: add its domain here, then reload the page. "Allow this site" in the popup cannot help there, because the blocked page is not a site the popup can see. Add only sites you trust.</p>
-      <div class="row">
-        <input id="allow-domain" type="text" placeholder="example.com or paste the address" autocomplete="off" spellcheck="false" aria-label="Domain to allow">
-        <button id="allow-add" type="button">Allow this domain</button>
+    <div class="columns">
+      <section class="block" aria-labelledby="h-sites">
+        <h2 id="h-sites">Your sites</h2>
+        <ul id="site-list" class="sites"></ul>
+        <p id="sites-said" class="sr" role="status"></p>
+        <form id="allow-form">
+          <label for="allow-domain">Browser shows a blocked page for a site you trust? Add it here.</label>
+          <div class="add-row">
+            <input id="allow-domain" type="text" placeholder="example.com or paste the address" autocomplete="off" spellcheck="false">
+            <button id="allow-add" type="submit" class="secondary">Never block</button>
+          </div>
+          <p class="note">Adgecko then blocks nothing there, not even known bad sites.</p>
+          <p id="allow-said" role="status"></p>
+        </form>
+      </section>
+
+      <div class="stack">
+        <fieldset class="block">
+          <legend>Look</legend>
+          <label class="row"><span>Automatic <span class="note">(follows your system)</span></span> <input id="look-auto" type="radio" name="look" value="auto" checked></label>
+          <label class="row"><span>Purple</span> <input id="look-purple" type="radio" name="look" value="purple"></label>
+          <label class="row"><span>High contrast</span> <input id="look-contrast" type="radio" name="look" value="contrast"></label>
+        </fieldset>
+        <section class="block" aria-labelledby="h-lists">
+          <h2 id="h-lists">Filter lists</h2>
+          <div class="row"><span id="lists-status" role="status"></span> <button id="update-lists" type="button" class="secondary small">Check now</button></div>
+        </section>
       </div>
-      <ul id="allow-list"></ul>
-    </section>
 
-    <section aria-labelledby="h-sites">
-      <h2 id="h-sites">Per-site switches</h2>
-      <ul id="site-list"></ul>
-    </section>
+      <fieldset class="block">
+        <legend>On all websites</legend>
+        <div id="features-web"></div>
+      </fieldset>
 
-    <section aria-labelledby="h-ytstart">
-      <h2 id="h-ytstart">YouTube start times</h2>
-      <label><input id="yt-start-on" type="checkbox"> <span>Record how long each YouTube video takes to start (off by default)</span></label>
-      <p id="yt-start-summary"></p>
-      <div class="row">
-        <button id="yt-start-copy" type="button">Copy as text</button>
-        <button id="yt-start-download" type="button">Download</button>
-        <button id="yt-start-clear" type="button">Clear</button>
-      </div>
-      <p id="yt-start-status" role="status"></p>
-      <p class="note">For each video start on a youtube.com watch page, this stores only: the time (to the minute, UTC), the Adgecko version, first page load or in-page click, the wait in milliseconds until the video plays, whether an ad played first, whether the "Experiencing interruptions?" popup showed, and whether it gave up after 60 seconds (a waiting room, an error or a paused start is not counted). No video, address, title, channel or account. At most 300 starts, in this browser only. Nothing is sent anywhere; you copy or download it yourself.</p>
-    </section>
+      <fieldset class="block">
+        <legend>On video sites</legend>
+        <p class="note">Ad blocking inside Twitch streams and YouTube videos is always on.</p>
+        <div id="features-video"></div>
+      </fieldset>
+    </div>
 
-    <section aria-labelledby="h-look">
-      <h2 id="h-look">Popup look</h2>
-      <label for="ui-theme">Theme</label>
-      <select id="ui-theme">
-        <option value="auto">Automatic (high contrast when Windows or the browser asks for it)</option>
-        <option value="purple">Purple</option>
-        <option value="contrast">High contrast</option>
-      </select>
-    </section>
+    <details id="trouble" class="block">
+      <summary>For troubleshooting</summary>
+      <div id="features-more"></div>
+      <section aria-labelledby="h-ytstart">
+        <h3 id="h-ytstart">YouTube start times</h3>
+        <label class="row"><span>Record how long YouTube videos take to start</span> <input id="yt-start-on" class="switch" type="checkbox" role="switch"></label>
+        <p class="note">The record stays in this browser. It never holds the video, the channel or your account.</p>
+        <div id="yt-start-log" hidden>
+          <p id="yt-start-summary"></p>
+          <div class="buttons">
+            <button id="yt-start-copy" type="button" class="secondary small">Copy as text</button>
+            <button id="yt-start-download" type="button" class="secondary small">Download</button>
+            <button id="yt-start-clear" type="button" class="secondary small">Clear</button>
+          </div>
+        </div>
+        <p id="yt-start-status" role="status"></p>
+      </section>
+      <section aria-labelledby="h-listinfo">
+        <h3 id="h-listinfo">Last list update</h3>
+        <p id="lists-detail"></p>
+        <div class="buttons"><button id="revert-lists" type="button" class="secondary small">Go back to the built-in lists</button></div>
+        <p id="revert-status" role="status"></p>
+      </section>
+    </details>
+    <p id="status" role="alert"></p>
   </main>
   <script src="settings/features.js"></script>
   <script src="threat/psl.js"></script>

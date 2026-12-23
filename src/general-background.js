@@ -1565,7 +1565,7 @@ async function siteInfo(origin) {
     host = "";
   }
   await settingsReady;
-  const stored = await localGet(["settings", "siteOverrides"]).catch(() => ({}));
+  const stored = await localGet(["settings", "siteOverrides", KEYS.listStatus, KEYS.listUpdatedAt, "feedState"]).catch(() => ({}));
   const s = FEAT.normalizeSettings(stored.settings);
   const overrides = FEAT.normalizeOverrides(stored.siteOverrides);
   const effective = FEAT.resolve(stored.settings, stored.siteOverrides, host);
@@ -1582,6 +1582,7 @@ async function siteInfo(origin) {
     stream,
     limited,
     adsBlocked: FEAT.adsBlocked(stored.settings, stored.siteOverrides, host, contentScripts()),
+    lines: FEAT.listLines(stored, Date.now()),
     enabled: s.enabled,
     siteEnabled: !(own && own.entry.enabled === false),
     overrideHost: own ? own.host : host,

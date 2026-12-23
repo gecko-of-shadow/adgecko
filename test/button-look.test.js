@@ -4,10 +4,12 @@
 // mouse won there and put purple text on purple (2.18:1, high contrast 1.29:1).
 import popupCss from "../src/popup.css" with { type: "text" };
 import popupHtml from "../src/popup.html" with { type: "text" };
+import settingsHtml from "../src/settings.html" with { type: "text" };
 import { element, sheet } from "./fixtures/css-cascade.js";
 
 function assert(c, l) { if (!c) throw new Error(l); }
 const css = sheet(popupCss);
+const settingsCss = sheet(popupCss, settingsHtml.match(/<style>([\s\S]*?)<\/style>/)[1]);
 const lum = (hex) => {
   const f = (v) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
   const [r, g, b] = [1, 3, 5].map((i) => f(parseInt(hex.slice(i, i + 2), 16)));
@@ -40,5 +42,23 @@ Deno.test("popup: the label of every button can be read, also under the mouse", 
         assert(r >= 4.5, `${theme}, ${id}${allowed === "true" ? " (Block again)" : ""}, ${states[0] || "at rest"}: ${fg} on ${bg} is ${r.toFixed(2)}:1`);
       }
     }
+  }
+});
+
+Deno.test("settings page: every button and switch is as big as a finger needs, and can be read, also under the mouse", () => {
+  const buttons = [...settingsHtml.matchAll(/<button id="([\w-]+)"[^>]*class="([^"]+)"/g)].map((m) => ({ id: m[1], cls: m[2] }));
+  assert(buttons.length === 6, "buttons found: " + buttons.length);
+  for (const theme of ["purple", "contrast"]) {
+    const root = element("html", { attrs: { "data-theme": theme } });
+    const body = element("body", { cls: "settings-page", parent: root });
+    for (const { id, cls } of buttons) for (const states of [[], ["hover"]]) {
+      const el = element("button", { id, cls, states, parent: element("div", { cls: "buttons", parent: body }) });
+      const bg = colour(settingsCss.value(el, "background")) || settingsCss.value(root, "--panel");
+      const r = ratio(colour(settingsCss.value(el, "color")), bg);
+      assert(r >= 4.5, `${theme}, ${id}, ${states[0] || "at rest"}: ${r.toFixed(2)}:1`);
+      assert(parseFloat(settingsCss.value(el, "min-height")) >= 24 && settingsCss.value(el, "width") === "auto", id + ": size");
+    }
+    const box = element("input", { cls: "switch", attrs: { type: "checkbox" }, parent: body });
+    assert(settingsCss.value(box, "height") === "24px", "switch: " + settingsCss.value(box, "height"));
   }
 });

@@ -117,9 +117,9 @@ Deno.test("README: 'Off' and the not-covered list match the manifest and the mas
     assert(!/The whole extension is switched off/.test(readme), "README says 'Off' switches the whole extension off");
     assert(/stops the YouTube network rules[^\n]*keep running[^\n]*chrome:\/\/extensions/.test(readme), "README 'Off' says the master switch stops the YouTube network rules and names what keeps running");
     assert(!/YouTube network rules[^\n.]*keep running/.test(readme), "README still says the YouTube network rules keep running");
-    const note = read("src/settings.html");
-    assert(/master switch stops the uBlock Origin YouTube network rules/.test(note), "settings note says the master switch stops the YouTube network rules");
-    assert(!/YouTube network rules[^<.]*also stay on/.test(note), "settings note still says the YouTube network rules stay on");
+    // The settings page says it in plain words, and only while it matters: off.
+    const note = read("src/settings.js");
+    assert(/"Off\. The built-in ad blocking on Twitch and YouTube still runs\. To stop that too, turn Adgecko off in " \+ ADDONS_PAGE/.test(note), "the note of the main switch names what keeps running and how to stop it");
   }
   const yt = manifest.content_scripts.filter((c) => (c.js || []).some((j) => /ubo-youtube|src\/youtube\.js/.test(j)));
   assert(yt.length > 0, "code fact: YouTube ad scripts in the manifest");

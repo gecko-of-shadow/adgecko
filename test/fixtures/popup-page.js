@@ -116,7 +116,7 @@ export async function openPopup({ pageHref, scripted = true, stored = {}, answer
     const now = F.migrateLegacy(storage) || storage;
     const features = F.FEATURES.filter((f) => f.sites.includes("all") || (f.sites.includes("ordinary") ? !stream : f.sites.some((d) => host === d || host.endsWith("." + d))))
       .map((f) => ({ id: f.id, perSite: f.perSite, apply: f.apply, available: f.id !== "guardMiners", on: effective[f.id] }));
-    return { ok: true, host, overrideHost: host, stream, siteEnabled: !(o[host] && o[host].enabled === false), enabled: true, features, adsBlocked: F.adsBlocked(now.settings, now.siteOverrides, host, manifest.content_scripts) };
+    return { ok: true, host, overrideHost: host, stream, siteEnabled: !(o[host] && o[host].enabled === false), enabled: true, features, adsBlocked: F.adsBlocked(now.settings, now.siteOverrides, host, manifest.content_scripts), lines: F.listLines(storage, Date.now()) };
   };
 
   const chrome = {

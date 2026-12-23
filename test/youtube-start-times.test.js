@@ -7,8 +7,7 @@
 import "../src/settings/features.js";
 import youtubeSource from "../src/youtube.js" with { type: "text" };
 import flagsSource from "../src/settings/flags.js" with { type: "text" };
-import settingsHtml from "../src/settings.html" with { type: "text" };
-import settingsSource from "../src/settings.js" with { type: "text" };
+import { openSettings, settingsHtml, settingsSource, settle } from "./fixtures/settings-page.js";
 import { unwrapMain } from "./fixtures/main-source.mjs";
 import { withYtOpts } from "./fixtures/source-opts.mjs";
 
@@ -534,77 +533,38 @@ Deno.test({
 
 // ---- settings page ----
 
-function fakeElement(tag) {
-  const listeners = {};
-  return {
-    tag, textContent: "", className: "", type: "", value: "", checked: false, disabled: false, dataset: {}, children: [],
-    get firstChild() { return this.children[0] || null; },
-    appendChild(c) { this.children.push(c); return c; },
-    removeChild(c) { this.children.splice(this.children.indexOf(c), 1); return c; },
-    addEventListener(t, fn) { (listeners[t] = listeners[t] || []).push(fn); },
-    async fire(t) { let r; for (const fn of listeners[t] || []) r = await fn({ type: t }); return r; },
-    querySelectorAll() { return []; },
-    setAttribute() {},
-    click() { this.clicked = true; },
-  };
-}
-
-async function openSettings(stored) {
-  const storage = structuredClone(stored);
-  const changed = [];
-  const chrome = {
-    runtime: { lastError: undefined, sendMessage(_m, cb) { cb({ ok: true }); } },
-    storage: {
-      local: {
-        get(keys, cb) { const out = {}; for (const k of keys) if (k in storage) out[k] = structuredClone(storage[k]); cb(out); },
-        set(patch, cb) { Object.assign(storage, structuredClone(patch)); cb(); for (const fn of changed) fn(Object.fromEntries(Object.keys(patch).map((k) => [k, {}])), "local"); },
-      },
-      onChanged: { addListener(fn) { changed.push(fn); } },
-    },
-  };
-  const elements = {};
-  for (const m of settingsHtml.matchAll(/\bid="([^"]+)"/g)) elements[m[1]] = fakeElement("page");
-  const made = [];
-  const document = {
-    getElementById: (id) => elements[id] || null,
-    createElement: (tag) => { const e = fakeElement(tag); made.push(e); return e; },
-    documentElement: { setAttribute() {}, removeAttribute() {} },
-  };
-  const copied = [];
-  const navigator = { clipboard: { writeText: (t) => { copied.push(t); return Promise.resolve(); } } };
-  const blobs = [];
-  const URLx = { createObjectURL: (b) => { blobs.push(b); return "blob:test"; }, revokeObjectURL() {} };
-  globalThis.GeckoThreatCompile = { userDomainReason: (v) => ({ domain: v }) };
-  new Function("document", "chrome", "navigator", "URL", "setTimeout", settingsSource)(document, chrome, navigator, URLx, () => 0);
-  for (let i = 0; i < 5; i++) await tick();
-  return { storage, elements, copied, blobs, made };
-}
-
 Deno.test({
   name: "settings page: switch, summary, Copy as text, Download (JSON blob) and Clear",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
-    assert(/<h2 id="h-ytstart">YouTube start times<\/h2>/.test(settingsHtml) && /id="yt-start-on" type="checkbox">/.test(settingsHtml) && !/id="yt-start-on"[^>]*checked/.test(settingsHtml), "section, unchecked box");
+    assert(/<h3 id="h-ytstart">YouTube start times<\/h3>/.test(settingsHtml) && /id="yt-start-on"[^>]*type="checkbox"/.test(settingsHtml) && !/id="yt-start-on"[^>]*checked/.test(settingsHtml), "section, unchecked box");
+    const copied = [], blobs = [];
+    const extra = {
+      navigator: { clipboard: { writeText: (t) => { copied.push(t); return Promise.resolve(); } } },
+      URL: { createObjectURL: (b) => { blobs.push(b); return "blob:test"; }, revokeObjectURL() {} },
+    };
     const mk = (waitMs, o = {}) => ({ time: "2026-11-28T14:05Z", version: "0.3.7", kind: "in-page", waitMs, ad: false, toast: false, timeout: false, ...o });
-    const s = await openSettings({ ytStartTimes: { v: 1, on: false, log: [mk(2000), mk(4000), mk(60000, { timeout: true })] } });
-    const E = s.elements;
+    const s = await openSettings({ ytStartTimes: { v: 1, on: false, log: [mk(2000), mk(4000), mk(60000, { timeout: true })] } }, { extra });
+    const E = s.el;
     assert(E["yt-start-on"].checked === false, "box off");
     assert(E["yt-start-summary"].textContent.startsWith("Not recording. 3 video starts recorded (1 gave up after 60 s). Median wait 2.0 s"), E["yt-start-summary"].textContent);
     E["yt-start-on"].checked = true;
     await E["yt-start-on"].fire("change");
+    await settle();
     assert(s.storage.ytStartTimes.on === true && s.storage.ytStartTimes.log.length === 3, "switch saved, log kept");
     assert(E["yt-start-summary"].textContent.startsWith("Recording. "), E["yt-start-summary"].textContent);
     const topBefore = E.status.textContent;
     await E["yt-start-copy"].fire("click");
-    assert(s.copied.length === 1 && s.copied[0] === ST.text(s.storage.ytStartTimes.log) && E["yt-start-status"].textContent === "Copied 3 video starts as text.", E["yt-start-status"].textContent);
+    assert(copied.length === 1 && copied[0] === ST.text(s.storage.ytStartTimes.log) && E["yt-start-status"].textContent === "Copied 3 video starts as text.", E["yt-start-status"].textContent);
     const json = await E["yt-start-download"].fire("click");
-    const a = s.made.find((e) => e.tag === "a");
-    assert(a && a.clicked && a.download === "adgecko-youtube-start-times.json" && a.href === "blob:test" && s.blobs.length === 1, "blob link clicked");
+    const a = s.document.made.find((e) => e.tag === "a");
+    assert(a && a.clicked && a.download === "adgecko-youtube-start-times.json" && a.href === "blob:test" && blobs.length === 1, "blob link clicked");
     assert(E["yt-start-status"].textContent === "Downloaded 3 video starts.", E["yt-start-status"].textContent);
     const parsed = JSON.parse(json);
     assert(parsed.starts.length === 3 && parsed.summary.median === 2000 && eq(Object.keys(parsed.starts[0]), FIELDS), json);
     await E["yt-start-clear"].fire("click");
+    await settle();
     assert(eq(s.storage.ytStartTimes, { v: 1, on: true, log: [] }), "cleared, switch kept: " + JSON.stringify(s.storage.ytStartTimes));
     assert(E["yt-start-status"].textContent === "Cleared the YouTube start times.", E["yt-start-status"].textContent);
     const start = settingsHtml.indexOf('<section aria-labelledby="h-ytstart">');

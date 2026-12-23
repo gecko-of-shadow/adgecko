@@ -366,7 +366,9 @@ Deno.test("Show more tells the truth about the threat list when it is off", asyn
   const live = { feedState: { status: "active", source: "feed", fetchedAt: Date.now() - 5 * 60000, text: "Threat feed: active." } };
   for (const extra of [{}, { feedPaused: true }, live]) assertEquals(await more(tierOff, extra), "Off", "the switch is off: " + JSON.stringify(extra));
   assertEquals(await more(on, live), "Checked 5 minutes ago");
-  assertEquals(await more(on, { ...live, feedPaused: true }), "Built in", "paused: the downloaded list is not in use");
+  assertEquals(await more({ v: 1, enabled: true, features: { threatFeed: false } }, live), "Built in", "paused in settings: the downloaded feed is not in use");
+  const lists = { generalListStatus: "Lists updated (5 domains).", generalListUpdatedAt: Date.now() - 2 * 3600000 };
+  assertEquals(await more(on, lists), "Updated 2 hours ago", "a list update brings the bad-site lists too");
 });
 
 Deno.test("the popup adds no permission", () => {

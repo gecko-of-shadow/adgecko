@@ -321,9 +321,8 @@ Deno.test("exempt list: one-word reasons, no threat-tier host, real-engagement h
 });
 
 Deno.test("settings text: the allow box covers ordinary-list navigation blocks too", () => {
-  const box = settingsHtml.slice(settingsHtml.indexOf('id="h-allow"'), settingsHtml.indexOf('id="h-sites"'));
-  assert(!/\(threat tier\)<\/h2>/.test(box), "heading no longer limited to the threat tier");
-  assert(/blocked page/i.test(box) && /filter lists/i.test(box), "explains it also opens pages the filter lists block");
+  const box = (/<form id="allow-form">([\s\S]*?)<\/form>/.exec(settingsHtml) || [])[1] || "";
+  assert(/blocked page/i.test(box) && /blocks nothing there, not even known bad sites/i.test(box), "a blocked page opens whichever list blocks it: " + box);
 });
 
 // The shipped static ruleset (BLOCK 6 repack, 2026-11-03).

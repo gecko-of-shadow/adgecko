@@ -24,15 +24,15 @@ function forcedBlock(css) {
 }
 
 Deno.test("the focus ring is really drawn and the forced-colours rules are real, on both pages", () => {
-  for (const [name, css] of [["popup", POPUP], ["settings", SETTINGS]]) {
+  // The settings page loads the popup's sheet, so the ring and the base are the same.
+  assert(settingsHtml.includes('<link rel="stylesheet" href="popup.css">'), "one sheet for both pages");
+  for (const [name, css, colours] of [["popup", POPUP, ["Canvas", "CanvasText", "ButtonFace", "ButtonText", "Highlight"]], ["settings", SETTINGS, ["Canvas", "CanvasText", "ButtonText", "Highlight", "HighlightText"]]]) {
     const forced = forcedBlock(css);
-    for (const c of ["Canvas", "CanvasText", "ButtonFace", "ButtonText", "Highlight"]) {
-      assert(new RegExp("\\b" + c + "\\b").test(forced), `${name}: forced colours lack ${c}`);
-    }
-    const ring = css.replace(forced, "").match(/:focus-visible\s*\{([^}]*)\}/);
-    assert(ring && /outline:\s*2px solid var\(--focus\)/.test(ring[1]), `${name}: focus ring`);
+    for (const c of colours) assert(new RegExp("\\b" + c + "\\b").test(forced), `${name}: forced colours lack ${c}`);
     assert(!/outline:\s*(?:none|0)\b/.test(css), `${name}: outline removed somewhere`);
   }
+  const ring = POPUP.replace(forcedBlock(POPUP), "").match(/:focus-visible\s*\{([^}]*)\}/);
+  assert(ring && /outline:\s*2px solid var\(--focus\)/.test(ring[1]), "focus ring");
 });
 
 // A pin on purpose: a new element here is a design change, so it must be a
@@ -74,17 +74,19 @@ Deno.test("the fixed wording sits in the element people see, and the status line
 Deno.test("no animation from script or inline styles either", () => {
   const js = popupSource.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
   assert(!/\.animate\(|requestAnimationFrame/.test(js), "popup.js animates");
-  assert(!/\sstyle="/.test(popupHtml), "inline style in popup.html");
+  assert(!/\sstyle="/.test(popupHtml + settingsHtml), "inline style in a page");
 });
 
 // The gecko in the popup is the outline of the picked picture
 // (docs/design/icon-E-gecko-snap.jpg). "The gecko head of concept E stays."
-Deno.test("the gecko drawn in the popup is the approved outline", async () => {
-  const paths = [...popupHtml.matchAll(/<path class="gk-(\w+)"[^>]*? d="([^"]+)"/g)];
-  assert(paths.map((m) => m[1]).join() === "head,tongue,ad", "head, tongue and the pixel ad: " + paths.map((m) => m[1]));
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(paths.map((m) => m[2]).join("|")));
-  const got = [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
-  assert(got === "cd659d92c47f79b7e07d59427b51f405a76bd2097a2a6d39b00f9dc2362511d6", "the outline changed: " + got);
+Deno.test("the gecko drawn in the popup and on the settings page is the approved outline", async () => {
+  for (const html of [popupHtml, settingsHtml]) {
+    const paths = [...html.matchAll(/<path class="gk-(\w+)"[^>]*? d="([^"]+)"/g)];
+    assert(paths.map((m) => m[1]).join() === "head,tongue,ad", "head, tongue and the pixel ad: " + paths.map((m) => m[1]));
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(paths.map((m) => m[2]).join("|")));
+    const got = [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    assert(got === "cd659d92c47f79b7e07d59427b51f405a76bd2097a2a6d39b00f9dc2362511d6", "the outline changed: " + got);
+  }
 });
 
 // Pinned after review. Changing the art means changing this table on purpose.

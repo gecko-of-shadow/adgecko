@@ -12,8 +12,6 @@
   const KEYS = {
     enabled: "generalEnabled",
     allowedOrigins: "generalAllowedOrigins",
-    listUpdatedAt: "generalListUpdatedAt",
-    listStatus: "generalListStatus",
     settings: "settings",
     overrides: "siteOverrides",
     // { host, at, prev: { <feature id>: true | false | null }, lists?: true, others?: { <host>: { at, prev, lists? } } }
@@ -28,8 +26,6 @@
   const DEFAULTS = {
     generalEnabled: true,
     generalAllowedOrigins: [],
-    generalListUpdatedAt: null,
-    generalListStatus: "Packed lists (checked every 3 hours).",
   };
   const FIX_TTL_MS = 24 * 60 * 60 * 1000;
   // "Something broke?" is a test in two steps. Each step says what is off and
@@ -75,8 +71,6 @@
   const HINT_FIX = "Keeps ad blocking on";
   // Fix turns off the clipboard guard too (FIXABLE below).
   const HINT_FIX_COPIED = "Turns off the guard that blocked this";
-  const FEED_STATE_KEY = "feedState";
-  const FEED_PAUSE_KEY = "feedPaused";
 
   function normalizeOrigin(url) {
     try {
@@ -423,28 +417,6 @@
     return info ? info.adsBlocked === true : listsOn() && !allowed;
   }
 
-  function ago(at) {
-    const min = Math.max(1, Math.round((Date.now() - new Date(at).getTime()) / 60000));
-    const [n, unit] = min < 60 ? [min, "minute"] : min < 48 * 60 ? [Math.round(min / 60), "hour"] : [Math.round(min / 1440), "day"];
-    return n + " " + unit + (n === 1 ? "" : "s") + " ago";
-  }
-
-  // Two short lines for Show more. The full texts, with the reason of a failed
-  // download, are on the settings page.
-  function feedText() {
-    const s = all[KEYS.settings];
-    if (!extensionOn() || (s && s.features && s.features.threatTier === false)) return "Off";
-    const st = all[FEED_STATE_KEY] || {};
-    if (all[FEED_PAUSE_KEY] !== true && st.status === "active" && st.source === "feed" && st.fetchedAt) return "Checked " + ago(st.fetchedAt);
-    return "Built in";
-  }
-
-  function listText() {
-    const text = String(all[KEYS.listStatus] || "");
-    if (!/^Lists updated/.test(text)) return /refresh failed/.test(text) ? "Built in, will try to update again" : "Built in";
-    return "Updated" + (all[KEYS.listUpdatedAt] ? " " + ago(all[KEYS.listUpdatedAt]) : "") + (/Problem/.test(text) ? ", not all lists" : "");
-  }
-
   // The status line: [mark, words]. The mark is a tick, a power sign or none;
   // the words alone say it too.
   function statusLine(origin, host, limited, allowed, fewer) {
@@ -555,15 +527,17 @@
     // page without one.
     if (openAllowDomain) openAllowDomain.hidden = !!origin || !pageChecked;
 
-    if (listsStatus) listsStatus.textContent = listText();
-    if (feedStatus) feedStatus.textContent = feedText();
+    // The words come from the worker (listLines in src/settings/features.js).
+    const lines = (info && info.lines) || { lists: "", badSites: "" };
+    if (listsStatus) listsStatus.textContent = lines.lists;
+    if (feedStatus) feedStatus.textContent = lines.badSites;
     if (versionLine) versionLine.textContent = packagedVersion();
   }
 
   function load() {
     return new Promise((resolve) => {
       try {
-        chrome.storage.local.get(Object.keys(DEFAULTS).concat([KEYS.settings, KEYS.overrides, KEYS.fix, KEYS.welcomed, KEYS.theme, FEED_STATE_KEY, FEED_PAUSE_KEY]), (got) => {
+        chrome.storage.local.get(Object.keys(DEFAULTS).concat([KEYS.settings, KEYS.overrides, KEYS.fix, KEYS.welcomed, KEYS.theme]), (got) => {
           void chrome.runtime.lastError;
           all = Object.assign({}, DEFAULTS, got || {});
           resolve();

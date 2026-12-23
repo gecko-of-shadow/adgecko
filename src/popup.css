@@ -10,6 +10,7 @@
   --bg: #0e0b14;
   --panel: #171222;
   --line: #3b2a5c;
+  --edge: #8a74b0;
   --text: #f3effb;
   --muted: #bcb0d4;
   --accent: #8f3dff;
@@ -37,6 +38,7 @@
   --bg: #000000;
   --panel: #000000;
   --line: #ffffff;
+  --edge: #ffffff;
   --text: #ffffff;
   --muted: #ffffff;
   --accent: #ffd400;
@@ -62,6 +64,7 @@
     --bg: #000000;
     --panel: #000000;
     --line: #ffffff;
+    --edge: #ffffff;
     --text: #ffffff;
     --muted: #ffffff;
     --accent: #ffd400;
@@ -94,6 +97,9 @@ body {
   width: 300px;
   font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
+/* The settings pages use this sheet too (src/settings.html, and in the Firefox
+   build firefox/src/scripts-settings.html). They are not as narrow as a popup. */
+body.settings-page { width: auto; }
 main { padding: 14px; }
 p, dl, dd { margin: 0; }
 [hidden] { display: none !important; }
@@ -205,7 +211,7 @@ h1 {
   box-shadow: var(--card-glow);
 }
 .card-title { font-weight: 600; }
-.welcome, #welcome { margin-top: 12px; }
+#welcome { margin-top: 12px; }
 .note {
   margin-top: 3px;
   color: var(--muted);

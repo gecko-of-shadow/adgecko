@@ -7,7 +7,6 @@ import "../src/threat/psl.js";
 import "../src/threat/compile.js";
 import popupSource from "../src/popup.js" with { type: "text" };
 import popupHtml from "../src/popup.html" with { type: "text" };
-import settingsSource from "../src/settings.js" with { type: "text" };
 import settingsHtml from "../src/settings.html" with { type: "text" };
 import manifest from "../manifest.json" with { type: "json" };
 
@@ -78,21 +77,6 @@ function popupButtonText(base) {
   return document.getElementById("open-allow-domain").textContent;
 }
 
-function settingsNotes(base) {
-  const notes = [...settingsHtml.matchAll(/<p class="note">([^<]*)<\/p>/g)].map((m) => fakeElement(m[1]));
-  const document = {
-    getElementById: () => fakeElement(),
-    querySelector: () => fakeElement(),
-    querySelectorAll: (sel) => (sel === "p.note" ? notes : []),
-    createElement: () => fakeElement(),
-    addEventListener() {},
-    documentElement: fakeElement(),
-    body: fakeElement(),
-  };
-  new Function("document", "chrome", settingsSource)(document, fakeChrome(base));
-  return notes.map((n) => n.textContent).join("\n");
-}
-
 Deno.test("the popup's way out of a blocked page has the same words in both browsers and names neither", () => {
   for (const base of ["chrome-extension://abc/", "moz-extension://abc/"]) {
     const words = popupButtonText(base);
@@ -105,10 +89,9 @@ Deno.test("Firefox build: the popup's last step names about:addons", () => {
   assert(/AFTER_LISTS = \[[^\]]*turn it off in \{addons\} and reload/.test(popupSource) && popupSource.includes('.replace("{addons}", ADDONS_PAGE)'), "the verdict uses it");
 });
 
-Deno.test("Firefox build: the settings notes name about:addons and Firefox", () => {
-  const chromeText = settingsNotes("chrome-extension://abc/");
-  assert(chromeText.includes("chrome://extensions") && chromeText.includes("when Chrome shows a blocked page"), "Chrome keeps its words");
-  const fx = settingsNotes("moz-extension://abc/");
-  assert(!fx.includes("chrome://") && !/\bChrome\b/.test(fx), "no Chrome words left in Firefox:\n" + fx);
-  assert(fx.includes("about:addons") && fx.includes("when Firefox shows a blocked or error page"), "Firefox words:\n" + fx);
+// The words of src/settings.js in both browsers: test/settings-page.test.js ("the
+// gecko is lit while ads are blocked ...").
+Deno.test("the settings page names no browser in its own text", () => {
+  const text = settingsHtml.replace(/<style>[\s\S]*?<\/style>|<!--[\s\S]*?-->/g, " ").replace(/<[^>]+>/g, " ");
+  assert(!/chrome|firefox|extensions/i.test(text), "a browser is named: " + (/.{0,40}(?:chrome|firefox|extensions).{0,40}/i.exec(text) || [])[0]);
 });

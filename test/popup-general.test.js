@@ -65,17 +65,18 @@ Deno.test("playback files stay untouched by general UI APIs", () => {
 });
 
 // CONCERNS L5: the default list-status text (shown before the worker writes a
-// status) was different in three files. popup.html may load only popup.js,
-// so the text stays in three places, and this test keeps them equal. The
-// refresh alarm runs every 3 hours (GU.ALARM_PERIOD_MINUTES).
-Deno.test("one default list-status text in the popup, the settings page and the shared settings module", () => {
+// status) was different in three files. The popup has none since 2026-12-23 (its
+// words come from the worker, listLines in src/settings/features.js), and this
+// test keeps the two others equal. The refresh alarm runs every 3 hours
+// (GU.ALARM_PERIOD_MINUTES).
+Deno.test("one default list-status text on the settings page and in the shared settings module", () => {
   const pageSource = Deno.readTextFileSync(new URL("../src/settings.js", import.meta.url));
   const texts = [
-    /generalListStatus: "([^"]+)"/.exec(popupSource),
     /generalListStatus: "([^"]+)"/.exec(settingsSource),
     /stored\.generalListStatus \|\| "([^"]+)"/.exec(pageSource),
   ].map((m) => m && m[1]);
-  assertEquals(texts, ["Packed lists (checked every 3 hours).", "Packed lists (checked every 3 hours).", "Packed lists (checked every 3 hours)."], "default list status");
+  assertEquals(texts, ["Packed lists (checked every 3 hours).", "Packed lists (checked every 3 hours)."], "default list status");
+  assert(!/generalListStatus/.test(popupSource), "the popup reads no status text of its own");
   const update = Deno.readTextFileSync(new URL("../src/general/update.js", import.meta.url));
   assert(/ALARM_PERIOD_MINUTES = 180\b/.test(update), "the refresh alarm runs every 3 hours");
 });

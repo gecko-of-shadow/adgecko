@@ -1,9 +1,9 @@
-// Settings page (options_ui). Lists every feature from src/settings/features.js,
-// the threat feed status with "Pause threat feed", "Revert lists", the
-// "Allow this domain" box (threat tier and filter lists), the per-site switches and
-// the YouTube start times (switch, summary, Copy as text, Download, Clear). Writes
-// only the small keys settings / siteOverrides / threatAllowDomains / uiTheme /
-// ytStartTimes; the worker does the rest. No remote code, no eval, text only (no innerHTML).
+// Settings page (options_ui): the main switch, every site that differs from the
+// others in one list, the look, the filter lists, one switch for each feature of
+// src/settings/features.js, and what only helps with a problem, folded away
+// (YouTube start times, the full text of the last list update). Writes only the
+// small keys settings / siteOverrides / threatAllowDomains / uiTheme /
+// ytStartTimes; the worker does the rest. No remote code, no eval, text only.
 (function () {
   const F = globalThis.GeckoFeatures;
   const TC = globalThis.GeckoThreatCompile;
@@ -17,9 +17,11 @@
     void chrome.runtime.lastError;
     resolve(s || {});
   }));
+  // Resolves to true when it is stored. A switch that shows its own state needs
+  // no "Saved"; only a failure has something to say.
   const set = (patch) => new Promise((resolve) => chrome.storage.local.set(patch, () => {
     const err = chrome.runtime.lastError;
-    $("status").textContent = err ? "Could not save: " + (err.message || String(err)) : "Saved.";
+    $("status").textContent = err ? "Could not save. Try again." : "";
     resolve(!err);
   }));
   const send = (type) => new Promise((resolve) => {
@@ -32,16 +34,25 @@
       resolve(null);
     }
   });
-  const el = (tag, text) => {
+  const el = (tag, text, className) => {
     const e = document.createElement(tag);
     if (text != null) e.textContent = text;
+    if (className) e.className = className;
     return e;
   };
-  const clear = (node) => { while (node.firstChild) node.removeChild(node.firstChild); };
+  const show = (id, text) => {
+    if ($(id).textContent !== text) $(id).textContent = text;
+  };
 
-  function currentSettings() {
-    return F.normalizeSettings(stored.settings);
-  }
+  // The Firefox build shows this same page (docs/firefox.md, section 1). There the
+  // add-ons page is about:addons. Test: test/settings-page.test.js.
+  const ADDONS_PAGE = (() => {
+    try {
+      return String(chrome.runtime.getURL("")).startsWith("moz-extension:") ? "about:addons" : "chrome://extensions";
+    } catch {
+      return "chrome://extensions";
+    }
+  })();
 
   // Every read-modify-write runs in one queue and reads fresh storage first.
   // Two changes that overlap a slow write (the worker writes big list data
@@ -58,66 +69,140 @@
     return run;
   }
 
-  // The caller reads the control's value at click time: a re-render from an
+  // ---- the main switch and the switches of the features ----
+
+  // The caller reads the control's value at click time: a new drawing from an
   // earlier write can change the box before this step runs.
-  function saveSettings(mutate) {
+  function saveSettings(change) {
     return queued(async () => {
-      const s = currentSettings();
-      mutate(s);
+      const s = F.normalizeSettings(stored.settings);
+      change(s);
       await set({ settings: s });
     });
   }
 
-  function renderFeatures() {
-    const s = currentSettings();
-    $("master").checked = s.enabled;
-    const box = $("features");
-    // Update in place. Every save and every storage write ends up here, and a
-    // rebuild would throw keyboard focus back to the top of the page.
-    const built = box.querySelectorAll("input[data-feature]");
-    if (built.length) {
-      for (const input of built) {
-        input.checked = !!s.features[input.dataset.feature];
-        input.disabled = !s.enabled;
+  // Which switch stands where, in this order. The words are the labels in
+  // src/settings/features.js. Features that cannot be switched have none.
+  const PLACES = {
+    "features-web": ["network", "threatTier", "cosmetic", "guardPopups", "guardClipboard", "adblockWalls"],
+    "features-video": ["twitchDisplay", "youtubeCosmetic", "youtubeWatchdog", "kick"],
+    "features-more": ["fakeReplies", "threatFeed"],
+  };
+  const switches = new Map(); // feature id -> its checkbox, built once
+
+  function buildSwitches() {
+    for (const [place, ids] of Object.entries(PLACES)) {
+      for (const id of ids) {
+        const input = el("input", null, "switch");
+        input.type = "checkbox";
+        input.setAttribute("role", "switch");
+        input.dataset.feature = id;
+        input.addEventListener("change", () => {
+          const on = input.checked;
+          return saveSettings((s) => { s.features[id] = on; });
+        });
+        const row = el("label", null, "row");
+        row.append(el("span", F.byId(id).label), input);
+        $(place).append(row);
+        switches.set(id, input);
       }
-      return;
-    }
-    clear(box);
-    for (const f of F.FEATURES) {
-      if (f.available === false) {
-        box.appendChild(el("p", f.label + ": not available in this version.")).className = "fixed";
-        continue;
-      }
-      if (f.apply === "always") {
-        box.appendChild(el("p", f.label + ": always on (see above).")).className = "fixed";
-        continue;
-      }
-      const label = el("label");
-      const input = el("input");
-      input.type = "checkbox";
-      input.checked = !!s.features[f.id];
-      input.disabled = !s.enabled;
-      input.dataset.feature = f.id;
-      input.addEventListener("change", () => {
-        const on = input.checked;
-        return saveSettings((x) => { x.features[f.id] = on; });
-      });
-      label.appendChild(input);
-      label.appendChild(el("span", f.label + " (" + (f.apply === "live" ? "live" : "next page load") + (f.perSite ? ", can be changed per site" : "") + ")"));
-      box.appendChild(label);
     }
   }
 
-  function renderFeed() {
-    const st = stored.feedState || {};
-    const s = currentSettings();
-    const tell = (t) => (s.features.threatTier ? t : t.replace(/packed threat list (still on|in use)/, "packed threat list off too"));
-    $("feed-status").textContent = !s.enabled ? "Threat feed: off (extension turned off, packed threat list off too)."
-      : tell(!s.features.threatFeed ? "Threat feed: paused (packed threat list still on)." : (st.text || "Threat feed: not set up (packed threat list in use)."));
-    $("pause-feed").checked = !s.features.threatFeed;
-    let lists = stored.generalListStatus || "Packed lists (checked every 3 hours).";
-    if (stored.generalListUpdatedAt) lists += " Last update: " + new Date(stored.generalListUpdatedAt).toLocaleString() + ".";
-    $("lists-status").textContent = lists;
+  // The signed feed of bad sites is dormant until it is set up (docs/feed-setup.md).
+  function feedIsSetUp() {
+    const { status } = stored.feedState || {};
+    return !!status && status !== "dormant";
+  }
+
+  // Changed in place: every save and every storage write ends up here, and new
+  // boxes would throw the keyboard focus back to the top of the page.
+  function renderSwitches() {
+    const s = F.normalizeSettings(stored.settings);
+    $("master").checked = s.enabled;
+    for (const [id, input] of switches) {
+      input.checked = !!s.features[id];
+      input.disabled = !s.enabled;
+    }
+    switches.get("threatFeed").parentNode.hidden = !feedIsSetUp();
+    // Lit as on the toolbar: while the ad lists are on.
+    $("brand-icon").dataset.lit = F.legacyMirror(stored.settings).generalEnabled ? "on" : "off";
+    show("master-note", s.enabled ? "" : "Off. The built-in ad blocking on Twitch and YouTube still runs. To stop that too, turn Adgecko off in " + ADDONS_PAGE + ".");
+  }
+
+  // ---- your sites ----
+
+  // The switches that "Fix this site" in the popup turns off (same list as popup.js).
+  const FIXABLE = ["cosmetic", "guardClipboard", "guardPopups", "youtubeCosmetic", "twitchDisplay"];
+  // What a row says, what its button does, and what it says afterwards.
+  const KINDS = {
+    allowed: { what: "Allowed", button: "Block again", done: "Blocked again" },
+    popups: { what: "Pop-ups allowed", button: "Block pop-ups", done: "Pop-ups blocked again" },
+    fixed: { what: "Fixed, fewer filters", button: "Undo fix", done: "Fix undone" },
+    other: { button: "Reset", done: "Reset" },
+    never: { what: "Never blocked, no bad-site check", button: "Remove", done: "Removed" },
+  };
+
+  function kindOf(entry) {
+    const features = Object.entries(entry.features || {});
+    if (entry.enabled === false) return "allowed";
+    if (features.length === 1 && features[0][0] === "guardPopups" && features[0][1] === false) return "popups";
+    if (features.length && features.every(([id, on]) => FIXABLE.includes(id) && on === false)) return "fixed";
+    return "other";
+  }
+  const wordsOf = (entry) => Object.entries(entry.features || {}).map(([id, on]) => F.byId(id).label + ": " + (on ? "on" : "off")).join(", ");
+  const allowedDomains = () => (Array.isArray(stored.threatAllowDomains) ? [...new Set(stored.threatAllowDomains)] : []);
+
+  // What was taken away on this page and can be put back while the page is open:
+  // row key -> { host, was (its entry in siteOverrides, or null for a domain), what }.
+  const gone = new Map();
+
+  function siteRows() {
+    const rows = [];
+    for (const [host, entry] of Object.entries(F.normalizeOverrides(stored.siteOverrides))) {
+      const kind = kindOf(entry);
+      rows.push({ key: "site " + host, host, kind, what: KINDS[kind].what || wordsOf(entry), button: KINDS[kind].button });
+    }
+    for (const host of allowedDomains()) rows.push({ key: "domain " + host, host, kind: "never", what: KINDS.never.what, button: KINDS.never.button });
+    const keys = new Set(rows.map((r) => r.key));
+    for (const [key, g] of gone) {
+      if (keys.has(key)) gone.delete(key); // that site was changed again, here or in the popup
+      else rows.push({ key, host: g.host, kind: "gone", what: g.what, button: "Undo" });
+    }
+    return rows.sort((a, b) => (a.host + " " + a.key < b.host + " " + b.key ? -1 : 1));
+  }
+
+  // The row is the one that was on screen at the click; the step reads fresh storage.
+  function pressRow({ key, host, kind }) {
+    return queued(async () => {
+      const sites = F.normalizeOverrides(stored.siteOverrides);
+      const domains = allowedDomains();
+      const back = kind === "gone" ? gone.get(key) : null;
+      if (kind === "gone") {
+        if (!back) return;
+        const saved = back.was ? await set({ siteOverrides: Object.assign(sites, { [host]: back.was }) }) : await set({ threatAllowDomains: domains.concat(host) });
+        if (saved) gone.delete(key);
+        show("sites-said", host + ": " + (saved ? "as before" : ""));
+        return;
+      }
+      let was = null;
+      if (kind === "never") {
+        if (!await set({ threatAllowDomains: domains.filter((d) => d !== host) })) return;
+      } else {
+        if (!sites[host]) return;
+        was = structuredClone(sites[host]);
+        const entry = sites[host];
+        if (kind === "allowed") delete entry.enabled;
+        else if (kind === "other") delete sites[host];
+        else for (const id of FIXABLE) if (entry.features[id] === false) delete entry.features[id];
+        if (entry.features && !Object.keys(entry.features).length) delete entry.features;
+        if (!Object.keys(entry).length) delete sites[host];
+        if (!await set({ siteOverrides: sites })) return;
+      }
+      // A site with something left (Allowed and Fixed) shows that instead.
+      if (kind === "never" || !sites[host]) gone.set(key, { host, was, what: KINDS[kind].done });
+      show("sites-said", host + ": " + KINDS[kind].done);
+    });
   }
 
   const focused = () => {
@@ -131,321 +216,217 @@
     try {
       if (node && node.focus) node.focus();
     } catch {
-      // fake DOM in tests
+      // nothing to focus
     }
   };
 
-  // Keyed list: rows are reused by key and only their label text changes, so
-  // a storage write never replaces the button that has keyboard focus. When the
-  // focused row goes away, focus moves to the next row's button (or the
-  // previous one when it was the last row).
-  function syncList(ul, items, emptyText, buttonText, onClick) {
-    if (!ul._rows) {
-      clear(ul);
-      ul._rows = new Map();
-    }
-    const rows = ul._rows;
-    const keys = items.map((i) => i.key);
+  // Rows are kept by key and changed in place, so a storage write never replaces
+  // the button that has the keyboard focus. When the row with the focus goes away
+  // (a change in the popup), the focus moves to the next row, or the one before.
+  const shown = new Map(); // row key -> { li, what, button, row }
+  let empty = null;
+  function renderSites() {
+    const list = $("site-list");
+    const rows = siteRows();
+    const keys = rows.map((r) => r.key);
     const active = focused();
-    const oldKeys = [...rows.keys()];
-    let refocus = null;
-    let lost = false; // the focused row is gone
-    for (const [i, k] of oldKeys.entries()) {
-      if (keys.includes(k)) continue;
-      const row = rows.get(k);
-      if (active && row.button === active) {
-        const after = oldKeys.slice(i + 1).find((x) => keys.includes(x));
-        const before = oldKeys.slice(0, i).reverse().find((x) => keys.includes(x));
-        refocus = after || before || null;
+    const old = [...shown.keys()];
+    let next = null;
+    let lost = false;
+    for (const [i, key] of old.entries()) {
+      if (keys.includes(key)) continue;
+      const s = shown.get(key);
+      if (active && s.button === active) {
         lost = true;
+        next = old.slice(i + 1).find((k) => keys.includes(k)) || old.slice(0, i).reverse().find((k) => keys.includes(k)) || null;
       }
-      ul.removeChild(row.li);
-      rows.delete(k);
+      list.removeChild(s.li);
+      shown.delete(key);
     }
-    for (const item of items) {
-      let row = rows.get(item.key);
-      if (!row) {
-        const li = el("li");
-        const label = el("span");
-        const button = el("button", item.button || buttonText);
-        button.type = "button";
-        const key = item.key;
-        button.addEventListener("click", () => onClick(key, rows.get(key) && rows.get(key).kind));
-        li.appendChild(label);
-        li.appendChild(button);
-        row = { li, label, button };
-        rows.set(key, row);
-        ul.appendChild(li);
+    for (const row of rows) {
+      let s = shown.get(row.key);
+      if (!s) {
+        s = { li: el("li"), what: el("span", null, "what"), button: el("button", null, "secondary small") };
+        s.button.type = "button";
+        s.button.addEventListener("click", () => pressRow(s.row));
+        s.li.append(el("span", row.host, "host"), s.what, s.button);
+        shown.set(row.key, s);
+        list.append(s.li);
       }
-      row.kind = item.kind;
-      if (row.label.textContent !== item.text) row.label.textContent = item.text;
-      // Same node, new words: a row can turn from Allowed into Fixed.
-      const words = item.button || buttonText;
-      if (row.button.textContent !== words) row.button.textContent = words;
-      // The name says which domain: "Remove example.com", not five "Remove".
-      const name = words + " " + item.key;
-      if (row.name !== name) {
-        row.name = name;
-        try {
-          row.button.setAttribute("aria-label", name);
-        } catch {
-          // fake DOM in tests
-        }
+      if (!s.row || s.row.what !== row.what) s.what.textContent = row.what;
+      if (!s.row || s.row.button !== row.button) {
+        s.button.textContent = row.button;
+        // The name says which site: "Remove example.com", not five times "Remove".
+        s.button.setAttribute("aria-label", row.button + " " + row.host);
       }
+      s.row = row;
     }
-    // Keep the order; move rows only when it is wrong (a move can drop focus).
-    const order = [...ul.children || []].filter((n) => n !== ul._empty);
-    const want = keys.map((k) => rows.get(k).li);
-    if (order.length === want.length && order.some((n, i) => n !== want[i])) {
+    // Moved only when the order is wrong: a move can drop the focus.
+    const want = keys.map((k) => shown.get(k).li);
+    if ([...list.children].filter((n) => n !== empty).some((n, i) => n !== want[i])) {
       const keep = focused();
-      for (const li of want) {
-        ul.removeChild(li);
-        ul.appendChild(li);
-      }
+      list.append(...want);
       if (keep && keep !== focused()) focus(keep);
     }
-    if (!keys.length && !ul._empty) {
-      ul._empty = ul.appendChild(el("li", emptyText));
-      ul._empty.tabIndex = -1; // focus target when the last row goes
+    if (!rows.length && !empty) {
+      empty = el("li", "None yet. A site that you allow or fix in the popup shows here.");
+      empty.tabIndex = -1; // for the focus when the last row goes
+      list.append(empty);
+    } else if (rows.length && empty) {
+      list.removeChild(empty);
+      empty = null;
     }
-    else if (keys.length && ul._empty) {
-      ul.removeChild(ul._empty);
-      ul._empty = null;
-    }
-    if (refocus) focus(rows.get(refocus).button);
-    else if (lost && ul._empty) focus(ul._empty);
+    if (lost) focus(next ? shown.get(next).button : empty);
   }
 
-  function renderAllow() {
-    const list = Array.isArray(stored.threatAllowDomains) ? stored.threatAllowDomains : [];
-    const items = [...new Set(list)].map((d) => ({ key: d, text: d + " " }));
-    syncList($("allow-list"), items, "No domains allowed.", "Remove", (d) => queued(async () => {
-      const now = Array.isArray(stored.threatAllowDomains) ? stored.threatAllowDomains : [];
-      await set({ threatAllowDomains: now.filter((x) => x !== d) });
-    }));
-  }
-
-  // The switches "Fix this site" in the popup turns off (same list as popup.js).
-  const FIXABLE = ["cosmetic", "guardClipboard", "guardPopups", "youtubeCosmetic", "twitchDisplay"];
-
-  // Each row in plain words, and a button that undoes what the popup did:
-  // Block again for an Allow, Undo fix for a Fix, Reset for anything else.
-  function siteRow(h, e) {
-    const feats = Object.entries(e.features || {});
-    if (e.enabled === false) return { key: h, kind: "allowed", button: "Block again", text: h + ": Allowed – not blocking here " };
-    // "Allow pop-ups on this site" in the popup: only the pop-up guard is off.
-    if (feats.length === 1 && feats[0][0] === "guardPopups" && feats[0][1] === false) {
-      return { key: h, kind: "fixed", button: "Block pop-ups again", text: h + ": Pop-ups allowed " };
-    }
-    if (feats.length && feats.every(([id, on]) => FIXABLE.includes(id) && on === false)) {
-      return { key: h, kind: "fixed", button: "Undo fix", text: h + ": Fixed – hidden ad boxes and page guards off " };
-    }
-    const parts = feats.map(([id, on]) => (F.byId(id) || { label: id }).label + " " + (on ? "on" : "off"));
-    return { key: h, kind: "other", button: "Reset", text: h + ": " + parts.join(", ") + " " };
-  }
-
-  function renderSites() {
-    const o = F.normalizeOverrides(stored.siteOverrides);
-    const items = Object.keys(o).sort().map((h) => siteRow(h, o[h]));
-    // `kind` is the row's kind at click time; the step reads fresh storage.
-    syncList($("site-list"), items, "No per-site switches. Use the popup on a site to add one.", "Reset", (h, kind) => queued(async () => {
-      const next = F.normalizeOverrides(stored.siteOverrides);
-      const e = next[h];
-      if (!e) return;
-      if (kind === "allowed") delete e.enabled;
-      else if (kind === "fixed" && e.features) {
-        for (const id of FIXABLE) if (e.features[id] === false) delete e.features[id];
-        if (!Object.keys(e.features).length) delete e.features;
-      } else delete next[h];
-      if (next[h] && !Object.keys(next[h]).length) delete next[h];
-      await set({ siteOverrides: next });
-    }));
-  }
-
-  // YouTube start times: the switch and a one-line summary (text only).
-  function renderStartTimes() {
-    if (!$("yt-start-on")) return;
-    const st = ST.normalize(stored[ST.KEY]);
-    $("yt-start-on").checked = st.on;
-    $("yt-start-summary").textContent = (st.on ? "Recording. " : "Not recording. ") + ST.summary(st.log);
-  }
-
-  async function load() {
-    stored = await get();
-    renderFeatures();
-    renderFeed();
-    renderAllow();
-    renderSites();
-    renderStartTimes();
-    if ($("ui-theme")) $("ui-theme").value = THEMES.includes(stored.uiTheme) ? stored.uiTheme : "auto";
-    applyTheme(stored.uiTheme);
-  }
-
-  // The settings page wears the same theme as the popup ("auto" = no attribute:
-  // purple, or high contrast when the system asks for it).
-  function applyTheme(t) {
-    try {
-      const root = document.documentElement;
-      if (t === "purple" || t === "contrast") root.setAttribute("data-theme", t);
-      else root.removeAttribute("data-theme");
-    } catch {
-      // fake DOM in tests
-    }
-  }
-
-  // Popup theme (design rules): automatic, the purple theme, or high contrast.
-  if ($("ui-theme")) {
-    $("ui-theme").addEventListener("change", async () => {
-      const v = $("ui-theme").value;
-      const theme = THEMES.includes(v) ? v : "auto";
-      applyTheme(theme);
-      await set({ uiTheme: theme });
-    });
-  }
-
-  $("master").addEventListener("change", () => {
-    const on = $("master").checked;
-    return saveSettings((s) => { s.enabled = on; });
-  });
-  $("pause-feed").addEventListener("change", () => {
-    const paused = $("pause-feed").checked;
-    return saveSettings((s) => { s.features.threatFeed = !paused; });
-  });
-  $("update-lists").addEventListener("click", async () => {
-    $("status").textContent = "Checking filter lists…";
-    const r = await send("updateLists");
-    $("status").textContent = r && r.ok ? "Lists updated." : "Update failed; the previous lists stay in use.";
-    await load();
-  });
-  $("revert-lists").addEventListener("click", async () => {
-    $("status").textContent = "Reverting…";
-    const r = await send("revertLists");
-    $("status").textContent = r && r.ok ? "Reverted to the packed lists." : "Revert failed.";
-    await load();
-  });
-  async function allowDomain() {
-    const checked = TC.userDomainReason($("allow-domain").value);
-    const d = checked.domain;
-    if (!d) {
-      $("status").textContent = checked.reason === "not a domain name"
-        ? "That is not a domain name (example: example.com)."
-        : "That name is shared by many sites (" + checked.reason + "). Allow the one site instead, for example name.github.io.";
+  // "Never block": the site and everything under it, also for the bad-site lists,
+  // on every page (docs/threat-tier.md). For the browser's own "blocked by an
+  // extension" page, where the popup cannot see which site it is.
+  async function neverBlock() {
+    const { domain, reason } = TC.userDomainReason($("allow-domain").value);
+    if (!domain) {
+      show("allow-said", reason === "not a domain name"
+        ? "Type a site name, for example example.com."
+        : "Many sites share that name. Add the one site instead, for example name.github.io.");
       return;
     }
     $("allow-domain").value = "";
     await queued(async () => {
-      const list = Array.isArray(stored.threatAllowDomains) ? stored.threatAllowDomains.slice() : [];
-      if (list.includes(d)) {
-        $("status").textContent = d + " is already allowed.";
-        return;
-      }
-      list.push(d);
-      if (await set({ threatAllowDomains: list })) $("status").textContent = "Allowed " + d + ". Reload the blocked page.";
+      const list = allowedDomains();
+      if (list.includes(domain)) show("allow-said", domain + " is already in the list.");
+      else if (await set({ threatAllowDomains: list.concat(domain) })) show("allow-said", "Adgecko never blocks " + domain + " now. Reload the blocked page.");
+      else $("allow-domain").value = domain;
     });
   }
-  $("allow-add").addEventListener("click", allowDomain);
 
-  if ($("yt-start-on")) {
-    $("yt-start-on").addEventListener("change", () => {
-      const on = $("yt-start-on").checked;
-      return queued(async () => {
-        const st = ST.normalize(stored[ST.KEY]);
-        st.on = on;
-        await set({ [ST.KEY]: st });
-      });
-    });
-    $("yt-start-copy").addEventListener("click", async () => {
-      const st = ST.normalize((await get())[ST.KEY]);
-      const text = ST.text(st.log);
-      let ok = false;
-      try {
-        if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-          await navigator.clipboard.writeText(text);
-          ok = true;
-        }
-      } catch {
-        ok = false;
-      }
-      $("yt-start-status").textContent = ok ? "Copied " + st.log.length + " video starts as text." : "Could not copy. Use Download instead.";
-      return ok;
-    });
-    $("yt-start-download").addEventListener("click", async () => {
-      const st = ST.normalize((await get())[ST.KEY]);
-      const json = JSON.stringify({ starts: st.log, summary: ST.stats(st.log) }, null, 2) + "\n";
-      try {
-        const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "adgecko-youtube-start-times.json";
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 10000);
-        $("yt-start-status").textContent = "Downloaded " + st.log.length + " video starts.";
-      } catch {
-        $("yt-start-status").textContent = "Could not download. Use Copy as text instead.";
-      }
-      return json;
-    });
-    $("yt-start-clear").addEventListener("click", () => queued(async () => {
-      const st = ST.normalize(stored[ST.KEY]);
-      st.log = [];
-      if (await set({ [ST.KEY]: st })) $("yt-start-status").textContent = "Cleared the YouTube start times.";
-    }));
+  // ---- look ----
+
+  // This page wears the same look as the popup ("auto" = no attribute: purple, or
+  // high contrast when the system asks for it).
+  function applyTheme(t) {
+    const root = document.documentElement;
+    if (t === "purple" || t === "contrast") root.setAttribute("data-theme", t);
+    else root.removeAttribute("data-theme");
   }
-  // Enter in the box adds the domain too (the box is not in a form). Not
-  // while an input method is still composing the text.
-  $("allow-domain").addEventListener("keydown", (e) => {
-    if (e && e.key === "Enter" && !e.isComposing) return allowDomain();
+  function renderLook() {
+    const theme = THEMES.includes(stored.uiTheme) ? stored.uiTheme : "auto";
+    for (const t of THEMES) $("look-" + t).checked = t === theme;
+    applyTheme(theme);
+  }
+
+  // ---- filter lists ----
+
+  let checking = false;
+  let listProblem = "";
+  function renderLists() {
+    const text = stored.generalListStatus || "Packed lists (checked every 3 hours).";
+    const at = stored.generalListUpdatedAt ? " Last update: " + new Date(stored.generalListUpdatedAt).toLocaleString() + "." : "";
+    show("lists-status", checking ? "Checking…" : listProblem || F.listLines(stored, Date.now()).lists);
+    const feed = stored.feedState || {};
+    show("lists-detail", text + at + (feedIsSetUp() && feed.text ? " " + feed.text : ""));
+    $("update-lists").disabled = checking;
+    $("revert-lists").disabled = checking;
+  }
+
+  // ---- YouTube start times ----
+
+  function renderStartTimes() {
+    const st = ST.normalize(stored[ST.KEY]);
+    $("yt-start-on").checked = st.on;
+    $("yt-start-log").hidden = !st.on && !st.log.length;
+    show("yt-start-summary", (st.on ? "Recording. " : "Not recording. ") + ST.summary(st.log));
+  }
+
+  async function load() {
+    stored = await get();
+    renderSwitches();
+    renderSites();
+    renderLook();
+    renderLists();
+    renderStartTimes();
+  }
+
+  buildSwitches();
+  $("master").addEventListener("change", () => {
+    const on = $("master").checked;
+    return saveSettings((s) => { s.enabled = on; });
   });
+  $("allow-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    return neverBlock();
+  });
+  for (const t of THEMES) {
+    $("look-" + t).addEventListener("change", async () => {
+      applyTheme(t);
+      await set({ uiTheme: t });
+    });
+  }
+  $("update-lists").addEventListener("click", async () => {
+    checking = true;
+    listProblem = "";
+    renderLists();
+    const r = await send("updateLists");
+    checking = false;
+    listProblem = r && r.ok ? "" : "Could not check. Your lists stay in use.";
+    await load();
+  });
+  $("revert-lists").addEventListener("click", async () => {
+    const r = await send("revertLists");
+    listProblem = "";
+    show("revert-status", r && r.ok ? "Back to the built-in lists." : "Could not go back. Try again.");
+    await load();
+  });
+  $("yt-start-on").addEventListener("change", () => {
+    const on = $("yt-start-on").checked;
+    return queued(async () => {
+      await set({ [ST.KEY]: Object.assign(ST.normalize(stored[ST.KEY]), { on }) });
+    });
+  });
+  $("yt-start-copy").addEventListener("click", async () => {
+    const st = ST.normalize((await get())[ST.KEY]);
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(ST.text(st.log));
+      ok = true;
+    } catch {
+      ok = false;
+    }
+    show("yt-start-status", ok ? "Copied " + st.log.length + " video starts as text." : "Could not copy. Use Download instead.");
+    return ok;
+  });
+  $("yt-start-download").addEventListener("click", async () => {
+    const st = ST.normalize((await get())[ST.KEY]);
+    const json = JSON.stringify({ starts: st.log, summary: ST.stats(st.log) }, null, 2) + "\n";
+    try {
+      const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "adgecko-youtube-start-times.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      show("yt-start-status", "Downloaded " + st.log.length + " video starts.");
+    } catch {
+      show("yt-start-status", "Could not download. Use Copy as text instead.");
+    }
+    return json;
+  });
+  $("yt-start-clear").addEventListener("click", () => queued(async () => {
+    const st = ST.normalize(stored[ST.KEY]);
+    st.log = [];
+    if (await set({ [ST.KEY]: st })) show("yt-start-status", "Cleared the YouTube start times.");
+  }));
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== "local") return;
-    if (KEYS.some((k) => changes[k])) load();
+    if (area === "local" && KEYS.some((k) => changes[k])) load();
   });
-  // The Firefox build shows this same page (docs/firefox.md, section 1): its
-  // notes name Firefox and about:addons there, not Chrome. Only notes that are
-  // plain text are changed. UNVERIFIED in Firefox.
-  // Test: test/firefox-ui-words.test.js.
-  const IN_FIREFOX = (() => {
-    try {
-      return String(chrome.runtime.getURL("")).startsWith("moz-extension:");
-    } catch {
-      return false;
-    }
-  })();
-  if (IN_FIREFOX && typeof document !== "undefined" && typeof document.querySelectorAll === "function") {
-    for (const p of document.querySelectorAll("p.note")) {
-      if (p.children && p.children.length) continue;
-      const text = String(p.textContent || "");
-      const next = text.replace(/chrome:\/\/extensions/g, "about:addons").replace("when Chrome shows a blocked page (\"blocked by an extension\")", "when Firefox shows a blocked or error page");
-      if (next !== text) p.textContent = next;
-    }
-  }
-  // settings.html#allow (the popup's "Chrome says the page is blocked?"):
-  // bring the Allow this domain box into view and put the cursor in it. Once,
-  // after the first load: later loads come from storage writes and must not
-  // move focus.
-  function hashAllow() {
-    try {
-      return typeof location !== "undefined" && location && location.hash === "#allow";
-    } catch {
-      return false;
-    }
-  }
+
+  // settings.html#allow (the popup's "Website blocked by mistake?"): the box in
+  // view and the cursor in it. Once, after the first load: later loads come from
+  // storage writes and must not move the focus.
   function goToAllow() {
-    const input = $("allow-domain");
-    if (!input) return;
-    try {
-      if (input.scrollIntoView) input.scrollIntoView({ block: "center" });
-    } catch {
-      // fake DOM in tests
-    }
-    focus(input);
+    if (location.hash !== "#allow") return;
+    $("allow-domain").scrollIntoView({ block: "center" });
+    focus($("allow-domain"));
   }
-  load().then(() => {
-    if (hashAllow()) goToAllow();
-  });
-  try {
-    if (typeof addEventListener === "function") addEventListener("hashchange", () => { if (hashAllow()) goToAllow(); });
-  } catch {
-    // no window (tests)
-  }
+  load().then(goToAllow);
+  addEventListener("hashchange", goToAllow);
 })();

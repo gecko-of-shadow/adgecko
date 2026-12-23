@@ -24,7 +24,5 @@
 .rows .why { display: block; color: var(--muted); font-size: 0.86em; }
 /* popup.css makes its buttons as wide as the popup. */
 .rows button { flex: none; width: auto; padding: 4px 8px; }
-/* popup.css holds the page to the width of the popup. */
-body.settings-page { width: auto; }
 .settings-page main { max-width: 640px; margin: 0 auto; }
 .settings-page textarea { width: 100%; min-height: 6em; box-sizing: border-box; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
