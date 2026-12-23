@@ -15,7 +15,7 @@ const TC = globalThis.GeckoThreatCompile;
 const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 export const settle = async (n = 8) => { for (let i = 0; i < n; i++) await wait(); };
 
-function element(tag, doc) {
+export function element(tag, doc) {
   const listeners = {};
   let text = "";
   const e = {
@@ -23,9 +23,10 @@ function element(tag, doc) {
     dataset: {}, attrs: {}, children: [], parent: null, scrolled: 0,
     get parentNode() { return this.parent; },
     get textContent() { return this.children.length ? this.children.map((c) => c.textContent).join("") : text; },
-    set textContent(v) { for (const c of this.children) c.parent = null; this.children = []; text = String(v); },
+    set textContent(v) { for (const c of [...this.children]) this.removeChild(c); text = String(v); },
     append(...nodes) { for (const n of nodes) { if (n.parent) n.parent.removeChild(n); this.children.push(n); n.parent = this; } },
     appendChild(n) { this.append(n); return n; },
+    replaceChildren(...nodes) { this.textContent = ""; this.append(...nodes); },
     removeChild(n) {
       this.children.splice(this.children.indexOf(n), 1);
       n.parent = null;
@@ -34,6 +35,8 @@ function element(tag, doc) {
       return n;
     },
     remove() { if (this.parent) this.parent.removeChild(this); },
+    // By tag name only.
+    querySelector(tag) { for (const c of this.children) { const hit = c.tag === tag ? c : c.querySelector(tag); if (hit) return hit; } return null; },
     setAttribute(k, v) { this.attrs[k] = String(v); },
     removeAttribute(k) { delete this.attrs[k]; },
     addEventListener(t, fn) { (listeners[t] = listeners[t] || []).push(fn); },

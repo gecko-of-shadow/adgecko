@@ -7,9 +7,8 @@
 (() => {
   const api = typeof browser !== "undefined" ? browser : typeof chrome !== "undefined" ? chrome : null;
   const ALL_SITES = { origins: ["<all_urls>"] };
+  const $ = (id) => document.getElementById(id);
   const allow = document.getElementById("allow");
-  const done = document.getElementById("done");
-  const refused = document.getElementById("refused");
   if (!api || !api.permissions || !allow) return;
 
   // The background page looks again and puts the normal panel back.
@@ -20,8 +19,10 @@
     } catch { /* the background page hears of the change from Firefox too */ }
   };
   const show = (ok) => {
-    done.hidden = !ok;
-    refused.hidden = ok;
+    $("brand-icon").dataset.lit = ok ? "on" : "off";
+    $("status-mark").dataset.mark = ok ? "ok" : "stop";
+    if (ok) $("state").textContent = "Adgecko works again";
+    $("note").textContent = ok ? "" : 'Firefox did not allow it. You can switch it on yourself: open Add-ons and themes, choose Adgecko, then Permissions, and turn on "Access your data for all websites".';
     allow.hidden = ok;
     if (ok) tellBackground();
   };

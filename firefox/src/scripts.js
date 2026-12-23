@@ -296,7 +296,7 @@ function installGeckoFxScripts(root, api, platform) {
     const t = tabLog(tabId, top);
     const key = item.type + " " + item.host + " " + item.doc;
     const had = t.items.get(key);
-    if (had) { had.n++; had.block = item.block; had.reason = item.reason; had.group = item.group; }
+    if (had) Object.assign(had, item, { n: had.n + 1 });
     else if (t.items.size < LOG_MAX) t.items.set(key, Object.assign({ n: 1 }, item));
     showButton(tabId);
   }
@@ -372,7 +372,7 @@ function installGeckoFxScripts(root, api, platform) {
           return undefined;
         }
         const v = judge({ url: details.url, host, type, doc: w.doc, top: w.top, tabId: details.tabId });
-        note(details.tabId, w.top, { type, host, doc: w.doc, block: v.block, reason: v.reason, group: v.group });
+        note(details.tabId, w.top, { type, host, doc: w.doc, url: details.url, block: v.block, reason: v.reason, group: v.group });
         if (!v.block) { if (v.reason !== "off") state.allowed++; return undefined; }
         state.blocked++;
         return { cancel: true };
@@ -428,7 +428,7 @@ function installGeckoFxScripts(root, api, platform) {
         // One item for the document's own (inline) scripts, so the button and
         // the panel show that something is blocked on a page with no script
         // files, and the panel has a row to allow it from.
-        note(details.tabId, v.top, { type: "inline", host: v.host, doc: v.host, block: true, reason: v.reason });
+        note(details.tabId, v.top, { type: "inline", host: v.host, doc: v.host, url: details.url, block: true, reason: v.reason });
         const headers = Array.isArray(details.responseHeaders) ? details.responseHeaders.slice() : [];
         headers.push({ name: "Content-Security-Policy", value: CSP_VALUE });
         return { responseHeaders: headers };
@@ -730,6 +730,14 @@ function installGeckoFxScripts(root, api, platform) {
 
   // ---- the panel's view of a tab ----------------------------------------------
 
+  // What holds for a logged script now. The log has what happened when the page was
+  // loaded; a choice of the user since then counts from the next load, and the panel
+  // shows it at once. The address stays here: the panel needs the host only.
+  function holdsNow(tabId, top, { url, ...it }) {
+    const v = it.reason === "list" ? it : judge({ url, host: it.host, type: it.type === "inline" ? "script" : it.type, doc: it.doc, top, tabId });
+    return Object.assign({ site: site(it.host) }, it, { block: v.block, reason: v.reason, group: v.group });
+  }
+
   function view(tabId, url) {
     const t = tabs.get(tabId);
     const topHost = E.hostOf(url) || (t && t.top) || "";
@@ -741,7 +749,8 @@ function installGeckoFxScripts(root, api, platform) {
     else if (F.isStreamHost(topHost)) why = "stream";
     else if (!F.normalizeSettings(gate.settings).enabled) why = "master";
     else if (!controlled(topHost, topHost)) why = "allowed";
-    const items = t && t.top === topHost ? Array.from(t.items.values()).map((it) => Object.assign({ site: site(it.host) }, it)) : [];
+    const log = t && t.top === topHost ? Array.from(t.items.values()) : [];
+    const items = log.map((it) => holdsNow(tabId, topHost, it));
     const rules = config.sites[topSite] || {};
     const tab = temp.get(tabId);
     return {
@@ -753,6 +762,8 @@ function installGeckoFxScripts(root, api, platform) {
       mode: topSite ? modeFor(topSite) : config.mode,
       why,
       items,
+      // The open page got another answer: it follows after a reload.
+      stale: items.some((it, i) => it.block !== log[i].block),
       rules: { allow: rules.allow || [], block: rules.block || [], tab: tab ? Array.from(tab).filter((k) => k.startsWith(topSite + " ")).map((k) => k.slice(topSite.length + 1)) : [] },
     };
   }

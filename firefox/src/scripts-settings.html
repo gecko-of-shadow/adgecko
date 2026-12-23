@@ -13,53 +13,58 @@
        (firefox/src/scripts.js). -->
   <main>
     <header class="top">
-      <img src="icons/scripts-on.svg" alt="" width="32" height="32">
+      <svg class="code" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 9 4 16l7 7M21 9l7 7-7 7M18.5 5l-5 22"/></svg>
       <h1>Scripts on all sites</h1>
     </header>
-    <p id="status" class="status" role="status" aria-live="polite"></p>
 
     <section class="card" aria-labelledby="default-title">
-      <p id="default-title" class="card-title">Default for every site</p>
+      <h2 id="default-title" class="card-title">For every site</h2>
       <fieldset id="modes" class="modes">
-        <legend>Mode</legend>
-        <label><input type="radio" name="mode" value="off"> Off</label>
-        <label><input type="radio" name="mode" value="balanced"> Balanced</label>
-        <label><input type="radio" name="mode" value="strict"> Strict</label>
+        <legend class="sr">For every site</legend>
+        <label><input type="radio" name="mode" value="off"> <span>Off <span class="note">All scripts run.</span></span></label>
+        <label><input type="radio" name="mode" value="balanced"> <span>Balanced <span class="note">A site's own scripts run. Others need your OK.</span></span></label>
+        <label><input type="radio" name="mode" value="strict"> <span>Strict <span class="note">No script runs until you allow it.</span></span></label>
       </fieldset>
-      <p class="note">Off: every script runs. Balanced: a site's own scripts run, and those of the same owner and of known services (captcha, payment, sign-in, video, maps, library CDNs); other sites need your allow. Strict: like NoScript, no script runs until you allow it, except captcha, payment and sign-in.</p>
-      <p class="note">The filter lists always come first: an allow here never lets an ad or a known bad site through. Twitch, YouTube and Kick are never controlled here.</p>
-    </section>
-
-    <section class="card" aria-labelledby="import-title">
-      <p id="import-title" class="card-title">Import from NoScript</p>
-      <p class="note">In NoScript: Options, General, Backup, Export. Choose the file here, or paste its text. A part of it or a plain list of sites works too. Trusted sites become "allowed everywhere", untrusted sites "blocked everywhere"; what is not a website is skipped. You see what was imported and can undo it.</p>
-      <input id="file" type="file" accept=".txt,.json,application/json,text/plain">
-      <textarea id="paste" aria-label="NoScript export text" placeholder="Or paste the export here"></textarea>
-      <button id="import" type="button" class="primary">Import</button>
-      <p id="import-result" class="note" role="status" aria-live="polite"></p>
-      <div id="import-details" hidden>
-        <ul id="import-list" class="rows"></ul>
-        <button id="import-undo" type="button" class="secondary">Undo this import</button>
-      </div>
+      <p class="note">A page follows a change once it is loaded again.</p>
+      <details class="fold">
+        <summary>What runs without asking</summary>
+        <p class="note">Balanced also runs the scripts of a site with the same owner, and of known services: captcha, payment, sign-in, video, maps and code libraries.</p>
+        <p class="note">Strict runs only captcha, payment and sign-in.</p>
+        <p class="note">Ads and known bad sites stay blocked, also on a site that you allow here. Scripts on Twitch, YouTube and Kick are never controlled.</p>
+      </details>
     </section>
 
     <section class="card" aria-labelledby="sites-title">
-      <p id="sites-title" class="card-title">Your sites</p>
+      <h2 id="sites-title" class="card-title" tabindex="-1">Your sites</h2>
       <ul id="sites" class="rows"></ul>
       <p id="sites-empty" class="note">No site has its own rules yet.</p>
     </section>
 
     <section class="card" aria-labelledby="everywhere-title">
-      <p id="everywhere-title" class="card-title">On every site</p>
+      <h2 id="everywhere-title" class="card-title" tabindex="-1">On every site</h2>
       <ul id="everywhere" class="rows"></ul>
       <p id="everywhere-empty" class="note">Nothing allowed or blocked on every site.</p>
-      <button id="forget-tabs" type="button" class="secondary">Remove all "for this tab" allows</button>
+      <button id="forget-tabs" type="button" class="secondary small">Undo all "This tab" choices</button>
     </section>
 
+    <details class="card">
+      <summary class="card-title">Import from NoScript</summary>
+      <p class="note">In NoScript: Options, General, Backup, Export. Choose that file here or paste its text; a plain list of sites works too. Trusted sites are then allowed on every site, untrusted ones blocked. You see what was imported and can undo it.</p>
+      <input id="file" type="file" accept=".txt,.json,application/json,text/plain" aria-label="NoScript export file">
+      <textarea id="paste" aria-label="NoScript export text" placeholder="Or paste the export here"></textarea>
+      <button id="import" type="button" class="secondary">Import</button>
+      <p id="import-result" class="note" role="status" aria-live="polite"></p>
+      <div id="import-details" hidden>
+        <ul id="import-list" class="rows"></ul>
+        <button id="import-undo" type="button" class="secondary small">Undo this import</button>
+      </div>
+    </details>
+
     <section class="card" aria-labelledby="gpc-title">
-      <p id="gpc-title" class="card-title">Ask sites not to sell your data</p>
-      <p class="note">Firefox itself can send Global Privacy Control, a signal that asks each website not to sell or share your data. Adgecko does not send it. To switch it on in Firefox: Settings, Privacy &amp; Security, "Tell websites not to sell or share my data".</p>
+      <h2 id="gpc-title" class="card-title">Ask websites not to sell your data</h2>
+      <p class="note">Firefox can do that itself: Settings, Privacy &amp; Security, "Tell websites not to sell or share my data". Adgecko does not send it.</p>
     </section>
+    <p id="status" role="alert"></p>
   </main>
   <script src="theme.js"></script>
   <script src="scripts-settings.js"></script>

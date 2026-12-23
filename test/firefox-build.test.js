@@ -149,7 +149,7 @@ Deno.test("firefox build: the permission panel is a page of the package with no 
   const p = plan();
   const to = new Set(p.files.map((f) => f.to));
   const refs = Array.from(accessPage.matchAll(/(?:src|href)="([^"]+)"/g)).map((m) => new URL(m[1], "https://x.invalid/fx/access.html").pathname.slice(1));
-  assert(refs.length === 4, "stylesheet, icon, the picked look, script: " + refs);
+  assert(refs.length === 4 && !refs.some((r) => /\.(?:png|svg)$/.test(r)), "two sheets, the picked look, script; the gecko is drawn in the page: " + refs);
   for (const r of refs) assert(to.has(r), "the panel names a file that the build has not: " + r);
   assert(/id="allow"/.test(accessPage) && /getElementById\("allow"\)/.test(accessSource), "the button the script waits for");
   assert(/permissions\.request\(ALL_SITES\)/.test(accessSource) && /origins: \["<all_urls>"\]/.test(accessSource), "asks for all websites");
