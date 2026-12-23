@@ -1,6 +1,6 @@
 # To do
 
-Updated 2026-12-19 for 0.3.31.
+Updated 2026-12-22 for 0.3.32.
 
 - The compact list cache and packer safeguards are in 0.3.31. The 9 MB storage check ran with all ten saved lists. Decision 49 now concerns a future full snapshot only. Keep the existing budget.
 - Check playback with a real Twitch opening ad and a reload in the signed-in browser. The signed-out stream had no ad and the simulated opening ad passed.
@@ -14,6 +14,11 @@ Updated 2026-12-19 for 0.3.31.
 - [ ] **Find a way to start live at once.** Owner decision of 2026-12-22: 0.3.32 may be released with this case as a known issue, and it must be debugged further. When Twitch opens a channel with an ad, the live picture can still take about 34 s if the channel has no recording that everyone can watch **and** no stream was prepared: the click came less than about 50 s after the channel came into view, or the channel was opened from an outside link, a bookmark or a new tab.
 - **Measured.** 0 of 41 channels had a player type without the ad. 126 of 126 new sessions on 21 such channels started with an ad. A session is clean only after its own ad (`docs/twitch-ad-breaks-2026-12.md`, sections 11 and 12). On 2026-12-22 this changed from minute to minute: for some minutes only the page's own player type got the ad (23 of 60 channels, 0 of 60 for each other type), then all types again. The start path tries one such session, so in those minutes the case does not occur.
 - **Not tried yet.** Whether the ad gets shorter or ends when the session is read in another way; sessions kept from one browser start to the next for followed channels; clips or the newest highlight as a moving picture; other public player types when Twitch adds them. Each needs a measurement first.
+- **The same channels, a second case.** Owner decision of 2026-12-22: 0.3.32 ships with it as a known issue too, and it must be debugged further. A stream was prepared and plays at once, and then a break for the whole channel begins within about 35 to 40 s of the click. Seen on 1 of 12 live visits: the picture stopped for 28.6 s. Two ideas, neither tried: start such a channel about 20 s behind live, so that this much video is in hand; prepare 3 or 4 streams for it instead of one (four times the requests).
+- **Fewer requests.** A session that was read only at its opening was clean in a break on 16 of 16 channels. So the second read after its own ad may not be needed, and without it all 20 are usable, not only the ones that were not read in the last 12 s.
+- **It can take longer than 34 s.** In a long ad break the wait was over a minute in two live visits on 2026-12-22. In one of them a stream was prepared, but still in its own ads at the click, and it was looked for only once. Fixed the same day: it is used as soon as it is ready.
+- **A silent stop without a known cause.** Twitch's player throws its video away and stays paused: no ad, no notice, no line in the log. On 2026-12-22 two separate test browsers did it in the same visit, 10 s apart, on two channels; one of them had no ad. Counted over all recorded visits: 1 of 146 channels with an ad, 1 of 146 ad-free ones next to them. So the ad handling is not the likely cause; the PC, the connection or Twitch is. Adgecko ran in both browsers, so that is not proven. Tried on a live channel: the end mark (`EXT-X-ENDLIST`) does not stop the player; a 404 pauses it but leaves the video in place, which looks different. Next: catch the line that Twitch's player writes when it stops (the live check keeps it now), and run the same visits without Adgecko.
+- **One more stop.** The same day the prepared stream of a channel was gone at its second read, and the picture stood still for 36 and 47 s. That broadcast ended and began anew within the next 24 minutes. Not looked into further.
 - **Reproduce.** `scripts/twitch-start-probe.mjs --case directory --seen 10` clicks before the stream is ready.
 
 ## Twitch pauses after Alt+Tab

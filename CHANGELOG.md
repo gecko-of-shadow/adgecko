@@ -4,6 +4,40 @@
 
 Release dates use local time (UTC−6). Filter list and package timestamps use UTC.
 
+## 0.3.32 (2026-12-22)
+
+**Twitch channels that open with an ad start playing right away.** Until now the player could stay black for about half a minute. No new browser permissions.
+
+**[Download for Chrome (.zip)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.32/adgecko-0.3.32.zip)** · [First install](https://github.com/gecko-of-shadow/adgecko#install) · [Update and keep your settings](https://github.com/gecko-of-shadow/adgecko#update)
+
+Updating from an older version? Keep Adgecko installed. Replace the files in the original folder, then click the circular **Reload** arrow on Adgecko’s card at `chrome://extensions`.
+
+### What changed
+
+- **Opening a channel during an ad** shows the stream from Twitch’s own recording of it, about 20 to 30 seconds behind live. Reload the page to get back to live.
+- **Channels without a recording** can start live at once too. Adgecko prepares a stream for the ones on your screen, before you click. [What it sends to Twitch](https://github.com/gecko-of-shadow/adgecko/blob/main/docs/permissions-and-privacy.md)
+- **An ad break soon after you open a channel** no longer freezes the picture where a recording exists.
+- **While a channel starts**, you see Twitch’s preview picture of it instead of a black box.
+- **Picture ads beside the stream** no longer shrink the video.
+- **Firefox** gets the same changes. [Download the signed Firefox add-on (.xpi)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.32/adgecko-firefox-0.3.32.xpi) · [Firefox instructions](https://github.com/gecko-of-shadow/adgecko#install-in-firefox)
+
+### Known issues
+
+- **Some channels can still take about 34 seconds to start, or a minute and more during a long ad break.** This happens when a channel opens with an ad, has no public recording, and you open it from a link, a bookmark or a new tab, or within about 50 seconds after it came into view. We’re still working on it.
+- **On the same channels, the picture can stop for up to about 30 seconds soon after you open them.** This happens when the channel starts another ad break within about 40 seconds of your click. We’re still working on it.
+- When an ad break comes soon after you open a channel, the last 20 to 30 seconds can play a second time.
+- An offline channel can show Twitch’s grey placeholder for a few seconds before its page is ready.
+- Keep Chrome’s built-in pop-up blocker on. A page can open a pop-up before Adgecko has loaded your settings. The [reported window freeze](https://github.com/gecko-of-shadow/adgecko/issues/83) is still under investigation.
+
+<details>
+<summary>What was tested?</summary>
+
+On 20 live channels with a recording that opened with an ad, the picture came as fast as on ad-free channels, without a stop, a notice or a jump back. Of 50 clicks on channels without a recording, 38 were as good. The others led to the known issues above, to fixes in this version, or had a cause outside Adgecko. For two we don’t know the cause yet.
+
+These tests used a test browser that wasn’t signed in. All results, also the failures, are in the [test record](https://github.com/gecko-of-shadow/adgecko/blob/main/docs/twitch-ad-breaks-2026-12.md#13-breaks-in-the-first-minutes-and-the-first-picture-2026-12-22-for-0332).
+
+</details>
+
 ## 0.3.31 (2026-12-19)
 
 **Twitch streams can resume faster when you reload.** Adgecko also uses less space for its filter lists. No new browser permissions.

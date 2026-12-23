@@ -63,7 +63,7 @@ Adgecko blocks many ads and trackers, hides empty ad boxes and removes some “t
 
 ### Limits
 
-- **Twitch** may play the last 20 to 30 seconds again when an ad break comes soon after you open a channel. Some channels can still take about 34 seconds to start when they open with an ad. [Which ones](docs/how-it-works.md#twitch)
+- **Twitch** may play the last 20 to 30 seconds again when an ad break comes soon after you open a channel. Some channels can still take about 34 seconds or longer to start when they open with an ad. [Which ones](docs/how-it-works.md#twitch)
 - **YouTube** can [take a few seconds to start](docs/youtube-slow-start.md). Sponsor segments recorded into videos still play. On **Kick**, some ads can still get through.
 - **Keep Chrome’s pop-up blocker and Safe Browsing on.** A pop-up can open before Adgecko is ready. The lists can miss new threats. Adgecko doesn’t unlock paid content.
 
