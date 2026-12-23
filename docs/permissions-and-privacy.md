@@ -117,4 +117,4 @@ The separate [signed threat feed](feed-setup.md) has no server configured and se
 
 </details>
 
-The [Twitch tests for 0.3.32](../CHANGELOG.md) used real ads on live channels. They ran in a test browser that wasn’t signed in.
+The [Twitch tests for 0.3.32](../CHANGELOG.md) used real ads on live channels. Most ran in a test browser that wasn’t signed in, and five channel starts in a signed-in Chrome.

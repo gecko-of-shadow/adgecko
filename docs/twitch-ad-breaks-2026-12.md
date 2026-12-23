@@ -292,10 +292,12 @@ Three rounds of review by independent readers, each finding checked by a second 
 | Case | PASS | FAIL | Notes |
 |---|---|---|---|
 | Channel with a recording, quiet PC, before the last fixes | 20 | 0 | First picture between 1.1 s earlier and 0.3 s later than on the ad-free channel. 10 more visits had no valid comparison; they were clean too |
-| Channel with a recording, last build but one, a game was running | 7 | 3 | Ad-free channels needed 5.5 s for the first picture (3.5 s on the quiet PC). Proves nothing, to be repeated |
-| Card in view for 60 s, then a click, five builds of the day | 38 | 12 | Causes below |
+| The same, last build but one, a game was running | 7 | 3 | Ad-free channels needed 5.5 s for the first picture (3.5 s on the quiet PC). Proves nothing, repeated below |
+| **Channel with a recording, final build** | 10 | 0 | First picture between 0.2 s earlier and 0.7 s later. 3 more visits had no valid comparison |
+| Card in view for 60 s, then a click, five builds before the final one | 38 | 12 | Causes below |
+| **Card in view for 60 s, then a click, final build** | 7 | 2 | One break for the whole channel 31 s after the click (stops of 2.7, 2.2 and 1.8 s, notice for 2.8 s). One break of 3 minutes 80 s after the click (stops of 3.8 and 2.0 s, no notice) |
 
-The 12 failures:
+The 12 failures before the final build:
 
 - 3: a break for the whole channel within 24 s of the click (Limits).
 - 2: the prepared stream was still in its own ads at the click, and it was looked for only once: 64 s of waiting. Now it is looked for until something is shown. For one of the two this is assumed, the check did not record it yet.
@@ -309,8 +311,23 @@ After a click that is too early (20 s in view) the prepared stream took over fro
 ### Limits
 
 - A channel without a recording for everyone, opened with an ad before a session was prepared, still waits for the ad: about 34 s, and 64.5 s in one live visit that fell into a break for the whole channel (`TODO.md`).
+- Without a recording, a break of 3 minutes soon after the start can pause the picture: a viewer at the live edge has about 2 s of video in hand, and 18 sessions for 180 s are read 10 s apart. The model gives the same 4 and 2 s. With 0.3.31 the vendored script got the ads in 104 of 130 playlists there, now in none.
 - A break of 4 minutes with a full pool stopped the picture two times for 2 s in the model.
 - A break of 4 minutes in which Twitch also refuses four requests stopped the picture for 2, 2 and 6 s in the model. Twitch refused none in the live checks.
 - Without a recording, a break for the whole channel in the first 35 to 40 s after the click stops the picture until the player's own ad is over (28.6 s in one live visit): no other session is past its ad by then. A second ad block soon after the first can do the same later on, and up to 12 s of video can be left out.
 - After a start on the recording the player stays 20 to 31 s behind live, as in section 11.
 - The preview picture can be 5 minutes old.
+
+### The owner's signed-in Chrome (2026-12-22)
+
+The final build, loaded from its folder, on five live channels that raw requests showed to open with an ad (the ad was not seen on the page, and the player's own requests were not recorded).
+
+| Channel | First picture after the click | Watched | Stops, notice, ad text, jumps back |
+|---|---|---|---|
+| With a recording | 1.3 s | 74 s, the change to live included | none |
+| With a recording | 1.7 s | 24 s | none |
+| With a recording | 2.0 s | 20 s | none |
+| Without one, card in view before | 2.0 s | 74 s, partly in a background tab | none |
+| Without one, card in view before | 1.1 s | 20 s | none |
+
+The channels were changed in the same page, after a reload of the directory too. UNVERIFIED there: an ad break in the middle of a stream (none came in about 9 minutes).

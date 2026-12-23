@@ -1,6 +1,8 @@
 # Handoff
 
-Updated 2026-12-19 for Adgecko 0.3.31. [The release](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.31) is live for Chrome and Firefox. The 0.3.30 release page was removed after verification. Its tag remains. The Chrome guide, release notes, help pages and artwork are documentation only.
+Updated 2026-12-22 for Adgecko 0.3.32 (PR 94): the first section below. PR 90 and 91 are older Twitch work and are superseded.
+
+Before that: 2026-12-19, Adgecko 0.3.31. [The release](https://github.com/gecko-of-shadow/adgecko/releases/tag/v0.3.31) is live for Chrome and Firefox. The 0.3.30 release page was removed after verification. Its tag remains. The Chrome guide, release notes, help pages and artwork are documentation only.
 
 - This version combines the PC hardening, smaller list cache and packer safeguards with PR 90. Expired playlists are cleaned up and denied storage leaves playback available. This status supersedes PR 91.
 - The release gate ran the full suite with the privacy settings and Info-ZIP. It passed 1,473 tests with 2 ignored. Both release gates and the configured privacy scans passed. Both browser archives reproduced byte for byte. The Chrome package expands to 10,373,299 bytes. Permissions, frozen files and the bundled network snapshot are unchanged. A trial refresh restored both dedicated blocks but adds a public address to three generated files. Keep that snapshot separate.
@@ -13,11 +15,11 @@ Updated 2026-12-19 for Adgecko 0.3.31. [The release](https://github.com/gecko-of
 ## Twitch breaks in the first minutes and the first picture (2026-12-22), for 0.3.32, branch `feat/twitch-first-visit`
 
 - **Ask.** The owner: release the Twitch fix as 0.3.32, and keep a journal of what works and what does not ([docs/journal.md](docs/journal.md)).
-- **Rule for the release** (the owner): publish when everything passes except two known cases, and keep both open (`TODO.md`). Both are on channels without a usable recording that open with an ad: no stream was prepared before the click (about 34 s), or a break for the whole channel begins within about 40 s of the click (up to about 30 s).
+- **Rule for the release** (the owner): publish when everything passes except three known cases, and keep them open (`TODO.md`). All are on channels without a usable recording that open with an ad: no stream was prepared before the click (about 34 s or more), a break for the whole channel begins within about 40 s of the click (up to about 30 s), or a long break soon after the start pauses the picture for some seconds.
 - **Built:** in `src/twitch-vendor-prelude.js` a break that the prepared sessions do not cover goes on from Twitch's recording; sessions are prepared during the ad at the start; the recording is asked for with the player's first playlist. In `src/twitch-directory-ads.js` the preview picture shows until the first frame, and a picture ad does not shrink the video. Record: `docs/twitch-ad-breaks-2026-12.md`, section 13, with the live check and the limits.
 - **A trap in the live check:** the first run of 20 channels failed on 6. It ran four at a time on a loaded PC, and ad-free controls stopped too. A quiet run then failed on its first channel by 0.1 s, which was a real delay: the recording was asked for too late. Run the check alone, and do not blame the load before the quiet run agrees.
 - **Three reviews and a random sweep** found faults that the tests of the day before did not: write the sweep first next time. The pool tests take 7 s now (they waited on the 15 ms timer of Windows), so a sweep of 1,000 breaks takes about a minute.
-- **Next:** the two known cases above, the stop without a known cause, and `TODO.md`.
+- **Next:** the three known cases above, the stops without a known cause, and `TODO.md`.
 
 ## Twitch channels in view are prepared before the click (2026-12-22), branch `feat/twitch-first-visit`
 

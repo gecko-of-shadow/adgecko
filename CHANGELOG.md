@@ -25,6 +25,7 @@ Updating from an older version? Keep Adgecko installed. Replace the files in the
 
 - **Some channels can still take about 34 seconds to start, or a minute and more during a long ad break.** This happens when a channel opens with an ad, has no public recording, and you open it from a link, a bookmark or a new tab, or within about 50 seconds after it came into view. We’re still working on it.
 - **On the same channels, the picture can stop for up to about 30 seconds soon after you open them.** This happens when the channel starts another ad break within about 40 seconds of your click. We’re still working on it.
+- **On the same channels, a long ad break can pause the picture for a few seconds.** We saw 4 seconds and then 2 seconds in a 3-minute break that began soon after opening the channel. We’re still working on it.
 - When an ad break comes soon after you open a channel, the last 20 to 30 seconds can play a second time.
 - An offline channel can show Twitch’s grey placeholder for a few seconds before its page is ready.
 - Keep Chrome’s built-in pop-up blocker on. A page can open a pop-up before Adgecko has loaded your settings. The [reported window freeze](https://github.com/gecko-of-shadow/adgecko/issues/83) is still under investigation.
@@ -32,9 +33,11 @@ Updating from an older version? Keep Adgecko installed. Replace the files in the
 <details>
 <summary>What was tested?</summary>
 
-On 20 live channels with a recording that opened with an ad, the picture came as fast as on ad-free channels, without a stop, a notice or a jump back. Of 50 clicks on channels without a recording, 38 were as good. The others led to the known issues above, to fixes in this version, or had a cause outside Adgecko. For two we don’t know the cause yet.
+With the final version, 10 of 10 live channels with a recording that opened with an ad started as fast as ad-free channels, without a stop, a notice or a jump back. Of 9 clicks on channels without a recording, 7 were as good. The other 2 showed the second and third known issue above. That was a test browser that wasn’t signed in.
 
-These tests used a test browser that wasn’t signed in. All results, also the failures, are in the [test record](https://github.com/gecko-of-shadow/adgecko/blob/main/docs/twitch-ad-breaks-2026-12.md#13-breaks-in-the-first-minutes-and-the-first-picture-2026-12-22-for-0332).
+In a signed-in Chrome, five live channels opened within 1.1 to 2.0 seconds without a stop or a notice. An ad break during a stream was not seen there.
+
+Earlier builds had more failures. Two of them have no known cause yet. All results, also the failures, are in the [test record](https://github.com/gecko-of-shadow/adgecko/blob/main/docs/twitch-ad-breaks-2026-12.md#13-breaks-in-the-first-minutes-and-the-first-picture-2026-12-22-for-0332).
 
 </details>
 
