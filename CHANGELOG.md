@@ -33,7 +33,7 @@ Updating from an older version? Keep Adgecko installed. Replace the files in the
 <details>
 <summary>What was tested?</summary>
 
-With the final version, 10 of 10 live channels with a recording that opened with an ad started as fast as ad-free channels, without a stop, a notice or a jump back. Of 9 clicks on channels without a recording, 7 were as good. The other 2 showed the second and third known issue above. That was a test browser that wasn’t signed in.
+With the final version, 10 of 10 live channels with a recording that opened with an ad started as fast as ad-free channels, without a stop, a notice or a jump back. Of 10 clicks on channels without a recording, 8 were as good. The other 2 showed the second and third known issue above. That was a test browser that wasn’t signed in.
 
 In a signed-in Chrome, five live channels opened within 1.1 to 2.0 seconds without a stop or a notice. An ad break during a stream was not seen there.
 

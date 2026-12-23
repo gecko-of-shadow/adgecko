@@ -295,7 +295,7 @@ Three rounds of review by independent readers, each finding checked by a second 
 | The same, last build but one, a game was running | 7 | 3 | Ad-free channels needed 5.5 s for the first picture (3.5 s on the quiet PC). Proves nothing, repeated below |
 | **Channel with a recording, final build** | 10 | 0 | First picture between 0.2 s earlier and 0.7 s later. 3 more visits had no valid comparison |
 | Card in view for 60 s, then a click, five builds before the final one | 38 | 12 | Causes below |
-| **Card in view for 60 s, then a click, final build** | 7 | 2 | One break for the whole channel 31 s after the click (stops of 2.7, 2.2 and 1.8 s, notice for 2.8 s). One break of 3 minutes 80 s after the click (stops of 3.8 and 2.0 s, no notice) |
+| **Card in view for 60 s, then a click, final build** | 8 | 2 | One break for the whole channel 31 s after the click (stops of 2.7, 2.2 and 1.8 s, notice for 2.8 s). One break of 3 minutes 80 s after the click (stops of 3.8 and 2.0 s, no notice) |
 
 The 12 failures before the final build:
 
