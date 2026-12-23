@@ -51,7 +51,8 @@ Deno.test("ads blocked here?: one rule for the popup's gecko and the toolbar ico
 // Runs src/settings/flags.js in a page and collects what it tells the worker.
 function openPage(url, stored = {}, { top = true, prerendering = false } = {}) {
   const store = Object.assign({}, stored);
-  const { hostname, origin } = new URL(url);
+  // A window that a site opened empty has no host of its own, but the origin of that site.
+  const { hostname, origin } = url.startsWith("about:blank ") ? { hostname: "", origin: url.slice(12) } : new URL(url);
   const said = [];
   let changed = null;
   const win = new EventTarget();
@@ -123,6 +124,40 @@ async function world(opts = {}) {
   return w;
 }
 
+// Found by an independent review: a protected site that opens an empty window turned
+// the new tab grey, with "not blocking ads on this site".
+Deno.test("page: an empty window that a site opened follows the rule of that site", () => {
+  same(openPage("about:blank https://news.example", { settings: settings() }).said(), [], "from a site where ads are blocked: nothing to say");
+  same(openPage("about:blank https://news.example", { settings: settings(), siteOverrides: allow("news.example") }).said(), [false], "from an allowed site");
+  same(openPage("about:blank null", { settings: settings() }).said(), [], "of nobody: the icon for all tabs stays");
+});
+
+Deno.test("worker: a tab that was blocked again, and left, follows the main switch like any other", async () => {
+  const w = await world();
+  await say(w, "pageIcon", { lit: false }, from(7));
+  await shows(w, 7, "off");
+  await say(w, "pageIcon", { lit: true }, from(7));
+  await shows(w, 7, "working");
+  w.button.leave(7);
+  await blocked(w, 7, "popup", { documentId: "doc-next" });
+  await shows(w, 7, "working+dot");
+  w.store.settings = settings({}, false);
+  await say(w, "applyGeneralState");
+  await shows(w, 7, "off+dot");
+});
+
+Deno.test("worker: it keeps what 50 tabs show, not more", async () => {
+  const w = await world();
+  for (let i = 1; i <= 60; i++) {
+    await say(w, "pageIcon", { lit: false }, from(i));
+    await wait(1); // the oldest go first, by their time
+  }
+  await shows(w, 60, "off");
+  await wait(30);
+  const ids = Object.keys(w.session.tabSignals);
+  assert(ids.length === 50 && ids.includes("60") && !ids.includes("1"), "the newest 50 stay: " + ids.length);
+});
+
 Deno.test("worker: only the tab of an allowed site turns grey, and its hover text says why", async () => {
   const w = await world();
   await say(w, "pageIcon", { lit: false }, from(7));
@@ -131,7 +166,7 @@ Deno.test("worker: only the tab of an allowed site turns grey, and its hover tex
   same([w.button.look(8), w.button.title(8)], ["working", "Adgecko"], "another tab");
   await say(w, "pageIcon", { lit: true }, from(7));
   await shows(w, 7, "working");
-  same(w.button.title(7), "Adgecko", "Block again");
+  same(w.button.title(7), "Adgecko – blocking ads on this site", "Block again: words of its own, so an entry of an earlier page never counts for this one");
   // Only the top frame of one of our own pages, and only yes or no.
   for (const sender of [from(9, { frameId: 3 }), from(9, { id: "z".repeat(32) }), { id: EXT }]) await say(w, "pageIcon", { lit: false }, sender);
   await say(w, "pageIcon", { lit: "off" }, from(9));

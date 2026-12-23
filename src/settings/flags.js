@@ -277,7 +277,9 @@
     try {
       if (window.top !== window) return;
       const s = stored && stored.settings;
-      const lit = F.adsBlocked(s, stored && stored.siteOverrides, location.hostname, chrome.runtime.getManifest().content_scripts);
+      const host = siteHost(); // of the site that opened it, for an empty window
+      if (!host) return;
+      const lit = F.adsBlocked(s, stored && stored.siteOverrides, host, chrome.runtime.getManifest().content_scripts);
       if (told === null ? lit === F.legacyMirror(s).generalEnabled : lit === told) return;
       // Loaded ahead of the click: the tab still shows another page.
       if (document.prerendering) return void document.addEventListener("prerenderingchange", load, { once: true });

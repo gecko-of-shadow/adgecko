@@ -1619,11 +1619,14 @@ const DOT_COLOR = "#e81cd8"; // magenta
 const TITLE_ON = "Adgecko";
 const TITLE_OFF = "Adgecko – ad blocking is off";
 const TITLE_NOT_HERE = "Adgecko – not blocking ads on this site";
+// Never the words for all tabs: the browser puts those back on the next page, and
+// an entry of the page before would then count for it.
+const TITLE_HERE = "Adgecko – blocking ads on this site";
 const SIGNAL_TITLES = {
   popup: "Adgecko blocked a pop-up on this page. Click to see it or to allow pop-ups here.",
   clipboard: "Adgecko blocked a copied command on this page. Click to see it.",
 };
-const titleOf = (entry) => SIGNAL_TITLES[entry.kind] || (entry.lit ? TITLE_ON : TITLE_NOT_HERE);
+const titleOf = (entry) => SIGNAL_TITLES[entry.kind] || (entry.lit ? TITLE_HERE : TITLE_NOT_HERE);
 const lastSignalAt = new Map();
 
 function sessionArea() {
@@ -1718,6 +1721,10 @@ function editTab(tabId, edit) {
   return run;
 }
 
+// Known limit: a page that is left at once (an empty window that goes on to another
+// address) can still be heard after the next one opened, while the worker starts.
+// That tab then has the wrong icon until its next page. The worker may not ask the
+// browser what the tab shows (no `tabs` here, scripts/release-gate.sh).
 function pageIcon(tabId, lit) {
   editTab(tabId, (entry) => Object.assign(entry, { at: Date.now(), lit })).catch(() => {});
 }

@@ -40,6 +40,21 @@ function sim({ opts = null, onTick = () => {},  steps, hidden = () => false, cla
   return loads;
 }
 
+// The label "Blocking ads" was all that a test could see of this function; it is gone
+// since 2026-12-23, and the watchdog must still start.
+Deno.test("the first stripped ad of a video arms the watchdog, once, and only without the uBO layer", () => {
+  const text = (/  function adsStripped\(\) \{[\s\S]*?\n  \}\n/.exec(source) || [])[0];
+  assert(text, "the function is there");
+  const run = (ubo) => {
+    const armed = [];
+    const noted = new Function("api", "armStall", "let strippedThisVideo = false;\n" + text + "adsStripped(); adsStripped(); return strippedThisVideo;")({ UBO_LAYER: ubo }, (...a) => armed.push(a));
+    return JSON.stringify([noted, armed.length, (armed[0] || [])[1]]);
+  };
+  assert(run(false) === '[true,1,"ads stripped"]', "no uBO layer: " + run(false));
+  assert(run(true) === "[true,0,null]", "uBO layer: " + run(true));
+  assert((source.match(/\badsStripped\(\);/g) || []).length >= 8, "each place that takes an ad out says so");
+});
+
 Deno.test("a dead start reloads at ~4s, second reload >=6s later, max 2", () => {
   const loads = sim({ steps: () => {}, ms: 20000 });
   assert(loads.length === 2, "two reloads " + loads);

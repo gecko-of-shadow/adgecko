@@ -272,7 +272,7 @@
     const s = normalizeSettings(st.settings);
     const text = String(st.generalListStatus || "");
     let lists = /refresh failed/.test(text) ? "Built in, will try to update again" : "Built in";
-    if (/^Lists updated/.test(text)) lists = "Updated" + (st.generalListUpdatedAt ? " " + ago(st.generalListUpdatedAt, now) : "") + (/Problem/.test(text) ? ", not all lists" : "");
+    if (/^(?:Lists updated|Revert failed)/.test(text)) lists = "Updated" + (st.generalListUpdatedAt ? " " + ago(st.generalListUpdatedAt, now) : "") + (/Problem/.test(text) ? ", not all lists" : "");
     const feed = st.feedState || {};
     const checked = s.features.threatFeed && feed.status === "active" && feed.source === "feed" && feed.fetchedAt;
     const badSites = !s.enabled || !s.features.threatTier ? "Off" : checked ? "Checked " + ago(feed.fetchedAt, now) : lists;

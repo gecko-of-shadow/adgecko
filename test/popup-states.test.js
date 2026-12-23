@@ -33,6 +33,8 @@ Deno.test("popup states: the gecko is lit only while ads are blocked on the open
     ["YouTube", YOUTUBE, ["on", "ok", "Protected"]],
     ["YouTube, allowed", { ...YOUTUBE, stored: allowed("www.youtube.com") }, ["on", "none", "Allowed – built-in YouTube ad blocking still runs"]],
     ["Kick, allowed", { pageHref: "https://kick.com/x", scripted: false, streamTop: true, stored: allowed("kick.com") }, ["off", "stop", "Allowed – not blocking here"]],
+    ["Kick, with its switch off", { pageHref: "https://kick.com/x", scripted: false, streamTop: true, stored: { settings: on({ kick: false }) } }, ["off", "stop", "Ad blocking is off here"]],
+    ["a site with the ad lists off", { pageHref: PAGE, stored: { siteOverrides: { "news.example": { features: { network: false } } } } }, ["off", "stop", "Ad blocking is off here"]],
     ["YouTube Studio", { pageHref: "https://studio.youtube.com/", scripted: false, streamTop: true, limited: { threat: true } }, ["off", "none", "Only known bad sites are blocked here"]],
     ["Adgecko off", { pageHref: PAGE, stored: { settings: on({}, false) } }, ["off", "stop", "Adgecko is off"]],
     ["the ad lists off", { pageHref: PAGE, stored: { settings: on({ network: false }) } }, ["off", "stop", "Ad blocking is off"]],
@@ -68,6 +70,8 @@ Deno.test("popup states: at most one button is filled, and which one", async () 
   same([filled(p), p.button.textContent, p.button.dataset.allowed], [["reload-page"], "Block again", "true"], "just allowed: Reload page is next");
   p = await openPopup({ pageHref: PAGE, stored: allowed("news.example") });
   same([filled(p), p.button.hidden], [[], false], "an allowed site: Block again is outlined and the only button");
+  p = await openPopup({ pageHref: "https://kick.com/x", scripted: false, streamTop: true, stored: { settings: on({ kick: false }) } });
+  same([filled(p), p.button.hidden], [[], false], "ads are not blocked here anyway: Allow is no next step");
 });
 
 Deno.test("popup states: a reload that was asked for is done, so the button steps back", async () => {

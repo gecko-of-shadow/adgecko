@@ -73,6 +73,15 @@ Deno.test("a switch saves only itself, keeps every switch in place, and shows a 
   same(p.box("cosmetic").checked, true, "the new value");
 });
 
+// The popup writes the same keys. Its change can be stored before this page has heard of it.
+Deno.test("a change saves on top of what is stored now, not of what the page last saw", async () => {
+  const p = await openSettings({ settings: on() });
+  p.storage.settings.features.kick = false;
+  p.storage.siteOverrides = { "shop.example": { enabled: false } };
+  await p.tick(p.box("cosmetic"), false);
+  same([p.storage.settings.features.kick, p.storage.settings.features.cosmetic, p.storage.siteOverrides["shop.example"]], [false, false, { enabled: false }], "both kept");
+});
+
 Deno.test("two quick changes during a slow write are both kept", async () => {
   const p = await openSettings({ settings: on() }, { setMs: 30 });
   const a = p.box("guardClipboard"), b = p.box("cosmetic");
@@ -261,6 +270,9 @@ Deno.test("Check now says what it does, what came of it, and never blames the vi
   same([p.sent, p.el["revert-status"].textContent], [["updateLists", "updateLists", "revertLists"], "Back to the built-in lists."], "the way back");
   assert(p.el["revert-lists"].hidden && p.document.activeElement === p.el["update-lists"], "nothing to go back from now; the focus moves on");
   assert((await openSettings({ settings: on() })).el["revert-lists"].hidden, "not before the first update either");
+  // The way back failed: the downloaded lists are still in use, and it can be tried again.
+  const failed = await openSettings({ settings: on(), generalListStatus: "Revert failed: storage is full", generalListUpdatedAt: null });
+  same([failed.el["revert-lists"].hidden, failed.el["lists-status"].textContent], [false, "Updated"], "after a failed way back");
 });
 
 Deno.test("the switch for list updates between versions shows only when such a feed exists", async () => {

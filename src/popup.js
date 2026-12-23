@@ -424,6 +424,12 @@
     return info ? info.adsBlocked === true : listsOn() && !allowed;
   }
 
+  // Nothing blocks ads on this page although nothing else says so: Kick with its
+  // switch off, or a site whose entry has the ad lists off.
+  function offHere(host) {
+    return !!info && info.host === host && info.adsBlocked === false;
+  }
+
   // The status line: [mark, words]. The mark is a tick, a power sign or none;
   // the words alone say it too.
   function statusLine(origin, host, limited, allowed, fewer) {
@@ -434,6 +440,7 @@
     // The "ads and trackers" switch is off. The lists never act on stream
     // sites, so the line is for ordinary sites.
     if (!listsOn() && !streamHere(host)) return ["stop", "Ad blocking is off"];
+    if (offHere(host)) return ["stop", "Ad blocking is off here"];
     return ["ok", fewer ? "Protected – fewer filters here" : "Protected"];
   }
 
@@ -527,7 +534,7 @@
     // status line gives the state ("Block again, pressed" read as blocking).
     // data-allowed and data-quiet only give the outlined look (popup.css).
     allowSite.dataset.allowed = allowed ? "true" : "false";
-    allowSite.dataset.quiet = !allowed && (reload || next || !!pending || copyBlocked || listsOff) ? "true" : "false";
+    allowSite.dataset.quiet = !allowed && (reload || next || !!pending || copyBlocked || listsOff || offHere(host)) ? "true" : "false";
     allowSite.textContent = allowed ? "Block again" : "Allow this site";
 
     // Pages open from before the extension loaded have no content script to ask.

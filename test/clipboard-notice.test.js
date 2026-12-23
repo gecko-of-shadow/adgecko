@@ -13,13 +13,14 @@ function assert(c, l) { if (!c) throw new Error(l); }
 // A page with what the notice needs: elements, a window with a constructed sheet
 // and capture listeners, and the browser's showPopover.
 function page({ platform = "Win32", popover = true, look = "", modal = false } = {}) {
-  const p = { t: 100000, timers: 0, raised: [], clicks: [], keys: [], look };
+  const p = { t: 100000, timers: 0, raised: [], clicks: [], keys: [], watching: [], look, over: null };
   const node = (tag, ns = "") => {
     const el = {
       tag, ns, attrs: {}, children: [], style: { cssText: "" }, textContent: "", heard: {}, parent: null,
       setAttribute(k, v) { el.attrs[k] = String(v); },
       appendChild(c) { if (c.parent) c.remove(); c.parent = el; el.children.push(c); return c; },
       get isConnected() { return el === body || (!!el.parent && el.parent.isConnected); },
+      get parentNode() { return el.parent; },
       remove() { if (el.parent) el.parent.children = el.parent.children.filter((c) => c !== el); el.parent = null; },
       attachShadow({ mode }) { el.shadow = node("#shadow"); el.shadow.mode = mode; return el.shadow; },
       addEventListener(type, fn) { (el.heard[type] ||= []).push(fn); },
@@ -32,6 +33,7 @@ function page({ platform = "Win32", popover = true, look = "", modal = false } =
   const view = {
     navigator: { platform },
     CSSStyleSheet: class { replaceSync(text) { this.text = text; } },
+    MutationObserver: class { constructor(fn) { this.fn = fn; } observe() { p.watching.push(this.fn); } disconnect() { p.watching = p.watching.filter((f) => f !== this.fn); } },
     addEventListener(type, fn, capture) { assert(/^(?:click|keydown)$/.test(type) && capture === true, "listener on the window: " + type); (type === "click" ? p.clicks : p.keys).push(fn); },
     removeEventListener(type, fn, capture) { assert(capture === true, "listener off the window"); p.clicks = p.clicks.filter((f) => type !== "click" || f !== fn); p.keys = p.keys.filter((f) => type !== "keydown" || f !== fn); },
   };
@@ -41,6 +43,8 @@ function page({ platform = "Win32", popover = true, look = "", modal = false } =
   const doc = {
     body, documentElement: { namespaceURI: "http://www.w3.org/1999/xhtml" }, defaultView: view,
     createElement: (tag) => node(tag), createElementNS: (ns, tag) => node(tag, ns),
+    // What the browser finds at the button's place: the notice, or what covers it.
+    elementFromPoint: () => p.over || p.hosts()[0] || body,
     querySelectorAll: (q) => { assert(q === "dialog:modal", "asked for: " + q); return p.dialog && p.dialog.isConnected && !p.dialog.closed ? [p.dialog] : []; },
   };
   const real = { now: Date.now, later: globalThis.setTimeout };
@@ -62,7 +66,7 @@ function page({ platform = "Win32", popover = true, look = "", modal = false } =
   p.button = () => p.find((el) => el.tag === "button")[0];
   // A click on the page as the window gets it first. `x`, `y` in the window.
   p.click = (x, y, more = {}) => {
-    const e = { isTrusted: true, clientX: x, clientY: y, stopped: false, prevented: false, stopImmediatePropagation() { e.stopped = true; }, preventDefault() { e.prevented = true; }, ...more };
+    const e = { isTrusted: true, target: p.over || p.hosts()[0] || body, clientX: x, clientY: y, stopped: false, prevented: false, stopImmediatePropagation() { e.stopped = true; }, preventDefault() { e.prevented = true; }, ...more };
     for (const fn of [...p.clicks]) fn(e);
     return e;
   };
@@ -114,7 +118,7 @@ Deno.test("notice: it stays until it is closed", () => {
   assert(p.timers === 0 && p.hosts().length === 1, "no timer takes it away");
   assert((p.button().heard.click || []).length === 1, "Close listens");
   p.button().heard.click[0]({});
-  assert(p.hosts().length === 0 && p.clicks.length === 0 && p.keys.length === 0, "gone, with its listeners");
+  assert(p.hosts().length === 0, "gone");
   p.block(1000);
   assert(p.hosts().length === 0, "a page that tries again at once does not bring it back at once");
   p.block(3000);
@@ -128,7 +132,7 @@ Deno.test("notice: a new one takes the place of the old one", () => {
   p.block(500);
   assert(p.hosts()[0] === first, "the same one within 3 s");
   p.block(3000);
-  assert(p.hosts().length === 1 && p.hosts()[0] !== first && p.clicks.length === 1, "one notice, one listener");
+  assert(p.hosts().length === 1 && p.hosts()[0] !== first, "one notice");
   assert(p.raised.length === 2 && p.raised[1] === p.hosts()[0], "the new one is on top");
 });
 
@@ -158,7 +162,19 @@ Deno.test("notice: Escape closes it, wherever the keyboard is", () => {
   p.key("Escape", false);
   assert(p.hosts().length === 1, "another key, or a key that the page made up");
   p.key("Escape");
-  assert(p.hosts().length === 0 && p.keys.length === 0, "closed");
+  assert(p.hosts().length === 0, "closed");
+});
+
+// A script of the page that swallows every click (pop-under scripts do) must not come first.
+Deno.test("notice: it listens from the start of the page, before any script of the page can", () => {
+  const p = page();
+  assert(p.clicks.length === 1 && p.keys.length === 1, "one listener each, before anything was blocked");
+  const quiet = p.click(760, 520);
+  p.key("Escape");
+  assert(!quiet.stopped && !quiet.prevented, "without a notice every click belongs to the page");
+  p.block();
+  p.block(5000);
+  assert(p.clicks.length === 1 && p.keys.length === 1, "and no more for each notice");
 });
 
 // Outside of a modal dialog nothing takes the keyboard and nothing is read out.
@@ -170,19 +186,32 @@ Deno.test("notice: over a modal dialog of the page it stands inside of it, and s
   p.dialog.closed = true;
   p.dialog.heard.close[0]({});
   assert(host.isConnected && host.parent !== p.dialog && p.raised.length === 2 && p.hosts().length === 1, "moved to the page and shown again");
+  assert(!p.watching.length, "nothing is watched any more");
   p.key("Escape");
   assert(!p.hosts().length, "and closed as usual");
+  // Many pages take the dialog out of the document, before or without closing it.
+  for (const closes of [true, false]) {
+    const away = page({ modal: true });
+    away.block();
+    const there = away.hosts()[0];
+    away.dialog.remove();
+    if (closes) away.dialog.heard.close[0]({});
+    else away.watching[0]([]);
+    assert(there.isConnected && away.raised.length === 2, "the dialog was removed" + (closes ? ", then said that it closed" : " without a word") + ": the notice stays");
+  }
   const gone = page({ modal: true });
   gone.block();
   gone.button().heard.click[0]({});
   gone.dialog.heard.close[0]({});
+  for (const fn of [...gone.watching]) fn([]);
   assert(!gone.hosts().length, "a closed notice does not come back with the dialog's end");
 });
 
-// While a modal dialog is open the browser gives no click to anything outside of it,
-// also not to a popover above it. The window still gets the click.
-Deno.test("notice: Close works above a modal dialog of the page, and the page does not get that click", () => {
+// A modal dialog in a shadow tree of the page is not found, so the notice stands
+// outside of it. Then the browser gives the click at its place to that dialog.
+Deno.test("notice: Close works over a dialog that is out of sight, and the page does not get that click", () => {
   const p = page();
+  p.over = { tag: "my-dialog" };
   p.block();
   for (const [x, y, more] of [[690, 520], [760, 560], [760, 520, { isTrusted: false }]]) {
     const e = p.click(x, y, more);
@@ -190,12 +219,24 @@ Deno.test("notice: Close works above a modal dialog of the page, and the page do
   }
   const e = p.click(760, 520);
   assert(p.hosts().length === 0 && e.stopped && e.prevented, "closed");
-  assert(p.clicks.length === 0 && !p.click(760, 520).stopped, "then the page has all clicks again");
+  assert(!p.click(760, 520).stopped, "then the page has all clicks again");
   // A page that takes the notice away itself keeps its own clicks. One by the
   // keyboard has no place on the screen: the browser says 0, 0.
+  p.over = null;
   p.block(5000);
   p.hosts()[0].remove();
   assert(!p.click(0, 0).stopped, "a click by the keyboard belongs to the page");
+});
+
+Deno.test("notice: what the page puts over it later gets its own clicks", () => {
+  const p = page();
+  p.block();
+  p.over = { tag: "video-player" };
+  const e = p.click(760, 520);
+  assert(!e.stopped && !e.prevented && p.hosts().length === 1, "a click on the player, not on the hidden Close under it");
+  p.over = null;
+  p.click(760, 520);
+  assert(!p.hosts().length, "once it can be seen again, Close closes");
 });
 
 // ---------- the look ----------

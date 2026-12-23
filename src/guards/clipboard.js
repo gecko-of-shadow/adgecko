@@ -1223,7 +1223,33 @@ const noticeSheet = (look) => NOTICE_LOOK +
 
 function clipboardGuardNotice(doc, showPopover = showPopoverFn, lookOf = () => "") {
   let shown = 0;
-  let close = () => {};
+  let open = null; // the notice that is on the page: { host, button, covered }
+  const close = () => {
+    if (!open) return;
+    const { host } = open;
+    open = null;
+    host.remove();
+  };
+  // Escape, because the button stands after the whole page in the Tab order. And the
+  // click on the button: when a modal dialog in a shadow tree of the page covers the
+  // notice, the browser gives the click at its place to that dialog, and the window
+  // sees it first. Both listeners are here before any script of the page, so one that
+  // swallows every click (pop-under scripts do) comes too late. On their own: the
+  // guard works without them.
+  try {
+    const view = doc.defaultView;
+    view.addEventListener("keydown", (e) => { if (open && e.isTrusted && e.key === "Escape") close(); }, true);
+    view.addEventListener("click", (e) => {
+      if (!open || !e.isTrusted || (e.target !== open.host && !open.covered)) return;
+      const r = open.button.getBoundingClientRect();
+      if (e.clientX <= r.left || e.clientX >= r.right || e.clientY <= r.top || e.clientY >= r.bottom) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      close();
+    }, true);
+  } catch {
+    // the button's own listener closes it
+  }
   const add = (parent, el, attrs, text) => {
     for (const k of Object.keys(attrs)) el.setAttribute(k, attrs[k]);
     if (text) el.textContent = text;
@@ -1258,28 +1284,9 @@ function clipboardGuardNotice(doc, showPopover = showPopoverFn, lookOf = () => "
       add(words, doc.createElement("p"), { class: "way" }, "Wanted it? Select the text and press " + (/^Mac/.test(view.navigator.platform) ? "Cmd" : "Ctrl") + "+C.");
       const button = add(box, doc.createElement("button"), { type: "button" }, "Close");
 
-      // For a modal dialog that is not found below (in a shadow tree of the page): the
-      // browser gives no click to what is outside of it, also not to a popover above
-      // it. The window still sees the click.
-      const onClick = (e) => {
-        const r = button.getBoundingClientRect();
-        const onButton = e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom;
-        if (!e.isTrusted || !onButton) return;
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        close();
-      };
-      // The button stands after the whole page in the Tab order.
-      const onKey = (e) => { if (e.isTrusted && e.key === "Escape") close(); };
-      close = () => {
-        view.removeEventListener("click", onClick, true);
-        view.removeEventListener("keydown", onKey, true);
-        host.remove();
-      };
-      button.addEventListener("click", close); // Enter or Space on it
-      view.addEventListener("click", onClick, true);
-      view.addEventListener("keydown", onKey, true);
-
+      button.addEventListener("click", close);
+      const mine = { host, button, covered: false };
+      open = mine;
       const popover = typeof showPopover === "function";
       if (popover) host.setAttribute("popover", "manual");
       const showIn = (parent) => {
@@ -1288,12 +1295,25 @@ function clipboardGuardNotice(doc, showPopover = showPopoverFn, lookOf = () => "
         try { apply(showPopover, host, []); } catch { /* stays a plain fixed box */ }
       };
       // While the page has a modal dialog open, nothing outside of it takes the keyboard
-      // or is read out, so the notice stands inside of it until it closes.
+      // or is read out, so the notice stands inside of it. It stays when the dialog
+      // closes or is taken out of the page.
       const home = doc.body || doc.documentElement;
       const dialogs = doc.querySelectorAll("dialog:modal");
       const dialog = dialogs[dialogs.length - 1];
-      if (dialog) dialog.addEventListener("close", () => { if (host.isConnected) showIn(home); }, { once: true });
+      if (dialog) {
+        let watch = null;
+        const leave = () => {
+          if (watch) watch.disconnect();
+          watch = null;
+          if (open === mine && host.parentNode !== home) showIn(home);
+        };
+        watch = new view.MutationObserver(() => { if (!host.isConnected) leave(); });
+        watch.observe(doc, { childList: true, subtree: true });
+        dialog.addEventListener("close", leave, { once: true });
+      }
       showIn(dialog || home);
+      const r = button.getBoundingClientRect();
+      mine.covered = doc.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2) !== host;
     } catch {
       // the block itself still happened
     }

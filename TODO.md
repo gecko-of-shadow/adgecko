@@ -19,6 +19,7 @@ Built on `feat/ui-research`, not released (`HANDOFF.md`, first section; pictures
 - [ ] Twitch, signed in, through an ad break: no "Blocking ads" in the player. If Twitch has only ads, the player says "Only ads from Twitch right now. The stream comes back on its own."
 - [ ] Firefox: **Fix this site** can be clicked; the scripts panel (button in the address bar) shows whole site names, and **Allow** moves a site to the allowed ones at once.
 - [ ] Decide: does the notice for a copied command stay until it is closed (as built), or also leave by itself?
+- Ideas from the review, not started: without access to websites the gecko in Firefox's toolbar stays lit under its red "!" (it could be grey and say why in its hover text); **Remove** on the settings page of the script control has no Undo; the single hosts of a script row show only with the mouse.
 
 ## Twitch: a channel without a recording, opened before a stream is prepared
 

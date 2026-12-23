@@ -328,7 +328,8 @@
     show("lists-detail", text + at + (feedIsSetUp() && feed.text ? " " + feed.text : ""));
     // Not `disabled`: that drops the keyboard focus from the button.
     for (const id of ["update-lists", "revert-lists"]) $(id).setAttribute("aria-disabled", String(checking));
-    $("revert-lists").hidden = !/^Lists updated/.test(text);
+    // Downloaded lists are in use, also after a way back that failed.
+    $("revert-lists").hidden = !/^(?:Lists updated|Revert failed)/.test(text);
   }
 
   // ---- YouTube start times ----
