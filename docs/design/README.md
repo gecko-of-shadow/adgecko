@@ -138,6 +138,9 @@ holds only `manifest.json`, `src/` and `icons/`).
     **The owner picked a mix:** the popup and the Firefox script panel of 1, the
     notice and the settings page of 2, and new toolbar icons. Direction 3 was not
     picked. The style profile in `proposals/README.md` was confirmed as right.
+    The designer had favoured direction 2 for the popup too; an independent review
+    showed that it gains nothing there, takes more room and leaves the owner's
+    layout.
 
 11. **As built (2026-12-23).** Pictures: `screenshots/2026-12-23/`. The points under
     "Settle while building" in `proposals/README.md` came out like this:
@@ -162,16 +165,13 @@ holds only `manifest.json`, `src/` and `icons/`).
       Words went from 588 to 149.
     - **Firefox.** The script panel is direction 1. The settings page of the scripts
       and the "no access to websites" panel were not drawn; they follow the same look.
-    - **After a review** by someone who had not built it: three labels no longer promise
-      more than their switch does (the ads in the YouTube feed are hidden by a sheet that
-      always runs, so that switch moved to the troubleshooting box); the notice can be
-      closed with Escape and stands inside a modal dialog of the page; the keyboard goes
-      to Reload after a fix, not to Yes; the first card waits for a website.
+    - **Changed after two reviews** by readers who had not built it: three labels no
+      longer promise more than their switch does (a sheet that always runs hides the ads
+      in the YouTube feed, so that switch moved to the troubleshooting box). Escape
+      closes the notice, and it stands inside a modal dialog of the page. The keyboard
+      goes to Reload after a fix, not to Yes. The first card waits for a website.
     - **Checked** in test browsers (Chromium 159, Firefox 162) with real clicks, in
       both looks and in the system's colours. The owner's own browser is UNVERIFIED.
-    The designer had favoured direction 2 for the popup too; an independent review
-    showed that it gains nothing there, takes more room and leaves the owner's
-    layout.
 
 ## The icon as built (2026-11-03)
 
