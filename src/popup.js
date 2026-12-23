@@ -873,7 +873,7 @@
   if (fixReload) fixReload.addEventListener("click", reloadTab);
   if (reloadPage) reloadPage.addEventListener("click", reloadTab);
 
-  // Opens the settings page at the Allow this domain box. tabs.create needs no
+  // Opens the settings page at the Never block box. tabs.create needs no
   // "tabs" permission; openOptionsPage is the fallback (no jump to the box).
   if (openAllowDomain) {
     const fallback = () => {

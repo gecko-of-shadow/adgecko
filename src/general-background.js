@@ -30,7 +30,7 @@ const ICON_OFF = {
 // Security review L-5: every DNR write (dynamic rules, enabled rulesets,
 // session rules) goes through this one queue, one section at a time. Two
 // writers that read the rules and then write the same id range (a list
-// rebuild and the lists switch, two threat rebuilds, two "Allow this domain"
+// rebuild and the lists switch, two threat rebuilds, two "Never block"
 // syncs) used to interleave; the second write failed on duplicate ids and the
 // refreshed lists fell back to the packed ones. Sections are short and local:
 // list downloads and feed fetches run outside them.
@@ -221,7 +221,7 @@ function syncAllowRules(origins) {
   });
 }
 
-// User "Allow this domain" override (priority 2,000,020, all resource types
+// User "Never block" override (priority 2,000,020, all resource types
 // incl. main_frame): beats the threat tier and the priority-1 list rules, so it
 // also opens a page the filter lists block from opening. Domains in storage key
 // `threatAllowDomains`; the text box comes with the settings page.
@@ -540,7 +540,7 @@ function applyGeneralState() {
 
 async function applyGeneralStateNow() {
   await ensureListAllowRule();
-  // The user's "Allow this domain" override first: the lists work below can
+  // The user's "Never block" override first: the lists work below can
   // load the 5 MB packed ruleset (syncPackedAllows), and the override must not
   // wait for that. Independent of the lists switch. Never rejects.
   await syncThreatAllowRulesNow();
@@ -1338,8 +1338,8 @@ async function updateLists() {
   return { ok: !!result.ok, result };
 }
 
-// "Revert lists" (settings page): back to the packed lists and hide rules.
-// Waits for a running refresh so the two never interleave.
+// "Go back to the built-in lists" (settings page): the packed lists and hide
+// rules again. Waits for a running refresh so the two never interleave.
 let reverting = null;
 async function revertLists() {
   if (reverting) return reverting;
@@ -1376,7 +1376,7 @@ async function revertLists() {
     await applyGeneralState();
     try {
       await localSet({
-        [KEYS.listStatus]: result.ok ? "Reverted to the packed lists. Automatic updates resume in 12 hours; Update lists fetches now." : "Revert failed: " + result.reason,
+        [KEYS.listStatus]: result.ok ? "Back to the built-in lists. Automatic updates resume in 12 hours; Check now gets newer ones at once." : "Revert failed: " + result.reason,
         [KEYS.listUpdatedAt]: null,
       });
     } catch {
@@ -1516,7 +1516,7 @@ chrome.runtime.onInstalled.addListener((details) => {
     if (!Array.isArray(stored.generalAllowedOrigins)) patch.generalAllowedOrigins = [];
     const applied = Object.keys(patch).length ? localSet(patch).catch(() => {}).then(() => applyGeneralState()) : applyGeneralState();
     // A fresh install fetches the lists right away, the same refresh as the
-    // settings page's "Update lists" (the first alarm is 5 to 30 minutes out,
+    // settings page's "Check now" (the first alarm is 5 to 30 minutes out,
     // so the packed lists alone would run until then). Updates and reloads
     // keep their saved lists and wait for the alarm.
     if (details && details.reason === "install") Promise.resolve(applied).catch(() => {}).then(() => refreshLists(true));

@@ -222,7 +222,7 @@ function installGeneralAdblockUpdate(target) {
   // harnesses). Private suffixes and shared-platform parents (github.io,
   // dynamic-DNS parents, ...) are left to the lists here: this tier is
   // priority 1, blocks navigations only for explicit `$document` filters, and
-  // "Allow this site" / Settings -> "Allow this domain" override it.
+  // "Allow this site" / Settings -> "Never block" override it.
   // The packer applies the same check.
   function localAddress(d) {
     const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(d);
@@ -991,8 +991,8 @@ function installGeneralAdblockUpdate(target) {
   // A `fast` list is due between the 12 h runs when its copy is older than
   // FAST_MIN_MS, and no fast check started within FAST_MIN_MS (also after a
   // failed one). Only a list that a 12 h run already fetched: the first copy,
-  // and the copy after "Revert lists", come with the 12 h run. Times later
-  // than now + CLOCK_SKEW_MS count as not set.
+  // and the copy after "Go back to the built-in lists", come with the 12 h run.
+  // Times later than now + CLOCK_SKEW_MS count as not set.
   function fastDue(state, now) {
     if (!FAST_SOURCES.length || !state || !state.dynamicActive) return false;
     if (now - pastTime(state.lastFastAt, now) < FAST_MIN_MS) return false;
@@ -1822,8 +1822,8 @@ function installGeneralAdblockUpdate(target) {
     return applyThreatRules(deps, await readPayloads(deps, lists), deps.now());
   }
 
-  // "Revert lists": forget every refreshed list (payloads, dynamic list and
-  // threat rules) and go back to the packed rules shipped with the extension.
+  // "Go back to the built-in lists": forget every refreshed list (payloads,
+  // dynamic list and threat rules) and use the packed rules of the extension again.
   // Automatic refreshes then wait the usual 12 h; Update refetches at once.
   async function revertLists(deps) {
     const now = deps.now();

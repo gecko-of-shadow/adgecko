@@ -84,7 +84,7 @@
     };
   }
 
-  // User "Allow this domain" override: one allow rule per domain at 2,000,020,
+  // User "Never block" override: one allow rule per domain at 2,000,020,
   // every resource type listed (main_frame included). DNR matches subdomains
   // too, so "example.test" also allows "www.example.test" (only ever allows more).
   // Same public-suffix / platform check as the threat hosts (src/threat/psl.js):

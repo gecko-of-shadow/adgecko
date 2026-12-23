@@ -42,7 +42,7 @@
   const REQ_EVENT = "gk-r1";
   const MAX_PORTS = 8; // one per page-world script in this frame (at most 3 today)
   const KEYS = ["settings", "siteOverrides"];
-  // The user's "Allow this domain" list (settings page). Read only for the
+  // The user's "Never block" list (settings page). Read only for the
   // fake replies: an allowed request host gets no fake reply, because the
   // user's allow rule lifts the network block for it. The list never goes to
   // the page (the page world can read a port message): this script compares
