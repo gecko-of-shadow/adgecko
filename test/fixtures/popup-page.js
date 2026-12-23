@@ -109,12 +109,14 @@ export async function openPopup({ pageHref, scripted = true, stored = {}, answer
     const o = storage.siteOverrides || {};
     const stream = F.isStreamHost(host);
     // A stream-family host where none of our scripts runs: the worker lists the network tiers only.
-    if (limited) return { ok: true, host, overrideHost: host, stream, limited: true, siteEnabled: true, enabled: true, features: [{ id: "threatTier", perSite: false, apply: "live", available: true, on: limited.threat }] };
+    if (limited) return { ok: true, host, overrideHost: host, stream, limited: true, siteEnabled: true, enabled: true, adsBlocked: false, features: [{ id: "threatTier", perSite: false, apply: "live", available: true, on: limited.threat }] };
     // `on` like the worker: the resolved switch for this host.
     const effective = F.resolve(storage.settings, storage.siteOverrides, host);
+    // The worker answers after its migration of the old keys (settingsReady).
+    const now = F.migrateLegacy(storage) || storage;
     const features = F.FEATURES.filter((f) => f.sites.includes("all") || (f.sites.includes("ordinary") ? !stream : f.sites.some((d) => host === d || host.endsWith("." + d))))
       .map((f) => ({ id: f.id, perSite: f.perSite, apply: f.apply, available: f.id !== "guardMiners", on: effective[f.id] }));
-    return { ok: true, host, overrideHost: host, stream, siteEnabled: !(o[host] && o[host].enabled === false), enabled: true, features };
+    return { ok: true, host, overrideHost: host, stream, siteEnabled: !(o[host] && o[host].enabled === false), enabled: true, features, adsBlocked: F.adsBlocked(now.settings, now.siteOverrides, host, manifest.content_scripts) };
   };
 
   const chrome = {

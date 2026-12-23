@@ -103,6 +103,7 @@ function readListsState() {
   });
 }
 
+// The icon for all tabs. A tab can have its own (paintTab).
 function setIcon(enabled) {
   const path = enabled ? ICON_WORKING : ICON_OFF;
   try {
@@ -110,14 +111,11 @@ function setIcon(enabled) {
       const err = chrome.runtime.lastError;
       if (err) console.warn("adgecko: toolbar icon not set:", err.message);
     });
-    chrome.action.setTitle({
-      title: enabled
-        ? "Adgecko · lists on"
-        : "Adgecko · lists off",
-    });
+    chrome.action.setTitle({ title: enabled ? TITLE_ON : TITLE_OFF });
   } catch {
     /* action API unavailable in tests */
   }
+  repaintTabs(enabled);
 }
 
 // Called inside a DNR queue section only (applyGeneralStateNow).
@@ -1544,33 +1542,17 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (changes.settings || changes.siteOverrides) syncFromSettings();
 });
 
-// Does a content script that loads `script` run on `host`? Read from the
-// manifest, so the popup never offers a switch for a script that is not
-// injected there (music.youtube.com is a stream site, but src/youtube.js runs
-// on www / m / the bare domain only).
-let manifestScripts = null;
-function patternMatchesHost(pattern, host) {
-  const m = /^(?:\*|https?):\/\/([^/]+)\//.exec(String(pattern || ""));
-  if (!m) return false;
-  const p = m[1].toLowerCase();
-  if (p === "*") return true;
-  if (p.startsWith("*.")) return host === p.slice(2) || host.endsWith(p.slice(1));
-  return host === p;
-}
-function scriptRunsOn(script, host) {
-  if (!manifestScripts) {
+// The page scripts that the manifest loads, for FEAT.featuresAt.
+let contentScriptList = null;
+function contentScripts() {
+  if (!contentScriptList) {
     try {
-      // Firefox gives the files as full extension addresses, Chrome as written.
-      const base = chrome.runtime.getURL("");
-      manifestScripts = ((chrome.runtime.getManifest() || {}).content_scripts || [])
-        .map((cs) => Object.assign({}, cs, { js: (cs.js || []).map((p) => (p.startsWith(base) ? p.slice(base.length) : p)) }));
+      contentScriptList = (chrome.runtime.getManifest() || {}).content_scripts || [];
     } catch {
-      manifestScripts = [];
+      contentScriptList = [];
     }
   }
-  return manifestScripts.some((cs) => cs.js.includes(script)
-    && (cs.matches || []).some((p) => patternMatchesHost(p, host))
-    && !(cs.exclude_matches || []).some((p) => patternMatchesHost(p, host)));
+  return contentScriptList;
 }
 
 // Popup: what applies on this page. The popup cannot load the registry
@@ -1589,20 +1571,21 @@ async function siteInfo(origin) {
   const effective = FEAT.resolve(stored.settings, stored.siteOverrides, host);
   const stream = !!host && FEAT.isStreamHost(host);
   const own = host ? FEAT.overrideFor(overrides, host) : null;
-  const onSite = (f) => f.sites.includes("all") || (f.sites.includes("ordinary") ? !stream : f.sites.some((d) => host === d || host.endsWith("." + d)));
-  const applies = (f) => onSite(f) && (!f.scripts || f.scripts.some((p) => scriptRunsOn(p, host)));
-  // A stream-family host where none of our scripts runs (YouTube Music,
-  // Studio, Kids, ...): only the network tiers apply there.
-  const limited = stream && !FEAT.FEATURES.some((f) => f.scripts && applies(f));
+  // Never a switch for a script that is not loaded there.
+  const here = host ? FEAT.featuresAt(host, contentScripts()) : FEAT.FEATURES;
+  // A stream-family host where none of our scripts runs (YouTube Studio, ...):
+  // only the network tiers apply there.
+  const limited = stream && !here.some((f) => f.scripts);
   return {
     ok: true,
     host,
     stream,
     limited,
+    adsBlocked: FEAT.adsBlocked(stored.settings, stored.siteOverrides, host, contentScripts()),
     enabled: s.enabled,
     siteEnabled: !(own && own.entry.enabled === false),
     overrideHost: own ? own.host : host,
-    features: FEAT.FEATURES.filter((f) => !host || applies(f)).map((f) => ({
+    features: here.map((f) => ({
       id: f.id, label: f.label, apply: f.apply, perSite: f.perSite, available: f.available !== false,
       global: f.apply === "always" ? true : s.features[f.id], on: effective[f.id],
       site: own && own.entry.features && typeof own.entry.features[f.id] === "boolean" ? own.entry.features[f.id] : null,
@@ -1610,79 +1593,132 @@ async function siteInfo(origin) {
   };
 }
 
-// Quiet alerts (design rules): a small magenta dot on the toolbar icon of the
-// tab where a page guard blocked something. The page guards report over their
-// private port to src/settings/flags.js, which forwards only {kind} here.
-// Per-tab badge through chrome.action (no permission); the last event per tab
-// is kept in storage.session (trusted contexts only) so the popup can say what
-// happened and clear the dot. Chrome clears a per-tab badge when the tab
-// navigates (observed in Chrome for Testing 155, 2026-11-03), so the dot
-// belongs to the page that caused it, and a stored event with no dot belongs to
-// a page that is gone. No dot for DNR blocks: reading which rules matched needs
-// declarativeNetRequestFeedback or activeTab, and this extension asks for neither.
+// The icon of one tab (design rules, 2026-12-23). Two things make it differ from
+// the icon for all tabs, and both come from the page through
+// src/settings/flags.js:
+//   pageIcon    ads are not blocked there although the lists are on (an allowed
+//               site), or they are although the lists are off (YouTube)
+//   guardEvent  a page guard blocked something: a round magenta dot, until the
+//               popup was opened (quiet alerts)
+// The dot is drawn into the picture. As a badge it was a square over half the
+// gecko in Chrome and a thin line in Firefox. No dot for DNR blocks: reading which
+// rules matched needs declarativeNetRequestFeedback or activeTab, and this
+// extension asks for neither.
+//
+// storage.session (trusted contexts only) holds for each tab what its page said:
+//   tabSignals { <tabId>: { at, lit: true | false | null, kind, seen, on } }
+// lit null = as the switches say (on = what they said when the tab was painted).
+// The browser drops a tab's own icon and title when the tab goes to another page,
+// a reload included (Chromium 159, Firefox 162). So the title is the mark of the
+// page: an entry counts only while the tab still has the title that belongs to it.
 const GUARD_KINDS = ["clipboard", "popup"];
 const SIGNAL_KEY = "tabSignals";
 const SIGNAL_TABS_MAX = 50;
-const BADGE_COLOR = "#e81cd8"; // magenta
-// Hover text of the toolbar icon while the dot is up (per tab, so Chrome drops
-// it with the dot when the tab navigates; UNVERIFIED in Chrome).
+const DOT_COLOR = "#e81cd8"; // magenta
+const TITLE_ON = "Adgecko";
+const TITLE_OFF = "Adgecko – ad blocking is off";
+const TITLE_NOT_HERE = "Adgecko – not blocking ads on this site";
 const SIGNAL_TITLES = {
   popup: "Adgecko blocked a pop-up on this page. Click to see it or to allow pop-ups here.",
-  clipboard: "Adgecko blocked a clipboard command on this page. Click to see it.",
+  clipboard: "Adgecko blocked a copied command on this page. Click to see it.",
 };
-function setTabTitle(tabId, title) {
-  try {
-    chrome.action.setTitle({ tabId, title }, () => void chrome.runtime.lastError);
-  } catch {
-    // the default title stays
-  }
-}
-function defaultTitle() {
-  try {
-    return chrome.runtime.getManifest().action.default_title || "Adgecko";
-  } catch {
-    return "Adgecko";
-  }
-}
+const titleOf = (entry) => SIGNAL_TITLES[entry.kind] || (entry.lit ? TITLE_ON : TITLE_NOT_HERE);
 const lastSignalAt = new Map();
 
 function sessionArea() {
   return chrome.storage && chrome.storage.session ? chrome.storage.session : null;
 }
 
-// Read-modify-write of the stored events, one at a time: blocks in several
-// tabs at once each read the map before any wrote it, and the last write kept
-// only its own tab (Chrome for Testing 155: 6 tabs blocked together, 1 to 3
-// events left). edit(signals) changes the copy and returns true to save it.
-let signalQueue = Promise.resolve();
-function editSignals(area, edit) {
-  const run = signalQueue.then(() => new Promise((resolve) => {
+function tabTitle(tabId) {
+  return new Promise((resolve) => {
     try {
-      area.get(SIGNAL_KEY, (got) => {
+      chrome.action.getTitle({ tabId }, (title) => {
         void chrome.runtime.lastError;
-        const signals = Object.assign({}, got && got[SIGNAL_KEY]);
-        let save = false;
-        try {
-          save = edit(signals);
-        } catch {
-          save = false;
-        }
-        if (!save) return resolve();
-        try {
-          area.set({ [SIGNAL_KEY]: signals }, () => {
-            void chrome.runtime.lastError;
-            resolve();
-          });
-        } catch {
-          resolve();
-        }
+        resolve(title || "");
       });
     } catch {
-      resolve();
+      resolve("");
     }
-  }));
-  signalQueue = run;
+  });
+}
+
+// The gecko with a dot, drawn once for each size: { 16: ImageData, ... }.
+const dotIcons = new Map();
+function dotIcon(lit) {
+  if (!dotIcons.has(lit)) dotIcons.set(lit, drawDotIcon(lit ? ICON_WORKING : ICON_OFF));
+  return dotIcons.get(lit);
+}
+async function drawDotIcon(files) {
+  const out = {};
+  for (const [name, file] of Object.entries(files)) {
+    const size = Number(name);
+    const picture = await fetch(new URL(file, chrome.runtime.getURL("src/")).href);
+    const g = new OffscreenCanvas(size, size).getContext("2d");
+    g.drawImage(await createImageBitmap(await picture.blob()), 0, 0, size, size);
+    const disc = (radius, mode) => {
+      g.globalCompositeOperation = mode;
+      g.beginPath();
+      g.arc(size * 0.79, size * 0.21, size * radius, 0, 2 * Math.PI);
+      g.fill();
+    };
+    disc(0.27, "destination-out"); // a gap, so the dot stands out on any toolbar
+    g.fillStyle = DOT_COLOR;
+    disc(0.2, "source-over");
+    out[size] = g.getImageData(0, 0, size, size);
+  }
+  return out;
+}
+
+async function paintTab(tabId, entry) {
+  const lit = entry.lit === null ? entry.on : entry.lit;
+  let icon = { path: lit ? ICON_WORKING : ICON_OFF };
+  if (entry.kind && !entry.seen) {
+    try {
+      icon = { imageData: await dotIcon(lit) };
+    } catch (e) {
+      dotIcons.delete(lit); // the hover text and the popup still say it
+      console.warn("adgecko: toolbar dot not drawn:", String((e && e.message) || e));
+    }
+  }
+  try {
+    chrome.action.setTitle({ tabId, title: titleOf(entry) }, () => void chrome.runtime.lastError);
+    chrome.action.setIcon(Object.assign({ tabId }, icon), () => void chrome.runtime.lastError);
+  } catch {
+    // the tab is gone, or there is no toolbar button
+  }
+}
+
+// Read, change and write the stored entries, one at a time: blocks in several
+// tabs at once each read the map before any wrote it, and the last write kept
+// only its own tab (Chrome for Testing 155: 6 tabs blocked together, 1 to 3
+// events left). edit(entry) changes the entry of the page that is open now and
+// returns true to save and paint it. Resolves to that entry.
+let tabQueue = Promise.resolve();
+function editTab(tabId, edit) {
+  const run = tabQueue.then(async () => {
+    const area = sessionArea();
+    const got = area ? await new Promise((resolve) => area.get(SIGNAL_KEY, (v) => { void chrome.runtime.lastError; resolve(v); })) : null;
+    const entries = Object.assign({}, got && got[SIGNAL_KEY]);
+    const old = entries[tabId];
+    const entry = old && titleOf(old) === await tabTitle(tabId) ? Object.assign({}, old) : { at: 0, lit: null, kind: "", seen: true };
+    const save = edit(entry);
+    if (save) entries[tabId] = Object.assign(entry, { on: (await readListsState()).enabled });
+    else if (old && !entry.at) delete entries[tabId]; // about a page that is gone
+    if (save || (old && !entries[tabId])) {
+      const ids = Object.keys(entries).sort((a, b) => entries[b].at - entries[a].at);
+      for (const id of ids.slice(SIGNAL_TABS_MAX)) delete entries[id];
+      // On a failure the icon still changes.
+      if (area) await new Promise((resolve) => area.set({ [SIGNAL_KEY]: entries }, () => { void chrome.runtime.lastError; resolve(); }));
+    }
+    if (save) await paintTab(tabId, entry);
+    return entry;
+  });
+  tabQueue = run.catch(() => {});
   return run;
+}
+
+function pageIcon(tabId, lit) {
+  editTab(tabId, (entry) => Object.assign(entry, { at: Date.now(), lit })).catch(() => {});
 }
 
 function guardEvent(tabId, kind, documentId) {
@@ -1691,24 +1727,31 @@ function guardEvent(tabId, kind, documentId) {
   if (now - (lastSignalAt.get(burst) || 0) < 2000) return; // coalesce bursts
   lastSignalAt.set(burst, now);
   if (lastSignalAt.size > SIGNAL_TABS_MAX) lastSignalAt.delete(lastSignalAt.keys().next().value);
-  try {
-    chrome.action.setBadgeBackgroundColor({ tabId, color: BADGE_COLOR }, () => void chrome.runtime.lastError);
-    chrome.action.setBadgeText({ tabId, text: " " }, () => void chrome.runtime.lastError);
-  } catch {
-    // no dot; nothing else depends on it
-  }
-  setTabTitle(tabId, SIGNAL_TITLES[kind] || defaultTitle());
+  editTab(tabId, (entry) => Object.assign(entry, { at: now, kind, seen: false })).catch(() => {});
+}
+
+// Popup: what a page guard blocked on the page that is open in this tab. The dot
+// goes, for the visitor sees it now. The event stays until the page is left, so
+// the popup says it again when it is opened again.
+function takeTabSignal(tabId) {
+  let first = false;
+  return editTab(tabId, (entry) => {
+    first = !!entry.kind && !entry.seen;
+    if (first) entry.seen = true;
+    return first;
+  }).then((entry) => ({ ok: true, signal: entry.kind ? { kind: entry.kind, at: entry.at } : null }), () => ({ ok: true, signal: null }));
+}
+
+// A switch in settings changed: tabs whose own icon follows the switches (a page
+// guard blocked something there) get it again. The other pages say it themselves.
+function repaintTabs(enabled) {
   const area = sessionArea();
   if (!area) return;
-  // On failure the dot is still shown.
-  editSignals(area, (signals) => {
-    signals[tabId] = { kind, at: now };
-    const ids = Object.keys(signals);
-    if (ids.length > SIGNAL_TABS_MAX) {
-      ids.sort((a, b) => signals[a].at - signals[b].at);
-      for (const id of ids.slice(0, ids.length - SIGNAL_TABS_MAX)) delete signals[id];
+  area.get(SIGNAL_KEY, (got) => {
+    void chrome.runtime.lastError;
+    for (const [id, entry] of Object.entries((got && got[SIGNAL_KEY]) || {})) {
+      if (entry.lit === null && entry.on !== enabled) editTab(Number(id), (now) => !!now.kind).catch(() => {});
     }
-    return true;
   });
 }
 
@@ -1722,38 +1765,6 @@ if (GUARD_RELAY) {
   GUARD_RELAY.signal = (tabId, kind) => {
     if (typeof tabId === "number" && GUARD_KINDS.includes(kind)) guardEvent(tabId, kind);
   };
-}
-
-// Popup: what was blocked on this tab, then clear the dot. The stored event is
-// handed out only while the dot is up; either way it is dropped.
-function takeTabSignal(tabId) {
-  return new Promise((resolve) => {
-    const take = (dotShown) => {
-      try {
-        chrome.action.setBadgeText({ tabId, text: "" }, () => void chrome.runtime.lastError);
-      } catch {
-        // nothing shown
-      }
-      setTabTitle(tabId, defaultTitle());
-      const area = sessionArea();
-      if (!area) return resolve({ ok: true, signal: null });
-      let signal = null;
-      editSignals(area, (signals) => {
-        signal = signals[tabId] || null;
-        if (!signal) return false;
-        delete signals[tabId];
-        return true;
-      }).then(() => resolve({ ok: true, signal: dotShown ? signal : null }));
-    };
-    try {
-      chrome.action.getBadgeText({ tabId }, (text) => {
-        void chrome.runtime.lastError;
-        take(Boolean(text));
-      });
-    } catch {
-      take(false);
-    }
-  });
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -1774,6 +1785,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // block: only a known kind, only for the sender's own tab, nothing returned.
   if (message.type === "guardEvent") {
     if (sender.tab && typeof sender.tab.id === "number" && GUARD_KINDS.includes(message.kind)) guardEvent(sender.tab.id, message.kind, sender.documentId);
+    return;
+  }
+  // The same script in the top frame: whether ads are blocked on its page.
+  if (message.type === "pageIcon") {
+    if (sender.tab && typeof sender.tab.id === "number" && sender.frameId === 0 && typeof message.lit === "boolean") pageIcon(sender.tab.id, message.lit);
     return;
   }
   if (sender.tab) {

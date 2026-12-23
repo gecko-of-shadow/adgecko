@@ -416,12 +416,11 @@
     return changed;
   }
 
-  // Are ads blocked on this page? The gecko is lit only then. On YouTube and
-  // Twitch an Allow leaves the built-in blocking on, and the lists never act
-  // on stream sites.
-  function adsBlocked(host, limited, allowed) {
-    if (!host || !extensionOn() || limited) return false;
-    return allowed ? !!builtInBlocker(host) : listsOn() || streamHere(host);
+  // Are ads blocked on this page? The gecko is lit only then. The rule is
+  // adsBlocked() in src/settings/features.js, the same as for the toolbar icon.
+  function adsBlocked(host, allowed) {
+    if (!host) return false;
+    return info ? info.adsBlocked === true : listsOn() && !allowed;
   }
 
   function ago(at) {
@@ -471,7 +470,7 @@
     const fixed = !!origin && on && !allowed && !limited && !pending && fixedHere(host);
     const works = !!origin && on && !limited; // Fix and Allow can do something
 
-    if (brandIcon) brandIcon.dataset.lit = !settled ? "wait" : adsBlocked(host, limited, allowed) ? "on" : "off";
+    if (brandIcon) brandIcon.dataset.lit = !settled ? "wait" : adsBlocked(host, allowed) ? "on" : "off";
     siteHost.textContent = host || (pageChecked ? "No website found" : "Checking this page…");
     siteHost.dataset.long = host.length > 22 ? "true" : "false";
     const [mark, words] = statusLine(origin, host, limited, allowed, fixed || !!pending);

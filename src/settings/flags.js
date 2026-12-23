@@ -33,6 +33,10 @@
 // extension version, and appends it to chrome.storage.local ytStartTimes
 // (at most 300 entries). Nothing else is stored; nothing leaves the browser.
 // The switch (ytStartTimes.on) travels down as the flag "ytTiming".
+//
+// The toolbar icon: the top frame tells the worker when ads are not blocked on
+// this page although the lists are on (an allowed site), or are blocked although
+// the lists are off (YouTube). See tellIcon.
 (function () {
   const PORT_EVENT = "gk-p1"; // same ids in src/youtube.js, src/kick.js, src/guards/*.js
   const REQ_EVENT = "gk-r1";
@@ -262,6 +266,36 @@
     return "";
   }
 
+  // The icon for all tabs follows the switches in settings. Only a page where it
+  // is different says so, so an ordinary page never wakes the worker. After the
+  // first word every change is told (Allow this site, Block again).
+  let told = null;
+  function tellIcon(stored) {
+    try {
+      if (window.top !== window) return;
+      const s = stored && stored.settings;
+      const lit = F.adsBlocked(s, stored && stored.siteOverrides, location.hostname, chrome.runtime.getManifest().content_scripts);
+      if (told === null ? lit === F.legacyMirror(s).generalEnabled : lit === told) return;
+      // Loaded ahead of the click: the tab still shows another page.
+      if (document.prerendering) return void document.addEventListener("prerenderingchange", load, { once: true });
+      told = lit;
+      chrome.runtime.sendMessage({ source: "adgecko-general", type: "pageIcon", lit }, () => void chrome.runtime.lastError);
+    } catch {
+      // the icon for all tabs stays
+    }
+  }
+  // Back from the browser's memory (the Back button): the browser dropped the
+  // tab's own icon in the meantime, and a switch can have changed.
+  try {
+    window.addEventListener("pageshow", (e) => {
+      if (!e.persisted) return;
+      told = null;
+      load();
+    });
+  } catch {
+    // the icon for all tabs stays
+  }
+
   function load() {
     try {
       chrome.storage.local.get(ytTop ? KEYS.concat(ST.KEY) : KEYS.concat(ALLOW_KEY), (stored) => {
@@ -275,6 +309,7 @@
         } catch {
           // fail open
         }
+        tellIcon(stored);
       });
     } catch {
       // fail open

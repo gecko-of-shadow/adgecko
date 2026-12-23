@@ -374,8 +374,9 @@ async function popupChecks({ bidi, ext, port, pageHost, popHost, landHost, adSit
     await bidi.send("input.performActions", { context, actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [{ type: "pointerMove", x: r.x, y: r.y, origin: "viewport" }, { type: "pointerDown", button }, { type: "pause", duration: 40 }, { type: "pointerUp", button }] }] });
     await bidi.send("input.releaseActions", { context }).catch(() => null);
   };
-  // The toolbar dot of the tab with the test page number n (" " = shown).
-  const dotOf = (n) => bidi.json(ext, `browser.tabs.query({}).then((ts) => { const t = ts.find((x) => typeof x.url === "string" && x.url.includes("/pop?") && x.url.endsWith("&n=${n}")); return t ? browser.action.getBadgeText({ tabId: t.id }) : "no tab"; })`).catch((e) => "error: " + String(e.message).slice(0, 120));
+  // The toolbar dot of the tab with the test page number n (" " = shown). It is
+  // drawn into the icon, which cannot be read back; the hover text goes with it.
+  const dotOf = (n) => bidi.json(ext, `browser.tabs.query({}).then((ts) => { const t = ts.find((x) => typeof x.url === "string" && x.url.includes("/pop?") && x.url.endsWith("&n=${n}")); return t ? browser.action.getTitle({ tabId: t.id }).then((s) => (/blocked a pop-up/.test(s) ? " " : "")) : "no tab"; })`).catch((e) => "error: " + String(e.message).slice(0, 120));
   // One case: page mode m (frame mode fm), destination host, what to click
   // (or an expression to run with no click), and what must come out:
   // want = { tabs (new tabs that stay open), reached (the destination), dot? }.

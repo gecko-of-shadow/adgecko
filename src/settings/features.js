@@ -36,17 +36,18 @@
   // keepOnAllow: the site switch ("Allow this site") leaves it on, on ordinary
   //        sites; its own per-site entry (Fix this site) still counts
   // sites: where the feature acts ("ordinary" = every site except STREAM_SITES)
+  // ads: it is what blocks the ads there (adsBlocked below)
   const FEATURES = Object.freeze([
-    { id: "network", label: "Block ads and trackers (filter lists)", layer: "dnr", default: true, apply: "live", perSite: true, sites: ["ordinary"] },
+    { id: "network", label: "Block ads and trackers (filter lists)", layer: "dnr", default: true, apply: "live", perSite: true, sites: ["ordinary"], ads: true },
     { id: "threatTier", label: "Block known malware hosts (threat lists)", layer: "dnr", default: true, apply: "live", perSite: false, sites: ["all"] },
     { id: "threatFeed", label: "Signed threat feed (off = Pause threat feed)", layer: "dnr", default: true, apply: "live", perSite: false, sites: ["all"] },
     { id: "cosmetic", label: "Hide leftover ad boxes", layer: "isolated", default: true, apply: "live", perSite: true, sites: ["ordinary"], scripts: ["src/cosmetic.js"] },
-    { id: "twitchPlayer", label: "Twitch: ad-free stream swap (vendored)", layer: "main", default: true, apply: "always", perSite: false, sites: ["twitch.tv"], scripts: ["src/twitch-vendor-prelude.js", "src/vendor/vaft.user.js"] },
+    { id: "twitchPlayer", label: "Twitch: ad-free stream swap (vendored)", layer: "main", default: true, apply: "always", perSite: false, sites: ["twitch.tv"], scripts: ["src/twitch-vendor-prelude.js", "src/vendor/vaft.user.js"], ads: true },
     { id: "twitchDisplay", label: "Twitch: hide display ads (browse banners, ad video beside the stream)", layer: "isolated", default: true, apply: "live", perSite: true, sites: ["twitch.tv"], scripts: ["src/twitch-directory-ads.js"] },
-    { id: "youtubeScriptlets", label: "YouTube: uBlock Origin scriptlets (vendored)", layer: "main", default: true, apply: "always", perSite: false, sites: ["youtube.com", "youtubekids.com"], scripts: ["src/vendor/ubo-youtube.js", "src/vendor/ubo-youtube-isolated.js"] },
+    { id: "youtubeScriptlets", label: "YouTube: uBlock Origin scriptlets (vendored)", layer: "main", default: true, apply: "always", perSite: false, sites: ["youtube.com", "youtubekids.com"], scripts: ["src/vendor/ubo-youtube.js", "src/vendor/ubo-youtube-isolated.js"], ads: true },
     { id: "youtubeWatchdog", label: "YouTube: reload a stuck video start", layer: "main", default: true, apply: "live", perSite: true, sites: ["youtube.com"], scripts: ["src/youtube.js"] },
     { id: "youtubeCosmetic", label: "YouTube: remove sponsored feed tiles (script part)", layer: "main", default: true, apply: "live", perSite: true, sites: ["youtube.com"], scripts: ["src/youtube.js"] },
-    { id: "kick", label: "Kick: skip in-stream ads", layer: "main", default: true, apply: "live", perSite: true, sites: ["kick.com"], scripts: ["src/kick.js"] },
+    { id: "kick", label: "Kick: skip in-stream ads", layer: "main", default: true, apply: "live", perSite: true, sites: ["kick.com"], scripts: ["src/kick.js"], ads: true },
     { id: "guardClipboard", label: "Stop pages from copying shell commands (ClickFix)", layer: "main", default: true, apply: "live", perSite: true, keepOnAllow: true, sites: ["ordinary"], scripts: ["src/guards/clipboard.js"] },
     { id: "guardPopups", label: "Block pop-ups opened without a click", layer: "main", default: true, apply: "live", perSite: true, sites: ["ordinary"], scripts: ["src/guards/popups.js"] },
     // Part A of docs/proposals/stand-ins.md. On by default with the stage A1
@@ -175,6 +176,41 @@
       out[f.id] = !!on;
     }
     return out;
+  }
+
+  // The features that act on a page of `host`. A feature with page scripts
+  // counts only where the manifest loads one of them: music.youtube.com is a
+  // stream site, but src/youtube.js runs on www / m / the bare domain only.
+  // contentScripts: the content_scripts list of the manifest. Firefox gives the
+  // files as full addresses ("moz-extension://.../src/kick.js"), Chrome as
+  // written (test/firefox-site-info.test.js).
+  function patternMatchesHost(pattern, host) {
+    const m = /^(?:\*|https?):\/\/([^/]+)\//.exec(String(pattern || ""));
+    if (!m) return false;
+    const p = m[1].toLowerCase();
+    if (p === "*") return true;
+    if (p.startsWith("*.")) return host === p.slice(2) || host.endsWith(p.slice(1));
+    return host === p;
+  }
+  function featuresAt(hostIn, contentScripts) {
+    const host = normalizeHost(hostIn);
+    if (!host) return [];
+    const stream = isStreamHost(host);
+    const acts = (d) => (d === "all" || (d === "ordinary" ? !stream : host === d || host.endsWith("." + d)));
+    const loaded = (script) => (contentScripts || []).some((cs) => (cs.js || []).some((p) => p === script || p.endsWith("/" + script))
+      && (cs.matches || []).some((p) => patternMatchesHost(p, host))
+      && !(cs.exclude_matches || []).some((p) => patternMatchesHost(p, host)));
+    return FEATURES.filter((f) => f.sites.some(acts) && (!f.scripts || f.scripts.some(loaded)));
+  }
+
+  // Are ads blocked on a page of `host`? The gecko is lit only then, in the popup
+  // and on the toolbar (docs/design/DESIGN-RULES.md, 2026-12-23). An Allow leaves
+  // the built-in parts of YouTube and Twitch on. With Adgecko switched off they
+  // run too, but the visitor turned it off, so the gecko is dark.
+  function adsBlocked(settingsIn, overridesIn, host, contentScripts) {
+    if (!normalizeSettings(settingsIn).enabled) return false;
+    const on = resolve(settingsIn, overridesIn, host);
+    return featuresAt(host, contentScripts).some((f) => f.ads === true && on[f.id]);
   }
 
   // One-time migration from the old keys (idempotent: a stored `settings`
@@ -366,7 +402,7 @@
 
   root.GeckoFeatures = Object.freeze({
     STREAM_SITES, FEATURES, IDS, byId, normalizeHost, isStreamHost, streamExcludeMatches,
-    defaultSettings, normalizeSettings, normalizeOverrides, overrideFor, resolve, migrateLegacy, legacyMirror,
+    defaultSettings, normalizeSettings, normalizeOverrides, overrideFor, resolve, featuresAt, adsBlocked, migrateLegacy, legacyMirror,
     LIST_TEST_TTL_MS, expireListTests, startTimes,
   });
 })(typeof self !== "undefined" ? self : globalThis);
