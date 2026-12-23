@@ -40,7 +40,7 @@ on a bad line. The deno suite runs on each pull request.
 `adgecko-exceptions.txt` (source `adgecko_allow`) lets a page load its own
 files where a block list names the page's own address. The extension reads it
 the same way and at the same times as the list of blocks, since the version
-after 0.3.32. Older versions do not read it. It is not packed either.
+after 0.3.33. Older versions do not read it. It is not packed either.
 
 ### Rules for a line
 
