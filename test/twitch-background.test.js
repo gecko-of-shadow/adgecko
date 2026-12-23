@@ -28,7 +28,7 @@ function tab({ broken = {}, online = true } = {}) {
   const document = {
     get hidden() { return s.hidden; },
     addEventListener(type, fn) { (s.listeners[type] ||= []).push(fn); },
-    querySelector: (q) => (q === "#root" ? (broken.root && s.hidden ? null : root) : q === ".tas-adblock-overlay" ? s.notice || null : q.includes("video-player") ? { textContent: s.shows && s.t >= s.shows ? "Error #2000" : "" } : null),
+    querySelector: (q) => (q === "#root" ? (broken.root && s.hidden ? null : root) : q === ".tas-adblock-overlay" ? s.notice || null : q.includes("video-player") ? { textContent: (s.title || "") + (s.shows && s.t >= s.shows ? "Network error. (Error #2000)" : "") } : null),
     querySelectorAll: (q) => (q === "video" ? [video] : []),
     getElementsByTagName: () => [video],
   };
@@ -37,7 +37,7 @@ function tab({ broken = {}, online = true } = {}) {
     Worker: class { }, Blob: class { }, URL: { createObjectURL: () => "blob:x", revokeObjectURL() {} }, XMLHttpRequest, document,
     BroadcastChannel: class { postMessage() {} }, location: { pathname: "/streamer" }, Date: { now: () => s.t }, console: { log: (x) => s.logs.push(x) }, setTimeout: () => 0,
     setInterval(fn, ms) { s.timers.set(++s.ids, { fn, ms, due: s.t + ms }); return s.ids; }, clearInterval(id) { s.timers.delete(id); },
-    reloadTwitchPlayer: () => { s.reloads.push(s.t); if (broken.reload) throw new Error("no"); core.paused = false; s.drop(); s.later = s.t + 1500; },
+    reloadTwitchPlayer: () => { s.reloads.push(s.t); if (broken.reload) throw new Error("no"); if (core.paused) { s.refused = (s.refused || 0) + 1; return; } s.drop(); s.later = s.t + 1500; },
   };
   win.top = win;
   new Function("localStorage", "window", prelude)({ getItem: () => null, setItem() {}, removeItem() {} }, win);
@@ -196,4 +196,28 @@ Deno.test("background: a network error sets the player's pause flag itself: the 
   const v = tab();
   v.start(); v.hide(true); v.wait(10); v.pauseByViewer(); v.wait(600);
   assert(!runs(v) && !v.plays.length && !v.reloads.length, "a pause without an error number");
+});
+
+Deno.test("background: a number like #2000 in the title of the stream is no error: the viewer's pause stays", () => {
+  for (const [title, shownAtPause] of [["Road to sub #2000", false], ["Road to sub #2000", true], ["Day (Error #1000) again", false]]) {
+    const s = tab();
+    if (!shownAtPause) s.title = title;
+    s.start(); s.hide(true); s.wait(10); s.title = title; s.pauseByViewer(); s.wait(600);
+    assert(!runs(s) && !s.plays.length && !s.reloads.length, title + ": not started");
+  }
+});
+
+Deno.test("background: a stream that starts and stops at once, still loaded: the messages end", () => {
+  const s = tab();
+  s.start(); s.hide(true); s.wait(5);
+  for (let i = 0; i < 600; i++) { if (runs(s)) s.nudge(); s.wait(3); }
+  assert(s.plays.length <= 24, "messages in 30 minutes: " + s.plays.length);
+});
+
+Deno.test("background: a long network error: the stream script does not refuse the reload", () => {
+  const s = tab();
+  s.start(); s.hide(true); s.wait(5); s.online = false; s.fail(); s.wait(90);
+  assert(s.reloads.length >= 1 && !s.refused, s.reloads.length + " reloads, refused " + (s.refused || 0));
+  s.online = true; s.wait(60);
+  assert(runs(s), "plays when the network is back");
 });

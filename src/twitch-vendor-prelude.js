@@ -1478,7 +1478,8 @@
     const PLAYS = 3;          // messages for one loaded stream
     const STEADY = 60000;     // it played this long: the next stop is a new one
     const TOLD = 8000;        // an error shows its number within this time (measured: 3 s)
-    const ERROR = /#[1-4]000\b/;
+    const ERROR = /(?:Error|Fehler|Erreur)\s*#[1-4]000\b|\([^()#]{2,30}#[1-4]000\s*\)/i; // "(Error #2000)", not a number in a title
+    const SENT = 24;          // messages until it played steadily again
     try {
       const doc = win.document;
       if (!doc || typeof doc.addEventListener !== "function" || typeof doc.querySelector !== "function" || typeof win.setInterval !== "function" || typeof win.clearInterval !== "function") return;
@@ -1493,6 +1494,8 @@
       let load = 0;           // the next reload, not before
       let plays = 0;
       let reloads = 0;
+      let sent = 0;
+      let noise = false;      // such a text was there while the stream played: it is no error
       let asked = 0;          // the flag says paused since then, 0: it does not
 
       // The player object of Twitch's page, as the vendored script finds it.
@@ -1532,7 +1535,7 @@
           return;
         }
         // Paused: by an error, or by the viewer.
-        if (core.paused === false || failed()) asked = 0;
+        if (core.paused === false || (failed() && !noise)) asked = 0;
         else {
           asked = asked || t;
           if (t - asked >= TOLD) where = null;
@@ -1542,7 +1545,8 @@
           if (lost) say("the stream plays again in the background");
           lost = 0;
           since = since || t;
-          if (t - since >= STEADY) reloads = 0;
+          noise = failed();
+          if (t - since >= STEADY) reloads = sent = 0;
           return;
         }
         since = 0;
@@ -1556,6 +1560,11 @@
         if (!core.isLoaded) plays = 0; // something loads it: a new stream, new messages
         if (core.isLoaded && plays < PLAYS) {
           if (t < due) return;
+          if (sent >= SENT) {
+            where = null; // it starts and stops again and again
+            return;
+          }
+          sent++;
           plays++;
           due = t + 3000;
           load = Math.max(load, t + LOAD);
@@ -1574,6 +1583,7 @@
         plays = 0;
         load = t + LOAD + (WAITS[reloads] || 0);
         say("the stream stopped in the background: it is loaded again (try " + reloads + ")");
+        if (core.paused !== false) core.play(); // after an error; the vendored script reloads no paused player
         win.reloadTwitchPlayer();
       };
       doc.addEventListener("visibilitychange", () => {
@@ -1585,7 +1595,8 @@
           const player = find();
           if (!player || !runs(player.video)) return; // paused or not started: it stays so
           where = path();
-          since = lost = reloads = asked = 0;
+          since = lost = reloads = sent = asked = 0;
+          noise = failed();
           timer = win.setInterval(() => { try { look(); } catch { /* the next look tries again */ } }, LOOK);
         } catch { /* the stream waits for the viewer, as before */ }
       }, true);
