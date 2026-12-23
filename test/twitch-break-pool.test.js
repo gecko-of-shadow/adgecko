@@ -2855,3 +2855,24 @@ for (const which of ["the kept session", "a prepared session"]) {
     assert(falls(p).length === 0, "numbers fell: " + falls(p).join("; "));
   });
 }
+
+for (const [seen, preroll] of [[60, 60], [25, 30], [40, 90]]) {
+  Deno.test("seen channels: a click " + seen + " s after the card came into view, " + preroll + " s of ads at each start: the prepared stream is shown as soon as it is past its ad", async () => {
+    const twitch = new Twitch({ ...STARTS, preroll });
+    const d = directory(twitch, { cards: ["streamer"] });
+    const w = d.startWorker();
+    await d.pass(seen);
+    const ready = d.kept().streamer.at;
+    assert(ready > twitch.now, "not past its ad at the click");
+    const p = await player(twitch, w);
+    const from = twitch.now;
+    let first = 0;
+    for (let i = 0; i < 80; i++) {
+      await p.poll(2);
+      await d.pass(0);
+      if (!first && !MARKS.test(p.text)) first = twitch.now;
+    }
+    assert(first && first <= ready + 4000, "first clean playlist after " + (first - from) / 1000 + " s, the stream was ready after " + (ready - from) / 1000 + " s");
+    assert(falls(p, (first - from) / 2000).length === 0, "numbers fell: " + falls(p, (first - from) / 2000).join("; "));
+  });
+}

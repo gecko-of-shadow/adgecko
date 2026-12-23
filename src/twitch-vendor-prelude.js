@@ -1064,6 +1064,8 @@
       for (const id of ids) mine.ids.add(id);
       // No clean playlist of the player yet (an ad at the start): its numbers come from this one.
       if (!anchor) anchor = shape(text);
+      // The kept session of this channel can still have been in its own ad at the click.
+      if (mine.start && !clean && !mine.reads) seed();
       // The new session and the recording are opened at the same time, and the first one that
       // can be shown is shown. Without a recording that can, the new session is waited for.
       if (mine.start && !clean && !mine.reads && !mine.trial && !ready.some(usable(rendition))) {
