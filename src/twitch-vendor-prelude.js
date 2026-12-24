@@ -264,7 +264,8 @@
           }
         }
         if (session.warm) session.shift = shift;
-        if (exact) out = shift ? out.replace(/^(#EXT-X-MEDIA-SEQUENCE:)(\d+)/m, (all, tag, n) => tag + (Number(n) + shift)) : out;
+        // At a start too: Twitch's own number stays as it is, the next lists count by it.
+        if (exact || (!clean && mine.live !== null)) out = shift ? out.replace(/^(#EXT-X-MEDIA-SEQUENCE:)(\d+)/m, (all, tag, n) => tag + (Number(n) + shift)) : out;
         else if (Math.abs(shift) > 2) out = out.replace(/^(#EXT-X-(?:MEDIA|TWITCH-LIVE)-SEQUENCE:)(\d+)/gm, (all, tag, n) => tag + (Number(n) + shift));
       }
       return out;
@@ -497,7 +498,7 @@
         // vendored script handled, it reloads the player itself: no message then.
         // Not on the recording: it brings video each 10 s only, the player needs its distance
         // there. `backToLive` tells the page when the live stream has taken over.
-        if (ads.reads && !ads.off && !ads.warm && !taped) tell({ covered: true, at: ads.at });
+        if (ads.reads && !ads.off && !ads.warm && !taped) tell({ covered: true, at: ads.at, channel });
         gone = ads.ids;
         // After a start that a kept session covered, ads that come now are of a new break: the
         // vendored script played no backup. Also after `nextBreak`: the player's own session
@@ -642,6 +643,11 @@
               warmSaid = true;
               say("an ad at the start of " + channel + (session.fresh ? ": a new stream without an ad is shown" : ": a kept stream is shown, it is past its ad"));
             }
+          }
+          // Right behind a kept session: its last list has the player's numbers.
+          if (!clean && !session.warm && ads.warm && ads.last && !(anchor && anchor.given)) {
+            anchor = shape(ads.last) || anchor;
+            if (anchor) anchor.given = true;
           }
           const shown = { text: fit(text, session), at: now(), warm: !!session.warm };
           // At a start ad the player's own list tells no live number: the first list that it
@@ -1265,7 +1271,8 @@
         const step = stepOf(all);
         heard = now();
         // What was shown to the session before this one says nothing about its numbers.
-        if (joint && joint.of && joint.of !== all) joint = null;
+        const moved = !!joint && !!joint.of && joint.of !== all;
+        if (moved) joint = null;
         if (hasAds(text)) {
           out = await onAds(rendition, text, step);
           if (joint && !joint.of) joint.of = all;
@@ -1284,6 +1291,7 @@
         } else {
           const covered = !!ads && ads.reads > 0 && !ads.off && !ads.raw && !taped && (!joint || (joint.done && !ads.next));
           onClean(text);
+          if (moved) goneEnd = 0; // ads that come now are new ones for this session
           if (covered) {
             joint = null;
             keepLevel(text, step);
@@ -1395,7 +1403,7 @@
       let until = 0;          // and the end of trying
       let told = 0;           // the last `near`
       let done = 0;           // when it was reached
-      let whose = "";         // the channel of it
+      let whose = "";         // the channel of the last message
       let job = null;         // { v, speed, target, end, wanted } while faster
       const channel = new win.BroadcastChannel(name);
       channel.onmessage = (event) => {
@@ -1403,6 +1411,7 @@
         if (d && d.covered === true && typeof d.at === "number") {
           at = d.at;
           due = clock.now() + WAIT;
+          if (typeof d.channel === "string") whose = d.channel;
           // The break began on the way back from the recording, and the distance is short for a
           // moment in a break, before a prepared session brings its video: the way goes on.
           if (told && (near || done >= at)) {
@@ -1486,7 +1495,7 @@
       win.setInterval(() => {
         try {
           const t = clock.now();
-          if (near && elsewhere()) {
+          if ((near || job) && whose && elsewhere()) {
             near = told = due = 0;
             if (job) return finish(true);
           }

@@ -1230,8 +1230,13 @@ Deno.test("segment numbers: a pool playlist with other numbers is shifted to the
 // that the player got. Another value in the middle of a stream: the player loads the last
 // seconds again (measured with Twitch's player 2026-12-24: 3.6 s after two ads, 7.6 s after
 // four). It then takes itself for late, plays at 1.03x for good and runs its buffer empty.
-const levels = (p, from = 0) => p.texts.slice(from).map((t) => /^#EXT-X-TWITCH-LIVE-SEQUENCE:(\d+)/m.exec(t.slice(0, t.search(/^#EXTINF:/m))))
-  .map((m, i) => (m ? Number(/^#EXT-X-MEDIA-SEQUENCE:(\d+)/m.exec(p.texts[from + i])[1]) - Number(m[1]) : "none"));
+// Told by the segment's own file: the list can have the wrong number, that was a fault too.
+const levels = (p, from = 0) => p.texts.slice(from).map((t) => {
+  const first = t.split("\n").filter((l) => l && !l.startsWith("#")).findIndex((l) => /_\d+p\d+_\d+\.mp4$/.test(l));
+  if (first !== 0) return "none";
+  const file = Number(/_\d+p\d+_(\d+)\.mp4$/m.exec(t)[1]);
+  return Number(/^#EXT-X-MEDIA-SEQUENCE:(-?\d+)/m.exec(t)[1]) - file;
+});
 const ownFrom = (p, id = "s1") => p.texts.findIndex((t) => t.includes(id + "_1080p60_") && !MARKS.test(t));
 
 for (const [extra, what] of [[1, "live segments of 2 s"], [9, "live segments of 4.2 s"]]) {
@@ -1348,6 +1353,7 @@ Deno.test("segment numbers: back on the channel after 30 s or 2 minutes with a n
       await p.poll(120);
       assert(adSegments(p) === 0 && !MARKS.test(p.text), "covered, and clean in the end");
       assert(new Set(levels(p)).size === 1 && falls(p).length === 0, "away " + away + " s, extra " + extra + ": levels " + [...new Set(levels(p))].join(", "));
+      assert(p.problems.length === 0 && p.texts.every((t) => !/SEQUENCE:-/.test(t)), "away " + away + " s: " + p.problems.join("; ") + ", numbers below 0: " + p.texts.filter((t) => /SEQUENCE:-/.test(t)).length);
     }
   }
 });
@@ -1368,6 +1374,37 @@ Deno.test("segment numbers: a new session of the player in a covered break right
     const steps = seen.map((x, i) => (i && !MARKS.test(p.texts[i]) && !MARKS.test(p.texts[i - 1]) ? x - seen[i - 1] : 0));
     const known = seen.filter((x) => x !== "none");
     assert(steps.every((x) => x === 0) && Math.max(...known) - Math.min(...known) <= 6 && falls(p).length === 0, "break at " + at + " s, new session at " + again + " s: levels " + [...new Set(seen)].join(", ") + ", falls " + falls(p).join("; "));
+  }
+});
+
+Deno.test("a new session of the player while the recording is shown, and new ads soon after the last ones: no ad passes, no number falls", async () => {
+  for (const wait of [12, 20, 28]) {
+    const twitch = new Twitch({ fresh: true, prefetch: true, recording: "clean", pod: 60, window: 60 });
+    const w = worker(twitch);
+    const first = await player(twitch, w);
+    await first.poll(8);
+    twitch.startBreak();
+    await first.poll(60);
+    const p = await player(twitch, w);
+    await p.poll(wait);
+    twitch.startBreak();
+    await p.poll(200);
+    assert(adSegments(p) === 0 && falls(p).length === 0, wait + " s: " + adSegments(p) + " ad segments, falls " + falls(p).join("; "));
+  }
+});
+
+Deno.test("a kept session gets too old in the start ad: the prepared sessions after it go on with its numbers", async () => {
+  for (const at of [440, 470, 480, 490]) {
+    const twitch = new Twitch(STARTS);
+    const d = directory(twitch, { cards: ["streamer"] });
+    const start = twitch.now;
+    const w = d.startWorker();
+    await d.pass(60);
+    await (await player(twitch, w)).poll(200);
+    await d.pass(at - (twitch.now - start) / 1000);
+    const p = await player(twitch, w);
+    await p.poll(120);
+    assert(falls(p).length === 0, "back at " + at + " s: falls " + falls(p).join("; "));
   }
 });
 
@@ -1436,7 +1473,7 @@ Deno.test("the worker part keeps to Twitch: same ad markers and token request as
   // Messages, on the page's own channel only: that a covered break ended (catch-up, below), and the
   // player's clean session for the next page of the channel (kept sessions, below).
   assert((part.match(/postMessage\(/g) || []).length === 1 && part.includes("page.postMessage(data);") && part.includes("new self.BroadcastChannel(tag)"), "one place that sends, to the page's channel only");
-  assert((part.match(/\btell\(\{/g) || []).length === 6 && part.includes("tell({ covered: true, at: ads.at })") && part.includes("tell({ behind: true, near: ") && part.includes("tell({ warm: { channel, at: t, urls } })") && part.includes("tell({ turbo })"), "four kinds of message");
+  assert((part.match(/\btell\(\{/g) || []).length === 6 && part.includes("tell({ covered: true, at: ads.at, channel })") && part.includes("tell({ behind: true, near: ") && part.includes("tell({ warm: { channel, at: t, urls } })") && part.includes("tell({ turbo })"), "four kinds of message");
   assert(!/Authorization|Device-Id|Client-Integrity|credentials: ?"include"/.test(part), "no identity header");
 });
 
@@ -1465,7 +1502,7 @@ Deno.test("after a break the pool covered, the worker part tells the page one ti
   assert(covered(w).length === 1, "messages: " + covered(w).length);
   const m = covered(w)[0];
   assert(tagOf(part) && m.name === tagOf(part), "on the channel named in the part: " + m.name);
-  assert(JSON.stringify(Object.keys(m.data).sort()) === '["at","covered"]' && m.data.covered === true, "only that a covered break ended, and when it began");
+  assert(JSON.stringify(Object.keys(m.data).sort()) === '["at","channel","covered"]' && m.data.covered === true && m.data.channel === "streamer", "only that a covered break ended, when it began, and the channel");
   assert(m.data.at >= at && m.data.at <= at + 4000, "when the break began");
   assert(m.t >= twitch.breakAt + 180000, "sent when the player's own stream is clean again");
   // Two pages have two names: a message never reaches another tab.
@@ -1543,7 +1580,7 @@ function stage({ usual = 1.2, twitch = false, path = "/streamer" } = {}) {
     const at = t;
     run(seconds);
     v.end = v.current + behind;
-    tell({ covered: true, at });
+    tell({ covered: true, at, channel: "streamer" });
   };
   return { v, box, place, more, run, ahead, tell, coveredBreak, logs, seeks: v.seeks, channels, timers, pg, now: () => t };
 }
@@ -1644,6 +1681,19 @@ Deno.test("catch-up: a speed the viewer picks in the player's menu during the ca
     s.run(30);
     assert(s.v.rate === pick, "and it stays: " + pick + " -> " + s.v.rate);
     assert(s.logs.length === 2 && /speed/.test(s.logs[1]), "one line says why it stopped: " + s.logs[1]);
+  }
+});
+
+Deno.test("catch-up: it ends when another channel or a video is opened", () => {
+  for (const [path, goes] of [["/other_streamer", false], ["/videos/2400000009", false], ["/directory", true], ["/streamer/about", true]]) {
+    const s = stage();
+    s.run(90);
+    s.coveredBreak(60, 16);
+    s.run(8);
+    s.place.pathname = path;
+    s.v.end = s.v.current + 27;
+    s.run(3);
+    assert((s.v.playbackRate === 1.1) === goes, path + ": " + s.v.playbackRate);
   }
 });
 
@@ -3223,3 +3273,63 @@ for (const [seen, preroll] of [[60, 60], [25, 30], [40, 90]]) {
     assert(falls(p, (first - from) / 2000).length === 0, "numbers fell: " + falls(p, (first - from) / 2000).join("; "));
   });
 }
+
+// ---- a random sweep: visits as they come (2026-12-24) ----
+//
+// Two reviews and the first form of this sweep found eight faults in the segment numbers that
+// the single cases above did not show. Seeds are fixed, so a failure can be run again: give the
+// number to `visit`. ADGECKO_SWEEP=2000 runs more of them.
+async function visit(seed) {
+  let x = (seed * 2654435761 + 1) >>> 0;
+  const random = () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; };
+  const one = (list) => list[Math.floor(random() * list.length)];
+  const pod = one([30, 60, 90, 120, 180]);
+  const o = { extra: one([1, 1, 9]), odd: one([0.235, 0.301]), prefetch: random() < 0.7, fresh: true, preroll: one([0, 30, 30, 60]), recording: one(["clean", "clean", null]), clock: one([0, 0, 1200]), poolOffset: one([0, 300]), pod, window: pod };
+  const twitch = new Twitch(o);
+  const cards = random() < 0.4;
+  const d = cards ? directory(twitch, { cards: ["streamer"] }) : null;
+  const w = d ? d.startWorker() : worker(twitch);
+  if (d) await d.pass(one([40, 80, 200]));
+  const bad = [];
+  let p = await player(twitch, w);
+  const check = () => {
+    // Where raw ads pass, the vendored script goes on: what comes right behind them is not judged.
+    const seen = levels(p);
+    const raw = p.texts.map((t) => MARKS.test(t));
+    const kind = p.texts.map((t) => (t.includes("/recording/") ? "recording" : "live"));
+    for (let i = 1; i < seen.length; i++) {
+      if (raw[i] || raw[i - 1] || kind[i] !== kind[i - 1] || seen[i] === "none" || seen[i - 1] === "none") continue;
+      if (seen[i] !== seen[i - 1]) bad.push("level " + seen[i - 1] + " to " + seen[i] + " at +" + (i + 1) * 2 + " s");
+    }
+    // The newest number: a list can begin some segments earlier than the one before.
+    const number = (t) => Number(/^#EXT-X-MEDIA-SEQUENCE:(-?\d+)/m.exec(t)[1]) + t.match(/^#EXTINF:/gm).length - 1;
+    for (let i = 1; i < p.texts.length; i++) if (!raw.slice(0, i + 1).includes(true) && number(p.texts[i]) < number(p.texts[i - 1]) - 1) bad.push("fall from " + number(p.texts[i - 1]) + " to " + number(p.texts[i]) + " at +" + (i + 1) * 2 + " s");
+    if (p.texts.some((t) => /SEQUENCE:-/.test(t))) bad.push("a number below 0");
+  };
+  await p.poll(one([8, 20, 60, 120, 200]));
+  for (let i = 0, breaks = one([1, 2, 3]); i < breaks; i++) {
+    if (random() < 0.4) for (let k = 0; k < 60 && ownFrom(p) < 0; k++) await p.poll(2);
+    await p.poll(2 * Math.floor(random() * 16));
+    twitch.startBreak();
+    await p.poll(pod + one([34, 60, 120, 240]));
+    if (random() < 0.25) {
+      check();
+      twitch.now += one([0, 10, 30, 120]) * 1000;
+      p = await player(twitch, w);
+      await p.poll(one([20, 60, 150]));
+    }
+  }
+  await p.poll(40);
+  check();
+  return { o, bad };
+}
+
+const SEEDS = Number(Deno.env.get("ADGECKO_SWEEP") || 150);
+Deno.test("random visits: a live segment keeps its number, and no number falls (" + SEEDS + " seeds)", async () => {
+  const failed = [];
+  for (let seed = 1; seed <= SEEDS; seed++) {
+    const { o, bad } = await visit(seed);
+    if (bad.length) failed.push("seed " + seed + " " + JSON.stringify(o) + ": " + bad.slice(0, 3).join("; "));
+  }
+  assert(failed.length === 0, failed.length + " of " + SEEDS + " visits\n" + failed.slice(0, 6).join("\n"));
+});
