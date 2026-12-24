@@ -488,7 +488,8 @@
         say("ad break over after " + Math.round((t - ads.at) / 1000) + " s: " + (joint && joint.live == null ? "the recording of the running stream was shown" : ads.reads ? "live stream shown from " + ads.reads + " prepared streams" : "no prepared stream was used"));
         // The page catches up to the usual distance from live. After a break the
         // vendored script handled, it reloads the player itself: no message then.
-        // Not on the recording: it brings video each 10 s only, the player needs its distance there.
+        // Not on the recording: it brings video each 10 s only, the player needs its distance
+        // there. `backToLive` tells the page when the live stream has taken over.
         if (ads.reads && !ads.off && !ads.warm && !taped) tell({ covered: true, at: ads.at });
         gone = ads.ids;
         // After a start that a kept session covered, ads that come now are of a new break: the
@@ -893,9 +894,8 @@
     }
 
     // The recording goes on after the player's own ad, until enough sessions are ready
-    // for the next break. The player is 20 to 31 s behind live on it and stays so after
-    // the change to live, so this costs nothing, and a second break in the first
-    // minutes is not seen. Null: the live stream takes over.
+    // for the next break. The player is 20 to 31 s behind live on it, and a second break in
+    // the first minutes is not seen. Null: the live stream takes over (`backToLive`).
     async function stay(rendition) {
       if (!taped) return null;
       const t = now();
@@ -1022,6 +1022,14 @@
     function learnLevel(text, step) {
       const mine = shape(text);
       if (mine && mine.live !== null) step.level = mine.seq - step.ahead - step.apart - mine.live;
+    }
+
+    // The live stream goes on behind the recording now, 20 to 32 s behind live. The page
+    // plays a little faster until the distance of a usual start is back: 1.5 segments with
+    // low latency (the list has hints at the next ones then), 3 without.
+    function backToLive(text) {
+      const mine = shape(text);
+      if (mine) tell({ behind: true, near: Math.round(mine.step / 100) / 10 * (text.includes("#EXT-X-TWITCH-PREFETCH:") ? 1.5 : 3) });
     }
 
     // Null: nothing to change.
@@ -1260,8 +1268,10 @@
           if (covered) keepLevel(text, step);
           out = await stay(rendition);
           if (own !== turn) return response;
+          const recorded = !!joint && joint.live == null;
           if (out == null) out = join(text, step);
           if (!taped && !joint) learnLevel(text, step);
+          if (!taped && !joint && recorded) backToLive(text);
         }
       } catch { /* the player gets its answer anyway */ }
       return out == null ? response : new Response(out, { status: 200, headers: { "Content-Type": "application/vnd.apple.mpegurl" } });
@@ -1315,10 +1325,15 @@
   //    player asks for is kept aside and given to it at the end; a speed the
   //    viewer picks in the player's menu plays at once and ends it. A pause, a
   //    stall and a limit of 2 minutes end it at once.
+  //    After Twitch's recording the player is 20 to 32 s behind live. Until
+  //    0.3.33 it stayed there for the whole visit. The worker part says when the
+  //    live stream has taken over and how close a usual start is; then the same
+  //    1.1x brings it back, for 6 minutes at most.
   function catchUp(win, name) {
     const RATE = 1.1;         // a little faster
     const WAIT = 6000;        // the player is back on its own stream by then
     const LIMIT = 120000;     // at most 2 minutes faster: 12 s of video
+    const LONG = 360000;      // after the recording at most 6 minutes: 36 s
     const SPARE = 1.5;        // less than this much farther behind than before: nothing to do
     const LEAST = 1.5;        // the usual distance is taken as at least this
     const KEEP = 600000;      // the distances of the last 10 minutes, one each second
@@ -1342,12 +1357,17 @@
       let seen = [];          // { t, a }: how far behind the newest video the player played
       let at = 0;             // start of the covered break that just ended
       let due = 0;            // look then
+      let near = 0;           // after the recording: the distance to go to, told by the worker part
       let job = null;         // { v, speed, target, end, wanted } while faster
       const channel = new win.BroadcastChannel(name);
       channel.onmessage = (event) => {
         const d = event && event.data;
         if (d && d.covered === true && typeof d.at === "number") {
           at = d.at;
+          near = 0;
+          due = clock.now() + WAIT;
+        } else if (d && d.behind === true && typeof d.near === "number" && d.near > 0) {
+          near = d.near;
           due = clock.now() + WAIT;
         }
       };
@@ -1363,13 +1383,13 @@
         const before = seen.filter((s) => s.t >= at - 60000 && s.t <= at - 2000).map((s) => s.a).sort((a, b) => a - b);
         seen = [];
         const speed = v && speedOf(v);
-        if (!speed || before.length < 5 || Object.prototype.hasOwnProperty.call(v, "playbackRate")) return;
+        if (!speed || (!near && before.length < 5) || Object.prototype.hasOwnProperty.call(v, "playbackRate")) return;
         const rate = speed.get.call(v);
         if (!(rate >= 1 && rate < RATE)) return; // a speed someone chose on purpose
-        const target = Math.max(before[before.length >> 1], LEAST) + 0.5;
+        const target = near || Math.max(before[before.length >> 1], LEAST) + 0.5;
         const behind = ahead(v) - target;
         if (behind < SPARE) return;
-        job = { v, speed, target, end: t + LIMIT, wanted: rate };
+        job = { v, speed, target, end: t + (near ? LONG : LIMIT), wanted: rate };
         const mine = job;
         Object.defineProperty(v, "playbackRate", {
           configurable: true,
@@ -1391,7 +1411,7 @@
           },
         });
         speed.set.call(v, RATE);
-        say("the stream is " + behind.toFixed(1) + " s farther behind live than before the ad break: playing at " + RATE + "x until it is back");
+        say("the stream is " + behind.toFixed(1) + " s farther behind live " + (near ? "after the recording than usual" : "than before the ad break") + ": playing at " + RATE + "x until it is back");
       };
       const step = (t) => {
         const { v, speed } = job;

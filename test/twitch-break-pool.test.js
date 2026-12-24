@@ -1317,7 +1317,7 @@ Deno.test("the worker part keeps to Twitch: same ad markers and token request as
   // Messages, on the page's own channel only: that a covered break ended (catch-up, below), and the
   // player's clean session for the next page of the channel (kept sessions, below).
   assert((part.match(/postMessage\(/g) || []).length === 1 && part.includes("page.postMessage(data);") && part.includes("new self.BroadcastChannel(tag)"), "one place that sends, to the page's channel only");
-  assert((part.match(/\btell\(\{/g) || []).length === 5 && part.includes("tell({ covered: true, at: ads.at })") && part.includes("tell({ warm: { channel, at: t, urls } })") && part.includes("tell({ turbo })"), "three kinds of message");
+  assert((part.match(/\btell\(\{/g) || []).length === 6 && part.includes("tell({ covered: true, at: ads.at })") && part.includes("tell({ behind: true, near: ") && part.includes("tell({ warm: { channel, at: t, urls } })") && part.includes("tell({ turbo })"), "four kinds of message");
   assert(!/Authorization|Device-Id|Client-Integrity|credentials: ?"include"/.test(part), "no identity header");
 });
 
@@ -1570,6 +1570,81 @@ Deno.test("catch-up: a break right after opening (no usual distance known yet) a
   for (const data of [null, "covered", { covered: "yes", at: 1 }, { covered: true }, { covered: true, at: "x" }]) m.tell(data);
   m.run(30);
   assert(m.v.playbackRate === 1 && m.logs.length === 0, "ignored");
+});
+
+// ---- after the recording: back to live too (2026-12-24) ----
+//
+// The recording ends 20 to 32 s behind live, and the live stream goes on right behind it, so
+// nothing is left out. Until 0.3.33 the player stayed that far behind for the whole visit.
+
+const behind = (w) => w.told.filter((m) => m.data && m.data.behind);
+
+for (const [prefetch, near] of [[true, 3], [false, 6]]) {
+  Deno.test("after a start on the recording, the page is told one time when the live stream has taken over, with the distance to go to: " + near + " s", async () => {
+    const twitch = new Twitch({ ...STARTS, prefetch, recording: "clean" });
+    const w = worker(twitch);
+    const p = await player(twitch, w);
+    await p.poll(30);
+    assert(p.text.includes("/recording/") && behind(w).length === 0, "not while the recording is shown: it needs the distance");
+    await p.poll(300);
+    assert(p.text.includes("s1_1080p60_"), "live now");
+    assert(behind(w).length === 1, "messages: " + behind(w).length);
+    const live = p.texts.findIndex((t) => t.includes("s1_1080p60_"));
+    assert(p.texts.slice(live).every((t) => !t.includes("/recording/")), "no way back to the recording after the message");
+    assert(JSON.stringify(behind(w)[0].data) === JSON.stringify({ behind: true, near }), "what it says: " + JSON.stringify(behind(w)[0].data));
+    assert(covered(w).length === 0, "and no covered break");
+  });
+}
+
+Deno.test("after a break in the first seconds that the recording covered, the page is told too; without a recording it is not", async () => {
+  for (const [recording, count] of [["clean", 1], [null, 0]]) {
+    const twitch = new Twitch({ recording, pod: 60, window: 60, fresh: true, prefetch: true });
+    const w = worker(twitch);
+    const p = await player(twitch, w);
+    await p.poll(8);
+    twitch.startBreak();
+    await p.poll(300);
+    assert(behind(w).length === count, "recording " + recording + ": " + behind(w).length + " messages");
+  }
+});
+
+Deno.test("back to live after the recording: 27 s behind, 1.1x until the told distance, no seek, also longer than 2 minutes and against Twitch's own speed", () => {
+  const s = stage({ usual: 27, twitch: true });
+  s.run(40);
+  s.tell({ behind: true, near: 3 });
+  s.run(7);
+  assert(s.v.rate === 1.1, "a little faster: " + s.v.rate);
+  let seconds = 0;
+  while (Object.getOwnPropertyDescriptor(s.v, "playbackRate") && seconds < 600) { s.run(1); seconds++; }
+  assert(seconds >= 220 && seconds <= 250, "24 s at 0.1 s each second: " + seconds);
+  assert(s.v.rate === 1 && s.ahead() >= 2.9 && s.ahead() <= 3.1, "normal speed, " + s.ahead().toFixed(2) + " s behind the newest video");
+  assert(s.seeks.length === 0, "never a seek");
+  assert(s.logs.length === 2 && /behind live after the recording than usual/.test(s.logs[0]), s.logs.join(" | "));
+});
+
+Deno.test("back to live after the recording: a pause, a speed the viewer picks and the time limit end it; close to live nothing changes", () => {
+  const start = () => { const s = stage({ usual: 27 }); s.run(5); s.tell({ behind: true, near: 3 }); s.run(8); assert(s.v.playbackRate === 1.1, "running"); return s; };
+  const paused = start();
+  paused.v.paused = true;
+  paused.run(1);
+  assert(paused.v.playbackRate === 1, "pause: normal speed");
+  const picked = start();
+  picked.v.playbackRate = 1.5;
+  picked.run(5);
+  assert(picked.v.playbackRate === 1.5, "the viewer's speed stays");
+  const endless = start();
+  for (let i = 0; i < 420; i++) { endless.v.end += 0.1; endless.run(1); }
+  assert(endless.v.playbackRate === 1, "never more than 6 minutes");
+  const close = stage({ usual: 4 });
+  close.run(5);
+  close.tell({ behind: true, near: 3 });
+  close.run(30);
+  assert(close.v.playbackRate === 1 && close.logs.length === 0, "1 s more is no reason");
+  const odd = stage({ usual: 27 });
+  odd.run(5);
+  for (const data of [{ behind: true }, { behind: true, near: "3" }, { behind: true, near: 0 }, { behind: 1, near: 3 }]) odd.tell(data);
+  odd.run(30);
+  assert(odd.v.playbackRate === 1 && odd.logs.length === 0, "messages of another shape are ignored");
 });
 
 Deno.test("catch-up: without BroadcastChannel, timers or a document the page part does nothing more than before", () => {
