@@ -88,9 +88,9 @@ If Chrome blocked the whole page, [check the address and warning first](docs/all
 </details>
 
 <details>
-<summary>The gecko is gray or “Allow this site” is missing</summary>
+<summary>The gecko is grey or “Allow this site” is missing</summary>
 
-A gray gecko means that ads aren’t blocked on this page: you allowed the site, or ad blocking is off in the settings. Open Adgecko to see which, and to turn it back on.
+A grey gecko means that ads aren’t blocked on this page: you allowed the site, or ad blocking is off in the settings. Open Adgecko to see which, and to turn it back on.
 
 On Chrome’s own pages there is nothing to allow. Open a regular website and reload it.
 

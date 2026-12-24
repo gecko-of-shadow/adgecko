@@ -11,7 +11,7 @@ Updated 2026-12-22 for 0.3.32.
 
 ## The interface of 2026-12-23
 
-Built on `feat/ui-research`, not released (`HANDOFF.md`, first section; pictures in `docs/design/screenshots/2026-12-23/`). Seen in test browsers only. UNVERIFIED in the owner's own Chrome and Firefox:
+Built on `feat/ui-research` (PR 98, a draft), not released (`HANDOFF.md`, first section; pictures in `docs/design/screenshots/2026-12-23/`). Seen in test browsers only. UNVERIFIED in the owner's own Chrome and Firefox:
 
 - [ ] After the install: the gecko in the popup is lit on a normal site and dark after **Allow this site**; the toolbar icon turns grey there and comes back with **Block again**.
 - [ ] A blocked pop-up or copied command puts a round dot on the icon; the popup says what it was; the dot is gone after that.
