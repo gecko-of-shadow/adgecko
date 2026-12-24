@@ -1,7 +1,8 @@
 import source from "../src/youtube.js" with { type: "text" };
+import { trackTimers } from "./fixtures/script-timers.mjs";
 function assert(c, m) { if (!c) throw new Error(m); }
 
-Deno.test("hooks look native: toString, name, length, no own props, no string globals", async () => {
+Deno.test("hooks look native: toString, name, length, no own props, no string globals", { sanitizeOps: true }, async () => {
   const saved = { ts: Function.prototype.toString, parse: JSON.parse, fetch: globalThis.fetch, XHR: globalThis.XMLHttpRequest, document: globalThis.document, window: globalThis.window, location: globalThis.location };
   const nativeFetch = globalThis.fetch;
   const nativeParse = JSON.parse;
@@ -21,6 +22,7 @@ Deno.test("hooks look native: toString, name, length, no own props, no string gl
   globalThis.window = globalThis;
   delete globalThis[Symbol.for("gk.y")];
   const keysBefore = new Set(Object.getOwnPropertyNames(globalThis));
+  const stopTimers = trackTimers();
   try {
     new Function(source)();
     assert(globalThis.fetch !== nativeFetch, "fetch is hooked");
@@ -44,6 +46,7 @@ Deno.test("hooks look native: toString, name, length, no own props, no string gl
     assert(added.length === 0, "no new string-keyed globals: " + added);
     assert(!Object.keys(globalThis).some((k) => /adblock/i.test(k)), "nothing enumerable mentions adblock");
   } finally {
+    stopTimers();
     delete globalThis[Symbol.for("gk.y")];
     Function.prototype.toString = saved.ts;
     JSON.parse = saved.parse;
@@ -55,7 +58,7 @@ Deno.test("hooks look native: toString, name, length, no own props, no string gl
   }
 });
 
-Deno.test("uBO layer present: no fetch/XHR/JSON.parse/toString hooks (uBO-only speed)", () => {
+Deno.test("uBO layer present: no fetch/XHR/JSON.parse/toString hooks (uBO-only speed)", { sanitizeOps: true }, () => {
   const saved = { ts: Function.prototype.toString, parse: JSON.parse, fetch: globalThis.fetch, XHR: globalThis.XMLHttpRequest, document: globalThis.document, window: globalThis.window, location: globalThis.location };
   function XMLHttpRequest() {}
   XMLHttpRequest.prototype.open = function open() {};
@@ -70,6 +73,7 @@ Deno.test("uBO layer present: no fetch/XHR/JSON.parse/toString hooks (uBO-only s
   globalThis.window = globalThis;
   delete globalThis[Symbol.for("gk.y")];
   Object.defineProperty(globalThis, Symbol.for("gk.u"), { value: true, configurable: true });
+  const stopTimers = trackTimers();
   try {
     new Function(source)();
     assert(globalThis.fetch === saved.fetch, "fetch untouched");
@@ -78,6 +82,7 @@ Deno.test("uBO layer present: no fetch/XHR/JSON.parse/toString hooks (uBO-only s
     assert(XMLHttpRequest.prototype.open === open && XMLHttpRequest.prototype.send === send, "XHR untouched");
     assert(Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, "responseText").get === rt.get, "getters untouched");
   } finally {
+    stopTimers();
     delete globalThis[Symbol.for("gk.u")];
     delete globalThis[Symbol.for("gk.y")];
     Function.prototype.toString = saved.ts; JSON.parse = saved.parse; globalThis.fetch = saved.fetch;
