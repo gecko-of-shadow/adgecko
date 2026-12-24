@@ -4,6 +4,27 @@
 
 Release dates use local time (UTC−6). Filter list and package timestamps use UTC.
 
+## Unreleased
+
+**Twitch stays in step after ad breaks, and the directory is no longer blank.** No new browser permissions.
+
+### What changed
+
+- **After an ad break** the stream goes on at normal speed. Until now it could play slightly too fast for the rest of your visit, with short stops, and it got worse with each break. Pausing and playing again was the only way out.
+- **When a channel opens with an ad**, the stream catches up with live by itself. It plays a little faster for up to 6 minutes, and nothing is left out. Until now it stayed 20 to 32 seconds behind.
+- **Browse and Following** show their content when you come from a channel. Until now the page could stay blank until you reloaded it.
+
+<details>
+<summary>What was tested?</summary>
+
+In a test browser on live channels, not signed in, with the old and the new code side by side:
+
+- After a simulated break of four ads, the old code played too fast for the whole test (2 minutes 20 seconds). The new code was back to normal after about 40 seconds. In 11 of 11 real ad breaks on Twitch, the numbers behind the fault were off as in the simulation.
+- After a start on Twitch’s recording, the stream went from 26 to 3 seconds behind live in about 4 minutes. With the old code it was still 24 seconds behind after 6 and a half minutes.
+- The directory showed its categories after a click from a channel. With the old code it was blank.
+
+</details>
+
 ## 0.3.33 (2026-12-23)
 
 **A Twitch stream that stops in a background tab starts again by itself.** Until now it stayed paused until you opened the tab. No new browser permissions.

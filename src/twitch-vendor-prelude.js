@@ -252,10 +252,17 @@
       if (anchor && mine) {
         // By Twitch's own segment numbers. The times can be off by the ads a session had
         // (0.235 s for each), and rounding then took the segment next to the right one.
-        const exact = clean && anchor.live !== null && mine.live !== null;
+        const exact = (clean || anchor.given) && anchor.live !== null && mine.live !== null;
         let shift = session.shift;
         if (exact) shift = anchor.seq + mine.live - anchor.live - mine.seq;
-        else if (shift === undefined) shift = session.warm && !clean ? 0 : anchor.seq + Math.round((mine.first - anchor.first) / anchor.step) - mine.seq;
+        else if (shift === undefined) {
+          shift = session.warm && !clean ? 0 : anchor.seq + Math.round((mine.first - anchor.first) / anchor.step) - mine.seq;
+          // The player's new session counts from 0 at its start ad, this list begins before that.
+          if (!clean && mine.seq + shift < 0) {
+            anchor.seq -= mine.seq + shift;
+            shift = -mine.seq;
+          }
+        }
         if (session.warm) session.shift = shift;
         if (exact) out = shift ? out.replace(/^(#EXT-X-MEDIA-SEQUENCE:)(\d+)/m, (all, tag, n) => tag + (Number(n) + shift)) : out;
         else if (Math.abs(shift) > 2) out = out.replace(/^(#EXT-X-(?:MEDIA|TWITCH-LIVE)-SEQUENCE:)(\d+)/gm, (all, tag, n) => tag + (Number(n) + shift));
@@ -637,6 +644,12 @@
             }
           }
           const shown = { text: fit(text, session), at: now(), warm: !!session.warm };
+          // At a start ad the player's own list tells no live number: the first list that it
+          // was given does, and the next ones count from there.
+          if (!clean && !session.warm && !(anchor && anchor.given)) {
+            anchor = shape(shown.text) || anchor;
+            if (anchor) anchor.given = true;
+          }
           ads.shown.set(rendition, shown);
           ads.last = shown.text;
           hinted(shown.text);
@@ -1030,7 +1043,7 @@
     // low latency (the list has hints at the next ones then), 3 without.
     function backToLive(text) {
       const mine = shape(text);
-      if (mine) tell({ behind: true, near: Math.round(mine.step / 100) / 10 * (text.includes("#EXT-X-TWITCH-PREFETCH:") ? 1.5 : 3) });
+      if (mine) tell({ behind: true, near: Math.round(mine.step / 100) / 10 * (text.includes("#EXT-X-TWITCH-PREFETCH:") ? 1.5 : 3), channel });
     }
 
     // Null: nothing to change.
@@ -1087,9 +1100,6 @@
         ads = { start: !clean, at: t, asked: t, end: t + rest(text), shown: new Map(), waiting: new Map(), reads: 0, asks: 0, bad: 0, off: false, spare: null, own: false, warm: false, ids: new Set(), recording: null };
         say("ad break on " + channel + ", about " + Math.round((ads.end - t - TAIL) / 1000) + " s of ads: " + ready.filter(usable()).length + " prepared streams");
       }
-      // A new session of the player in the same worker, its first list has an ad: the prepared
-      // sessions count from the session before it, so this one goes on from their numbers.
-      if (step.level === null && clean && anchor && anchor.live !== null) step.level = anchor.seq - step.ahead - step.apart - anchor.live;
       const mine = ads;
       mine.asked = t;
       for (const id of ids) mine.ids.add(id);
@@ -1254,8 +1264,13 @@
         }
         const step = stepOf(all);
         heard = now();
+        // What was shown to the session before this one says nothing about its numbers.
+        if (joint && joint.of && joint.of !== all) joint = null;
         if (hasAds(text)) {
           out = await onAds(rendition, text, step);
+          if (joint && !joint.of) joint.of = all;
+          // A session that starts with an ad goes on from the numbers of what is shown for it.
+          if (out != null && !taped && !joint && step.level === null && !hasAds(out)) learnLevel(out, step);
           // The recording has the player's numbers and times already.
           if (!(taped && out != null)) {
             // Right after the change from the recording to live: not from before that change,
@@ -1267,7 +1282,7 @@
           // Asked for before the break began, answered after another quality's ads: no end of the break.
           out = ads.next && joint ? asPlayers(text) : inStep(text, step);
         } else {
-          const covered = !!ads && ads.reads > 0 && !ads.off && !ads.raw && !ads.next && !taped && (!joint || joint.done);
+          const covered = !!ads && ads.reads > 0 && !ads.off && !ads.raw && !taped && (!joint || (joint.done && !ads.next));
           onClean(text);
           if (covered) {
             joint = null;
@@ -1275,6 +1290,7 @@
           }
           out = await stay(rendition);
           if (own !== turn) return response;
+          if (joint && !joint.of) joint.of = all;
           const after = joint;
           if (out == null) out = join(text, step);
           // The player's own stream is shown. What was shown before it can stay in its list for
@@ -1355,7 +1371,8 @@
       const say = sayIn(win);
       const ahead = (v) => (v.buffered.length ? v.buffered.end(v.buffered.length - 1) - v.currentTime : 0);
       const playing = () => {
-        for (const v of win.document.querySelectorAll("video")) if (!v.paused && v.readyState >= 3 && v.buffered.length) return v;
+        const small = near && !here(); // the stream goes on in the small player: no other video of that page
+        for (const v of win.document.querySelectorAll("video")) if (!v.paused && v.readyState >= 3 && v.buffered.length && (!small || (v.closest && v.closest(".persistent-player")))) return v;
         return null;
       };
       // The browser's own speed property of the video, from its prototype.
@@ -1366,16 +1383,19 @@
         }
         return null;
       };
-      const path = () => (win.location ? String(win.location.pathname) : "");
-      // Another stream. The same one goes on in the small player on the home page and the directory.
-      const elsewhere = () => path() !== where && !/^\/(?:directory(?:\/.*)?)?$/.test(path());
+      // The page of the channel that the worker part named (also its other tabs and a player
+      // window), or a page of Twitch itself, where the stream goes on in the small player.
+      const parts = () => (win.location ? String(win.location.pathname).toLowerCase().split("/").filter(Boolean) : []);
+      const here = () => parts().includes(whose);
+      const elsewhere = () => !here() && !["", "directory", "search", "settings", "drops", "inventory", "subscriptions", "wallet", "friends", "prime", "turbo"].includes(parts()[0] || "");
       let seen = [];          // { t, a }: how far behind the newest video the player played
       let at = 0;             // start of the covered break that just ended
       let due = 0;            // look then
       let near = 0;           // after the recording: the distance to go to, told by the worker part
       let until = 0;          // and the end of trying
-      let usual = 0;          // the last one told for this stream
-      let where = "";         // the page it was told on
+      let told = 0;           // the last `near`
+      let done = 0;           // when it was reached
+      let whose = "";         // the channel of it
       let job = null;         // { v, speed, target, end, wanted } while faster
       const channel = new win.BroadcastChannel(name);
       channel.onmessage = (event) => {
@@ -1383,9 +1403,15 @@
         if (d && d.covered === true && typeof d.at === "number") {
           at = d.at;
           due = clock.now() + WAIT;
-        } else if (d && d.behind === true && typeof d.near === "number" && d.near > 0) {
-          near = usual = d.near;
-          where = path();
+          // The break began on the way back from the recording, and the distance is short for a
+          // moment in a break, before a prepared session brings its video: the way goes on.
+          if (told && (near || done >= at)) {
+            near = told;
+            until = due + LONG;
+          }
+        } else if (d && d.behind === true && typeof d.near === "number" && d.near > 0 && typeof d.channel === "string") {
+          near = told = d.near;
+          whose = d.channel;
           due = clock.now() + WAIT;
           until = due + LONG;
         }
@@ -1402,23 +1428,20 @@
         const before = seen.filter((s) => s.t >= at - 60000 && s.t <= at - 2000).map((s) => s.a).sort((a, b) => a - b);
         seen = [];
         const speed = v && speedOf(v);
-        if (!speed || (!usual && before.length < 5) || Object.prototype.hasOwnProperty.call(v, "playbackRate")) return;
+        if (!speed || (!near && before.length < 5) || Object.prototype.hasOwnProperty.call(v, "playbackRate")) return;
         const rate = speed.get.call(v);
         if (!(rate >= 1 && rate < RATE)) { // a speed someone chose on purpose
-          near = 0;
+          near = told = 0;
           return;
         }
-        // The distance before the break is no usual one when the player was on its way back
-        // from the recording: the told one counts then.
-        const known = before.length < 5 ? Infinity : Math.max(before[before.length >> 1], LEAST) + 0.5;
-        const told = !!usual && usual < known;
-        const target = near || (told ? usual : known);
+        const target = near || Math.max(before[before.length >> 1], LEAST) + 0.5;
         const behind = ahead(v) - target;
         if (behind < SPARE) {
+          if (near) done = t;
           near = 0;
           return;
         }
-        job = { v, speed, target, end: near ? until : t + (told ? LONG : LIMIT), wanted: rate };
+        job = { v, speed, target, end: near ? until : t + LIMIT, wanted: rate };
         const mine = job;
         Object.defineProperty(v, "playbackRate", {
           configurable: true,
@@ -1431,7 +1454,7 @@
             // the end of the catch-up, up to 2 minutes.
             if (job === mine && typeof x === "number" && x > 0 && !(x >= 1 && x < RATE) && Math.abs(x - RATE) > 0.001) {
               job = null;
-              near = 0;
+              near = told = 0;
               try { delete this.playbackRate; } catch { /* stays ours for this video */ }
               speed.set.call(this, x);
               say("a speed of " + x + "x was picked: the catch-up ends");
@@ -1446,13 +1469,16 @@
       const step = (t) => {
         const { v, speed } = job;
         if (Math.abs(speed.get.call(v) - RATE) > 0.001) { // set past us: leave it
-          near = 0;
+          near = told = 0;
           return finish(false);
         }
         if (v.paused || v.readyState < 3 || ahead(v) <= job.target || t >= job.end) {
           // After the recording a pause or a stall only interrupts it.
-          if (v.paused || v.readyState < 3) due = near ? t + WAIT : 0;
-          else near = 0;
+          if (near && (v.paused || v.readyState < 3)) due = t + WAIT;
+          else if (near) {
+            done = t;
+            near = 0;
+          }
           finish(true);
           say("back at normal speed, " + ahead(v).toFixed(1) + " s behind the newest video");
         }
@@ -1460,8 +1486,8 @@
       win.setInterval(() => {
         try {
           const t = clock.now();
-          if (usual && elsewhere()) {
-            near = usual = due = 0;
+          if (near && elsewhere()) {
+            near = told = due = 0;
             if (job) return finish(true);
           }
           if (job) return step(t);

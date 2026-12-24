@@ -1337,6 +1337,40 @@ Deno.test("segment numbers: the player opens a new session in the same worker an
   assert(falls(p).length === 0 && new Set(levels(p)).size === 1, "levels " + [...new Set(levels(p))].join(", ") + ", falls " + falls(p).join("; "));
 });
 
+Deno.test("segment numbers: back on the channel after 30 s or 2 minutes with a new session, its start ad is covered: the numbers go on after it", async () => {
+  for (const away of [30, 120]) {
+    for (const extra of [1, 9]) {
+      const twitch = new Twitch({ ...STARTS, extra });
+      const w = worker(twitch);
+      await (await player(twitch, w)).poll(150);
+      twitch.now += away * 1000;
+      const p = await player(twitch, w);
+      await p.poll(120);
+      assert(adSegments(p) === 0 && !MARKS.test(p.text), "covered, and clean in the end");
+      assert(new Set(levels(p)).size === 1 && falls(p).length === 0, "away " + away + " s, extra " + extra + ": levels " + [...new Set(levels(p))].join(", "));
+    }
+  }
+});
+
+Deno.test("segment numbers: a new session of the player in a covered break right behind a start ad: nothing of the session before it is used", async () => {
+  for (const [at, pod, again] of [[20, 120, 70], [20, 180, 90], [26, 120, 70], [26, 120, 80]]) {
+    const twitch = new Twitch({ ...STARTS, viewerOnly: true, extra: 1, pod, window: pod });
+    const w = worker(twitch);
+    const first = await player(twitch, w);
+    await first.poll(at);
+    twitch.startBreak();
+    await first.poll(again - at);
+    const p = await player(twitch, w);
+    await p.poll(240);
+    // Where the prepared sessions are used up the raw ads pass, for the vendored script: the
+    // player sees Twitch's own numbers then, some more for the ads. Never those of the old session.
+    const seen = levels(p);
+    const steps = seen.map((x, i) => (i && !MARKS.test(p.texts[i]) && !MARKS.test(p.texts[i - 1]) ? x - seen[i - 1] : 0));
+    const known = seen.filter((x) => x !== "none");
+    assert(steps.every((x) => x === 0) && Math.max(...known) - Math.min(...known) <= 6 && falls(p).length === 0, "break at " + at + " s, new session at " + again + " s: levels " + [...new Set(seen)].join(", ") + ", falls " + falls(p).join("; "));
+  }
+});
+
 Deno.test("after a break the pool is made again, and sessions older than 8 minutes are replaced", async () => {
   const twitch = new Twitch({ pod: 60, window: 75 });
   const w = worker(twitch);
@@ -1465,6 +1499,7 @@ class Video {
   set playbackRate(x) { this.rate = x; }
   get currentTime() { return this.current; }
   set currentTime(x) { this.seeks.push(x); this.current = x; }
+  closest(s) { return s === ".persistent-player" && this.small ? {} : null; }
   get buffered() { return { length: 1, start: () => 0, end: () => this.end }; }
 }
 
@@ -1481,9 +1516,10 @@ function stage({ usual = 1.2, twitch = false, path = "/streamer" } = {}) {
   const v = new Video(100 + usual);
   const box = { want: 1 }; // the speed Twitch's player wants
   const place = { pathname: path };
+  const more = []; // other videos of the page
   const extra = {
     BroadcastChannel,
-    document: { querySelectorAll: (s) => (s === "video" ? [v] : []) },
+    document: { querySelectorAll: (s) => (s === "video" ? [v, ...more] : []) },
     location: place,
     setInterval: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
     Date: { now: () => t },
@@ -1509,7 +1545,7 @@ function stage({ usual = 1.2, twitch = false, path = "/streamer" } = {}) {
     v.end = v.current + behind;
     tell({ covered: true, at });
   };
-  return { v, box, place, run, ahead, tell, coveredBreak, logs, seeks: v.seeks, channels, timers, pg, now: () => t };
+  return { v, box, place, more, run, ahead, tell, coveredBreak, logs, seeks: v.seeks, channels, timers, pg, now: () => t };
 }
 
 Deno.test("catch-up: 7 s further behind after a covered break: 1.1x until the usual distance is back, then 1x; no seek, one line each way", () => {
@@ -1678,7 +1714,7 @@ for (const [prefetch, near] of [[true, 3], [false, 6]]) {
     assert(behind(w).length === 1, "messages: " + behind(w).length);
     const live = p.texts.findIndex((t) => t.includes("s1_1080p60_"));
     assert(p.texts.slice(live).every((t) => !t.includes("/recording/")), "no way back to the recording after the message");
-    assert(JSON.stringify(behind(w)[0].data) === JSON.stringify({ behind: true, near }), "what it says: " + JSON.stringify(behind(w)[0].data));
+    assert(JSON.stringify(behind(w)[0].data) === JSON.stringify({ behind: true, near, channel: "streamer" }), "what it says: " + JSON.stringify(behind(w)[0].data));
     assert(covered(w).length === 0, "and no covered break");
   });
 }
@@ -1698,7 +1734,7 @@ Deno.test("after a break in the first seconds that the recording covered, the pa
 Deno.test("back to live after the recording: 27 s behind, 1.1x until the told distance, no seek, also longer than 2 minutes and against Twitch's own speed", () => {
   const s = stage({ usual: 27, twitch: true });
   s.run(40);
-  s.tell({ behind: true, near: 3 });
+  s.tell({ behind: true, near: 3, channel: "streamer" });
   s.run(7);
   assert(s.v.rate === 1.1, "a little faster: " + s.v.rate);
   let seconds = 0;
@@ -1710,7 +1746,7 @@ Deno.test("back to live after the recording: 27 s behind, 1.1x until the told di
 });
 
 Deno.test("back to live after the recording: a pause, a speed the viewer picks and the time limit end it; close to live nothing changes", () => {
-  const start = () => { const s = stage({ usual: 27 }); s.run(5); s.tell({ behind: true, near: 3 }); s.run(8); assert(s.v.playbackRate === 1.1, "running"); return s; };
+  const start = () => { const s = stage({ usual: 27 }); s.run(5); s.tell({ behind: true, near: 3, channel: "streamer" }); s.run(8); assert(s.v.playbackRate === 1.1, "running"); return s; };
   const paused = start();
   paused.v.paused = true;
   paused.run(1);
@@ -1724,12 +1760,12 @@ Deno.test("back to live after the recording: a pause, a speed the viewer picks a
   assert(endless.v.playbackRate === 1, "never more than 6 minutes");
   const close = stage({ usual: 4 });
   close.run(5);
-  close.tell({ behind: true, near: 3 });
+  close.tell({ behind: true, near: 3, channel: "streamer" });
   close.run(30);
   assert(close.v.playbackRate === 1 && close.logs.length === 0, "1 s more is no reason");
   const odd = stage({ usual: 27 });
   odd.run(5);
-  for (const data of [{ behind: true }, { behind: true, near: "3" }, { behind: true, near: 0 }, { behind: 1, near: 3 }]) odd.tell(data);
+  for (const data of [{ behind: true }, { behind: true, near: "3", channel: "streamer" }, { behind: true, near: 0, channel: "streamer" }, { behind: 1, near: 3, channel: "streamer" }, { behind: true, near: 3 }]) odd.tell(data);
   odd.run(30);
   assert(odd.v.playbackRate === 1 && odd.logs.length === 0, "messages of another shape are ignored");
 });
@@ -1741,7 +1777,7 @@ Deno.test("back to live after the recording: a pause or a stall only interrupts 
     for (const [when, wait] of [["at the first look", 3], ["in the run", 30]]) {
       const s = stage({ usual: 27 });
       s.run(5);
-      s.tell({ behind: true, near: 3 });
+      s.tell({ behind: true, near: 3, channel: "streamer" });
       s.run(wait);
       set(s.v, true);
       s.run(5);
@@ -1756,7 +1792,7 @@ Deno.test("back to live after the recording: a pause or a stall only interrupts 
   }
   const live = stage({ usual: 27 });
   live.run(5);
-  live.tell({ behind: true, near: 3 });
+  live.tell({ behind: true, near: 3, channel: "streamer" });
   live.run(30);
   live.v.paused = true;
   live.run(20);
@@ -1769,7 +1805,7 @@ Deno.test("back to live after the recording: a pause or a stall only interrupts 
 Deno.test("back to live after the recording: an ad break in the run ends it, and the catch-up after the break goes to the usual distance, not to the one of before the break", () => {
   const s = stage({ usual: 27 });
   s.run(5);
-  s.tell({ behind: true, near: 3 });
+  s.tell({ behind: true, near: 3, channel: "streamer" });
   s.run(40);
   const at = s.now();
   s.run(30);
@@ -1785,14 +1821,63 @@ Deno.test("back to live after the recording: an ad break in the run ends it, and
   assert(s.v.playbackRate === 1 && s.ahead() <= 3.1, "back to live: " + s.ahead().toFixed(1));
 });
 
+Deno.test("back to live after the recording: once it is done, a later covered break goes back to the distance from before that break", () => {
+  const s = stage({ usual: 27 });
+  s.run(5);
+  s.tell({ behind: true, near: 3, channel: "streamer" });
+  s.run(400);
+  assert(s.v.playbackRate === 1 && s.ahead() <= 3.1, "back to live");
+  s.v.end = s.v.current + 6; // the viewer switched low latency off
+  s.run(600);
+  s.coveredBreak(60, 13);
+  s.run(200);
+  assert(s.v.playbackRate === 1 && s.ahead() >= 6.3 && s.ahead() <= 6.7, "the usual 6 s: " + s.ahead().toFixed(1));
+  assert(/6\.5 s farther behind live than before the ad break/.test(s.logs.at(-2)), s.logs.at(-2));
+});
+
+Deno.test("back to live after the recording: an ad break in the run and then a stall: it still goes on", () => {
+  const s = stage({ usual: 27 });
+  s.run(5);
+  s.tell({ behind: true, near: 3, channel: "streamer" });
+  s.run(40);
+  const at = s.now();
+  s.v.end = s.v.current + 2.8;
+  s.run(1);
+  s.v.end = s.v.current + 20;
+  s.run(120);
+  s.tell({ covered: true, at });
+  s.run(8);
+  s.v.readyState = 1;
+  s.run(1);
+  s.v.readyState = 4;
+  s.run(300);
+  assert(s.v.playbackRate === 1 && s.ahead() <= 3.1, "back to live: " + s.ahead().toFixed(1));
+});
+
+Deno.test("back to live after the recording: the small player is closed on the home page, and the page's own video plays: it keeps its speed", () => {
+  const s = stage({ usual: 27 });
+  s.run(5);
+  s.tell({ behind: true, near: 3, channel: "streamer" });
+  s.run(20);
+  s.place.pathname = "/";
+  s.v.small = true;
+  s.run(5);
+  const other = new Video(109);
+  s.more.push(other);
+  s.v.paused = true;
+  s.run(60);
+  assert(other.playbackRate === 1 && s.v.playbackRate === 1, "speeds: " + other.playbackRate + ", " + s.v.playbackRate);
+});
+
 Deno.test("back to live after the recording: not for another channel or a video opened meanwhile, but for the same stream in the small player", () => {
-  for (const [path, goes] of [["/videos/2400000009", false], ["/other_streamer", false], ["/directory", true], ["/directory/following", true], ["/", true]]) {
+  for (const [path, goes] of [["/videos/2400000009", false], ["/other_streamer", false], ["/other_streamer/about", false], ["/directory", true], ["/directory/following", true], ["/", true], ["/search", true], ["/settings/profile", true], ["/streamer/about", true], ["/Streamer/", true], ["/popout/streamer/player", true]]) {
     for (const wait of [2, 20]) {
       const s = stage({ usual: 27, path: "/streamer" });
       s.run(5);
-      s.tell({ behind: true, near: 3 });
+      s.tell({ behind: true, near: 3, channel: "streamer" });
       s.run(wait);
       s.place.pathname = path;
+      s.v.small = !path.toLowerCase().includes("streamer");
       s.run(15);
       assert((s.v.playbackRate === 1.1) === goes, path + " after " + wait + " s: " + s.v.playbackRate);
     }

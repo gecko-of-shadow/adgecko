@@ -15,6 +15,12 @@ Sites change without notice, so each line is true for its date. Unless a line sa
 
 | Date | What we saw | Result | Proof |
 |---|---|---|---|
+| 2026-12-24 | After a covered ad break the segment numbers were too high by one for each ad. Twitch’s player took itself for 10 s late, played at 1.03x for good and ran its buffer empty. Keeping the numbers from before the break ends it. | ✅ Works | [Section 14](twitch-ad-breaks-2026-12.md#14-out-of-sync-after-a-covered-break-2026-12-24) |
+| 2026-12-24 | After a start on the recording: 1.1x until live is back. From 26 to 3 s behind in about 4 minutes, without a stop. | ✅ Works | [Section 14](twitch-ad-breaks-2026-12.md#14-out-of-sync-after-a-covered-break-2026-12-24) |
+| 2026-12-24 | An ad has more segments than the live video of the same time: 16 for 15 in 30 s. The session with the ads counts them, and its clock is 0.2 to 0.4 s late for each ad (11 of 11 real breaks). | 🔍 Behaviour | [Section 14](twitch-ad-breaks-2026-12.md#14-out-of-sync-after-a-covered-break-2026-12-24) |
+| 2026-12-24 | After “network error” (#2000) Twitch’s Play button does nothing, with and without Adgecko. A reload of the page helps. | 🔍 Behaviour | [Section 14](twitch-ad-breaks-2026-12.md#14-out-of-sync-after-a-covered-break-2026-12-24) |
+| 2026-12-24 | While a stream waits for video, Twitch’s button still shows that it plays. The first click pauses it, the second one plays. | 🔍 Behaviour | [Section 14](twitch-ad-breaks-2026-12.md#14-out-of-sync-after-a-covered-break-2026-12-24) |
+| 2026-12-24 | The directory was blank after a click from a channel: the search for the box of an ad card went up to the small player and hid the whole page. | ✅ Works | [Changelog](../CHANGELOG.md) |
 | 2026-12-23 | Sending Twitch’s player the word that its own Play key sends: a stream that stopped in a background tab starts again there. | ✅ Works | [To do](../TODO.md#twitch-pauses-after-alttab) |
 | 2026-12-23 | Calling the page player’s `play()`, or only loading the stream again, in a background tab. | ❌ Doesn’t work | [To do](../TODO.md#twitch-pauses-after-alttab) |
 | 2026-12-23 | Telling a pause by the viewer from a stop by looking at the video: Twitch throws the video away in both cases. | ❌ Doesn’t work | [To do](../TODO.md#twitch-pauses-after-alttab) |
