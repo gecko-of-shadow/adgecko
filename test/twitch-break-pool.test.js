@@ -254,7 +254,7 @@ class Twitch {
     const extra = this.o.extra || 0;
     const endsAd = (i) => { const at = T0 + (i - 5000) * 2000; return this.podsOf(s).some((q) => at >= q[0] && at < q[1] && (at + 2000 >= q[1] || Math.floor((at - q[0]) / 30000) !== Math.floor((at + 2000 - q[0]) / 30000))); };
     let before = s.passed || 0;
-    for (const q of this.podsOf(s)) for (let i = Math.floor((q[0] - T0) / 2000) + 5000; i < first; i++) if (endsAd(i)) before++;
+    if (s.pod) for (let i = Math.floor((s.pod[0] - T0) / 2000) + 5000; i < first; i++) if (endsAd(i)) before++;
     let out = "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:" + (first + count + before * extra) + "\n";
     // Measured 2026-12-22 (45 of 45 numbers in both sessions, 12 of 12 files compared the
     // same): this number is the segment's own, the same in every session. It stands before
@@ -1230,8 +1230,9 @@ Deno.test("segment numbers: a pool playlist with other numbers is shifted to the
 // that the player got. Another value in the middle of a stream: the player loads the last
 // seconds again (measured with Twitch's player 2026-12-24: 3.6 s after two ads, 7.6 s after
 // four). It then takes itself for late, plays at 1.03x for good and runs its buffer empty.
-const levels = (p) => p.texts.map((t) => /^#EXT-X-TWITCH-LIVE-SEQUENCE:(\d+)/m.exec(t.slice(0, t.search(/^#EXTINF:/m))))
-  .map((m, i) => (m ? Number(/^#EXT-X-MEDIA-SEQUENCE:(\d+)/m.exec(p.texts[i])[1]) - Number(m[1]) : "none"));
+const levels = (p, from = 0) => p.texts.slice(from).map((t) => /^#EXT-X-TWITCH-LIVE-SEQUENCE:(\d+)/m.exec(t.slice(0, t.search(/^#EXTINF:/m))))
+  .map((m, i) => (m ? Number(/^#EXT-X-MEDIA-SEQUENCE:(\d+)/m.exec(p.texts[from + i])[1]) - Number(m[1]) : "none"));
+const ownFrom = (p, id = "s1") => p.texts.findIndex((t) => t.includes(id + "_1080p60_") && !MARKS.test(t));
 
 for (const [extra, what] of [[1, "live segments of 2 s"], [9, "live segments of 4.2 s"]]) {
   for (const prefetch of [true, false]) {
@@ -1251,6 +1252,90 @@ for (const [extra, what] of [[1, "live segments of 2 s"], [9, "live segments of 
     });
   }
 }
+
+// The live stream has taken over from the recording or from a kept session, whose last
+// segments the player's list still has for about 20 s: a break in that time (review and
+// random sweep, 2026-12-24).
+for (const extra of [1, 9]) {
+  Deno.test("segment numbers, " + extra + " more for each ad: a covered break 2 to 26 s after the recording gave way to live", async () => {
+    for (let wait = 2; wait <= 26; wait += 4) {
+      const twitch = new Twitch({ ...STARTS, recording: "clean", pod: 60, window: 60, extra });
+      const w = worker(twitch);
+      const p = await player(twitch, w);
+      for (let i = 0; i < 100 && ownFrom(p) < 0; i++) await p.poll(2);
+      await p.poll(wait - 2);
+      twitch.startBreak();
+      await p.poll(200);
+      const seen = [...new Set(levels(p, ownFrom(p)))];
+      assert(seen.length === 1 && falls(p).length === 0 && adSegments(p) === 0, wait + " s after the change: levels " + seen.join(", ") + ", falls " + falls(p).join("; "));
+    }
+  });
+}
+
+Deno.test("segment numbers: a clean start, a break that the recording covers, and the next break 2 to 14 s after live is back: no hole, no fall, no stop", async () => {
+  for (let wait = 2; wait <= 14; wait += 3) {
+    const twitch = new Twitch({ recording: "clean", fresh: true, prefetch: true, odd: 0.235, extra: 1, pod: 60, window: 60 });
+    const w = worker(twitch);
+    const p = await player(twitch, w);
+    await p.poll(8);
+    twitch.startBreak();
+    await p.poll(30);
+    const back = p.texts.length;
+    for (let i = 0; i < 150 && p.text.includes("/recording/"); i++) await p.poll(2);
+    assert(p.texts.length > back && !p.text.includes("/recording/"), "live is back");
+    const from = p.texts.length - 1;
+    await p.poll(wait - (wait % 2));
+    twitch.startBreak();
+    await p.poll(200);
+    const seen = [...new Set(levels(p, from))];
+    assert(seen.length === 1 && falls(p).length === 0, wait + " s after live: levels " + seen.join(", ") + ", falls " + falls(p).join("; "));
+    assert(p.problems.length === 0, p.problems.join("; "));
+  }
+});
+
+Deno.test("segment numbers: a kept session at the start, and a covered break 60 to 84 s after the click", async () => {
+  for (const at of [60, 66, 72, 78, 84]) {
+    const twitch = new Twitch({ ...STARTS, pod: 90, window: 90, extra: 9 });
+    const d = directory(twitch, { cards: ["streamer"] });
+    const w = d.startWorker();
+    await d.pass(80);
+    const p = await player(twitch, w);
+    await p.poll(at);
+    const from = p.texts.length;
+    twitch.startBreak();
+    await p.poll(200);
+    const seen = [...new Set(levels(p, from))];
+    assert(seen.length === 1 && falls(p).length === 0, "break at " + at + " s: levels " + seen.join(", ") + ", falls " + falls(p).join("; "));
+  }
+});
+
+Deno.test("segment numbers: the first seconds of a break are not covered, then prepared sessions show the rest: the numbers go on from them", async () => {
+  const twitch = new Twitch({ preroll: 60, fresh: true, prefetch: true, odd: 0.235, extra: 1, pod: 90, window: 90 });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(120);
+  twitch.startBreak();
+  await p.poll(240);
+  twitch.startBreak();
+  await p.poll(30);
+  const raw = p.texts.findLastIndex((t) => MARKS.test(t));
+  await p.poll(230);
+  const pool = p.texts.findIndex((t, i) => i > raw && !t.includes("s1_"));
+  assert(raw > 0 && pool > raw, "raw ads first, then a prepared session: " + raw + ", " + pool);
+  const seen = [...new Set(levels(p, pool))];
+  assert(p.text.includes("s1_1080p60_") && seen.length === 1, "one level from there on: " + seen.join(", "));
+});
+
+Deno.test("segment numbers: the player opens a new session in the same worker and its start ad is covered: the numbers do not fall at the end of it", async () => {
+  const twitch = new Twitch({ ...STARTS, extra: 1 });
+  const w = worker(twitch);
+  const first = await player(twitch, w);
+  await first.poll(150);
+  const p = await player(twitch, w);
+  await p.poll(120);
+  assert(adSegments(p) === 0 && !MARKS.test(p.text), "covered, and clean in the end");
+  assert(falls(p).length === 0 && new Set(levels(p)).size === 1, "levels " + [...new Set(levels(p))].join(", ") + ", falls " + falls(p).join("; "));
+});
 
 Deno.test("after a break the pool is made again, and sessions older than 8 minutes are replaced", async () => {
   const twitch = new Twitch({ pod: 60, window: 75 });
@@ -1387,7 +1472,7 @@ class Video {
 // `playbackRate` seconds and the stream grows 1 s; the page's timers run.
 // `twitch: true`: Twitch's player puts the speed back to 1x whenever it is
 // not 1x, as measured on 2026-12-09.
-function stage({ usual = 1.2, twitch = false } = {}) {
+function stage({ usual = 1.2, twitch = false, path = "/streamer" } = {}) {
   let t = T0;
   const timers = [];
   const channels = [];
@@ -1395,9 +1480,11 @@ function stage({ usual = 1.2, twitch = false } = {}) {
   class BroadcastChannel { constructor(name) { this.name = name; channels.push(this); } postMessage() {} }
   const v = new Video(100 + usual);
   const box = { want: 1 }; // the speed Twitch's player wants
+  const place = { pathname: path };
   const extra = {
     BroadcastChannel,
     document: { querySelectorAll: (s) => (s === "video" ? [v] : []) },
+    location: place,
     setInterval: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
     Date: { now: () => t },
     console: { log: (...a) => logs.push(a.join(" ")) },
@@ -1422,7 +1509,7 @@ function stage({ usual = 1.2, twitch = false } = {}) {
     v.end = v.current + behind;
     tell({ covered: true, at });
   };
-  return { v, box, run, ahead, tell, coveredBreak, logs, seeks: v.seeks, channels, timers, pg, now: () => t };
+  return { v, box, place, run, ahead, tell, coveredBreak, logs, seeks: v.seeks, channels, timers, pg, now: () => t };
 }
 
 Deno.test("catch-up: 7 s further behind after a covered break: 1.1x until the usual distance is back, then 1x; no seek, one line each way", () => {
@@ -1645,6 +1732,71 @@ Deno.test("back to live after the recording: a pause, a speed the viewer picks a
   for (const data of [{ behind: true }, { behind: true, near: "3" }, { behind: true, near: 0 }, { behind: 1, near: 3 }]) odd.tell(data);
   odd.run(30);
   assert(odd.v.playbackRate === 1 && odd.logs.length === 0, "messages of another shape are ignored");
+});
+
+Deno.test("back to live after the recording: a pause or a stall only interrupts it, also when it comes at the first look", () => {
+  const faster = (s) => Object.getOwnPropertyDescriptor(s.v, "playbackRate") !== undefined;
+  const stop = { pause: (v, on) => { v.paused = on; }, stall: (v, on) => { v.readyState = on ? 1 : 4; } };
+  for (const [what, set] of Object.entries(stop)) {
+    for (const [when, wait] of [["at the first look", 3], ["in the run", 30]]) {
+      const s = stage({ usual: 27 });
+      s.run(5);
+      s.tell({ behind: true, near: 3 });
+      s.run(wait);
+      set(s.v, true);
+      s.run(5);
+      assert(!faster(s) && s.v.playbackRate === 1, what + " " + when + ": normal speed");
+      s.v.end = s.v.current + 25; // Twitch loads again where it was
+      set(s.v, false);
+      s.run(12);
+      assert(faster(s), what + " " + when + ": it goes on");
+      s.run(330);
+      assert(!faster(s) && s.ahead() <= 3.1, what + " " + when + ": back to live, " + s.ahead().toFixed(1));
+    }
+  }
+  const live = stage({ usual: 27 });
+  live.run(5);
+  live.tell({ behind: true, near: 3 });
+  live.run(30);
+  live.v.paused = true;
+  live.run(20);
+  live.v.end = live.v.current + 2; // the viewer's pause and play: Twitch starts at live
+  live.v.paused = false;
+  live.run(60);
+  assert(!faster(live) && live.ahead() > 1.9, "nothing to do then");
+});
+
+Deno.test("back to live after the recording: an ad break in the run ends it, and the catch-up after the break goes to the usual distance, not to the one of before the break", () => {
+  const s = stage({ usual: 27 });
+  s.run(5);
+  s.tell({ behind: true, near: 3 });
+  s.run(40);
+  const at = s.now();
+  s.run(30);
+  s.v.end = s.v.current + 2.8; // just before a prepared session brings its 10 s
+  s.run(1);
+  assert(s.v.playbackRate === 1, "near live for a moment");
+  s.v.end = s.v.current + 16;
+  s.run(120);
+  s.tell({ covered: true, at });
+  s.run(8);
+  assert(s.v.playbackRate === 1.1, "faster again");
+  s.run(200);
+  assert(s.v.playbackRate === 1 && s.ahead() <= 3.1, "back to live: " + s.ahead().toFixed(1));
+});
+
+Deno.test("back to live after the recording: not for another channel or a video opened meanwhile, but for the same stream in the small player", () => {
+  for (const [path, goes] of [["/videos/2400000009", false], ["/other_streamer", false], ["/directory", true], ["/directory/following", true], ["/", true]]) {
+    for (const wait of [2, 20]) {
+      const s = stage({ usual: 27, path: "/streamer" });
+      s.run(5);
+      s.tell({ behind: true, near: 3 });
+      s.run(wait);
+      s.place.pathname = path;
+      s.run(15);
+      assert((s.v.playbackRate === 1.1) === goes, path + " after " + wait + " s: " + s.v.playbackRate);
+    }
+  }
 });
 
 Deno.test("catch-up: without BroadcastChannel, timers or a document the page part does nothing more than before", () => {

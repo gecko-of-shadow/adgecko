@@ -219,7 +219,27 @@ function installTwitchDirectoryAds(target) {
     if (!root || typeof root.querySelectorAll !== "function") return;
     root.querySelectorAll(BANNER_SELECTOR).forEach(hide);
     root.querySelectorAll('[aria-label="Advertisement"]').forEach(hide);
-    root.querySelectorAll(FEEDBACK_SELECTOR).forEach((button) => hide(cardFor(button)));
+    root.querySelectorAll(FEEDBACK_SELECTOR).forEach((button) => {
+      showAgain(button);
+      const card = cardFor(button);
+      if (!card) return;
+      hide(card);
+      cards.add(card);
+    });
+  }
+
+  // A box that looked like a card because the page was not there yet: its categories or
+  // streams came later, so it is a part of the page.
+  const cards = new WeakSet();
+  function showAgain(button) {
+    let box = button;
+    for (let i = 0; i < 10 && box; i++, box = box.parentElement) {
+      if (!cards.has(box)) continue;
+      const more = (s) => box.querySelectorAll(s).length > 1;
+      if (!more('a[href^="/directory/category/"]') && !more('[data-a-target="preview-card-image-link"]')) continue;
+      cards.delete(box);
+      box.style.removeProperty("display");
+    }
   }
 
   // Directory and home grids are where the in-grid Ad cards live. Channel

@@ -626,6 +626,7 @@
         if (!hasAds(text)) {
           ads.bad = 0;
           ads.reads++;
+          ads.raw = false; // the player sees the numbers of the prepared sessions again
           // A session of an earlier page is past its ad and stays clean: it is read
           // again at each request of the player, as the player read it on that page.
           if (session.warm) {
@@ -1086,6 +1087,9 @@
         ads = { start: !clean, at: t, asked: t, end: t + rest(text), shown: new Map(), waiting: new Map(), reads: 0, asks: 0, bad: 0, off: false, spare: null, own: false, warm: false, ids: new Set(), recording: null };
         say("ad break on " + channel + ", about " + Math.round((ads.end - t - TAIL) / 1000) + " s of ads: " + ready.filter(usable()).length + " prepared streams");
       }
+      // A new session of the player in the same worker, its first list has an ad: the prepared
+      // sessions count from the session before it, so this one goes on from their numbers.
+      if (step.level === null && clean && anchor && anchor.live !== null) step.level = anchor.seq - step.ahead - step.apart - anchor.live;
       const mine = ads;
       mine.asked = t;
       for (const id of ids) mine.ids.add(id);
@@ -1263,15 +1267,23 @@
           // Asked for before the break began, answered after another quality's ads: no end of the break.
           out = ads.next && joint ? asPlayers(text) : inStep(text, step);
         } else {
-          const covered = !!ads && ads.reads > 0 && !ads.off && !ads.raw && !ads.next && !taped && !joint;
+          const covered = !!ads && ads.reads > 0 && !ads.off && !ads.raw && !ads.next && !taped && (!joint || joint.done);
           onClean(text);
-          if (covered) keepLevel(text, step);
+          if (covered) {
+            joint = null;
+            keepLevel(text, step);
+          }
           out = await stay(rendition);
           if (own !== turn) return response;
-          const recorded = !!joint && joint.live == null;
+          const after = joint;
           if (out == null) out = join(text, step);
-          if (!taped && !joint) learnLevel(text, step);
-          if (!taped && !joint && recorded) backToLive(text);
+          // The player's own stream is shown. What was shown before it can stay in its list for
+          // some 20 s more (`joint`), and a break can begin in that time.
+          if (!taped && !(after && out === after.text)) {
+            learnLevel(text, step);
+            if (after && !after.done && after.live == null) backToLive(text);
+            if (after) after.done = true;
+          }
         }
       } catch { /* the player gets its answer anyway */ }
       return out == null ? response : new Response(out, { status: 200, headers: { "Content-Type": "application/vnd.apple.mpegurl" } });
@@ -1354,21 +1366,28 @@
         }
         return null;
       };
+      const path = () => (win.location ? String(win.location.pathname) : "");
+      // Another stream. The same one goes on in the small player on the home page and the directory.
+      const elsewhere = () => path() !== where && !/^\/(?:directory(?:\/.*)?)?$/.test(path());
       let seen = [];          // { t, a }: how far behind the newest video the player played
       let at = 0;             // start of the covered break that just ended
       let due = 0;            // look then
       let near = 0;           // after the recording: the distance to go to, told by the worker part
+      let until = 0;          // and the end of trying
+      let usual = 0;          // the last one told for this stream
+      let where = "";         // the page it was told on
       let job = null;         // { v, speed, target, end, wanted } while faster
       const channel = new win.BroadcastChannel(name);
       channel.onmessage = (event) => {
         const d = event && event.data;
         if (d && d.covered === true && typeof d.at === "number") {
           at = d.at;
-          near = 0;
           due = clock.now() + WAIT;
         } else if (d && d.behind === true && typeof d.near === "number" && d.near > 0) {
-          near = d.near;
+          near = usual = d.near;
+          where = path();
           due = clock.now() + WAIT;
+          until = due + LONG;
         }
       };
       const finish = (restore) => {
@@ -1383,13 +1402,23 @@
         const before = seen.filter((s) => s.t >= at - 60000 && s.t <= at - 2000).map((s) => s.a).sort((a, b) => a - b);
         seen = [];
         const speed = v && speedOf(v);
-        if (!speed || (!near && before.length < 5) || Object.prototype.hasOwnProperty.call(v, "playbackRate")) return;
+        if (!speed || (!usual && before.length < 5) || Object.prototype.hasOwnProperty.call(v, "playbackRate")) return;
         const rate = speed.get.call(v);
-        if (!(rate >= 1 && rate < RATE)) return; // a speed someone chose on purpose
-        const target = near || Math.max(before[before.length >> 1], LEAST) + 0.5;
+        if (!(rate >= 1 && rate < RATE)) { // a speed someone chose on purpose
+          near = 0;
+          return;
+        }
+        // The distance before the break is no usual one when the player was on its way back
+        // from the recording: the told one counts then.
+        const known = before.length < 5 ? Infinity : Math.max(before[before.length >> 1], LEAST) + 0.5;
+        const told = !!usual && usual < known;
+        const target = near || (told ? usual : known);
         const behind = ahead(v) - target;
-        if (behind < SPARE) return;
-        job = { v, speed, target, end: t + (near ? LONG : LIMIT), wanted: rate };
+        if (behind < SPARE) {
+          near = 0;
+          return;
+        }
+        job = { v, speed, target, end: near ? until : t + (told ? LONG : LIMIT), wanted: rate };
         const mine = job;
         Object.defineProperty(v, "playbackRate", {
           configurable: true,
@@ -1402,6 +1431,7 @@
             // the end of the catch-up, up to 2 minutes.
             if (job === mine && typeof x === "number" && x > 0 && !(x >= 1 && x < RATE) && Math.abs(x - RATE) > 0.001) {
               job = null;
+              near = 0;
               try { delete this.playbackRate; } catch { /* stays ours for this video */ }
               speed.set.call(this, x);
               say("a speed of " + x + "x was picked: the catch-up ends");
@@ -1415,8 +1445,14 @@
       };
       const step = (t) => {
         const { v, speed } = job;
-        if (Math.abs(speed.get.call(v) - RATE) > 0.001) return finish(false); // set past us: leave it
+        if (Math.abs(speed.get.call(v) - RATE) > 0.001) { // set past us: leave it
+          near = 0;
+          return finish(false);
+        }
         if (v.paused || v.readyState < 3 || ahead(v) <= job.target || t >= job.end) {
+          // After the recording a pause or a stall only interrupts it.
+          if (v.paused || v.readyState < 3) due = near ? t + WAIT : 0;
+          else near = 0;
           finish(true);
           say("back at normal speed, " + ahead(v).toFixed(1) + " s behind the newest video");
         }
@@ -1424,10 +1460,16 @@
       win.setInterval(() => {
         try {
           const t = clock.now();
+          if (usual && elsewhere()) {
+            near = usual = due = 0;
+            if (job) return finish(true);
+          }
           if (job) return step(t);
           const v = playing();
           if (due && t >= due) {
-            due = 0;
+            if (near && t >= until) near = 0;
+            due = !v && near ? t + WAIT : 0;
+            if (!v && near) return;
             return begin(v, t);
           }
           if (v && speedOf(v) && speedOf(v).get.call(v) === 1) {

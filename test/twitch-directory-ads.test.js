@@ -105,7 +105,7 @@ Deno.test("directory page: a feedback button with no card boundary never hides t
 // content. That box has the ad banner at once and the categories a moment later.
 function pageNode(tagName, attrs, children) {
   const el = { tagName, id: attrs.id || "", attrs, children, parentElement: null, hidden: false,
-    style: { setProperty(k, v) { if (k === "display" && v === "none") el.hidden = true; } },
+    style: { setProperty(k, v) { if (k === "display" && v === "none") el.hidden = true; }, removeProperty(k) { if (k === "display") el.hidden = false; } },
     matches: () => attrs.scroller === true,
     querySelector(s) { return this.querySelectorAll(s)[0] || null; },
     querySelectorAll(s, mini = false) {
@@ -148,6 +148,18 @@ Deno.test("home page: a box with several categories is no ad card, also beside t
   const root = pageOf(box(video()), box(box(box(button())), categories()));
   api.hideDirectoryAds(root);
   assertEquals(hiddenIn(root).length, 0, "the shelves stay");
+});
+
+Deno.test("home page: a box that was taken for an ad card before its categories came is shown again", () => {
+  const shelves = box(box(box(button())));
+  const root = pageOf(box(video()), shelves);
+  api.hideDirectoryAds(root);
+  assert(shelves.hidden, "nothing tells it from a card yet");
+  const late = categories();
+  shelves.children.push(late);
+  late.parentElement = shelves;
+  api.hideDirectoryAds(root);
+  assertEquals(hiddenIn(root).length, 0, "the shelves are back");
 });
 
 Deno.test("directory page: the climb ends at the page, also when a player stands outside of it", () => {
