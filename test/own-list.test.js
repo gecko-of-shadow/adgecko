@@ -136,7 +136,8 @@ Deno.test("own list: refresh rejects raw @@, >5000 rule lines, >256 KB body, and
 // ---- the fast run between the 12 h runs ----
 function fakeDeps(own) {
   const state = {}; let dynamic = []; const calls = []; const data = {};
-  const big = (tag) => "! Expires: 4 days\n" + Array.from({ length: 2000 }, (_, i) => `||${tag}${i}.example.com^`).join("\n");
+  // Above every list's minDomains: a list without a copy has its own schedule.
+  const big = (tag) => "! Expires: 4 days\n" + Array.from({ length: 20000 }, (_, i) => `||${tag}${i}.example.com^`).join("\n");
   const deps = {
     calls, data, get dynamic() { return dynamic; }, t: 1e12, own,
     fetch: async (url, init) => {

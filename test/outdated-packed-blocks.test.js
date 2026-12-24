@@ -258,3 +258,140 @@ Deno.test("outdated blocks: Firefox switches single packed rules too, keeps it o
   await dnr.updateStaticRules({ rulesetId: "general", enableRuleIds: [100] });
   assert(await hit(w), "on again");
 });
+
+// ---- the lists must arrive, soon (owner's Chrome, 2026-12-23: app.dub.co was still blocked) ----
+// One public list without a copy keeps every packed rule on. AdGuard's own
+// server answers some browsers with 403 and sometimes not at all, the next try
+// came 12 hours later, and a first download cut off by a reload was not
+// started again.
+const ADGUARD = U.SOURCES.find((s) => s.name === "adguard_base");
+const MIN = 60 * 1000;
+const nameOf = (url) => U.SOURCES.find((s) => [s.url].concat(s.mirrors).includes(url)).name;
+
+Deno.test("lists arrive: AdGuard's server refuses, AdGuard's own copy on GitHub is used, and the old packed blocks go", async () => {
+  const d = fakeDeps();
+  const plain = d.fetch;
+  const asked = [];
+  d.fetch = async (url, o) => { asked.push(url); return url === ADGUARD.url ? { ok: false, status: 403, headers: new Headers() } : plain(url, o); };
+  assert((await U.refresh(d, {})).ok, "refresh");
+  assert(!old(d) && still(d), "one refused address keeps the outdated blocks on");
+  const own = asked.filter((u) => u.includes("adtidy") || u.includes("AdguardTeam"));
+  assert(own.length === 2 && own[1] === "https://raw.githubusercontent.com/AdguardTeam/FiltersRegistry/master/platforms/extension/ublock/filters/2_without_easylist.txt", "asked: " + own);
+});
+
+Deno.test("lists arrive: a server that takes the connection and never answers is given up early, and the next address is asked", async () => {
+  const d = fakeDeps();
+  const plain = d.fetch;
+  d.answerTimeoutMs = 30;
+  let waited = 0;
+  d.fetch = (url, o) => {
+    if (url !== ADGUARD.url) return plain(url, o);
+    const t0 = Date.now();
+    return new Promise((_res, rej) => o.signal.addEventListener("abort", () => { waited = Date.now() - t0; rej(new DOMException("aborted", "AbortError")); }));
+  };
+  d.fetchTimeoutMs = 5000; // without the answer limit the test ends too
+  const r = await U.refresh(d, {});
+  assert(r.ok && !old(d), "the next address was not used: " + JSON.stringify(r));
+  assert(waited > 0 && waited < 4000, "the refresh waited " + waited + " ms for the silent server");
+  assert(U.ANSWER_TIMEOUT_MS <= 20000 && U.FETCH_TIMEOUT_MS >= 60000, "a slow download still gets its time");
+});
+
+Deno.test("lists arrive: a body that is slower than the answer limit is still read", async () => {
+  const d = fakeDeps();
+  const plain = d.fetch;
+  d.answerTimeoutMs = 30;
+  d.fetch = async (url, o) => {
+    const res = await plain(url, o);
+    if (url !== ADGUARD.url) return res;
+    return Object.assign({}, res, { text: () => new Promise((ok, no) => {
+      const t = setTimeout(async () => ok(await res.text()), 120);
+      o.signal.addEventListener("abort", () => { clearTimeout(t); no(new DOMException("aborted", "AbortError")); });
+    }) });
+  };
+  await U.refresh(d, {});
+  const st = await d.getState();
+  assert(st.lists.adguard_base && st.lists.adguard_base.url === ADGUARD.url && !old(d), "cut off while the body was coming: " + JSON.stringify(st.lastErrors));
+});
+
+Deno.test("lists arrive: a list with no copy yet is asked again after 30 minutes, not 12 hours; the others keep their times", async () => {
+  const d = fakeDeps({ down: ["adguard_base"] });
+  const r = await U.refresh(d, {});
+  assert(r.ok && r.missing === 1 && old(d), "the result names the gap: " + JSON.stringify(r));
+  d.t += 5 * MIN;
+  assert(!(await U.refresh(d, {})).ran, "not hammered");
+  d.t += 26 * MIN;
+  d.o.down = [];
+  const asked = [];
+  const plain = d.fetch;
+  d.fetch = (url, o) => { asked.push(nameOf(url)); return plain(url, o); };
+  const again = await U.refresh(d, {});
+  assert(again.ran && !again.missing && !old(d) && still(d), "second try: " + JSON.stringify(again));
+  assert(asked.join() === "adguard_base", "only the missing list is downloaded: " + asked);
+  d.t += 40 * MIN;
+  assert(!(await U.refresh(d, {})).ran, "complete: back to the 12-hour schedule");
+});
+
+Deno.test("lists arrive: while a list stays away, Adgecko's own files are still checked every 3 hours", async () => {
+  const d = fakeDeps({ down: ["adguard_base"] });
+  await U.refresh(d, {});
+  d.t += 3 * HOUR;
+  const asked = [];
+  const plain = d.fetch;
+  d.fetch = (url, o) => { asked.push(nameOf(url)); return plain(url, o); };
+  await U.refresh(d, {});
+  assert([...new Set(asked)].sort().join() === "adgecko_allow,adgecko_own,adguard_base", "asked: " + asked);
+});
+
+Deno.test("lists arrive: a rejected list and a revert do not start the short schedule", () => {
+  const now = PACKED_AT + 10 * HOUR;
+  const st = { lastRunAt: now - HOUR, lastAttemptAt: now - HOUR, lists: { easylist: { fetchedAt: 1 } }, lastErrors: { adguard_base: "x" } };
+  assert(U.shouldRun(st, now, false), "control: a list without a copy");
+  assert(!U.shouldRun({ ...st, lastRejected: { adguard_base: { reason: "too many" } } }, now, false), "a rejected list is 4 MB on every try");
+  assert(!U.shouldRun({ ...st, lists: {}, lastErrors: {} }, now, false), "after Revert lists");
+  assert(!U.shouldRun({ ...st, lastErrors: { adgecko_own: "x", hagezi_fake: "x" } }, now, false), "a file that keeps no packed rule on");
+});
+
+const listServer = (counter, refuse = () => false) => async (url) => {
+  if (url.startsWith("chrome-extension://")) return new Response(Deno.readTextFileSync(new URL("../" + new URL(url).pathname.slice(1), import.meta.url)));
+  counter.n++;
+  if (refuse(url)) return new Response("", { status: 403 });
+  const src = U.SOURCES.find((s) => [s.url].concat(s.mirrors).includes(url));
+  return new Response("! Expires: 4 days\n" + Array.from({ length: src.own ? 0 : 30000 }, (_, i) => `||${src.name.replace(/_/g, "-")}${i}.example.com^`).join("\n"));
+};
+const BASE = { generalEnabled: true, generalAllowedOrigins: [] };
+
+Deno.test("lists arrive: a first download that a reload cut off starts again with the worker, three times at most", async () => {
+  const cut = { schema: 2, lastAttemptAt: Date.now() - 5000 };
+  const c = { n: 0 };
+  const w = loadWorker({ store: { ...BASE, listState: cut }, listFetch: listServer(c) });
+  for (let i = 0; i < 150 && !w.store.listState.lastRunAt; i++) await settle(100);
+  assert(w.store.listState.lastRunAt > 0 && w.store.listState.dynamicActive, "not started again: " + c.n + " downloads");
+  for (const [label, state] of Object.entries({
+    "tried three times": { ...cut, firstTries: 3 },
+    "every server was down (the retry alarm is set)": { ...cut, lastErrors: { all: "network error" }, lastErrorAt: 1 },
+    "reverted by hand": { ...cut, revertedAt: 1, lastRunAt: Date.now() },
+    "never started (the install event does it)": { schema: 2 },
+    "finished before": { ...cut, lastRunAt: Date.now() - HOUR, dynamicActive: true, lists: {} },
+  })) {
+    const k = { n: 0 };
+    loadWorker({ store: { ...BASE, listState: state }, listFetch: listServer(k) });
+    await settle(300);
+    assert(k.n === 0, label + ": " + k.n + " downloads");
+  }
+});
+
+Deno.test("lists arrive: the worker plans one early retry when a list is missing, and the status says whether the old blocks are off", async () => {
+  const c = { n: 0 };
+  const w = loadWorker({ store: { ...BASE, listState: { schema: 2, lastRunAt: Date.now() - 13 * HOUR, lists: {} } }, listFetch: listServer(c, (u) => u.includes("adtidy") || u.includes("AdguardTeam")) });
+  await settle(50);
+  w.fireAlarm("gecko-refresh");
+  for (let i = 0; i < 150 && !/domains/.test(w.store.generalListStatus || ""); i++) await settle(100);
+  assert(w.alarmCreates.filter((a) => a.name === U.RETRY_ALARM).length === 1, "retry alarm: " + JSON.stringify(w.alarmCreates));
+  assert(/Outdated blocks: still on\./.test(w.store.generalListStatus) && /adtidy/.test(w.store.generalListStatus), w.store.generalListStatus);
+  const text = new Function(workerSource.match(/function listStatusText[\s\S]*?\r?\n}\r?\n/)[0] + "; return listStatusText;")();
+  const on = { dynamicActive: true, domainCount: 5, packedOff: { pack: "p", runs: [[1, 2]], done: true } };
+  assert(text(on, { ok: true }) === "Lists updated (5 domains). Outdated blocks: off.", text(on, { ok: true }));
+  assert(/still on/.test(text({ ...on, packedOff: { ...on.packedOff, done: false } }, { ok: true })), "the browser refused the change");
+  assert(/still on/.test(text({ ...on, packedOff: { pack: "p", runs: [], done: true } }, { ok: true })), "nothing was switched off");
+  assert(/: off\./.test(text({ ...on, packedOff: { pack: "p", runs: [[1, 2]] } }, { ok: true })), "a state from before `done`");
+});

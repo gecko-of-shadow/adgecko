@@ -1280,8 +1280,11 @@ function listStatusText(state, result, writeError) {
   const errText = parts.length ? " Problems: " + parts.join("; ") + "." : (!result.ok && result.reason ? " Problem: " + result.reason + "." : "");
   const werr = writeError || state.lastError;
   const storageText = werr && werr.message ? " Storage error: " + werr.message + "." : "";
+  // Packed blocks that every list has dropped (update.js packedRulesToSwitchOff).
+  const po = state.dynamicActive && state.packedOff;
+  const oldText = po ? (po.done !== false && po.runs && po.runs.length ? " Outdated blocks: off." : " Outdated blocks: still on.") : "";
   return (state.dynamicActive
-    ? "Lists updated (" + (state.domainCount || 0) + " domains)."
+    ? "Lists updated (" + (state.domainCount || 0) + " domains)." + oldText
     : "Using packed lists" + (result.ok ? "." : " (refresh failed; will retry later).")) + errText + storageText;
 }
 
@@ -1331,14 +1334,15 @@ async function refreshLists(manual, opts) {
       }
       // Only the rule swap runs inside the DNR queue (deps.exclusive); the
       // downloads do not hold it.
-      result = await GU.refresh(Object.assign(listDeps(), { exclusive: dnrExclusive }), { manual });
+      result = await GU.refresh(Object.assign(listDeps(), { exclusive: dnrExclusive }), { manual, resume: !!(opts && opts.resume) });
     } catch (e) {
       result = { ok: false, reason: String(e && e.message || e) };
     }
     // A failed run gets one retry 31 min later (review 2026-11-16 WP-16). A
     // failed retry creates none: the 3 h alarm takes over, so a long outage
-    // does not download every 31 min.
-    if (result && result.ran === true && result.ok === false && !(opts && opts.retry)) createRetryAlarm();
+    // does not download every 31 min. The same when one list has no copy yet:
+    // the outdated packed blocks stay on until it arrives.
+    if (result && result.ran === true && (result.ok === false || result.missing) && !(opts && opts.retry)) createRetryAlarm();
     // The switch may have flipped while the refresh was swapping rules in.
     await applyGeneralState();
     if (result && result.ran === false) {
@@ -1530,6 +1534,9 @@ expireListTestsNow();
 
 ensureRefreshAlarm();
 storageReady();
+// A first download that a reload, a switch-off or a browser exit cut off: only
+// "install" starts it (below), and a reload is an "update".
+getListState().then((s) => { if (GU.firstRunCutOff(s)) refreshLists(false, { resume: true }); }).catch(() => {});
 // Session rules die with the browser and on extension update: put the feed
 // rules back (from the verified cache, else the packed snapshot) on every start.
 applyCachedFeed();

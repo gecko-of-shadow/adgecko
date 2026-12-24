@@ -60,6 +60,8 @@ Sites change without notice, so each line is true for its date. Unless a line sa
 
 | Date | What we saw | Result | Proof |
 |---|---|---|---|
+| 2026-12-23 | One silent list server stopped the whole first download: Chrome ended the extension’s worker, and no list was stored. Giving up after 15 s and asking a second address brings all lists in within 26 s. Reproduced in a test browser, not yet confirmed in an everyday Chrome. | ✅ Works | [Own-page check, section 5](own-page-check-2026-12.md#5-outdated-blocks) |
+| 2026-12-23 | Freed hosts in an everyday Chrome: the sign-in page from the line below was still broken in the first try. The outdated blocks go only when every list has arrived, and a failed or cut-off download waited for hours. | ❌ Doesn’t work | [Own-page check, section 5](own-page-check-2026-12.md#5-outdated-blocks) |
 | 2026-12-23 | The packed copy of the lists went on blocking hosts that the lists had dropped (4.5% of the packed hosts after 15 days, one sign-in page among them). Switching the packed domain rules off once newer lists are in frees them, and the listed ad hosts stay blocked. | ✅ Works | [Own-page check, section 5](own-page-check-2026-12.md#5-outdated-blocks) |
 | 2026-12-23 | After a restart of the test browser, all packed rules that were switched off were on again. The extension now remembers them and switches them off within 6 s. | 🔍 Behaviour | [Own-page check, section 5](own-page-check-2026-12.md#5-outdated-blocks) |
 | 2026-12-23 | The exception list in the built extension, in a test browser: all 12 pages load all their own files. The three hosts that were tried from another site stay blocked there. | ✅ Works | [Own-page check, section 4](own-page-check-2026-12.md#4-the-fix-exceptions-that-arrive-without-a-release) |

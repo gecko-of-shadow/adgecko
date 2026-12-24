@@ -42,6 +42,18 @@ The packed copy of the lists stayed on next to the downloaded lists. When the li
 - Limit: the package does not say which list a packed host came from. So while one public list has **never** arrived on an install, all packed rules stay on, not only the ones of that list. A list that fails later is no problem: its own last copy is used.
 - The list server of AdGuard Base answers a browser without a window with "403". That explains the failures in the test runs here; it says nothing about an everyday browser. Plain connections to it also timed out several times that day.
 
+**First try in an everyday Chrome (2026-12-23): `app.dub.co` was still broken.** The rule above is right, but the lists did not arrive reliably. Each cause was reproduced in the test browser with the build of that day:
+
+| What happens | Before | Now |
+|---|---|---|
+| One list server takes the connection and never answers | Chrome ended the extension's worker during the wait. No list was stored: "Packed lists" after 97 s, and nothing started the download again | The server is given up after 15 s and the next address is asked. AdGuard Base has a second address, AdGuard's own repository on GitHub. Old blocks off after 26 s |
+| One list server refuses (403) | Old blocks stay on, next try 12 hours later | Second address. If a list still has no copy, it is asked for again after about 30 minutes, then every 3 hours |
+| The extension is reloaded during its first download | The download did not start again until an alarm | It starts again at once, three times at most. Old blocks off within 10 s |
+
+- Which one of them happened in the everyday Chrome is not known: its stored state was not read. The page was also opened within about two minutes of loading the extension; a normal first download took 11 s in the test browser.
+- The settings page now shows it: "Outdated blocks: off." or "Outdated blocks: still on."
+- `test/outdated-packed-blocks.test.js`, the tests that start with "lists arrive".
+
 ## 6. Open
 
 - `api`, `cdn` and other working parts of big sites that a DNS-style list names: 76 of them belong to sites in the top 10,000. None was seen to break its site.
