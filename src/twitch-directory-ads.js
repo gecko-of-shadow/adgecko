@@ -182,16 +182,22 @@ function installTwitchDirectoryAds(target) {
   // Climb from the feedback button to the ad card: stop at the first ancestor
   // whose parent holds a video or several preview cards. If no such boundary
   // is found (e.g. the ad video was blocked and the page uses category tiles,
-  // as on /directory), return null instead of a page-wide container.
+  // as on /directory), return null instead of a page-wide container. Twitch's small
+  // player goes on inside the page after a click from a channel: its video is no
+  // boundary. Until 0.3.33 it was one, and the page was blank (2026-12-24). The climb
+  // ends at the page itself, and a box with several categories is no card.
   function cardFor(node) {
     let current = node;
     for (let i = 0; i < 10 && current && current.parentElement; i++) {
       const parent = current.parentElement;
-      if (parent.querySelector && parent.querySelector("video")) return current;
+      if (isPageRoot(current)) return null;
       const previews = parent.querySelectorAll
         ? parent.querySelectorAll('[data-a-target="preview-card-image-link"]')
         : [];
-      if (previews.length > 1) return current;
+      if (previews.length > 1 || (parent.querySelector && parent.querySelector("video:not(.persistent-player *)"))) {
+        const categories = current.querySelectorAll ? current.querySelectorAll('a[href^="/directory/category/"]') : [];
+        return categories.length > 1 ? null : current;
+      }
       current = parent;
     }
     return null;
