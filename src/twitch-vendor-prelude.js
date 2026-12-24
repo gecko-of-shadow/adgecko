@@ -804,7 +804,7 @@
       const more = taken(hasAds(text) ? latest : text, rec.seq);
       rec.seq += more;
       rec.back += more * length;
-      rec.seq -= step.ahead;
+      rec.seq -= step.ahead + step.apart;
       rec.late = step.late;
       rec.zero -= (step.clock - step.late) * 1000;
       rec.note = "the last seconds are shown again from the recording, it goes on through the ads";
@@ -952,6 +952,7 @@
       step.exact = !!mine && mine.live !== null;
       const skip = step.exact ? joint.live - mine.live : nextSegment(starts);
       if (step.exact) step.ahead = first + skip - joint.next; // also when an ad comes next
+      if (step.exact || skip > 0 || joint.back) step.apart = 0;
       // The live stream has nothing newer yet.
       if (skip >= parts.length) return joint.text;
       // Found before, and the next segment is off the list now, after a break: it stays.
@@ -1002,17 +1003,34 @@
     // session (its addresses `all`): a backup that the vendored script opens has its own.
     //   late   seconds, of Twitch's stream clock; clock: of the wall clock
     //   ahead  segment numbers; exact: Twitch's own live number is right as it is
+    //   apart  more segment numbers, Twitch's own live number stays: see `keepLevel`
+    //   level  the player's number of a live segment less Twitch's own number of it
     function stepOf(all) {
-      if (!all.step) all.step = { late: 0, clock: 0, ahead: 0, exact: false };
+      if (!all.step) all.step = { late: 0, clock: 0, ahead: 0, apart: 0, exact: false, level: null };
       return all.step;
+    }
+
+    // The player's own session counts the segments of its ads, the prepared sessions shown in
+    // that time count the live ones: 16 for 15 in 30 s, and 16 for 7 on a channel with live
+    // segments of 4.2 s (measured 2026-12-24). With the numbers as they are the player loaded
+    // up to 12 s again, took itself for late, played at 1.03x for good and ran its buffer
+    // empty. So a live segment keeps the number it had for the player before the break.
+    function keepLevel(text, step) {
+      const mine = shape(text);
+      if (mine && mine.live !== null && step.level !== null) step.apart = mine.seq - step.ahead - mine.live - step.level;
+    }
+    function learnLevel(text, step) {
+      const mine = shape(text);
+      if (mine && mine.live !== null) step.level = mine.seq - step.ahead - step.apart - mine.live;
     }
 
     // Null: nothing to change.
     function inStep(text, step) {
-      const { late, clock, ahead, exact } = step;
-      if (!late && !clock && !ahead) return null;
+      const { late, clock, ahead, exact, apart = 0 } = step;
+      if (!late && !clock && !ahead && !apart) return null;
       return text
-        .replace(exact ? /^(#EXT-X-MEDIA-SEQUENCE:)(\d+)/gm : /^(#EXT-X-(?:MEDIA|TWITCH-LIVE)-SEQUENCE:)(\d+)/gm, (all, tag, n) => tag + (Number(n) - ahead))
+        .replace(/^(#EXT-X-MEDIA-SEQUENCE:)(\d+)/gm, (all, tag, n) => tag + (Number(n) - ahead - apart))
+        .replace(/^(#EXT-X-TWITCH-LIVE-SEQUENCE:)(\d+)/gm, (all, tag, n) => tag + (Number(n) - (exact ? 0 : ahead)))
         .replace(/^(#EXT-X-PROGRAM-DATE-TIME:)(.+)$/gm, (all, tag, time) => tag + new Date(Date.parse(time) - clock * 1000).toISOString())
         .replace(/^(#EXT-X-TWITCH-(?:ELAPSED|TOTAL)-SECS:)([\d.]+)/gm, (all, tag, n) => tag + (Number(n) - late).toFixed(3));
     }
@@ -1027,6 +1045,7 @@
         ? mine.seq + (text.slice(0, live.index).match(/^#EXTINF:/gm) || []).length + joint.live - Number(live[1])
         : mine.seq + Math.round((joint.time - mine.first) / mine.step);
       step.ahead = next - joint.next;
+      step.apart = 0;
       step.exact = true;
     }
 
@@ -1102,6 +1121,9 @@
           if (mine.next && joint) {
             own = asPlayers(own);
             joint.own = true;
+          } else if (!mine.raw) {
+            keepLevel(own, step);
+            anchor = shape(own) || anchor; // a prepared session after it counts from here
           }
           // More ads can follow in this break: the recording goes on behind this playlist then.
           mine.last = own;
@@ -1130,6 +1152,7 @@
         mine.off = true;
       }
       joint = null;
+      mine.raw = true; // the player sees the numbers of its own session from here on
       return null;
     }
 
@@ -1225,17 +1248,20 @@
           if (!(taped && out != null)) {
             // Right after the change from the recording to live: not from before that change,
             // the recording used fewer numbers for that time.
-            if (out != null && joint && joint.at && joint.live == null) out = without(out, joint.next + step.ahead - Number((/^#EXT-X-MEDIA-SEQUENCE:(\d+)/m.exec(out) || [])[1]));
+            if (out != null && joint && joint.at && joint.live == null) out = without(out, joint.next + step.ahead + step.apart - Number((/^#EXT-X-MEDIA-SEQUENCE:(\d+)/m.exec(out) || [])[1]));
             out = inStep(out == null ? text : out, step) || out;
           }
         } else if (ads && asked < ads.at) {
           // Asked for before the break began, answered after another quality's ads: no end of the break.
           out = ads.next && joint ? asPlayers(text) : inStep(text, step);
         } else {
+          const covered = !!ads && ads.reads > 0 && !ads.off && !ads.raw && !ads.next && !taped && !joint;
           onClean(text);
+          if (covered) keepLevel(text, step);
           out = await stay(rendition);
           if (own !== turn) return response;
           if (out == null) out = join(text, step);
+          if (!taped && !joint) learnLevel(text, step);
         }
       } catch { /* the player gets its answer anyway */ }
       return out == null ? response : new Response(out, { status: 200, headers: { "Content-Type": "application/vnd.apple.mpegurl" } });

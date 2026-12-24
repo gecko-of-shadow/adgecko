@@ -205,6 +205,7 @@ class Twitch {
         s.second = [s.lastRead > this.breakAt - 10000 ? this.breakAt : t + 1, this.breakAt + this.o.pod * 1000];
       }
       if (s.pod && t >= this.podsOf(s).at(-1)[1] + 30000) {
+        s.passed = (s.passed || 0) + this.podsOf(s).reduce((sum, q) => sum + Math.ceil((q[1] - q[0]) / 30000), 0);
         s.second = null;
         s.pod = null;
         // `through`: a break began while the last ad was listed, no clean playlist in between.
@@ -247,7 +248,14 @@ class Twitch {
     const hinted = this.o.fresh && this.o.prefetch && s.fast ? 4 : 0;
     const adAt = (i) => { const at = T0 + (i - 5000) * 2000; return this.podsOf(s).some((q) => at >= q[0] && at < q[1]); };
     const late = (i) => (this.o.odd && s.live && T0 + (i - 5000) * 2000 >= s.live ? this.o.odd * (s.token.viewer ? 1 : this.o.podsBefore || 1) : 0);
-    let out = "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:" + (first + count) + "\n";
+    // `extra` (measured 2026-12-24, 14 of 14 breaks): an ad has more segments than the live
+    // video of the same time. 30.235 s are 15 of 2 s and one of 0.235 s: one number more for
+    // each ad, 9 more on a channel with live segments of 4.2 s. Only the session with the ad counts them.
+    const extra = this.o.extra || 0;
+    const endsAd = (i) => { const at = T0 + (i - 5000) * 2000; return this.podsOf(s).some((q) => at >= q[0] && at < q[1] && (at + 2000 >= q[1] || Math.floor((at - q[0]) / 30000) !== Math.floor((at + 2000 - q[0]) / 30000))); };
+    let before = s.passed || 0;
+    for (const q of this.podsOf(s)) for (let i = Math.floor((q[0] - T0) / 2000) + 5000; i < first; i++) if (endsAd(i)) before++;
+    let out = "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:" + (first + count + before * extra) + "\n";
     // Measured 2026-12-22 (45 of 45 numbers in both sessions, 12 of 12 files compared the
     // same): this number is the segment's own, the same in every session. It stands before
     // the first live segment, also behind an ad.
@@ -271,6 +279,7 @@ class Twitch {
       // `clock`: the wall clock of the player's session against the others (measured: up to 2 s).
       out += "#EXT-X-PROGRAM-DATE-TIME:" + new Date(T0 + (i - 5000) * 2000 + late(i) * 1000 + (s.token.viewer ? this.o.clock || 0 : 0)).toISOString() + "\n";
       out += adAt(i) ? "#EXTINF:2.000,Amazon|4033124785\n" + EDGE + s.id + "_ad_" + i + ".mp4\n" : "#EXTINF:2.000,live\n" + EDGE + s.id + "_" + key + "_" + i + ".mp4\n";
+      if (extra && endsAd(i)) for (let e = 0; e < extra; e++) out += "#EXT-X-PROGRAM-DATE-TIME:" + new Date(T0 + (i - 4999) * 2000 + late(i) * 1000).toISOString() + "\n#EXTINF:" + (0.235 / extra).toFixed(3) + ",Amazon|4033124785\n" + EDGE + s.id + "_ad_" + i + "_" + e + ".mp4\n";
     }
     // Hints at the next two segments (low latency). A segment file is the same for every
     // session (only the session's playlist gets ad segments), so a hint in a clean playlist
@@ -1216,6 +1225,32 @@ Deno.test("segment numbers: a pool playlist with other numbers is shifted to the
   assert(poolText && poolText.includes("#EXT-X-TWITCH-PREFETCH"), "the hints at the next segments stay (low latency)");
   assert(/#EXT-X-MEDIA-SEQUENCE:5\d\d\d\n/.test(poolText) && /#EXT-X-TWITCH-LIVE-SEQUENCE:5\d\d\d\n/.test(poolText), "the player's number, and Twitch's own live number as it is");
 });
+
+// The player's number of a live segment less Twitch's own number of it, for each playlist
+// that the player got. Another value in the middle of a stream: the player loads the last
+// seconds again (measured with Twitch's player 2026-12-24: 3.6 s after two ads, 7.6 s after
+// four). It then takes itself for late, plays at 1.03x for good and runs its buffer empty.
+const levels = (p) => p.texts.map((t) => /^#EXT-X-TWITCH-LIVE-SEQUENCE:(\d+)/m.exec(t.slice(0, t.search(/^#EXTINF:/m))))
+  .map((m, i) => (m ? Number(/^#EXT-X-MEDIA-SEQUENCE:(\d+)/m.exec(p.texts[i])[1]) - Number(m[1]) : "none"));
+
+for (const [extra, what] of [[1, "live segments of 2 s"], [9, "live segments of 4.2 s"]]) {
+  for (const prefetch of [true, false]) {
+    Deno.test("segment numbers, " + what + (prefetch ? "" : ", no low latency") + ": the player's own stream goes on with them after a covered break, and after the next one", async () => {
+      const twitch = new Twitch({ pod: 120, window: 120, extra, odd: 0.235, prefetch });
+      const w = worker(twitch);
+      const p = await player(twitch, w);
+      await p.poll(120);
+      for (let i = 0; i < 2; i++) {
+        twitch.startBreak();
+        await p.poll(260);
+      }
+      assert(w.logs.filter((l) => /live stream shown from/.test(l)).length === 2, "two covered breaks: " + w.logs.join(" | "));
+      assert(adSegments(p) === 0 && p.problems.length === 0, adSegments(p) + " ad segments, " + p.problems.join("; "));
+      assert(p.text.includes("s1_1080p60_"), "the player's own stream in the end");
+      assert(new Set(levels(p)).size === 1, "one level of the numbers: " + [...new Set(levels(p))].join(", "));
+    });
+  }
+}
 
 Deno.test("after a break the pool is made again, and sessions older than 8 minutes are replaced", async () => {
   const twitch = new Twitch({ pod: 60, window: 75 });
