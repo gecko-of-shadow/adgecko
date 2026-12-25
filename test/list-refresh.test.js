@@ -75,8 +75,11 @@ function fakeDeps({ responses, enabled = true, failUpdate = false }) {
   return deps;
 }
 const OWN_URL = U.SOURCES.find((s) => s.own).url;
+// The live exceptions file holds no blocks: a valid one with no line.
+const EXCEPTIONS_URL = U.SOURCES.find((s) => s.exceptions).url;
+const NO_EXCEPTIONS = "! Expires: 4 days\n";
 const big = (tag, n = 30000) => "! Expires: 4 days\nexample.com##.promo-" + tag + "\n" + Array.from({ length: n }, (_, i) => `||${tag}${i}.example.com^`).join("\n");
-const ok = (url) => ({ ok: true, status: 200, headers: new Headers({ ETag: '"e"' }), text: async () => big(new URL(url).pathname.replace(/[^a-z0-9]/gi, ""), url === OWN_URL ? 2000 : 30000) });
+const ok = (url) => ({ ok: true, status: 200, headers: new Headers({ ETag: '"e"' }), text: async () => url === EXCEPTIONS_URL ? NO_EXCEPTIONS : big(new URL(url).pathname.replace(/[^a-z0-9]/gi, ""), url === OWN_URL ? 2000 : 30000) });
 
 Deno.test("document rule cache: a smaller payload rebuilds the same rules offline, in the same order", async () => {
   const src = U.SOURCES.find((s) => s.name === "dandelion_antimalware");
@@ -393,7 +396,7 @@ Deno.test("automatic refresh refetches expired lists only (listDue expiry)", asy
 });
 
 Deno.test("automatic refresh uses the 1-day default expiry when a list has no Expires header", async () => {
-  const noExpires = (url) => ({ ok: true, status: 200, headers: new Headers({ ETag: '"e"' }), text: async () => big(new URL(url).pathname.replace(/[^a-z0-9]/gi, ""), url === OWN_URL ? 2000 : 30000).replace(/^! Expires:.*\n/, "") });
+  const noExpires = (url) => ({ ok: true, status: 200, headers: new Headers({ ETag: '"e"' }), text: async () => (url === EXCEPTIONS_URL ? NO_EXCEPTIONS : big(new URL(url).pathname.replace(/[^a-z0-9]/gi, ""), url === OWN_URL ? 2000 : 30000)).replace(/^! Expires:.*\n/, "") });
   const d = fakeDeps({ responses: noExpires });
   const t0 = d.t;
   assert((await U.refresh(d, {})).ok, "first refresh");

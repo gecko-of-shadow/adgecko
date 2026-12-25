@@ -20,7 +20,7 @@ UNVERIFIED: all behaviour in Chrome. No list URL and no upstream repository was 
 ## 2. Filter list sources
 
 The runtime source table is `SOURCES` in `src/general/update.js`. The pack-time table is `SOURCES` in `scripts/pack-filter-lists.py`.
-The tables share nine public lists. The packer records their licences, roles and priorities. Only the runtime table includes `adgecko_own`.
+The tables share nine public lists. The packer records their licences, roles and priorities. Only the runtime table includes `adgecko_own` and `adgecko_allow`.
 
 | List id | Primary host | Role | Pack priority | Licence (short form) | Runtime options |
 |---|---|---|---|---|---|
@@ -32,15 +32,17 @@ The tables share nine public lists. The packer records their licences, roles and
 | `ublock_badware` | `ublockorigin.github.io` | `malware_threat` | 35 | GPL-3.0 | `minDomains` 500 |
 | `dandelion_antimalware` | `raw.githubusercontent.com` | `malware_threat` | 30 | Dandelicence v1.4 | `minDomains` 1000 |
 | `hagezi_fake` | `raw.githubusercontent.com` | `malware_threat` | 25 | GPL-3.0 | `minDomains` 1000, `threatOnly` (threat tier only, not the list rules; owner decision 47, 0.3.21) |
-| `adguard_base` | `filters.adtidy.org` | `ads` | 20 | GPL-3.0 | `minDomains` 1000, network rules only |
+| `adguard_base` | `filters.adtidy.org` | `ads` | 20 | GPL-3.0 | `minDomains` 1000, network rules only, one mirror |
 | `adgecko_own` | `raw.githubusercontent.com` (this repository, `main`) | own list | (not packed) | GPL-3.0 (this repository) | `filters/adgecko.txt`, `own` (no 25% size check; one protected host rejects the copy), `fast` (checked on the 3 h alarm when its copy is older than 2.5 h), `minDomains` 0, `maxDomains` 5000. The list can be empty. It shares a host with other lists. |
+| `adgecko_allow` | `raw.githubusercontent.com` (this repository, `main`) | own exceptions | (not packed) | GPL-3.0 (this repository) | `filters/adgecko-exceptions.txt`, `own`, `exceptions` (read by `parseLiveExceptions`, never as blocks; one wrong line rejects the copy), `fast`. At most 500 lines and 64 KB. Not in `LIST_TIER_SOURCES`: a missing copy brings no packed rules back. |
 
 - Read `src/rules/LICENSES.md` for the full licence text and the credit lines.
 - URL rules (0.3.17): `scripts/url-rule-sources.json` names the lists that give the packed URL rules. Five are lists of the table above (`easylist`, `ublock_badware`, `dandelion_antimalware`, `adguard_base`, and `easyprivacy` for exceptions of blocked hosts only). Four are read at pack time for URL rules only, all from `ublockorigin.github.io`: `ublock_filters`, `ublock_unbreak`, `ublock_quick_fixes` (GPL-3.0) and `easylist_notifications` (the EasyList licence). The extension never downloads these four; the URL rules change only with a release.
 - This project's own exceptions (0.3.20): `scripts/adgecko-exceptions.txt`, the entry `adgecko_exceptions` (with `file`, not `url`) of `scripts/url-rule-sources.json`. Only its `@@` lines are read, at pack time; nothing is downloaded. Each one lifts a hosts-list block on the owning site's pages only (`test/own-exceptions.test.js`, `docs/popular-sites-check-2026-12.md`).
 - Hosts-format lists (`hostsList: true` in the runtime table, `HOSTS_LIST_SOURCES` in the packer: `peter_lowe`, `hagezi_pro_mini`): an entry for a site's own domain that no other list blocks whole is a third-party block (`hostsListSites`, `test/hosts-list-sites.test.js`).
 - Adgecko's own list (0.3.30): `filters/adgecko.txt`, kept by hand, live as soon as it is on `main`; rules for a line in `filters/README.md`, checked by `test/own-list.test.js`. The packer does not read it, so it is in no release ruleset and a wrong line is taken back by the next check.
-- Mirrors: only `easylist` and `easyprivacy`. The refresh tries the primary URL first, then `ublockorigin.github.io`, `easylist-downloads.adblockplus.org` and `secure.fanboy.co.nz`.
+- Adgecko's live exceptions (after 0.3.33): `filters/adgecko-exceptions.txt`, kept by hand, live as soon as it is on `main`. Each `@@||host^$domain=site` becomes a priority-1 allow rule for requests of that site's own pages (`exceptionAllows`), only while some list blocks the host and never over an `$important` block. `test/live-exceptions.test.js`.
+- Mirrors: `adguard_base` has one, the same file in AdGuard's own repository (`raw.githubusercontent.com/AdguardTeam/FiltersRegistry`). An address that sends no headers within 15 s (`ANSWER_TIMEOUT_MS`) is given up and the next one is asked. For `easylist` and `easyprivacy` the refresh tries the primary URL first, then `ublockorigin.github.io`, `easylist-downloads.adblockplus.org` and `secure.fanboy.co.nz`.
 - The four `malware_threat` lists feed the threat tier (`THREAT_LISTS` in `src/threat/compile.js`).
 - `urlhaus_hosts` is the only list from the malware-filter project, from one fixed URL. `scripts/lib/curben_check.py` and the gate enforce this (#13, #18b).
 - The list `curben_phishing` is retired. The refresh deletes its stored data. The refresh and the packer drop one phishing-feed section of `ublock_badware`.
@@ -71,9 +73,9 @@ The packer downloads from the primary URL only and keeps the raw lists in `scrip
 | Item | Value | Name in `src/general/update.js` |
 |---|---|---|
 | Alarm | `gecko-refresh`, period 180 minutes, first delay 5 to 30 minutes | `REFRESH_ALARM`, `ALARM_PERIOD_MINUTES` |
-| Minimum interval after a successful automatic run | 12 hours | `MIN_INTERVAL_MS` |
+| Minimum interval after a successful automatic run | 12 hours; not while a public list that failed has no copy (`listMissing`), then 30 minutes | `MIN_INTERVAL_MS`, `RETRY_MIN_MS` |
 | Minimum interval after a failed attempt | 30 minutes | `RETRY_MIN_MS` |
-| Retry after a failed run | One one-shot alarm `gecko-refresh-retry` after 31 minutes | `RETRY_ALARM`, `RETRY_DELAY_MINUTES` |
+| Retry after a failed run, or a run that leaves a public list without a copy | One one-shot alarm `gecko-refresh-retry` after 31 minutes | `RETRY_ALARM`, `RETRY_DELAY_MINUTES` |
 | Stored time in the future | Ignored when it is more than 5 minutes ahead | `CLOCK_SKEW_MS` |
 | List expiry | From the `! Expires:` header, or the `# Expires:` header of a hosts-file list when the `!` form is absent. 12 hours minimum and 7 days maximum. Default 24 hours. | `DEFAULT_EXPIRES_MS` |
 | Manual run (**Update lists**) | Always runs and checks each list | - |

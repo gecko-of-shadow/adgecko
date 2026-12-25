@@ -1,0 +1,29 @@
+! Title: Adgecko live exceptions
+! Description: Lets a page load its own files where a block list names the page's own address. The extension downloads this file and checks it every 3 hours.
+! Homepage: https://github.com/gecko-of-shadow/adgecko
+! License: GPL-3.0 (the license of this repository)
+! Expires: 12 hours
+!
+! Rules for this file (test/live-exceptions.test.js checks them; read filters/README.md):
+! - One exception per line: @@||host^$domain=site. The host belongs to that site.
+! - The host stays blocked on every other site. Malware blocks and the stream-site rules still win.
+! - Each line gets a comment above it: the date, what broke and the check that found it.
+! - One line that breaks these rules makes the extension reject the whole file.
+!
+! 2026-12-23: sign-in pages that stayed blank or lost their form, because a DNS-style list
+! names the address of the page itself. Found by opening each page next to a clean browser;
+! with the exception each page looked the same as there (docs/own-page-check-2026-12.md).
+@@||partners.agoda.com^$domain=partners.agoda.com
+@@||app.optimizely.com^$domain=app.optimizely.com
+@@||analytics.ringcentral.com^$domain=analytics.ringcentral.com
+@@||app.erpflex.com.br^$domain=app.erpflex.com.br
+!
+! 2026-12-23: pages that lost their layout, pictures or a sign-in button. Same cause, same check.
+@@||app.clientify.com^$domain=app.clientify.com
+@@||ads.apple.com^$domain=ads.apple.com
+@@||ads.microsoft.com^$domain=ads.microsoft.com
+@@||admob.google.com^$domain=admob.google.com
+@@||metrika.yandex.ru^$domain=metrika.yandex.ru
+@@||analytics.naver.com^$domain=analytics.naver.com
+@@||member.insight.rakuten.co.jp^$domain=member.insight.rakuten.co.jp
+@@||blog.with2.net^$domain=blog.with2.net

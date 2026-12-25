@@ -181,7 +181,8 @@ export function loadFirefoxBackground(opts = {}) {
       id: "@adgecko.test",
       get lastError() { return lastError; },
       getURL: (p) => ORIGIN + "/" + String(p).replace(/^\//, ""),
-      getManifest: () => chromeManifest,
+      // opts.version: the add-on after an update.
+      getManifest: () => (opts.version ? Object.assign({}, chromeManifest, { version: opts.version }) : chromeManifest),
       onMessage: { addListener(f) { messageListeners.push(f); } },
       onInstalled: { addListener(f) { installListeners.push(f); } },
       onStartup: { addListener(f) { startupListeners.push(f); } },
