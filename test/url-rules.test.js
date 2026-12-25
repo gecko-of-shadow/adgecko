@@ -559,13 +559,15 @@ Deno.test("shipped url rules: both forms are in the package, with their exceptio
 
 // ---- regular expressions (`/.../` patterns) ----
 const RE_DE = "/^https:\\/\\/[0-9a-z]{6,12}\\.de(?:\\/[a-z]{2,10}){1,3}$/$script,xhr,3p,match-case";
+const RE_AD = "/^https:\\/\\/[0-9a-z]{6,12}\\.de\\/[0-9]{5}\\/[a-z]{2,10}$/$script,xhr,3p,match-case";
 Deno.test("url rules: a regular expression becomes a rule only on named pages, or when it is narrow", () => {
-  const c = cond(RE_DE);
-  assert(c && c.regexFilter === "^https:\\/\\/[0-9a-z]{6,12}\\.de(?:\\/[a-z]{2,10}){1,3}$" && !("urlFilter" in c) && c.isUrlFilterCaseSensitive === true && c.domainType === "thirdParty", JSON.stringify(c));
-  assert(ruleProblem(rule(RE_DE)) === null && ["hcaptcha.com", "gstatic.com", "twitch.tv"].every((h) => c.excludedRequestDomains.includes(h)), "it leaves the never-block hosts out");
+  const c = cond(RE_AD);
+  assert(c && c.regexFilter === "^https:\\/\\/[0-9a-z]{6,12}\\.de\\/[0-9]{5}\\/[a-z]{2,10}$" && !("urlFilter" in c) && c.isUrlFilterCaseSensitive === true && c.domainType === "thirdParty", JSON.stringify(c));
+  assert(ruleProblem(rule(RE_AD)) === null && ["hcaptcha.com", "gstatic.com", "twitch.tv"].every((h) => c.excludedRequestDomains.includes(h)), "it leaves the never-block hosts out");
   const named = cond("/\\/[a-z]{5}\\.js/$script,domain=page.example");
   assert(named && named.regexFilter && same(named.initiatorDomains, ["page.example"]), "named pages");
   for (const l of [
+    RE_DE, RE_DE.replace(".de", ".in"), // a shop's own https://myshop.de/api/cart
     "/\\/[a-z]{5}\\.js$/$script,3p", // not from the start of the address
     "/^https:\\/\\/[a-z]{5}\\.example\\//$script,3p", // open end, any case
     "/^https:\\/\\/cdn\\.[a-z]{5}\\.example\\/app\\.js$/$script,3p,match-case", // anybody's file name
@@ -576,8 +578,62 @@ Deno.test("url rules: a regular expression becomes a rule only on named pages, o
     "/^https:\\/\\/[a-z]{3,}\\.[a-z]{7,}\\.[a-z]{2,4}\\/.{12,}/$script,3p,domain=page.example", // nearly any script
     "/(?=x)y[a-z]/$script,domain=page.example", "/(a)\\1/$script,domain=page.example", "/a{1200}b/$script,domain=page.example", "/a(b/$script,domain=page.example",
   ]) assert(rule(l) === null, "kept: " + l);
-  assert(toRule(parseLine(RE_DE), Object.assign({}, env, { regexRefused: () => true }), {}) === null, "refused by Chrome");
-  assert(toRule(parseLine(RE_DE), env, { leaveOut: true }) === null, "a list with rules that are left out gives none for every page");
+  assert(toRule(parseLine(RE_AD), Object.assign({}, env, { regexRefused: () => true }), {}) === null, "refused by Chrome");
+  assert(toRule(parseLine(RE_AD), env, { leaveOut: true }) === null, "a list with rules that are left out gives none for every page");
+});
+
+Deno.test("url rules: an exception with a wildcard in its host is kept when it is about named pages or a path of its own", () => {
+  for (const [line, filter] of [
+    ["@@||kilimall.com*/js/sensorsdata.min.js$script,domain=kilimall.co.ke", "||kilimall.com*/js/sensorsdata.min.js"],
+    ["@@||gtm.idealo.*/gtm.js?$domain=idealo.at|idealo.de", "||gtm.idealo.*/gtm.js?"],
+    ["@@||media.foundit.*/theme/userTracking.js$script,~third-party", "||media.foundit.*/theme/userTracking.js"],
+    ["@@||coremetrics.com*/eluminate.js", "||coremetrics.com*/eluminate.js"],
+  ]) {
+    const r = rule(line);
+    assert(r && r.action.type === "allow" && r.condition.urlFilter === filter && ruleProblem(r) === null, line + ": " + JSON.stringify(r));
+  }
+  const at = (list, url, page) => evaluate(list.map((r, i) => Object.assign({ id: i + 1 }, r)), { url, initiator: new URL(page).hostname, type: "script" });
+  const { rules } = build([{ name: "p", text: "/gtm.js\n@@||gtm.idealo.*/gtm.js?$domain=idealo.de" }]);
+  const says = (url, page) => JSON.stringify(at(rules, url, page));
+  assert(says("https://gtm.idealo.com/gtm.js?id=1", "https://www.idealo.de/") !== says("https://gtm.other.example/gtm.js?id=1", "https://www.idealo.de/"), "it lifts the block there");
+  assert(says("https://gtm.idealo.com/gtm.js?id=1", "https://page.example/") === says("https://gtm.other.example/gtm.js?id=1", "https://page.example/"), "and on no other page");
+  for (const l of ["||ads.idealo.*/x.js$domain=page.example", "@@||*optout$domain=page.example", "@@||google.*^", "@@||ab.*/x.js", "@@||google.*/chrome/newtab$document", "@@||*.example/advert.js$domain=page.example"]) assert(rule(l) === null, "kept: " + l);
+});
+
+Deno.test("url rules: third_party and narrow of the source table make a block smaller, never an exception", () => {
+  const { rules } = build([{ name: "p", text: "://matomo.\n/piwik.$image,script,domain=~a.example\n/other.js\n@@/matomo.gif$image", thirdParty: /^:\/\/matomo\.$/, narrow: { "/piwik.": ["/piwik.js", "/piwik.php"] } }]);
+  const by = (u) => rules.find((r) => r.condition.urlFilter === u);
+  assert(by("://matomo.").condition.domainType === "thirdParty" && !by("/other.js").condition.domainType, "third party only");
+  assert(!by("/piwik.") && by("/piwik.js") && same(by("/piwik.php").condition.excludedInitiatorDomains, ["a.example"]) && same(by("/piwik.js").condition.resourceTypes, by("/piwik.php").condition.resourceTypes), "the parts keep the options");
+  let refused = "";
+  try { build([{ name: "p", text: "/piwik.", narrow: { "/piwik.": ["/matomo.js"] } }]); } catch (e) { refused = e.message; }
+  assert(/narrow/.test(refused), "a part that is not smaller is refused");
+});
+
+// The owner of a website opens their own Matomo: its files come from its own host.
+Deno.test("packed rules: a site's own Matomo or Piwik works, and their trackers stay blocked", () => {
+  const says = (url, page, type) => evaluate(generalRules, { url, initiator: new URL(page).hostname, type }).action;
+  const own = "https://matomo.firma.example";
+  const none = says("https://www.firma.example/app.css", "https://www.firma.example/", "stylesheet");
+  for (const [url, page, type] of [
+    [own + "/index.php?module=Proxy&action=getCoreJs", own + "/", "script"], [own + "/index.php?module=Proxy&action=getCss", own + "/", "stylesheet"],
+    [own + "/index.php?module=API", own + "/", "xmlhttprequest"], ["https://piwik.firma.example/index.php?module=Proxy&action=getCoreJs", "https://piwik.firma.example/", "script"],
+    ["https://www.firma.example/matomo/index.php?module=Proxy&action=getCoreJs", "https://www.firma.example/matomo/", "script"],
+    ["https://www.firma.example/piwik/index.php?module=API", "https://www.firma.example/piwik/", "xmlhttprequest"],
+  ]) assert(says(url, page, type) === none, "blocked: " + url);
+  for (const [url, page, type] of [
+    ["https://matomo.stats.example/x", "https://www.firma.example/", "script"], [own + "/matomo.js", "https://www.firma.example/", "script"],
+    [own + "/matomo.php?idsite=1", "https://www.firma.example/", "image"], ["https://www.firma.example/piwik/piwik.js", "https://www.firma.example/", "script"],
+    ["https://stats.firma.example/piwik.php?idsite=1", "https://www.firma.example/", "image"],
+  ]) assert(says(url, page, type) === "block", "not blocked: " + url);
+});
+
+Deno.test("packed rules: exceptions of EasyPrivacy with a wildcard host, and no short .de or .in hosts", () => {
+  const says = (url, page, type) => evaluate(generalRules, { url, initiator: new URL(page).hostname, type }).action;
+  assert(says("https://image.kilimall.com/a/js/sensorsdata.min.js", "https://www.kilimall.co.ke/", "script") !== "block", "kilimall");
+  assert(says("https://gtm.idealo.com/gtm.js?id=GTM-X", "https://www.idealo.de/", "script") !== "block", "idealo");
+  assert(says("https://gtm.idealo.com/gtm.js?id=GTM-X", "https://page.example/", "script") === "block", "on another page the block stays");
+  assert(says("https://meinshop.de/api/cart", "https://www.meinshop.com/", "xmlhttprequest") !== "block" && says("https://partner.in/js/main", "https://page.example/", "script") !== "block", "a shop's own API");
 });
 
 Deno.test("url rules: `_` between options says nothing, so the filter is kept", () => {

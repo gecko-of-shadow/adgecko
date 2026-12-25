@@ -192,18 +192,18 @@
   },
   "list_input": "local copies of the list addresses (--lists-from)",
   "url_rules": {
-    "rules": 24490,
-    "block": 19224,
-    "allow": 5266,
-    "regex": 157,
-    "bytes": 3100958,
+    "rules": 24573,
+    "block": 19223,
+    "allow": 5350,
+    "regex": 155,
+    "bytes": 3114334,
     "lists": {
       "easylist": {
         "rules": "all",
         "block": 3081,
-        "allow": 566,
+        "allow": 568,
         "covered_by_domain_block": 57,
-        "dropped_by_guard": 182
+        "dropped_by_guard": 184
       },
       "ublock_badware": {
         "rules": "all",
@@ -222,16 +222,16 @@
       "ublock_filters": {
         "rules": "all",
         "block": 2523,
-        "allow": 857,
+        "allow": 875,
         "covered_by_domain_block": 299,
         "dropped_by_guard": 146
       },
       "ublock_unbreak": {
         "rules": "all",
         "block": 118,
-        "allow": 1132,
+        "allow": 1149,
         "covered_by_domain_block": 23,
-        "dropped_by_guard": 2
+        "dropped_by_guard": 3
       },
       "ublock_quick_fixes": {
         "rules": "all",
@@ -242,22 +242,22 @@
       },
       "adguard_base": {
         "rules": "all",
-        "block": 4732,
-        "allow": 2907,
+        "block": 4730,
+        "allow": 2948,
         "covered_by_domain_block": 142,
-        "dropped_by_guard": 134
+        "dropped_by_guard": 153
       },
       "easylist_notifications": {
         "rules": "all",
         "block": 342,
-        "allow": 16,
+        "allow": 17,
         "covered_by_domain_block": 135,
         "dropped_by_guard": 1
       },
       "easyprivacy": {
         "rules": "all",
-        "block": 7694,
-        "allow": 851,
+        "block": 7695,
+        "allow": 858,
         "covered_by_domain_block": 127,
         "dropped_by_guard": 31
       },
@@ -270,6 +270,6 @@
       }
     }
   },
-  "general_network_rules_total": 27456,
-  "general_network_merged_at_utc": "2026-12-25T19:35:39Z"
+  "general_network_rules_total": 27539,
+  "general_network_merged_at_utc": "2026-12-25T23:25:10Z"
 }

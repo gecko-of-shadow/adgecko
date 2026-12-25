@@ -19,6 +19,8 @@ Seen in test browsers only. UNVERIFIED in the owner's own Chrome and Firefox (`H
 - [ ] Signed in: Twitch, YouTube and the sign-in page of Dub.
 - [ ] Decide: a shop's coupon window beside a link that also opens is stopped, and the menu offers it. Keep it like that?
 - [ ] A link that opens in a new tab, and a script that opens an empty window with the same click and sends it to an ad 200 ms later: the ad takes the link's place (`scripts/block-bench-one-click.mjs`, KNOWN). Chrome gives the click one window, and the page still holds it. Idea, not started: close that window and let the worker open the link, after the content script itself saw the visitor's click on exactly that link; without that proof any page could open tabs.
+- [ ] A card with a hand cursor and nothing else that says "button" or "link", which opens an empty window first and gives it another website's address later: the window is closed. Such a card that opens the address directly was stopped in 0.3.34 too. An ad over the page looks the same, so nothing tells them apart (looked into on 2026-12-25). The menu offers the window.
+- [ ] A one-page site whose link leads to a page that opens another website by itself, within 5 seconds of the click: that window is stopped, for a late ad does the same. A click in a frame of the page (a payment form) or a new click opens its window.
 - Known limits: a page that moves its own tab without a click; clicks less than about a second apart; 74 list lines with `denyallow` and 44 regular expressions that Chrome refuses are still left out.
 
 ## The interface of 2026-12-23

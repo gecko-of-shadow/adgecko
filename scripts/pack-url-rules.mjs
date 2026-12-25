@@ -61,7 +61,7 @@ for (const l of table.lists) {
     console.error(`list ${l.name} is not in the list tier and has no url or file in scripts/url-rule-sources.json`);
     Deno.exit(1);
   }
-  sources.push({ name: l.name, text: text.replace(/\r\n/g, "\n"), tier: TIER.has(l.name), rules: l.rules || "all", navigation: !!l.navigation, leaveOut: l.leave_out ? new RegExp(l.leave_out, "i") : null, dropSection: DROPPED_SECTION_RE });
+  sources.push({ name: l.name, text: text.replace(/\r\n/g, "\n"), tier: TIER.has(l.name), rules: l.rules || "all", navigation: !!l.navigation, leaveOut: l.leave_out ? new RegExp(l.leave_out, "i") : null, thirdParty: l.third_party ? new RegExp(l.third_party, "i") : null, narrow: l.narrow || null, dropSection: DROPPED_SECTION_RE });
 }
 
 // The packed domain blocks: whole-domain hosts, and every host with a block.

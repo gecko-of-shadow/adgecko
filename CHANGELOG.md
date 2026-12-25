@@ -39,6 +39,7 @@ Updating from an older version? Keep Adgecko installed. Replace the files in the
 - A shop’s coupon window that opens beside a link you clicked is stopped too. The menu then offers **Open it** and **Always allow**.
 - A website can still send its own tab to another address when you haven’t clicked anything.
 - When a link opens in a new tab, an ad that uses an empty window a moment later can still take the link’s place. The menu then says what was blocked, but the ad stays open.
+- A window that a website opens by itself, up to 5 seconds after you clicked a link on it, can be stopped although you wanted it. The menu then offers it.
 - With very quick clicks one after the other, an extra window can stay open.
 - The Twitch issues listed for [0.3.34](#0334-2026-12-24) are still open. We’re still working on them.
 - Keep Chrome’s built-in pop-up blocker on. A page can open a pop-up before Adgecko has loaded your settings. The [reported window freeze](https://github.com/gecko-of-shadow/adgecko/issues/83) is still under investigation.
