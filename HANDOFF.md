@@ -12,6 +12,17 @@ Before that: 2026-12-19, Adgecko 0.3.31. [The release](https://github.com/gecko-
 - The published downloads passed 7 of 7 Chrome and 46 of 46 Firefox checks on controlled pages. Two Chrome for Testing upgrades from 0.3.30 reused the folder and Reload button, keeping a setting, an allowed site and an allowed domain. Firefox found the signed update through GitHub and retained a setting.
 - A live Twitch report described little interruption with brief extra refreshes. Track the intermittent [Twitch pause after Alt+Tab](TODO.md#twitch-pauses-after-alttab) separately from the window freeze. Its cause is UNVERIFIED. PR 84 is a diagnostic only. Issue 83 remains unresolved. Android PRs 18, 19, 28 and 29 are a separate app. The separate debug APK passed six tests and the controls on both Android 13 and 16 emulators. On Android 16 the encrypted DNS count rose by one with zero plain fallbacks. Physical Pixel behavior remains UNVERIFIED. Both Spotify prototypes passed nine simulated checks each. They would change the frozen gate. Keep them separate pending a decision and signed-in testing.
 
+## A better whitelist: live exceptions and outdated blocks (2026-12-23), branch `feat/better-whitelist`, not merged
+
+- **Ask.** The owner: fewer broken websites, without letting more ads, trackers or malware through. Plan approved on 2026-12-23: a list of exceptions that updates live, then the fix for outdated blocks as a separate change.
+- **Built, first commit:** `filters/adgecko-exceptions.txt` (12 pages), list `adgecko_allow` in `src/general/update.js` (`parseLiveExceptions`, `exceptionAllows`). Rules for a line: `filters/README.md`.
+- **Built, second commit:** the packed domain rules are switched off while newer copies of all public lists replace them (`packedRulesToSwitchOff`, `setPackedRulesOff`, `listState.packedOff`; Firefox: `updateStaticRules` in `firefox/src/platform.js`).
+- **Checked:** record and limits in `docs/own-page-check-2026-12.md`. A Chromium test browser, not signed in. UNVERIFIED in an everyday Chrome and in Firefox.
+- **Built, after the owner's first try:** `app.dub.co` was still broken in their Chrome, because the lists did not arrive reliably. Now: a second address for AdGuard Base, 15 s for an answer (`ANSWER_TIMEOUT_MS`), a missing list is asked for again after about 30 minutes (`listMissing`), a cut-off first download starts again (`firstRunCutOff`), and the settings page says whether the outdated blocks are off (`listStatusText`; the wording and place are free for the UI branch).
+- **Differs from the plan:** when a public list has never arrived on an install, all packed rules stay on, not only the ones of that list. The package does not say which list a packed host came from. Naming the list would need a change of the packer and a new pack, and more bytes in the package.
+- **Needs a release** before anyone gets it. After that, a line in the exceptions file is live as soon as it is on `main`.
+- **Merge with care:** the blocking audit (`feat/blocking-audit`) may change `src/general/update.js` and the packed rules too. Merge one after the other.
+
 ## Twitch breaks in the first minutes and the first picture (2026-12-22), for 0.3.32, branch `feat/twitch-first-visit`
 
 - **Ask.** The owner: release the Twitch fix as 0.3.32, and keep a journal of what works and what does not ([docs/journal.md](docs/journal.md)).

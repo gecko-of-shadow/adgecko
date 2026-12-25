@@ -19,6 +19,9 @@ const U = {};
 new Function(`${updateSource}\nreturn installGeneralAdblockUpdate;`)()(U);
 const NAMES = U.SOURCES.map((s) => s.name);
 const OWN_URL = U.SOURCES.find((s) => s.own).url;
+// The live exceptions file holds no blocks: a valid one with no line.
+const EXCEPTIONS_URL = U.SOURCES.find((s) => s.exceptions).url;
+const NO_EXCEPTIONS = "! Expires: 4 days\n";
 const UPDATE = { source: "adgecko-general", type: "updateLists" };
 const APPLY = { source: "adgecko-general", type: "applyGeneralState" };
 const BASE = { generalEnabled: true, generalAllowedOrigins: [] };
@@ -30,7 +33,7 @@ function listFetch(log) {
       return new Response(Deno.readTextFileSync(new URL("../src/rules/threat-network.json", import.meta.url)));
     }
     log.push(url);
-    return new Response(listBody(tagOf(url), url === OWN_URL ? 2000 : 30000), { headers: { ETag: '"e"' } });
+    return new Response(url === EXCEPTIONS_URL ? NO_EXCEPTIONS : listBody(tagOf(url), url === OWN_URL ? 2000 : 30000), { headers: { ETag: '"e"' } });
   };
 }
 const listKeysIn = (store) => Object.keys(store).filter((k) => k.startsWith("listData:"));
@@ -122,7 +125,7 @@ Deno.test("worker with a database: a refresh keeps every parsed list in the data
   const res = await w.send(UPDATE);
   assert(res && res.ok, "refresh ok: " + JSON.stringify(res));
   assert(listKeysIn(store).length === 0, "no list key in storage.local: " + listKeysIn(store).join());
-  for (const n of NAMES) assert(inDb(db, n) && Array.isArray(inDb(db, n).domains) && inDb(db, n).domains.length > 1000, "in the database: " + n);
+  for (const n of NAMES) assert(inDb(db, n) && Array.isArray(inDb(db, n).domains) && (n === "adgecko_allow" || inDb(db, n).domains.length > 1000), "in the database: " + n);
   const state = store.listState;
   assert(state && state.dynamicActive === true && Object.keys(state.lists).length === NAMES.length, "the small state stays in storage.local");
   const bytes = JSON.stringify(store).length;

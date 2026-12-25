@@ -59,6 +59,9 @@ Deno.test("a worker without chrome.alarms still loads", async () => {
 });
 
 const OWN_URL = U.SOURCES.find((s) => s.own).url;
+// The live exceptions file holds no blocks: a valid one with no line.
+const EXCEPTIONS_URL = U.SOURCES.find((s) => s.exceptions).url;
+const NO_EXCEPTIONS = "! Expires: 4 days\n";
 const listBody = (tag, n = 30000) => "! Expires: 4 days\n" + Array.from({ length: n }, (_, i) => `||${tag}${i}.example.com^`).join("\n");
 // The worker also reads its own packed threat ruleset (the threat restore
 // after a restart); the fixture leaves that file to listFetch, so serve it
@@ -70,7 +73,7 @@ function countingFetch(counter, fail) {
     }
     counter.n++;
     if (fail) throw new TypeError("Failed to fetch");
-    return new Response(listBody(new URL(url).pathname.replace(/[^a-z0-9]/gi, "").slice(-12), url === OWN_URL ? 2000 : 30000), { headers: { ETag: '"e"' } });
+    return new Response(url === EXCEPTIONS_URL ? NO_EXCEPTIONS : listBody(new URL(url).pathname.replace(/[^a-z0-9]/gi, "").slice(-12), url === OWN_URL ? 2000 : 30000), { headers: { ETag: '"e"' } });
   };
 }
 

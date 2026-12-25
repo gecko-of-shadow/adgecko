@@ -17,6 +17,7 @@ const PH = globalThis.GeckoProtectedHosts;
 const PSL = globalThis.GeckoPublicSuffix;
 const TEXT = Deno.readTextFileSync(new URL("../filters/adgecko.txt", import.meta.url));
 const OWN = U.SOURCES.find((s) => s.own);
+const EXCEPTIONS_URL = U.SOURCES.find((s) => s.exceptions).url;
 const HOUR = 60 * 60 * 1000;
 const RULE = /^\|\|([a-z0-9-]+(?:\.[a-z0-9-]+)+)\^$/;
 
@@ -36,7 +37,7 @@ Deno.test("own list: the source points at filters/adgecko.txt on main, is small,
   assert(OWN.url === "https://raw.githubusercontent.com/gecko-of-shadow/adgecko/main/filters/adgecko.txt", OWN.url);
   assert(OWN.fast && OWN.minDomains === 0 && OWN.maxDomains <= 5000 && !OWN.threatOnly && !OWN.hostsList, JSON.stringify(OWN));
   assert(U.isListUrl(OWN.url), "the list allow rule covers its host");
-  assert(U.OWN_LISTS.has("adgecko_own") && U.SOURCES.filter((s) => s.fast).length === 1, "one fast list");
+  assert(U.OWN_LISTS.has("adgecko_own") && U.SOURCES.filter((s) => s.fast && !s.exceptions).length === 1, "one fast list of blocks");
   const packer = Deno.readTextFileSync(new URL("../scripts/pack-filter-lists.py", import.meta.url));
   assert(!packer.includes("adgecko_own") && !packer.includes("filters/adgecko.txt"), "not packed into the release rules");
 });
@@ -135,10 +136,13 @@ Deno.test("own list: refresh rejects raw @@, >5000 rule lines, >256 KB body, and
 // ---- the fast run between the 12 h runs ----
 function fakeDeps(own) {
   const state = {}; let dynamic = []; const calls = []; const data = {};
-  const big = (tag) => "! Expires: 4 days\n" + Array.from({ length: 2000 }, (_, i) => `||${tag}${i}.example.com^`).join("\n");
+  // Above every list's minDomains: a list without a copy has its own schedule.
+  const big = (tag) => "! Expires: 4 days\n" + Array.from({ length: 20000 }, (_, i) => `||${tag}${i}.example.com^`).join("\n");
   const deps = {
     calls, data, get dynamic() { return dynamic; }, t: 1e12, own,
     fetch: async (url, init) => {
+      // The live exceptions (test/live-exceptions.test.js) are a file of their own.
+      if (url === EXCEPTIONS_URL) return init.headers["If-None-Match"] ? { ok: false, status: 304, headers: new Headers() } : { ok: true, status: 200, headers: new Headers({ ETag: '"x"' }), text: async () => "! no lines\n" };
       calls.push({ url, headers: init.headers });
       if (url === OWN.url) {
         const o = deps.own;

@@ -1008,13 +1008,16 @@ function listDeps() {
       on ? { enableRulesetIds: [GS.RULESET_ID], disableRulesetIds: [] } : { enableRulesetIds: [], disableRulesetIds: [GS.RULESET_ID] },
       done,
     )),
+    setPackedRulesOff,
     loadBundled: async () => {
       const res = await fetch(chrome.runtime.getURL("src/rules/general-network.json"));
       const meta = await fetch(chrome.runtime.getURL("src/rules/dnr-merge-meta.json")).then((r) => r.json()).catch(() => ({}));
       // Pack-time $badfilter / @@ data, used for a list with no current copy.
       const packedCross = await fetch(chrome.runtime.getURL("src/rules/packed-cross.json")).then((r) => r.json()).catch(() => null);
-      return { rules: await res.json(), extraIds: meta.extra_tracker_rule_id ? [meta.extra_tracker_rule_id] : [], packedCross };
+      const pack = await packInfo();
+      return { rules: await res.json(), extraIds: meta.extra_tracker_rule_id ? [meta.extra_tracker_rule_id] : [], packedCross, packedAt: pack.packedAt, packId: pack.packId };
     },
+    packId: async () => (await packInfo()).packId,
     // Baseline for the per-refresh cap on new threat hosts (first refresh only).
     loadPackedThreatRules: async () => (await fetch(chrome.runtime.getURL("src/rules/threat-network.json"))).json(),
     enabled: () => currentEnabled,
@@ -1022,6 +1025,43 @@ function listDeps() {
     cosmeticParse: CP,
     writeCosmetic,
   };
+}
+
+// When the packed lists were read (they are replaced only by newer copies),
+// and a name for this set of rules: a new pack or merge numbers them anew.
+// The file does not change while the worker runs.
+let packInfoRead = null;
+function packInfo() {
+  if (!packInfoRead) {
+    packInfoRead = fetch(chrome.runtime.getURL("src/rules/meta.json")).then((r) => r.json()).then((m) => ({
+      packedAt: Date.parse(m.packed_at_utc) || 0,
+      packId: m.packed_at_utc && m.general_network_merged_at_utc ? m.packed_at_utc + " " + m.general_network_merged_at_utc : "",
+    })).catch(() => {
+      packInfoRead = null;
+      return { packedAt: 0, packId: "" };
+    });
+  }
+  return packInfoRead;
+}
+
+// Switches single rules of the packed ruleset: exactly `ids` are off after it
+// ([] = every rule on). Writes only a difference. Called inside a DNR queue
+// section. A browser without the call keeps every rule on.
+async function setPackedRulesOff(ids) {
+  const dnr = chrome.declarativeNetRequest;
+  if (!dnr || !dnr.updateStaticRules || !dnr.getDisabledRuleIds) return;
+  let now = [];
+  const read = () => cb((done) => dnr.getDisabledRuleIds({ rulesetId: GS.RULESET_ID }, (r) => { now = r || []; done(); }));
+  await read();
+  const want = new Set(ids);
+  const have = new Set(now);
+  const disableRuleIds = ids.filter((id) => !have.has(id));
+  const enableRuleIds = now.filter((id) => !want.has(id));
+  if (!disableRuleIds.length && !enableRuleIds.length) return;
+  await cb((done) => dnr.updateStaticRules({ rulesetId: GS.RULESET_ID, disableRuleIds, enableRuleIds }, done));
+  // Read back: the callers remove the downloaded rules only when this worked.
+  await read();
+  if (now.length !== want.size || now.some((id) => !want.has(id))) throw new Error("packed rules not switched");
 }
 
 // Cosmetic rules live in chrome.storage.local, one key per host (see
@@ -1240,8 +1280,11 @@ function listStatusText(state, result, writeError) {
   const errText = parts.length ? " Problems: " + parts.join("; ") + "." : (!result.ok && result.reason ? " Problem: " + result.reason + "." : "");
   const werr = writeError || state.lastError;
   const storageText = werr && werr.message ? " Storage error: " + werr.message + "." : "";
+  // Packed blocks that every list has dropped (update.js packedRulesToSwitchOff).
+  const po = state.dynamicActive && state.packedOff;
+  const oldText = po ? (po.done !== false && po.runs && po.runs.length ? " Outdated blocks: off." : " Outdated blocks: still on.") : "";
   return (state.dynamicActive
-    ? "Lists updated (" + (state.domainCount || 0) + " domains)."
+    ? "Lists updated (" + (state.domainCount || 0) + " domains)." + oldText
     : "Using packed lists" + (result.ok ? "." : " (refresh failed; will retry later).")) + errText + storageText;
 }
 
@@ -1291,14 +1334,15 @@ async function refreshLists(manual, opts) {
       }
       // Only the rule swap runs inside the DNR queue (deps.exclusive); the
       // downloads do not hold it.
-      result = await GU.refresh(Object.assign(listDeps(), { exclusive: dnrExclusive }), { manual });
+      result = await GU.refresh(Object.assign(listDeps(), { exclusive: dnrExclusive }), { manual, resume: !!(opts && opts.resume) });
     } catch (e) {
       result = { ok: false, reason: String(e && e.message || e) };
     }
     // A failed run gets one retry 31 min later (review 2026-11-16 WP-16). A
     // failed retry creates none: the 3 h alarm takes over, so a long outage
-    // does not download every 31 min.
-    if (result && result.ran === true && result.ok === false && !(opts && opts.retry)) createRetryAlarm();
+    // does not download every 31 min. The same when one list has no copy yet:
+    // the outdated packed blocks stay on until it arrives.
+    if (result && result.ran === true && (result.ok === false || result.missing) && !(opts && opts.retry)) createRetryAlarm();
     // The switch may have flipped while the refresh was swapping rules in.
     await applyGeneralState();
     if (result && result.ran === false) {
@@ -1490,6 +1534,9 @@ expireListTestsNow();
 
 ensureRefreshAlarm();
 storageReady();
+// A first download that a reload, a switch-off or a browser exit cut off: only
+// "install" starts it (below), and a reload is an "update".
+getListState().then((s) => { if (GU.firstRunCutOff(s)) refreshLists(false, { resume: true }); }).catch(() => {});
 // Session rules die with the browser and on extension update: put the feed
 // rules back (from the verified cache, else the packed snapshot) on every start.
 applyCachedFeed();

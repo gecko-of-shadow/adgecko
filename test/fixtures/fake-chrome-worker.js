@@ -87,6 +87,13 @@ export function loadWorker(opts = {}) {
         dnr.session = dnr.session.filter((r) => !rm.has(r.id)).concat(structuredClone(o.addRules || []));
         later(() => withErr(undefined, cb));
       },
+      // Single rules of a static ruleset, switched off (dnr.disabled).
+      getDisabledRuleIds(_o, cb) { const snap = (dnr.disabled || []).slice(); later(() => withErr(undefined, cb, snap)); },
+      updateStaticRules(o, cb) {
+        const on = new Set(o.enableRuleIds || []);
+        dnr.disabled = (dnr.disabled || []).filter((id) => !on.has(id)).concat(o.disableRuleIds || []);
+        later(() => withErr(undefined, cb));
+      },
       // opts.rulesetError(o) may return a message: the call then fails with
       // lastError and changes nothing (like Chrome). dnr.rulesetCalls logs each call.
       updateEnabledRulesets(o, cb) {
@@ -126,6 +133,7 @@ export function loadWorker(opts = {}) {
     "src/rules/dnr-merge-meta.json": () => Deno.readTextFileSync(new URL("rules/dnr-merge-meta.json", SRC)),
     "src/rules/cosmetic-rules.json": () => Deno.readTextFileSync(new URL("rules/cosmetic-rules.json", SRC)),
     "src/rules/threat-snapshot.json": () => Deno.readTextFileSync(new URL("rules/threat-snapshot.json", SRC)),
+    "src/rules/meta.json": () => Deno.readTextFileSync(new URL("rules/meta.json", SRC)),
     "src/rules/packed-cross.json": () => Deno.readTextFileSync(new URL("rules/packed-cross.json", SRC)),
   };
   const fakeFetch = async (url, init) => {

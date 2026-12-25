@@ -36,8 +36,11 @@ function fakeDeps(responses) {
   return deps;
 }
 const OWN_URL = U.SOURCES.find((s) => s.own).url;
+// The live exceptions file holds no blocks: a valid one with no line.
+const EXCEPTIONS_URL = U.SOURCES.find((s) => s.exceptions).url;
+const NO_EXCEPTIONS = "! Expires: 4 days\n";
 const big = (tag, n = 30000) => "! Expires: 4 days\n" + Array.from({ length: n }, (_, i) => `||${tag}${i}.example.com^`).join("\n");
-const ok = (url) => ({ ok: true, status: 200, headers: new Headers({ ETag: '"e"' }), text: async () => big(new URL(url).pathname.replace(/[^a-z0-9]/gi, "").slice(-12), url === OWN_URL ? 2000 : 30000) });
+const ok = (url) => ({ ok: true, status: 200, headers: new Headers({ ETag: '"e"' }), text: async () => url === EXCEPTIONS_URL ? NO_EXCEPTIONS : big(new URL(url).pathname.replace(/[^a-z0-9]/gi, "").slice(-12), url === OWN_URL ? 2000 : 30000) });
 const listIds = (d) => d.dynamic.filter((x) => U.isOurRule(x.id)).map((x) => x.id).sort((a, b) => a - b);
 const threatSig = (d) => JSON.stringify(d.dynamic.filter((x) => U.isThreatRule(x.id)).sort((a, b) => a.id - b.id));
 
