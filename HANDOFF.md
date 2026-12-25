@@ -14,6 +14,15 @@ Before that: 2026-12-19, Adgecko 0.3.31. [The release](https://github.com/gecko-
 - The published downloads passed 7 of 7 Chrome and 46 of 46 Firefox checks on controlled pages. Two Chrome for Testing upgrades from 0.3.30 reused the folder and Reload button, keeping a setting, an allowed site and an allowed domain. Firefox found the signed update through GitHub and retained a setting.
 - A live Twitch report described little interruption with brief extra refreshes. Track the intermittent [Twitch pause after Alt+Tab](TODO.md#twitch-pauses-after-alttab) separately from the window freeze. Its cause is UNVERIFIED. PR 84 is a diagnostic only. Issue 83 remains unresolved. Android PRs 18, 19, 28 and 29 are a separate app. The separate debug APK passed six tests and the controls on both Android 13 and 16 emulators. On Android 16 the encrypted DNS count rose by one with zero plain fallbacks. Physical Pixel behavior remains UNVERIFIED. Both Spotify prototypes passed nine simulated checks each. They would change the frozen gate. Keep them separate pending a decision and signed-in testing.
 
+## Blocking on ordinary websites: steps 1 to 5 (2026-12-25), not released
+
+- **Ask.** The owner on 2026-12-25: "Yes, steps 1 to 5, and raise the package limit in scripts/release-gate.sh to 12.5 MB." Step 6 is for later.
+- **Built** on `feat/blocking-audit`, one commit for each step. Results and limits: `docs/blocking-audit-2026-12.md`, "Results of steps 1 to 5".
+- **Repack:** `scripts/url-rule-sources.json` has `leave_out` for EasyPrivacy. Look at new block rules for `script` before each pack; a page may need one.
+- **Pop-ups:** `src/guards/popups.js` now judges links, forms and moves of the page too. "Allow pop-ups here" switches all of it off for a site.
+- **Not built:** closing the ad window beside an ordinary link. It closes wanted windows of a few sites too, so it is the owner's choice.
+- **UNVERIFIED** in the owner's Chrome and Firefox.
+
 ## A better whitelist: live exceptions and outdated blocks (2026-12-23), released with 0.3.34
 
 - **Ask.** The owner: fewer broken websites, without letting more ads, trackers or malware through. Plan approved on 2026-12-23: a list of exceptions that updates live, then the fix for outdated blocks as a separate change.

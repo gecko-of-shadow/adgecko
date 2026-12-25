@@ -150,6 +150,27 @@ No step needs a new browser permission, a new outside service or a new list lice
 - Starting the pop-up guard before its settings (decision 53): no gain in a normal Chrome.
 - Stand-in files and parameter rules: they need access to all sites (open decisions 33 and 52). Regular-expression rules were not measured.
 
+### Results of steps 1 to 5 (2026-12-25)
+
+Built on `feat/blocking-audit`, after 0.3.34. Not released. UNVERIFIED in the owner's own Chrome and Firefox.
+
+| Step | Before | After |
+|---|---|---|
+| 1. Hosts that uBO frees and a full refresh blocks again (137 in all) | 55 | 1 |
+| 1, 2, 5. Recorded requests that uBO blocks and Adgecko misses (26,949, lists of 2026-12-25) | 2,314 (8.6%) | 1,053 (3.9%) |
+| 1, 2, 5. Recorded requests that only Adgecko blocks | 898 | 843 |
+| 2. Same 144 pages, loaded the same night: requests that uBO would stop | 684 on 99 pages | 129 on 43 pages |
+| 2. Visible ad boxes on them | 110 | 111 |
+| 3. Pop-up tricks that open (15; the audit had 13) | 9 | 1 (redirect without a click) |
+| 3. Wanted windows that open (11) | 11 | 11 |
+| 4. Longest wait for uBO's scam list | 5 days | 1 day |
+| Package, unpacked | 10.5 MB | 11.8 MB (limit now 12.5 MB) |
+
+- About 500 rules of EasyPrivacy stay out, not 300: one bot-check file on each of about 130 shops, and reddit and Ketch files that pages need, came on top.
+- No cookie notice, bot check or log-in script was newly blocked on the 144 pages. Five sites were looked at by eye: the notices of Walmart and Spiegel and the log-in of AliExpress show.
+- The page count of step 2 was made before the last fixes of step 3, which do not change what is blocked.
+- Still open: an ad window beside an ordinary link in the same tab, a real button that opens an ad host on no list, and `noopener` windows.
+
 ## 6. Not measured
 Log-ins, shopping carts and cookie choices; real pop-up sites; page loads in Firefox; the owner's own browsers; the age of single URLhaus threats; the exact number for step 2 without the 300 rules.
 

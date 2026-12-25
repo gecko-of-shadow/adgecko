@@ -480,7 +480,9 @@ async function popupChecks({ bidi, ext, port, pageHost, popHost, landHost, adSit
   const s = await status().catch(() => null);
   res.status = s && s.popups;
   const cl = (s && s.popups && s.popups.closed) || {};
-  check("popup: the background page counted what it closed, with no error", !!(s && s.popups && s.popups.ready && !s.popups.error && cl.popunder >= 5 && (!landHost || cl.listed >= 5) && (!adSiteHost || cl.adsite >= 2)), res.status || "no pop-up status (an older build?)");
+  // Since 2026-12-25 the page guard stops made links and forms itself, before a
+  // tab exists: the background page closes fewer (before: 5 and 5).
+  check("popup: the background page counted what it closed, with no error", !!(s && s.popups && s.popups.ready && !s.popups.error && cl.popunder >= 2 && (!landHost || cl.listed >= 4) && (!adSiteHost || cl.adsite >= 2)), res.status || "no pop-up status (an older build?)");
   return res;
 }
 
