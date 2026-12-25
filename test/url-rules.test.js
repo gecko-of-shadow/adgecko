@@ -485,3 +485,37 @@ Deno.test("merger: the stream allows, the YouTube ad rule and the extra tracker 
   assert(high.length >= mergeMeta.allow_rules && high.every((r) => r.id < mergeMeta.block_id_start), "the stream allows keep the first ids and their priority");
   assert(generalRules.filter((r) => r.priority > 2).every((r) => r.id < mergeMeta.block_id_start), "every rule from the block ids on has a list priority");
 });
+
+// ---- EasyPrivacy's address rules (2026-12-25) ----
+Deno.test("url rules: leave_out drops the block filters of that list whose address matches, and keeps its exceptions and every other list", () => {
+  const text = "/pixel/track.\n/OtAutoBlock.js\n||shop.example/px/abc/init.js\n@@||shop.example/consent.js$script";
+  const pack = (leaveOut) => build([
+    { name: "easyprivacy", text, tier: true, leaveOut },
+    { name: "easylist", text: "/consent-ads/x.", tier: true },
+  ]);
+  assert(pack(null).rules.length === 5, "control: every filter converts: " + JSON.stringify(pack(null)));
+  const { rules, stats } = pack(/consent|otautoblock|\/px\//i);
+  assert(same(rules.map((r) => r.condition.urlFilter), ["/pixel/track.", "/consent-ads/x.", "||shop.example/consent.js"]), JSON.stringify(rules));
+  assert(stats.easyprivacy.left_out === 2 && stats.easylist.left_out === 0, JSON.stringify(stats));
+});
+
+Deno.test("shipped url rules: trackers by address are blocked; cookie notices, bot checks, log-ins and players keep their files", () => {
+  const block = (url, type, initiator) => evaluate(generalRules, { url, type, method: "get", initiator }).action === "block";
+  for (const [url, type] of [
+    ["https://www.facebook.com/tr/?id=1&ev=PageView", "image"],
+    ["https://www.google.com/ccm/collect?en=page_view", "xmlhttprequest"],
+    ["https://t.co/1/i/adsct?bci=4", "image"],
+    ["https://www.redditstatic.com/ads/pixel.js", "script"],
+    ["https://s.pinimg.com/ct/core.js", "script"],
+  ]) assert(block(url, type, "news.example"), "a tracker passes: " + url);
+  for (const [url, type, site] of [
+    ["https://news.example/OtAutoBlock.js", "script", "news.example"],
+    ["https://cdn.news.example/Quantcast/cmp_v2.js", "script", "news.example"],
+    ["https://delivery.consentmanager.net/delivery/info/?id=1", "xmlhttprequest", "news.example"],
+    ["https://www.walmart.ca/px/PXnp9B16Cq/init.js", "script", "www.walmart.ca"],
+    ["https://www.priceline.com/9aTjSd0n/init.js", "script", "www.priceline.com"],
+    ["https://news.example/akam/13/5a1b2c", "script", "news.example"],
+    ["https://news.example/js/fingerprint2.min.js", "script", "news.example"],
+    ["https://embed.reddit.com/svc/shreddit/graphql", "xmlhttprequest", "embed.reddit.com"],
+  ]) assert(!block(url, type, site), "a file that the page needs is blocked: " + url);
+});

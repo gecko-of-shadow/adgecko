@@ -315,13 +315,15 @@ export function ruleProblem(rule) {
   return null;
 }
 
-// sources: [{ name, text, tier, rules, navigation }] in priority order
+// sources: [{ name, text, tier, rules, navigation, leaveOut }] in priority order
 // (navigation: see toRule). tier true: a list
 // that the list tier reads too, so its `||host^` block lines and its plain
 // `@@||host^` lines are left to that tier. rules: "all" (default),
 // "exceptions" (only the `@@` lines) or "blocked-exceptions" (only the `@@`
 // lines that name a host with a packed domain block on it, on a parent or on
-// a subdomain: the exceptions that can lift a block of the list tier). env as
+// a subdomain: the exceptions that can lift a block of the list tier).
+// leaveOut (RegExp, optional): block filters whose pattern matches it are not
+// used; the exceptions of the list stay. env as
 // in toRule, plus blockedWhole(host): the host or a parent is a whole-domain
 // block of the packed list rules (a block rule under it adds nothing and is
 // left out), and blockedAny(host) for "blocked-exceptions".
@@ -333,7 +335,7 @@ export function buildUrlRules(sources, env) {
   const partial = new Map();
   const stats = {};
   for (const src of sources) {
-    const st = stats[src.name] = { lines: 0, network: 0, converted: 0, block: 0, allow: 0, covered: 0, guarded: 0, duplicate: 0, cancelled: 0, not_wanted: 0 };
+    const st = stats[src.name] = { lines: 0, network: 0, converted: 0, block: 0, allow: 0, covered: 0, guarded: 0, duplicate: 0, cancelled: 0, not_wanted: 0, left_out: 0 };
     const mode = src.rules || "all";
     if (!["all", "exceptions", "blocked-exceptions"].includes(mode)) throw new Error("unknown rules mode of " + src.name + ": " + mode);
     let dropping = false;
@@ -355,6 +357,8 @@ export function buildUrlRules(sources, env) {
         continue;
       }
       if (src.tier && f.domainForm && (!f.exception || f.plain)) continue;
+      // Rules of this list that a page can need (leave_out in the source table).
+      if (src.leaveOut && !f.exception && src.leaveOut.test(f.urlFilter)) { st.left_out++; continue; }
       if (mode !== "all" && (!f.exception || (mode === "blocked-exceptions" && !(f.host && env.blockedAny(f.host))))) { st.not_wanted++; continue; }
       parsed.push([src.name, f, src]);
     }
