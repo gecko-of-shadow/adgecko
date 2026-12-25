@@ -17,6 +17,12 @@ const asked = [];
 const server = http.createServer((q, s) => {
   asked.push(q.headers.host.split(":")[0] + q.url);
   s.setHeader("content-type", "text/html");
+  if (q.url === "/frame") return s.end(`<!doctype html><button style="width:280px;height:180px" onclick="parent.postMessage('pay','*')">Pay</button>`);
+  // A page that spies through the prototypes of its own world, a link of a one-page
+  // site, a frame, and a page that handles Enter itself.
+  if (q.url.startsWith("/lab")) return s.end(`<!doctype html><meta charset=utf-8><title>lab</title><script>window.seen=[];for(const k of ['f','landed','close','windows','host','url'])Object.defineProperty(Object.prototype,k,{configurable:true,get(){try{seen.push(JSON.stringify(this))}catch{}},set(v){try{seen.push(JSON.stringify([k,v]))}catch{}Object.defineProperty(this,k,{value:v,writable:true,enumerable:true,configurable:true})}})</script>
+<div id=t style="position:absolute;left:0;top:0;width:300px;height:180px">text</div><a id=l href="/routed" style="position:absolute;left:0;top:200px;width:300px;height:180px">link</a><iframe src="${at("bank.example", "/frame")}" style="position:absolute;left:350px;top:0;width:300px;height:200px"></iframe>
+<script>l.addEventListener('click',(e)=>{e.preventDefault();history.pushState({},'',l.href)});addEventListener('message',(e)=>{if(e.data==='pay')window.open(${JSON.stringify(at("secure.example"))})});t.addEventListener('click',()=>{const w=window.open('about:blank');setTimeout(()=>{w.location=${JSON.stringify(at("secret.example"))}},50)});l.addEventListener('keydown',(e)=>{if(e.key==='Enter'){window.open(${JSON.stringify(at("article.example"))});e.preventDefault()}})</script>`);
   setTimeout(() => s.end(`<!doctype html><meta charset=utf-8><title>page</title><body><a id=l href="/next0" style="display:block;width:600px;height:400px">a link of a one-page site</a><script>let next=0;document.addEventListener('click',(e)=>{e.preventDefault();const u=(window.list||[])[next++];if(u&&u.to){const w=window.open('about:blank');w.opener=null;setTimeout(()=>{w.location=u.to},100)}else if(u)window.open(u);const go=()=>{history.pushState({},'',l.href);l.href='/next'+Math.random()};if(u&&u.to)go();else setTimeout(go,50)})</script>`), q.url === "/slow" ? 4000 : 0);
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -250,6 +256,31 @@ try {
   check((await kept()).length < 60000, "a flood stays small", (await kept()).length);
   m = await menu(p);
   check(m.rows.length <= 3, "and the card stays small", m.rows.length);
+  await send("Target.closeTarget", { targetId: p.targetId });
+
+  // 6b. What the page can see, and windows that it opens for the visitor.
+  p = await openPage("lab.example", []);
+  await send("Page.navigate", { url: at("lab.example", "/lab") }, p.session);
+  await sleep(1200);
+  const tap = async (y, x = 100) => { for (const type of ["mousePressed", "mouseReleased"]) { await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }, p.session); await sleep(60); } };
+  await tap(90);
+  await sleep(2500);
+  check(!(await opened("secret.example")).length && asked.some((x) => x.startsWith("secret.example")), "a window that opened empty is closed when its page shows up");
+  const spied = (await evalIn(p.session, "seen")).filter((x) => x && x.includes("secret.example") && !x.includes('"url"'));
+  check(!spied.length, "and the page does not learn from Adgecko which host it was", spied);
+  await send("Target.activateTarget", { targetId: p.targetId });
+  await tap(290);
+  await sleep(1200);
+  await tap(90, 450);
+  await sleep(1200);
+  check((await opened("secure.example")).length === 1, "a payment window after a click in a frame, a moment after a link of the page");
+  await closeAll("secure.example");
+  await send("Target.activateTarget", { targetId: p.targetId });
+  await evalIn(p.session, "l.href = '/routed2'; l.focus()");
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : undefined }, p.session);
+  await sleep(1500);
+  check((await opened("article.example")).length === 1, "Enter on a link that the page handles itself");
+  await closeAll("article.example");
   await send("Target.closeTarget", { targetId: p.targetId });
 
   // 7. Less movement; and a hidden tab.
