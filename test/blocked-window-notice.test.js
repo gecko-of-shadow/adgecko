@@ -94,7 +94,7 @@ Deno.test("guard: a domain that is always allowed here opens; others and lookali
 
 // ---- the page's own script passes it on ----
 
-function openPage({ stored = {}, url = "https://news.example/", ancestors = null, reduced = false } = {}) {
+function openPage({ stored = {}, url = "https://news.example/", ancestors = null, reduced = false, past = 1, referrer = "" } = {}) {
   const sent = [];
   const win = new EventTarget();
   const { hostname, origin, href } = new URL(url);
@@ -103,6 +103,7 @@ function openPage({ stored = {}, url = "https://news.example/", ancestors = null
   win.matchMedia = (q) => ({ matches: reduced && /reduce/.test(q) });
   const doc = new EventTarget();
   doc.visibilityState = "visible";
+  doc.referrer = referrer;
   // Only the browser can send a trusted event: `browser` stands for it.
   const heard = [];
   for (const t of [win, doc]) {
@@ -116,7 +117,7 @@ function openPage({ stored = {}, url = "https://news.example/", ancestors = null
     runtime: { lastError: undefined, getManifest: () => manifest, sendMessage: (m) => { sent.push(m); }, onMessage: { addListener() {} } },
     storage: { local: { get: (keys, cb) => cb(Object.fromEntries(keys.filter((k) => k in stored).map((k) => [k, structuredClone(stored[k])]))) }, onChanged: { addListener() {} } },
   };
-  new Function("chrome", "window", "location", "document", "MutationObserver", "setTimeout", flagsSource)(chrome, win, { hostname, origin, href, ancestorOrigins: ancestors }, doc, class { observe() {} disconnect() {} }, () => 0);
+  new Function("chrome", "window", "location", "document", "MutationObserver", "setTimeout", "history", flagsSource)(chrome, win, { hostname, origin, href, ancestorOrigins: ancestors }, doc, class { observe() {} disconnect() {} }, () => 0, { length: past });
   const flags = [];
   port.onmessage = (m) => flags.push(m.data.f);
   return {
@@ -163,6 +164,18 @@ Deno.test("page: a report about windows does not swallow the one about a copied 
   same(p.events().map((m) => m.kind), ["popup", "clipboard"], "both");
   same(p.events()[0].top, "news.example", "with the site that it is from");
   p.close();
+});
+
+Deno.test("page: a new tab without a way back says so only for a site with an allowed window", () => {
+  const told = (o) => { const p = openPage(o); p.close(); return p.sent.filter((m) => m.type === "openedPage").length; };
+  const stored = { windowAllow: { "news.example": ["shop.example"] } };
+  const url = "https://shop.example/x";
+  same(told({ url }), 0, "an ordinary new tab never wakes the worker");
+  same(told({ url, stored, referrer: "https://other.example/" }), 0, "from another site");
+  same(told({ url, stored, referrer: "https://news.example/" }), 1, "from that site");
+  same(told({ url, stored }), 1, "from a site that does not say its name");
+  same(told({ url, stored, past: 2 }), 0, "a tab with a history");
+  same(told({ url, stored, ancestors: ["https://news.example"] }), 0, "a frame");
 });
 
 Deno.test("page: the allowed windows are those of the site in the address bar, also in a frame", async () => {
@@ -241,6 +254,38 @@ slow("worker: a blocked command stays on the card, whatever the page reports aft
   same([s.kind, s.windows.length], ["clipboard", 3], "both");
 });
 
+slow("worker: windows of two sites never stand on one card", async () => {
+  const w = await world({ setTimeout: (fn, ms) => (ms <= 3000 ? setTimeout(fn, ms / 5) : 0) });
+  const from8 = (top, url) => say(w, "guardEvent", { kind: "popup", top, window: { url, click: true } }, from(8, { documentId: top + url }));
+  await from8("bad.example", "https://evil.test/");
+  await stored(w, 8);
+  await from8("", "https://frame.test/");
+  await wait(50);
+  same((await ask(w, 8, "bad.example")).windows.map((x) => x.host), ["evil.test"], "a frame that does not know its site takes nothing away");
+  await from8("bank.example", "https://own.test/");
+  await until(() => JSON.stringify(w.session.tabSignals).includes("own.test"), "the next one");
+  same((await ask(w, 8, "bank.example")).windows.map((x) => x.host), ["own.test"], "only its own");
+});
+
+slow("worker: many frames with a blocked command do not fill the queue", async () => {
+  const w = await world();
+  let writes = 0;
+  const set = w.chrome.storage.session.set;
+  w.chrome.storage.session.set = (...a) => { writes++; return set(...a); };
+  for (let i = 0; i < 300; i++) say(w, "guardEvent", { kind: "clipboard" }, from(7, { documentId: "frame" + i }));
+  same((await ask(w, 7)).kind, "clipboard", "it is told");
+  assert(writes <= 10, "writes: " + writes);
+});
+
+slow("worker: the icon follows the switches after a card of another site is dropped", async () => {
+  const w = await world();
+  await report(w, 7, "https://ads.test/");
+  await stored(w, 7);
+  same(await ask(w, 7, "other.example"), null, "dropped");
+  same(w.button.look(7), "working", "ads are blocked here");
+  same(w.session.tabSignals[7].lit, null, "it still follows the switches");
+});
+
 slow("worker: a page that says again and again that it is left or shown", async () => {
   const w = await world({ setTimeout: (fn, ms) => (ms <= 500 ? setTimeout(fn, ms / 10) : 0) });
   await report(w, 7, "https://ads.test/", { still: true });
@@ -295,7 +340,7 @@ slow("worker: the addresses go when the page is left, also when nobody asks", as
 
 slow("worker: a block at the moment the page is left keeps its address for the next page", async () => {
   const w = await world({ setTimeout: (fn, ms) => (ms <= 3000 ? setTimeout(fn, ms / 5) : 0) });
-  await say(w, "guardEvent", { kind: "popup", leaving: true, window: { url: "https://ads.test/x", click: true } }, from(7));
+  await say(w, "guardEvent", { kind: "popup", leaving: true, top: "news.example", window: { url: "https://ads.test/x", click: true } }, from(7));
   await stored(w, 7);
   w.button.leave(7);
   await say(w, "pageLeft", {}, from(7));
@@ -335,6 +380,9 @@ slow("worker: an ad page that the visitor always allows here is not closed by it
   same(await opened("https://www.shop.test/?x=clickadu"), { close: true }, "not on another site");
   await say(w, "visitorOpens", { host: "www.shop.test" });
   same(await opened("https://www.shop.test/?x=clickadu"), { close: false }, "the visitor pressed Open it");
+  await say(w, "visitorOpens", { host: "go.test", tabId: 7 });
+  same(await opened("https://land.test/?x=clickadu"), { close: false }, "it went on to another address");
+  same(await opened("https://land.test/?x=clickadu"), { close: true }, "once only");
   // A window with no opener tab, and two tabs that opened one a moment ago.
   const alone = (url) => say(w, "openedAd", { opener: true }, { id: EXT, tab: { id: 9 }, frameId: 0, url });
   await wait(50);
@@ -497,6 +545,11 @@ Deno.test("card: a window without an address, a window without a click, one with
 Deno.test("card: nothing can be pressed until it is known whether the website is bad", async () => {
   const p = await card([win("a.test")], { about: null });
   same(p.rows()[0].buttons.map((b) => b.disabled), [true, true], "no answer yet");
+});
+
+Deno.test("card: the lists cannot be read", async () => {
+  const p = await card([win("a.test")], { about: "failed" });
+  same([p.rows()[0].what, p.rows()[0].buttons.map((b) => b.disabled)], ["Adgecko couldn’t check its lists. Open this menu again.", [true, true]], "it says why the buttons are off");
 });
 
 Deno.test("card: text of a page is text only, and nothing opens without a click", async () => {

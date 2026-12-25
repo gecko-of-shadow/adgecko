@@ -378,3 +378,41 @@ Deno.test("one click: an empty window on a site with an allowed domain is judged
   await wait(3100);
   assert(cut.empty.closed && cut.signals === 1, "nobody vouched for it: " + left(cut));
 });
+
+Deno.test("one click: with an allowed domain, a slow website and the link's own stand-in stay", async () => {
+  const slow = setup({ allowed: ["shop.example"] });
+  slow.on("click", () => { slow.empty = slow.win.open("about:blank"); });
+  slow.click(link(slow));
+  await wait(3300);
+  assert(!slow.empty.closed, "still empty after 3 seconds: " + left(slow));
+  slow.empty.address = "https://shop.example/x";
+  slow.land("shop.example");
+  await wait(7000);
+  assert(!slow.empty.closed && slow.signals === 0, "the allowed one: stays " + left(slow));
+  // The page stops its link and opens a window in its place, by way of another host.
+  for (const oneWindowPerClick of [false, true]) for (const to of ["go.example", "store.example"]) {
+    const s = setup({ allowed: ["shop.example"], oneWindowPerClick });
+    s.on("click", (e) => { e.preventDefault(); s.empty = s.win.open("about:blank"); });
+    s.click(link(s, { href: "https://store.example/x", target: "_blank" }));
+    await wait();
+    s.empty.address = "https://" + to + "/x";
+    s.land(to);
+    await wait(20);
+    assert(!s.empty.closed && s.empty.address === "https://" + to + "/x" && s.signals === 0, to + ": " + left(s));
+  }
+});
+
+Deno.test("one click: with an allowed domain, an empty window from the first event of the click", async () => {
+  // Its page shows up while the finger is down, or after the click.
+  for (const early of [true, false]) {
+    const s = setup({ allowed: ["shop.example"], oneWindowPerClick: true });
+    const land = () => { s.empty.address = AD; s.land("ads.example"); };
+    s.on("pointerdown", () => { s.empty = s.win.open("about:blank"); });
+    if (early) s.on("pointerup", land);
+    s.click(link(s, { target: "_blank" }));
+    await wait();
+    if (!early) land();
+    await wait(20);
+    assert(!s.empty.closed && s.empty.address === HOME + "next" && s.signals === 1, "it shows the link (" + early + "): " + left(s));
+  }
+});

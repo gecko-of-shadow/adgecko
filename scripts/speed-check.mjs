@@ -2,12 +2,14 @@
 // Maintainer tool, not in CI.
 //   node scripts/speed-check.mjs pages  --chrome <Chrome for Testing> --ext name=DIR [--ext name=DIR ...] [--rounds 4] [--loads 12]
 //   node scripts/speed-check.mjs breath --chrome <Chrome for Testing> --ext name=DIR [--full]
+//   node scripts/speed-check.mjs rest   --chrome <Chrome for Testing> --ext name=DIR [--ext name=DIR ...] [--rounds 3]
 // pages:  each version in turn (and "none", no extension), several rounds, so that a
 //         busy minute of the PC hits them all. Local pages only.
 // breath: a visible window of Chrome off the screen (a headless one draws no
 //         toolbar). Processor time of all its processes: at rest, while the icon
 //         breathes, after the menu was opened; and when the worker sleeps again.
 //         --full waits for the end of the 5 minutes.
+// rest:   memory and processor time after a minute and a half with one page open.
 import http from "node:http";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -102,6 +104,23 @@ if (process.argv[2] === "pages") {
     const r = res[name];
     console.log(`${name.padEnd(8)} load ms ${show(r.load)} | script ms ${show(r.script)} | page heap MB ${show(r.heap)} | click handler ms ${show(r.lag)} | click to window ms ${show(r.open)} n=${r.open.length} | click to link ms ${show(r.link)} n=${r.link.length} | browser MB ${show(r.mb)} | loads ${r.load.length}`);
   }
+} else if (process.argv[2] === "rest") {
+  const all = [["none", null], ...exts];
+  const res = Object.fromEntries(all.map(([n]) => [n, { mb: [], cpu: [] }]));
+  for (let round = 0; round < Number(arg("--rounds", "3")); round++) {
+    for (const [name, ext] of round % 2 ? [...all].reverse() : all) {
+      const c = await start(ext);
+      await c.send("Target.createTarget", { url: site("news", "/page1") });
+      await sleep(90000);
+      const a = await c.cost();
+      await sleep(15000);
+      const z = await c.cost();
+      res[name].mb.push(z.mb);
+      res[name].cpu.push((100 * (z.cpu - a.cpu)) / 15);
+      await c.b.closeClean();
+    }
+  }
+  for (const [name] of all) console.log(`${name.padEnd(8)} browser MB ${show(res[name].mb)} | processor % of one core ${show(res[name].cpu)}`);
 } else {
   for (const [name, ext] of exts) {
     const c = await start(ext, { headless: false }, ["--window-position=-3000,-3000", "--window-size=900,700", "--disable-features=CalculateNativeWinOcclusion", "--force-prefers-no-reduced-motion"]);

@@ -1679,7 +1679,7 @@ const SIGNAL_TITLES = {
   popup: "Adgecko blocked a pop-up on this page. Click to see it or to allow pop-ups here.",
   clipboard: "Adgecko blocked a copied command on this page. Click to see it.",
 };
-const titleOf = (entry) => SIGNAL_TITLES[entry.kind] || (entry.lit ? TITLE_HERE : TITLE_NOT_HERE);
+const titleOf = (entry) => SIGNAL_TITLES[entry.kind] || ((entry.lit === null ? entry.on : entry.lit) ? TITLE_HERE : TITLE_NOT_HERE);
 const lastSignalAt = new Map();
 
 function sessionArea() {
@@ -1936,17 +1936,19 @@ async function signalNextPage(tabId) {
 }
 
 // The blocked windows of one page. A page can report as many as it likes: at most 8
-// in 2 seconds are heard, 10 are kept, and the rest is a number.
+// in 2 seconds are heard, 10 are kept, and the rest is a number. Blocked commands
+// have a count of their own.
 const WINDOWS_KEPT = 10;
 const WINDOWS_SHOWN = 3;
 const WINDOWS_HEARD = 8;
-const heard = new Map(); // tabId -> { from, n }
-function mayReport(tabId, now) {
-  let h = heard.get(tabId);
+const heard = new Map(); // kind + tabId -> { from, n }
+function mayReport(kind, tabId, now) {
+  const key = kind + tabId;
+  let h = heard.get(key);
   if (!h || now - h.from >= 2000) {
     h = { from: now, n: 0 };
-    heard.delete(tabId);
-    heard.set(tabId, h);
+    heard.delete(key);
+    heard.set(key, h);
     if (heard.size > SIGNAL_TABS_MAX) heard.delete(heard.keys().next().value);
   }
   h.n += 1;
@@ -1963,9 +1965,12 @@ function addWindow(entry, w) {
 // The whole address of the page that showed up in a window that opened empty: the
 // guard only knows its host. tabId of the opener -> address, in memory only.
 const landedPages = new Map();
-// Websites that the visitor opened with "Open it" a moment ago: host -> when.
+// Websites that the visitor opened with "Open it" a moment ago: host -> when. And
+// from which tab: that website can go on to another address.
 const visitorHosts = new Map();
-function visitorOpens(host) {
+let visitorTab = { id: null, at: 0 };
+function visitorOpens(host, tabId) {
+  visitorTab = { id: tabId, at: Date.now() };
   if (!FEAT.isHostName(host)) return;
   visitorHosts.set(host, Date.now());
   if (visitorHosts.size > SIGNAL_TABS_MAX) visitorHosts.delete(visitorHosts.keys().next().value);
@@ -1977,7 +1982,7 @@ function guardEvent(tabId, kind, documentId, leaving, report, top) {
   const now = Date.now();
   const w = kind === "popup" ? FEAT.cleanWindow(report) : null;
   // A flood of windows never hides a blocked command.
-  if (kind === "popup" && !mayReport(tabId, now)) return;
+  if (!mayReport(kind, tabId, now)) return;
   const burst = kind + (documentId || tabId); // a new page in the tab is a new burst
   const again = now - (lastSignalAt.get(burst) || 0) < 2000;
   if (again && !w) return; // coalesce bursts
@@ -1996,8 +2001,12 @@ function guardEvent(tabId, kind, documentId, leaving, report, top) {
     // The warning about a command stays until the page is left; the card about
     // windows stands beside it.
     Object.assign(entry, { at: now, kind: entry.kind === "clipboard" ? entry.kind : kind, seen: false });
-    if (w) addWindow(entry, w);
-    if (w) entry.from = FEAT.isHostName(top) ? top : "";
+    // Of one site only, the one in the address bar; a frame does not always know it.
+    if (w && FEAT.isHostName(top)) {
+      if (entry.windows && siteOf(entry.from) !== siteOf(top)) Object.assign(entry, { windows: undefined, more: 0 });
+      addWindow(entry, w);
+      entry.from = top;
+    }
     // Five minutes from the first one that the visitor has not seen.
     if (w && w.click && !entry.until) Object.assign(entry, { until: now + BREATH_MS, still: w.still });
     return true;
@@ -2036,7 +2045,7 @@ function takeTabSignal(tabId, host) {
     first = !!entry.kind && !entry.seen;
     if (first) Object.assign(entry, { seen: true, until: 0 });
     if (entry.windows && host !== undefined && (!FEAT.isHostName(host) || siteOf(host) !== siteOf(entry.from || ""))) {
-      Object.assign(entry, { windows: undefined, more: 0, kind: entry.kind === "popup" ? "" : entry.kind, lit: entry.lit === null ? entry.on : entry.lit, seen: true });
+      Object.assign(entry, { windows: undefined, more: 0, kind: entry.kind === "popup" ? "" : entry.kind, seen: true });
       return true;
     }
     return first;
@@ -2102,7 +2111,7 @@ function repaintTabs(enabled) {
   area.get(SIGNAL_KEY, (got) => {
     void chrome.runtime.lastError;
     for (const [id, entry] of Object.entries((got && got[SIGNAL_KEY]) || {})) {
-      if (entry.lit === null && entry.on !== enabled) editTab(Number(id), (now) => !!now.kind).catch(() => {});
+      if (entry.lit === null && entry.on !== enabled) editTab(Number(id), (now) => now.at > 0).catch(() => {});
     }
   });
 }
@@ -2199,6 +2208,10 @@ async function openedAd(sender, hasOpener) {
   // "Open it" on the card.
   const host = FEAT.normalizeHost(new URL(sender.url).hostname);
   if (Date.now() - (visitorHosts.get(host) || 0) < SCRIPT_WINDOW_MS) return no;
+  if (typeof visitorTab.id === "number" && visitorTab.id === sender.tab.openerTabId && Date.now() - visitorTab.at < SCRIPT_WINDOW_MS) {
+    visitorTab.id = null; // once
+    return no;
+  }
   const { windowAllow } = await localGet(["windowAllow"]);
   const fresh = (id) => id !== sender.tab.id && scriptWindows.has(id) && Date.now() - scriptWindows.get(id).at < SCRIPT_WINDOW_MS;
   for (let i = 0; i < 2; i++) {
@@ -2312,7 +2325,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
   // "Open it" on the card: that window is the visitor's own, not one of the page.
   if (message.type === "visitorOpens") {
-    visitorOpens(message.host);
+    visitorOpens(message.host, message.tabId);
     return;
   }
   if (message.type === "siteInfo") {

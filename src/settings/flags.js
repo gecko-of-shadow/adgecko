@@ -277,10 +277,20 @@
     }
   }
   // This page is in a window that another page opened: the worker hears it, for
-  // the page that asked. The worker keeps nothing of it.
-  function tellOpened() {
+  // the page that asked. The worker keeps nothing of it. The page can cut the way
+  // back (opener). Then a tab without a history can be one too, which only matters
+  // for a site with a window that is always allowed (allow): no other new tab may
+  // wake the worker.
+  let toldOpened = false;
+  function tellOpened(allow) {
     try {
-      if (window.top !== window || !window.opener) return;
+      if (toldOpened || window.top !== window) return;
+      if (!window.opener) {
+        if (!allow || typeof allow !== "object" || history.length !== 1) return;
+        const from = document.referrer ? new URL(document.referrer).hostname : "";
+        if (!(from ? F.windowsAllowed(allow, from) : Object.keys(allow)).length) return;
+      }
+      toldOpened = true;
       chrome.runtime.sendMessage({ source: "adgecko-general", type: "openedPage" }, () => void chrome.runtime.lastError);
     } catch {
       // nobody hears it
@@ -431,7 +441,7 @@
   // tab's own icon in the meantime, and a switch can have changed.
   try {
     window.addEventListener("pageshow", (e) => {
-      if (!e.persisted) return;
+      if (!e.persisted || !e.isTrusted) return;
       told = null;
       load();
     });
@@ -456,6 +466,7 @@
           // fail open
         }
         tellIcon(stored);
+        tellOpened(stored && stored[WINDOWS_KEY]);
       });
     } catch {
       // fail open

@@ -566,7 +566,10 @@ function installPopupGuard(target) {
       if (link) link.shown = true;
       blocked(url || w.url, landed);
     };
+    // Each event of a click has an object of its own (track); the last one knows
+    // the link. They share the list of windows.
     const settle = (click) => {
+      click.windows.click = click;
       apply(later, win, [() => {
         try {
           if (stopped(click.link)) {
@@ -580,16 +583,20 @@ function installPopupGuard(target) {
             const w = click.windows[i];
             if (w.closed || (w.host && siteOf(w.host) === siteOf(click.link.host))) continue;
             if (w.filled && w.filled()) continue;
-            if (!w.waits) closeBeside(click, w);
+            if (!w.waits) closeBeside(click, w, w.url, w.landed);
             else if (!w.timer) {
               w.timer = true;
-              apply(later, win, [() => {
+              const look = (last) => {
                 try {
-                  if (!w.closed && !w.filled()) closeBeside(click, w);
+                  if (w.closed || w.filled()) return;
+                  // Still empty: a slow website. The worker waits 10 seconds for it.
+                  if (!last && w.empty()) apply(later, win, [() => look(true), 7000]);
+                  else closeBeside(click, w);
                 } catch {
                   // the window stays
                 }
-              }, 3000]);
+              };
+              apply(later, win, [() => look(false), 3000]);
             }
           }
         } catch {
@@ -846,12 +853,20 @@ function installPopupGuard(target) {
         try {
           const rest = [];
           for (let i = 0; i < blanks.length; i++) {
-            const { handle, click, w } = blanks[i];
+            const { handle, w } = blanks[i];
+            const click = w && (blanks[i].click.windows.click || blanks[i].click);
             const url = "https://" + host + "/";
             if (handle.closed || (w && w.closed)) continue;
             if (stillEmpty(handle)) rest[rest.length] = blanks[i];
+            else if (w && click.link && (stopped(click.link) || siteOf(host) === siteOf(click.link.host))) w.closed = true; // the link's stand-in
             else if (flagOn() && elsewhere(url)) {
-              if (w) closeBeside(click, w, url, true);
+              if (w && !click.link && click.press) {
+                // The finger is still down: the click on the link comes (settle), or not.
+                Object.assign(w, { waits: false, host, url, landed: true });
+                apply(later, win, [() => {
+                  if (!w.closed && !click.windows.click) closeBeside(click, w, url, true);
+                }, 1200]);
+              } else if (w) closeBeside(click, w, url, true);
               else {
                 handle.close();
                 blocked(url, true);
@@ -877,7 +892,7 @@ function installPopupGuard(target) {
       const fresh = freshClick();
       if (!handle || !fresh || !(fresh.link || fresh.press)) return;
       const w = fresh.windows[fresh.windows.length] = {
-        host: "", closed: false, close: () => handle.close(), show: (to) => showLink(handle, to),
+        host: "", closed: false, close: () => handle.close(), show: (to) => showLink(handle, to), empty: () => stillEmpty(handle),
         // The page wrote something into it: a receipt, a print view.
         filled: () => {
           if (!stillEmpty(handle)) return false;
@@ -886,7 +901,7 @@ function installPopupGuard(target) {
         },
       };
       // It can become a window that the visitor always allows: the page that shows
-      // up in it decides. When none does, it is closed after 3 seconds.
+      // up in it decides. When none does, it is closed after 3 seconds (10 when empty).
       w.waits = !!env.allowed && env.allowed().length > 0;
       if (w.waits) emptyWindow(handle, fresh, w);
       if (fresh.link) settle(fresh);

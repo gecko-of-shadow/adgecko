@@ -58,6 +58,10 @@ function openPage(url, stored = {}, { top = true, prerendering = false } = {}) {
   const win = new EventTarget();
   win.top = top ? win : {};
   win.origin = origin;
+  // Only the browser can send a trusted event: `comeBack` stands for it.
+  const back = [];
+  const add = win.addEventListener.bind(win);
+  win.addEventListener = (type, fn, o) => { if (type === "pageshow") back.push(fn); add(type, fn, o); };
   const doc = new EventTarget();
   doc.prerendering = prerendering;
   const chrome = {
@@ -72,7 +76,8 @@ function openPage(url, stored = {}, { top = true, prerendering = false } = {}) {
     said: () => said.splice(0).filter((m) => m.type === "pageIcon").map((m) => m.lit),
     change(patch) { Object.assign(store, patch); changed(Object.fromEntries(Object.keys(patch).map((k) => [k, { newValue: patch[k] }])), "local"); },
     show() { doc.prerendering = false; doc.dispatchEvent(new Event("prerenderingchange")); },
-    comeBack() { win.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })); },
+    comeBack() { for (const fn of back) fn({ type: "pageshow", persisted: true, isTrusted: true }); },
+    forge() { win.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })); },
   };
 }
 const page = (name, fn) => Deno.test({ name, sanitizeOps: false, sanitizeResources: false, fn });

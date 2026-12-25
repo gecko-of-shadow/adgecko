@@ -158,6 +158,7 @@
   let blockedWindows = [];
   let moreWindows = 0;
   let aboutHosts = null;
+  let aboutFailed = false;
   let copyBlocked = false;
 
   function packagedVersion() {
@@ -471,7 +472,7 @@
   function windowWords(w, allowed) {
     if (!w.host) return ["It was closed before it had an address.", false];
     const about = aboutHosts && aboutHosts[w.host];
-    if (!about) return ["\u00a0", true]; // a line, so nothing moves when the answer comes
+    if (!about) return [aboutFailed ? "Adgecko couldn’t check its lists. Open this menu again." : "\u00a0", true]; // a line, so nothing moves when the answer comes
     if (about.bad) return ["Known bad site, on the list of malware and scams. It stays closed.", false];
     const what = w.network ? "Ad network: " + w.network : about.listed ? "On the ad lists" : "Not on any list";
     if (about.stays) return [what + ", so its page stays blocked. To open it anyway, use Never block in Settings.", false];
@@ -527,7 +528,7 @@
   // address that the visitor typed.
   function openWindow(w) {
     if (!isWebAddress(w.url)) return;
-    chrome.runtime.sendMessage({ source: "adgecko-general", type: "visitorOpens", host: w.host }, () => void chrome.runtime.lastError);
+    chrome.runtime.sendMessage({ source: "adgecko-general", type: "visitorOpens", host: w.host, tabId: tabId() }, () => void chrome.runtime.lastError);
     window.open(w.url, "_blank", "noopener,noreferrer");
   }
   // One domain, from this page's own host. The pop-up guard reads it at once.
@@ -758,8 +759,8 @@
     const hosts = blockedWindows.map((w) => w.host).filter(Boolean);
     if (!hosts.length) return;
     const res = await notifyBackground("describeWindows", { hosts });
-    if (!res || !res.ok) return;
-    aboutHosts = res.about;
+    aboutFailed = !res || !res.ok;
+    if (!aboutFailed) aboutHosts = res.about;
     render();
   }
 

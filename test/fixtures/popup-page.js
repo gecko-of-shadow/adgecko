@@ -129,7 +129,7 @@ export async function openPopup({ pageHref, scripted = true, stored = {}, answer
         if (msg.type === "siteInfo") return cb(siteInfo(msg.origin));
         if (msg.type === "tabSignal") return cb({ ok: true, signal });
         // about null: the worker has not answered yet.
-        if (msg.type === "describeWindows") return about ? cb({ ok: true, about }) : undefined;
+        if (msg.type === "describeWindows") return about ? cb(about === "failed" ? { ok: false } : { ok: true, about }) : undefined;
         cb({ ok: true });
       },
       openOptionsPage() { background.push({ type: "openOptionsPage" }); },
