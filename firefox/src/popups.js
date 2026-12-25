@@ -28,6 +28,10 @@
 //      (an ad host: its pages cannot work with Adgecko on anyway): stopped
 //      and closed. A host that the lists block as a third party only (a
 //      redirector with a site of its own) is not such a site.
+//   4. The address, at any step of the redirects of that request, belongs to the
+//      ad network Clickadu or carries its name (isAdAddress in
+//      src/settings/features.js), and the click was not on a link to that site:
+//      stopped and closed.
 // A tab stays open when: the address is on the same site as the opening page;
 // it is a sign-in, payment or share window (ALLOWED_DESTINATIONS, the list of
 // the page guard); the click was on a link to that host, or on a link to
@@ -215,6 +219,25 @@ function installGeckoFxPopups(root, api, platform) {
     }
   }
 
+  // Rule 4: the address of an ad network.
+  const adAddress = (url) => !!(root.GeckoFeatures && root.GeckoFeatures.isAdAddress && root.GeckoFeatures.isAdAddress(url));
+  async function judgeAd(details, p) {
+    try {
+      await ready;
+      await pause(timing.settleMs);
+      const host = E.hostOf(details.url);
+      const o = await openerOf(p);
+      if (!guardOn([o.top, o.doc]) || alwaysOpen(o, host)) return undefined;
+      const g = freshGesture(o.tabId);
+      if (g && g.kind === "link" && g.links.some((h) => site(h) === site(host))) return undefined;
+      close(details.tabId, o, "adsite");
+      return { cancel: true };
+    } catch (e) {
+      noteError("ad address", e);
+      return undefined;
+    }
+  }
+
   // Rules 2 and 3 for the first request of a pop-up tab.
   async function judge(details, p) {
     try {
@@ -292,6 +315,7 @@ function installGeckoFxPopups(root, api, platform) {
       closeListed(tabId, p);
       return undefined;
     }
+    if (adAddress(details.url)) return judgeAd(details, p);
     return first ? judge(details, p) : undefined;
   }
 

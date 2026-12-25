@@ -425,9 +425,31 @@
     isHost: stIsHost, minute: stMinute, entry: stEntry, normalize: stNormalize, append: stAppend, stats: stStats, summary: stSummary, text: stText,
   });
 
+  // The address of a page belongs to the ad network Clickadu, or carries its name
+  // in a parameter (the owner's word, 2026-12-25). Only for a tab that a page
+  // opened: see src/guards/popups.js (the same rule), src/settings/flags.js and
+  // firefox/src/popups.js. A search or share address may hold the word.
+  // Test: test/clickadu.test.js.
+  function isAdAddress(url) {
+    let u;
+    try {
+      u = new URL(url);
+    } catch {
+      return false;
+    }
+    if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+    if (/(^|\.)clickadu\.[a-z]+$/.test(u.hostname)) return true;
+    return u.search.slice(1).toLowerCase().split("&").some((part) => {
+      const at = part.indexOf("clickadu");
+      const eq = part.indexOf("=");
+      if (at < 0) return false;
+      return eq < 0 || at < eq || !/^(q|query|search|s|p|wd|word|k|keywords?|term|text|title|u|url)$/.test(part.slice(0, eq));
+    });
+  }
+
   root.GeckoFeatures = Object.freeze({
     STREAM_SITES, FEATURES, IDS, byId, normalizeHost, isStreamHost, streamExcludeMatches,
     defaultSettings, normalizeSettings, normalizeOverrides, overrideFor, resolve, featuresAt, adsBlocked, listLines, migrateLegacy, legacyMirror,
-    LIST_TEST_TTL_MS, expireListTests, startTimes,
+    LIST_TEST_TTL_MS, expireListTests, startTimes, isAdAddress,
   });
 })(typeof self !== "undefined" ? self : globalThis);

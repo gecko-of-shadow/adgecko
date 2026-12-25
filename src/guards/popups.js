@@ -231,9 +231,36 @@ function installPopupGuard(target) {
     }
   }
 
+  // The ad network Clickadu: its hosts, or its name in a parameter. The same rule
+  // as isAdAddress in src/settings/features.js, with the built-ins captured here.
+  const SEARCH_NAMES = "|q|query|search|s|p|wd|word|k|keyword|keywords|term|text|title|u|url|";
+  const urlSearch = urlGetter("search");
+  function isAdAddress(url, base) {
+    try {
+      const u = new URLCtor(StringFn(url), base || undefined);
+      const protocol = urlProtocol ? apply(urlProtocol, u, []) : u.protocol;
+      if (protocol !== "http:" && protocol !== "https:") return false;
+      const host = "." + noDot(lower(urlHostname ? apply(urlHostname, u, []) : u.hostname));
+      const name = apply(sLastIndexOf, host, [".clickadu."]);
+      if (name >= 0 && apply(sIndexOf, apply(sSlice, host, [name + 10]), ["."]) < 0) return true;
+      const query = lower(urlSearch ? apply(urlSearch, u, []) : u.search);
+      const parts = apply(sSplit, apply(sSlice, query, [1]), ["&"]);
+      for (let i = 0; i < parts.length; i++) {
+        const at = apply(sIndexOf, parts[i], ["clickadu"]);
+        const eq = apply(sIndexOf, parts[i], ["="]);
+        if (at < 0) continue;
+        if (eq < 0 || at < eq || apply(sIndexOf, SEARCH_NAMES, ["|" + apply(sSlice, parts[i], [0, eq]) + "|"]) < 0) return true;
+      }
+    } catch {
+      // no address
+    }
+    return false;
+  }
+
   // -> null (allow) or the reason it is blocked.
   function judge(url, ctx) {
     if (sameSiteOrAllowed(url, ctx.location, ctx.base, ctx.origin)) return null;
+    if (isAdAddress(url, ctx.base || ctx.location.href)) return "ad network";
     if (!ctx.activation) return "no user gesture";
     if (ctx.opensThisGesture > 0) return "second window in one click";
     if (ctx.lastClickTarget && !ctx.lastClickInteractive) return "popunder (click on page content)";
@@ -243,12 +270,14 @@ function installPopupGuard(target) {
   target.ALLOWED_DESTINATIONS = ALLOWED_DESTINATIONS;
   target.PSL = PSL;
   target.judge = judge;
+  target.isAdAddress = isAdAddress;
   target.siteOf = siteOf;
   target.sameSiteOrAllowed = sameSiteOrAllowed;
 
   // env: { window, document, navigator, location, now(), flagOn(), signal(),
   //        ask(host), onAnswer(fn(host)) (these two: listed ad hosts),
-  //        askLanding(), onLanding(fn(host)) (these two: the page that shows
+  //        note() (a script opened a window), askLanding(),
+  //        onLanding(fn(host)) (these two: the page that shows
   //        up in a window that opened empty), oneWindowPerClick }
   target.install = function install(env) {
     const win = env.window;
@@ -375,8 +404,16 @@ function installPopupGuard(target) {
     const attribute = (el, key) => (attributeFn ? apply(attributeFn, el, [key]) : el.getAttribute(key));
     const prevent = (e) => (preventFn ? apply(preventFn, e, []) : e.preventDefault());
     const prevented = (e) => (preventedGet ? apply(preventedGet, e, []) : e.defaultPrevented) === true;
+    // The dot goes with the page. When the clicked link opens the next page of
+    // this site in this tab, the worker puts the dot on that page (`leaving`).
     const blocked = () => {
-      if (env.signal) env.signal();
+      const link = lastClick && lastClick.link;
+      if (env.signal) env.signal(!!link && !link.opens && !link.ownTab && siteOf(link.host) === siteOf(webHost(baseOf() || env.location.href, env.location, "")));
+    };
+    // A script opens a window to another site, or an empty one, and the guard
+    // cannot follow it: the worker hears that it happened (openedAd).
+    const note = (url) => {
+      if (env.note && (!url || elsewhere(url))) env.note();
     };
     const freshClick = () => (lastClick && now() - lastClick.at < 5000 ? lastClick : null);
     // An empty frame that the page made: a click in the page lets it open windows.
@@ -565,7 +602,7 @@ function installPopupGuard(target) {
       if (samePage(link.url)) return; // href="#": the page opens a window itself
       // shown: the link needs no window of a script to show in. The browser's own
       // new tab (Ctrl, middle click) counts as the one window of the click too.
-      lastClick.link = { event: e, el: link.el, host: link.host, url: link.url, opens: link.opens, target: link.target, shown: !link.opens && !ownTab, went: false };
+      lastClick.link = { event: e, el: link.el, host: link.host, url: link.url, opens: link.opens, target: link.target, shown: !link.opens && !ownTab, went: false, ownTab };
       settle(lastClick);
     }
     const beside = "second window in one click";
@@ -601,6 +638,7 @@ function installPopupGuard(target) {
         return;
       }
       if (after) return;
+      if (!own) note(link.url);
       judged = { event: e, host: link.host };
       if (freshClick()) maybe[maybe.length] = e;
     }
@@ -646,6 +684,7 @@ function installPopupGuard(target) {
         // A link outside the page: the window saw no event. A handler that
         // opened the window itself counted it.
         if (link && !heard && opens === before && freshClick()) opens += 1;
+        if (link) note(link.url);
         clicking = outer;
         heard = true;
       }
@@ -678,6 +717,7 @@ function installPopupGuard(target) {
         }
         if (url && !stopForm(url, () => apply(fn, self, args))) return undefined;
         if (url && freshClick()) opens += 1;
+        if (url) note(url);
       } catch {
         // fail open
       }
@@ -695,6 +735,7 @@ function installPopupGuard(target) {
         } else if (!stopForm(url, () => apply(nativeSubmit, form, []))) {
           prevent(e);
         } else if (freshClick()) {
+          if (e.isTrusted !== true) note(url);
           maybe[maybe.length] = e;
         }
       } catch {
@@ -940,6 +981,7 @@ function installPopupGuard(target) {
               else if (waits) {
                 hold(() => {
                   opens += 1;
+                  note(address);
                   apply(fn, self, call);
                 });
               }
@@ -958,6 +1000,7 @@ function installPopupGuard(target) {
               if (suspect) emptyWindow(handle);
               else if (empty) emptyBeside(handle);
               else openedWindow(call[0], handle);
+              if (empty || !handle) note(empty ? "" : call[0]);
             }
           } catch {
             // the window stays
@@ -1025,7 +1068,8 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
         // no dot, no answer
       }
     };
-    const signal = () => say({ g: "popup" });
+    const signal = (leaving) => say(leaving === true ? { g: "popup", leaving } : { g: "popup" });
+    const note = () => say({ script: true });
     const ask = (host) => say({ opened: host });
     const onAnswer = (f) => {
       answer = f;
@@ -1034,7 +1078,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     const onLanding = (f) => {
       landed = f;
     };
-    api.install({ window, document, navigator: typeof navigator !== "undefined" ? navigator : null, location, flagOn: () => on, signal, ask, onAnswer, askLanding, onLanding, oneWindowPerClick: !("mozInnerScreenX" in window) });
+    api.install({ window, document, navigator: typeof navigator !== "undefined" ? navigator : null, location, flagOn: () => on, signal, note, ask, onAnswer, askLanding, onLanding, oneWindowPerClick: !("mozInnerScreenX" in window) });
   } catch {
     // guard not installed
   }

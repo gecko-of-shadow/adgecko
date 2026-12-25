@@ -156,7 +156,7 @@
   // here" ({g: "clipboard" | "popup"}), forwarded to the worker for the
   // toolbar dot, at most once per 2 s per frame; the host of a window that the
   // page opened ({opened: host}, see onOpened) or an empty one ({blank: true},
-  // see onBlank); and, in the top YouTube frame only, one YouTube start-time record ({y: ...}, see onStartTime). Anything
+  // see onBlank), or any other window ({script: true}); and, in the top YouTube frame only, one YouTube start-time record ({y: ...}, see onStartTime). Anything
   // else is ignored (flags never travel this way).
   let lastPing = 0;
   function onGuardPing(m) {
@@ -165,11 +165,14 @@
       if (d && typeof d === "object" && d.y) return onStartTime(d.y);
       if (d && typeof d === "object" && d.opened) return onOpened(d.opened, this);
       if (d && typeof d === "object" && d.blank === true) return onBlank(this);
+      if (d && typeof d === "object" && d.script === true) return onScriptWindow();
       if (!d || typeof d !== "object" || (d.g !== "clipboard" && d.g !== "popup")) return;
       const now = Date.now();
       if (now - lastPing < 2000) return;
       lastPing = now;
-      chrome.runtime.sendMessage({ source: "adgecko-general", type: "guardEvent", kind: d.g }, () => void chrome.runtime.lastError);
+      const event = { source: "adgecko-general", type: "guardEvent", kind: d.g };
+      if (d.leaving === true) event.leaving = true;
+      chrome.runtime.sendMessage(event, () => void chrome.runtime.lastError);
     } catch {
       // no dot
     }
@@ -199,6 +202,24 @@
         // the window stays
       }
     });
+  }
+  // A script of the page opened a window that the guard cannot follow.
+  function onScriptWindow() {
+    if (mayAsk()) chrome.runtime.sendMessage({ source: "adgecko-general", type: "scriptWindow" }, () => void chrome.runtime.lastError);
+  }
+  // This page has the address of an ad network. It closes itself when the worker
+  // knows that a script of another tab opened a window a moment ago. A tab that
+  // showed a page before is the visitor's own.
+  function closeAd() {
+    try {
+      if (window.top !== window || !F.isAdAddress(location.href) || !(window.opener || history.length === 1)) return;
+      chrome.runtime.sendMessage({ source: "adgecko-general", type: "openedAd", opener: !!window.opener }, (answer) => {
+        void chrome.runtime.lastError;
+        if (answer && answer.close === true) window.close();
+      });
+    } catch {
+      // the tab stays
+    }
   }
   // This page is in a window that another page opened: the worker hears it, for
   // the page that asked. The worker keeps nothing of it.
@@ -376,6 +397,7 @@
   // Page-world scripts injected before this one are already listening.
   handshake();
   tellOpened();
+  closeAd();
   if (hasScriptElement()) closeRequests();
   try {
     onReq = (e) => {

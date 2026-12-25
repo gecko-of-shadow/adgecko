@@ -45,7 +45,14 @@ const CASES = {
   "Ctrl+click": ad(`on('click',()=>window.open(AD))`, { modifiers: 2 }),
   "Ctrl+click, link with a new window": { want: "ad", html: page(BLANK, `on('mousedown',()=>window.open(AD))`), modifiers: 2 },
   "middle click": ad(`on('mousedown',()=>window.open(AD));on('auxclick',()=>window.open(AD))`, { button: "middle" }),
+  // the ad network Clickadu, by the mark in the address: from a button, so only the mark counts
+  "marked address from a button": { want: "ad", noLink: true, html: page(`<button>x</button>`, `on('click',()=>window.open(AD+'?clickid_clickadu=1'))`) },
+  "marked address after a redirect": { want: "ad", noLink: true, html: page(`<button>x</button>`, `on('click',()=>window.open('http://go.example:PORT/go'))`) },
+  "marked address after a redirect, no handle": { want: "ad", noLink: true, html: page(`<button>x</button>`, `on('click',()=>window.open('http://go.example:PORT/go','_blank','noopener'))`) },
+  "marked address after about:blank and a redirect": { want: "ad", noLink: true, html: page(`<button>x</button>`, `on('click',()=>{const w=window.open('about:blank');setTimeout(()=>{w.location='http://go.example:PORT/go'},300)})`) },
   // what a person wants
+  "WANTED link to a marked address": ok("/ad", `<a href="http://ads.example:PORT/ad?clickid_clickadu=1" target=_blank>link</a>`, ``),
+  "WANTED search for the word": ok("/shop", `<button>x</button>`, `on('click',()=>window.open(SHOP+'?q=clickadu'))`),
   "WANTED link": ok("/next", LINK, ``),
   "WANTED link with a new window": ok("/next", BLANK, ``),
   "WANTED Ctrl+click": ok("/next", LINK, ``, { modifiers: 2 }),
@@ -74,6 +81,7 @@ const server = http.createServer((q, s) => {
   const port = server.address().port;
   if (q.url.startsWith("/ad")) hits++;
   if (q.url.startsWith("/out")) { s.writeHead(302, { location: `http://shop.example:${port}/shop` }); return s.end(); }
+  if (q.url.startsWith("/go")) { s.writeHead(302, { location: `http://ads.example:${port}/ad?utm_campaign=x_clickadu_1` }); return s.end(); }
   s.setHeader("content-type", "text/html");
   const m = /^\/case\/(\d+)/.exec(q.url);
   s.end(m ? Object.values(CASES)[+m[1]].html.replaceAll("PORT", port) : "<!doctype html><title>x</title>other page");

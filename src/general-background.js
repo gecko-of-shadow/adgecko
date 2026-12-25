@@ -1776,13 +1776,31 @@ function pageIcon(tabId, lit) {
   editTab(tabId, (entry) => Object.assign(entry, { at: Date.now(), lit })).catch(() => {});
 }
 
-function guardEvent(tabId, kind, documentId) {
+// The dot goes when the page is left. After a click on a link of the same site the
+// block happens while the page is left already: the next page gets the dot too, or
+// the visitor could never bring back a window that they wanted. The worker cannot
+// ask when the next page is there, so it looks a few times.
+const LEAVING_MS = [700, 800, 1500, 3000];
+async function signalNextPage(tabId, kind, at) {
+  for (const ms of LEAVING_MS) {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    let next = false;
+    await editTab(tabId, (entry) => {
+      next = !entry.kind;
+      return next ? Object.assign(entry, { at, kind, seen: false }) : false;
+    }).catch(() => {});
+    if (next) return;
+  }
+}
+
+function guardEvent(tabId, kind, documentId, leaving) {
   const now = Date.now();
   const burst = documentId || tabId; // a new page in the tab is a new burst
   if (now - (lastSignalAt.get(burst) || 0) < 2000) return; // coalesce bursts
   lastSignalAt.set(burst, now);
   if (lastSignalAt.size > SIGNAL_TABS_MAX) lastSignalAt.delete(lastSignalAt.keys().next().value);
   editTab(tabId, (entry) => Object.assign(entry, { at: now, kind, seen: false })).catch(() => {});
+  if (leaving === true) signalNextPage(tabId, kind, now);
 }
 
 // Popup: what a page guard blocked on the page that is open in this tab. The dot
@@ -1872,6 +1890,37 @@ function openedPage(sender) {
   for (const answer of waits) answer({ host });
 }
 
+// Tabs where a script opened a window a moment ago: tabId -> when. In memory only.
+const scriptWindows = new Map();
+const SCRIPT_WINDOW_MS = 30000;
+function scriptWindow(tabId) {
+  scriptWindows.delete(tabId);
+  scriptWindows.set(tabId, Date.now());
+  if (scriptWindows.size > SIGNAL_TABS_MAX) scriptWindows.delete(scriptWindows.keys().next().value);
+}
+// A page with the address of an ad network (isAdAddress) asks whether it is an ad
+// tab. Only when a script of the tab that opened it opened a window: a link, a
+// bookmark or a typed address is the visitor's own. The page then closes itself.
+// The guard says so only where pop-ups are blocked. Redirects inside one request
+// are not seen, only the page at the end.
+async function openedAd(sender, hasOpener) {
+  const no = { close: false };
+  if (sender.frameId !== 0 || !self.GeckoFeatures.isAdAddress(sender.url)) return no;
+  const fresh = (id) => Date.now() - (scriptWindows.get(id) || 0) < SCRIPT_WINDOW_MS;
+  for (let i = 0; i < 2; i++) {
+    let opener = sender.tab.openerTabId;
+    // A window of its own (with a size) has no opener tab.
+    if (typeof opener !== "number" && hasOpener) opener = [...scriptWindows.keys()].pop();
+    if (typeof opener === "number" && opener !== sender.tab.id && fresh(opener)) {
+      guardEvent(opener, "popup");
+      return { close: true };
+    }
+    // The other page's word can come a moment later.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  return no;
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || message.source !== "adgecko-general") return;
   // Popup and settings page only. A content-script sender carries a tab and
@@ -1889,18 +1938,29 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // Our ISOLATED content script (src/settings/flags.js) reports a page-guard
   // block: only a known kind, only for the sender's own tab, nothing returned.
   if (message.type === "guardEvent") {
-    if (sender.tab && typeof sender.tab.id === "number" && GUARD_KINDS.includes(message.kind)) guardEvent(sender.tab.id, message.kind, sender.documentId);
+    if (sender.tab && typeof sender.tab.id === "number" && GUARD_KINDS.includes(message.kind)) guardEvent(sender.tab.id, message.kind, sender.documentId, message.leaving);
     return;
   }
   // The same script: a window that its page opened (openedHost).
+  if (message.type === "scriptWindow") {
+    if (sender.tab) scriptWindow(sender.tab.id);
+    return;
+  }
+  if (message.type === "openedAd") {
+    if (!sender.tab || GUARD_RELAY) return;
+    openedAd(sender, message.opener === true).then(sendResponse, () => sendResponse({ close: false }));
+    return true;
+  }
   if (message.type === "openedHost") {
     if (!sender.tab) return;
+    scriptWindow(sender.tab.id);
     openedHost(message.host).then(sendResponse, () => sendResponse({ close: false }));
     return true;
   }
   if (message.type === "openedBlank" || message.type === "openedPage") {
     if (!sender.tab || GUARD_RELAY) return;
     if (message.type === "openedPage") return openedPage(sender);
+    scriptWindow(sender.tab.id);
     openedBlank(sender.tab.id, sendResponse);
     return true;
   }
