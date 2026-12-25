@@ -23,6 +23,15 @@ Before that: 2026-12-19, Adgecko 0.3.31. [The release](https://github.com/gecko-
 - **Not built:** closing the ad window beside an ordinary link. It closes wanted windows of a few sites too, so it is the owner's choice.
 - **UNVERIFIED** in the owner's Chrome and Firefox.
 
+## Trial: one click, one destination (2026-12-25), branch `trial/one-click`, not released
+
+- **Ask.** The owner on 2026-12-25: something that prevents "2 actions happening from 1 click", and a full ban of the ad network Clickadu. For a trial copy only.
+- **Built** on top of `feat/blocking-audit`: the rule in `src/guards/popups.js`, the Clickadu address rule (`isAdAddress`; Chrome: `openedAd` in `src/general-background.js`; Firefox: rule 4 in `firefox/src/popups.js`), list rules that were lost.
+- **Lost list rules:** the option `_` (a separator that says nothing) made the packer drop 18 lines, among them the AdGuard Base rule for Clickadu's changing hosts. Regular expressions were never converted; now those for named pages and the narrow ones are.
+- **After each pack** run `scripts/check-regex-rules.mjs`. With one wrong regular expression Chrome does not load the extension at all.
+- **Privacy check:** a `regexFilter` value has backslashes, so the exemption for `urlFilter` values does not match it.
+- **UNVERIFIED** in the owner's Chrome and Firefox.
+
 ## A better whitelist: live exceptions and outdated blocks (2026-12-23), released with 0.3.34
 
 - **Ask.** The owner: fewer broken websites, without letting more ads, trackers or malware through. Plan approved on 2026-12-23: a list of exceptions that updates live, then the fix for outdated blocks as a separate change.

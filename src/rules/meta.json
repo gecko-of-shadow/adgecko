@@ -1,5 +1,5 @@
 {
-  "packed_at_utc": "2026-12-25T06:52:56Z",
+  "packed_at_utc": "2026-12-25T19:35:31Z",
   "format": "chrome_declarativeNetRequest_rules_array",
   "domains_total": 162041,
   "domains_covered_by_parent": 12883,
@@ -192,38 +192,39 @@
   },
   "list_input": "local copies of the list addresses (--lists-from)",
   "url_rules": {
-    "rules": 24327,
-    "block": 19071,
-    "allow": 5256,
-    "bytes": 3039886,
+    "rules": 24490,
+    "block": 19224,
+    "allow": 5266,
+    "regex": 157,
+    "bytes": 3100958,
     "lists": {
       "easylist": {
         "rules": "all",
-        "block": 3078,
+        "block": 3081,
         "allow": 566,
         "covered_by_domain_block": 57,
-        "dropped_by_guard": 165
+        "dropped_by_guard": 182
       },
       "ublock_badware": {
         "rules": "all",
-        "block": 755,
+        "block": 756,
         "allow": 1,
         "covered_by_domain_block": 1,
-        "dropped_by_guard": 28
+        "dropped_by_guard": 49
       },
       "dandelion_antimalware": {
         "rules": "all",
         "block": 213,
         "allow": 0,
         "covered_by_domain_block": 0,
-        "dropped_by_guard": 10
+        "dropped_by_guard": 40
       },
       "ublock_filters": {
         "rules": "all",
-        "block": 2472,
-        "allow": 849,
+        "block": 2523,
+        "allow": 857,
         "covered_by_domain_block": 299,
-        "dropped_by_guard": 72
+        "dropped_by_guard": 146
       },
       "ublock_unbreak": {
         "rules": "all",
@@ -234,17 +235,17 @@
       },
       "ublock_quick_fixes": {
         "rules": "all",
-        "block": 14,
+        "block": 16,
         "allow": 32,
         "covered_by_domain_block": 1,
-        "dropped_by_guard": 5
+        "dropped_by_guard": 9
       },
       "adguard_base": {
         "rules": "all",
-        "block": 4635,
-        "allow": 2905,
+        "block": 4732,
+        "allow": 2907,
         "covered_by_domain_block": 142,
-        "dropped_by_guard": 76
+        "dropped_by_guard": 134
       },
       "easylist_notifications": {
         "rules": "all",
@@ -255,10 +256,10 @@
       },
       "easyprivacy": {
         "rules": "all",
-        "block": 7688,
+        "block": 7694,
         "allow": 851,
         "covered_by_domain_block": 127,
-        "dropped_by_guard": 30
+        "dropped_by_guard": 31
       },
       "adgecko_exceptions": {
         "rules": "exceptions",
@@ -269,6 +270,6 @@
       }
     }
   },
-  "general_network_rules_total": 27293,
-  "general_network_merged_at_utc": "2026-12-25T06:53:07Z"
+  "general_network_rules_total": 27456,
+  "general_network_merged_at_utc": "2026-12-25T19:35:39Z"
 }

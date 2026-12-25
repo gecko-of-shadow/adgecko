@@ -96,6 +96,15 @@ const b = await openChrome(arg("--chrome") || process.env.CHROME_PATH, args, { p
 const send = (m, p, s) => Promise.race([b.send(m, p, s), sleep(8000).then(() => { throw new Error("timeout " + m); })]);
 const pages = async () => (await send("Target.getTargets")).targetInfos.filter((t) => t.type === "page");
 if (ext) await sleep(9000);
+// Does a tab show the magenta dot of a blocked pop-up? Asked in the worker.
+async function dot() {
+  const t = (await send("Target.getTargets")).targetInfos.find((x) => x.type === "service_worker" && x.url.endsWith("/src/general-background.js"));
+  if (!t) return "?";
+  const { sessionId } = await send("Target.attachToTarget", { targetId: t.targetId, flatten: true });
+  const { result } = await send("Runtime.evaluate", { awaitPromise: true, returnByValue: true, expression: `chrome.tabs.query({}).then((all) => Promise.all(all.map((x) => chrome.action.getTitle({ tabId: x.id })))).then((t) => t.some((x) => /blocked a pop-up/.test(x)))` }, sessionId);
+  await send("Target.detachFromTarget", { sessionId }).catch(() => {});
+  return result.value === true ? "dot" : "no dot";
+}
 const sum = { ad: [0, 0], ok: [0, 0], either: [0, 0] };
 let i = -1;
 for (const [name, c] of Object.entries(CASES)) {
@@ -121,7 +130,7 @@ for (const [name, c] of Object.entries(CASES)) {
   const has = (what) => all.some((t) => t.url.includes(what) || t.title.includes(what));
   const good = c.want === "ad" ? !has("/ad") && (c.noLink || has("/next")) : has(c.keeps);
   sum[c.want][good ? 0 : 1]++;
-  console.log(`${good ? "ok  " : c.want === "either" ? "note" : "BAD "} ${name.padEnd(52)} ${all.map((t) => (t.targetId === targetId ? "page:" : "tab:") + (/^http/.test(t.url) ? new URL(t.url).pathname : t.url || "?")).join(" ")}  ad asked ${hits}x`);
+  console.log(`${good ? "ok  " : c.want === "either" ? "note" : "BAD "} ${name.padEnd(52)} ${all.map((t) => (t.targetId === targetId ? "page:" : "tab:") + (/^http/.test(t.url) ? new URL(t.url).pathname : t.url || "?")).join(" ")}  ad asked ${hits}x${ext ? "  " + (await dot().catch(() => "?")) : ""}`);
   for (const t of opened) await send("Target.closeTarget", { targetId: t.targetId }).catch(() => {});
   await send("Target.closeTarget", { targetId }).catch(() => {});
 }

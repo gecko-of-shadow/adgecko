@@ -191,6 +191,24 @@ Deno.test("worker: a page guard's block is a round magenta dot in the icon, not 
   }
 });
 
+// One click, one destination (src/guards/popups.js): the ad window is stopped while
+// the clicked link opens the next page of the site.
+Deno.test("worker: a block at the moment the page is left shows on the next page of the site too", async () => {
+  const w = await world({ setTimeout: (fn, ms) => (ms <= 3000 ? setTimeout(fn, ms / 5) : 0) });
+  await blocked(w, 7, "popup");
+  await say(w, "guardEvent", { kind: "popup", leaving: true }, from(8));
+  await shows(w, 7, "working+dot");
+  await shows(w, 8, "working+dot");
+  w.button.leave(7);
+  w.button.leave(8);
+  await shows(w, 8, "working+dot");
+  assert(w.button.look(7) !== "working+dot", "an ordinary block stays with its page");
+  same((await popupAsks(w, 8)).signal.kind, "popup", "the card in the popup");
+  await shows(w, 8, "working");
+  await wait(1300);
+  same(w.button.look(8), "working", "seen: it does not come again");
+});
+
 Deno.test("worker: opening the popup takes the dot away and says what happened, again on the next opening, until the page is left", async () => {
   const w = await world();
   await blocked(w, 7, "clipboard");

@@ -70,6 +70,7 @@ Sites change without notice, so each line is true for its date. Unless a line sa
 
 | Date | What we saw | Result | Proof |
 |---|---|---|---|
+| 2026-12-25 | One click, one destination (trial): an ad window that a script opens beside the clicked link is not opened, or closed, also from a host on no list. In a test browser 29 of 29 tricks fail (3 before) and 22 of 22 wanted pages open. A tab with a Clickadu address closes. | ✅ Works | [`test/popup-guard-one-click.test.js`](../test/popup-guard-one-click.test.js), [`test/clickadu.test.js`](../test/clickadu.test.js) |
 | 2026-12-25 | 144 real pages in a test browser: 129 requests that uBlock Origin would stop still go out, before 684, on 43 pages instead of 99. No cookie notice or bot check lost its script. Visible ad boxes: no change (111 and 110). | ✅ Works | [Audit](blocking-audit-2026-12.md) |
 | 2026-12-25 | A window that opens empty and gets the ad’s address 0.3 s later went past the pop-up guard. The guard now asks which page shows up in it, and closes it when it is another site. A receipt or print window stays. | ✅ Works | [`test/popup-guard-made-links.test.js`](../test/popup-guard-made-links.test.js) |
 | 2026-12-25 | A click on an ordinary link (same tab) still opens an ad window: 9 of 10 tricks. A trial that closes the window beside the clicked link stops 6 of them, but also closes the shop of a link that opens the shop by script without stopping its own address. Not built in. | ⏳ Open | [How it works](how-it-works.md) |

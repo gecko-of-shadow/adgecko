@@ -72,8 +72,8 @@ export function ruleMatches(rule, req) {
   }
   if (c.requestMethods && !c.requestMethods.includes(req.method || "get")) return false;
   if (c.excludedRequestMethods && c.excludedRequestMethods.includes(req.method || "get")) return false;
-  if (c.regexFilter && !compiledRegex("r:" + c.regexFilter, () => new RegExp(c.regexFilter)).test(url)) return false;
   const exact = c.isUrlFilterCaseSensitive === true;
+  if (c.regexFilter && !compiledRegex((exact ? "R:" : "r:") + c.regexFilter, () => new RegExp(c.regexFilter, exact ? "" : "i")).test(url)) return false;
   if (c.urlFilter && !compiledRegex((exact ? "U:" : "u:") + c.urlFilter, () => urlFilterToRegExp(c.urlFilter, exact)).test(url)) return false;
   return true;
 }

@@ -1,0 +1,225 @@
+{
+  "_about": "Regular expressions of the filter lists that Chrome refuses (chrome.declarativeNetRequest.isRegexSupported). Written by scripts/check-regex-rules.mjs, read by scripts/pack-url-rules.mjs.",
+  "refused": [
+    {
+      "regex": "(readcomiconline|kimcartoon|kiss-anime|9anime|gogoanime|toonova|animeflv|animeplus|goodanime|animewow|animenova|animetoon|mangapanda|memecenter|mangareader)\\.[a-z]{2,4}\\/[-_a-zA-Z0-9]{3,}\\/[-_a-zA-Z0-9]{20,}.(gif|jpg|png)",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "(toonget|kickassanime|watchanime|(the)?watchcartoons?online|readcomiconline|kimcartoon|kiss-anime|9anime|gogoanimes?|toonova|animeflv|animeplus|goodanime|animewow|animenova|animetoon|mangapanda|memecenter|mangareader|mangafreak)\\.[a-z]{2,4}\\/[s\\S]*\\/[-_a-zA-Z0-9]{22,}",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "\\/[A-Z]{1,3}\\/[-0-9a-z]{5,}\\.com\\/(?:[0-9a-f]{2}\\/){3}[0-9a-f]{32}\\.js$",
+      "matchCase": true,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "\\/[a-zA-Z0-9-]{0,9}(?:clobew|-host-|alex|privalps|wcor|waitj|host3|avahosting|servhost|azlogo|luxhst)[a-zA-Z0-9-]{0,9}\\.[a-z]{3}",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "\\/aot-content\\/modules\\/[^\\.]{40,}\\.js\\b",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "\\bgamatotv\\.info\\/[a-z0-9]{32}\\.js\\b",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^http(s?):\\/\\/[A-Za-z0-9]{6}\\.[A-Za-z0-9]{3}\\/[A-Za-z0-9]{30,}\\.php$",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https:\\/\\/[0-9a-f]{10}\\.[0-9a-f]{10}\\.com\\/[0-9a-f]{32}\\.js$",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https:\\/\\/[0-9a-z-]{4,}\\.(?:com|org)\\/\\d{1,2}\\/[0-9a-f]{32}$",
+      "matchCase": true,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https:\\/\\/[0-9a-z-]{5,15}\\.(?:com|net|tv|xyz)\\/(?:40[01]|50?0?)\\/\\d{6,8}\\??\\S*$",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https:\\/\\/[0-9a-z]{8,}\\.[a-z0-9]{7,}\\.[a-z]{4,}\\/[0-9a-f]{32}\\/a4\\/[0-9a-f]{13}\\.js$",
+      "matchCase": true,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https:\\/\\/[0-9a-z]{8,}\\.[a-z0-9]{7,}\\.[a-z]{4,}\\/[0-9a-f]{32}\\/b4\\/[0-9a-f]{13}\\.js$",
+      "matchCase": true,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https:\\/\\/[^\\/]+\\/[g-z][0-9a-z_-]{11,12}\\/[0-9a-f]{10}\\.js(?:[?#]|$)",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https:\\/\\/[a-z]\\.pussyspace\\.(?:com|net)\\/(?:yip?|xvs)\\/videos\\/20\\d{4}\\/\\d{2}\\/\\d{9}\\/(?:original|thumbs_\\d{2})\\/\\d{0,2}(?:\\(m=e[0-9A-Za-z]{5,7}(?:aaaa)?\\)\\(mh=[-_0-9A-Za-z]{16}\\))?\\d{0,2}\\.jpg$",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https:\\/\\/[a-z]\\.pussyspace\\.(?:com|net)\\/(?:yip?|xvs)\\/videos\\/thumbs169l\\/[0-9a-f]{2}\\/[0-9a-f]{2}\\/[0-9a-f]{2}\\/[0-9a-f]{32}(?:-\\d)?\\/[0-9a-f]{32}\\.\\d{1,2}\\.jpg$",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https:\\/\\/[a-z]\\.pussyspace\\.(?:com|net)\\/(?:yip?|xvs)\\/videos\\/thumbs_5\\/\\d{1,2}(?:\\(m=e[0-9A-Za-z]{5,7}aaaa\\)\\(mh=[-_0-9A-Za-z]{16}\\))?\\.jpg$",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https:\\/\\/[a-z]\\.pussyspace\\.(?:com|net)\\/[a-z]?jz\\/(?:[0-9a-f]\\/){3,5}[0-9a-f]{42}-?(?:\\d{2,3}|(?:(?:\\d{3,4}-){3}h264)?\\.(?:mp4-\\d{1,2}|flv-\\d))\\.jpg$",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https:\\/\\/[a-z]\\.pussyspace\\.(?:com|net)\\/xv7\\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\\/\\d\\/xv_\\d{1,2}_t\\.jpg$",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https:\\/\\/[a-z]{8,16}\\.(?:club|fun|hair|info|work|xyz)\\/[0-9a-zA-Z%]{170,400}$",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https:\\/\\/www\\.[0-9a-z-]{6,}\\.xyz\\/script\\/[-.0-9A-Za-z]+\\.[A-Za-z-]{2,30}\\.js$",
+      "matchCase": true,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https:\\/\\/www\\.[a-z]{8,16}\\.com\\/(?:[A-Za-z]+\\/)*(?:[_0-9A-Za-z]{1,20}[-.])*[_0-9A-Za-z]{1,20}\\.js$",
+      "matchCase": true,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https:\\/\\/www\\.pussyspace\\.(?:com|net)\\/upload\\/cat\\.image\\/[_3a-z]{2,16}\\.jpg$",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https:\\/\\/www\\.pussyspace\\.(?:com|net)\\/upload\\/poster_img_url\\/par\\/c3Rhci9[%0-9A-Za-z]{16,32}&size_width\\/par\\/160\\/l\\.jpg$",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https?.*\\..*\\.ch\\/.*\\/(ad|adtech|pubblicita|adverts|ad-random|adSponsors|banner-ad|banman|native-ad|advertise|advert1|bg_ads|adengine|adspot|baseAd|coread)\\/.*\\/.*=.*&",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https?:\\/\\/.*\\.(club|bid|biz|xyz|site|pro|info|online|icu|monster|buzz|website|biz|re|casa|top|one|space|network|live|systems|ml|world|life|co)\\/.*",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https?:\\/\\/.*\\.(club|news|live|online|store|tech|guru|cloud|bid|xyz|site|pro|info|online|icu|monster|buzz|fun|website|photos|re|casa|top|today|space|network|live|work|systems|ml|world|life)\\/.*",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https?:\\/\\/.*\\/[a-z0-9A-Z_]{2,15}\\.(php|jx|jsx|1ph|jsf|jz|jsm|j$)",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https?:\\/\\/[0-9a-f]{50,}\\.s3\\.amazonaws\\.com\\/[0-9a-f]{10}$",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https?:\\/\\/[a-z-]{6,}\\.(?:com?|pro|info|xyz)\\/[a-d][-\\.\\/_A-Za-z][DHWXm][-\\.\\/_A-Za-z][59FVZ][-\\.\\/_A-Za-z][6swyz][-\\.\\/_A-Za-z][-\\/_0-9a-zA-Z][-\\.\\/_A-Za-z][-\\/_0-9a-zA-Z]{22,162}$",
+      "matchCase": true,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https?:\\/\\/[a-z0-9]+\\.rumormillnews\\.com\\/images\\/(make_my_day.JPG|banner3kevinremade.jpeg|banner3kevinremade.jpeg|africanfamily3.jpg|acm-homeworkshop.jpg)",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https?:\\/\\/[a-z]{8,15}\\.club\\/[%0-9a-zA-Z]{170,}$",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https?:\\/\\/[a-z]{8,15}\\.fun\\/[%0-9a-zA-Z]{170,}$",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https?:\\/\\/[a-z]{8,15}\\.hair\\/[%0-9a-zA-Z]{170,}$",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https?:\\/\\/[a-z]{8,15}\\.info\\/[%0-9a-zA-Z]{170,}$",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https?:\\/\\/[a-z]{8,15}\\.work\\/[%0-9a-zA-Z]{170,}$",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https?:\\/\\/[a-z]{8,15}\\.xyz\\/[%0-9a-zA-Z]{170,}$",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https?:\\/\\/chyoa\\.com\\/[a-zA-Z\\d]{1,15}\\/[a-zA-Z\\d]{1,15}\\.js$",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https?:\\/\\/s3\\.*\\.amazonaws\\.com\\/[a-f0-9]{45,}\\/[a-f,0-9]{8,10}$",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https?:\\/\\/s3\\.us-east-1\\.amazonaws\\.com\\/[0-9a-f]{50,}\\/[0-9a-f]{10}$",
+      "matchCase": true,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "^https?:\\/\\/s3\\.us-east-1\\.amazonaws\\.com\\/[0-9a-f]{50,}\\/[0-9a-f]{10}$",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "https?:\\/\\/magesy\\.net\\/[a-z]{1,5}_[a-zA-Z0-9]{15,35}\\.js$",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "nyaa\\.land\\/static\\/[a-z0-9]{32}\\.jpg$",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "whisperingauroras\\.com\\/[a-z0-9]{20,32}\\.js",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    },
+    {
+      "regex": "will-mixen\\.de\\/wp-content\\/cache\\/min\\/1\\/[a-z0-9]{3,6}\\/[a-z0-9]{3,6}\\/[a-z0-9]{3,6}\\/.+\\.js\\?ver=",
+      "matchCase": false,
+      "reason": "memoryLimitExceeded"
+    }
+  ]
+}

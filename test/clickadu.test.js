@@ -50,13 +50,15 @@ Deno.test("clickadu: the worker hears of an empty window and of one without a ha
   const win = { open: () => handle, addEventListener: (t, f) => { (listeners[t] ||= []).push(f); } };
   win.top = win;
   guardOf({ window: win, document: { baseURI: "https://news.example/" }, navigator: { userActivation: { isActive: true } }, location: { href: "https://news.example/", hostname: "news.example" }, flagOn: () => true, signal() {}, note: () => { notes++; } });
-  for (const type of ["pointerdown", "click"]) for (const f of listeners[type]) f({ isTrusted: true, target: { closest: () => ({}) } });
+  const click = () => { for (const type of ["pointerdown", "click"]) for (const f of listeners[type]) f({ isTrusted: true, target: { closest: () => ({}) } }); };
   for (const [args, more] of [[["about:blank"], 1], [[], 1], [["/next"], 0]]) {
     const before = notes;
+    click();
     win.open(...args);
     assert(notes - before === more, JSON.stringify(args) + ": " + (notes - before));
   }
   handle = null;
+  click();
   win.open("https://go.example/1", "_blank", "noopener");
   assert(notes === 3, "without a handle: " + notes);
 });

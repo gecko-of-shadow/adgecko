@@ -448,11 +448,12 @@ async function popupChecks({ bidi, ext, port, pageHost, popHost, landHost, adSit
   await run("click on plain content, a new window from a new empty frame", { m: "framewin", dest: popHost, click: "#plain", want: CLOSED });
   await run("click on plain content in a frame of another site, a made link", { fm: "anchor", dest: popHost, click: "#plain", clickIn: "frame", want: Object.assign({ dot: true }, CLOSED) });
   // What a person opens on purpose, and the first window of a click on a
-  // button or a link to an ordinary site (by design).
+  // button to an ordinary site (by design).
   await run("click on a real link to another site, new tab (opens)", { dest: popHost, click: "#blank", want: Object.assign({ dot: false }, OPEN) });
   await run("middle click on a real link to another site (opens)", { dest: popHost, click: "#other", button: 1, want: OPEN });
   await run("click on a button, window.open to an ordinary site (opens)", { m: "open", dest: popHost, click: "#btn", want: OPEN });
-  await run("click on a link of the site, window.open to an ordinary site (opens)", { m: "open", dest: popHost, click: "#lnk", want: OPEN });
+  // One click, one destination (2026-12-25): the page guard closes the window beside the link.
+  await run("click on a link of the site, window.open to an ordinary site", { m: "open", dest: popHost, click: "#lnk", want: CLOSED });
   if (landHost) {
     // Rule 1: the lists block the page; the empty tab is closed.
     await run("blocked page: click on a button, window.open", { m: "open", dest: landHost, click: "#btn", want: Object.assign({ dot: true }, CLOSED) });
@@ -481,8 +482,9 @@ async function popupChecks({ bidi, ext, port, pageHost, popHost, landHost, adSit
   res.status = s && s.popups;
   const cl = (s && s.popups && s.popups.closed) || {};
   // Since 2026-12-25 the page guard stops made links and forms itself, before a
-  // tab exists: the background page closes fewer (before: 5 and 5).
-  check("popup: the background page counted what it closed, with no error", !!(s && s.popups && s.popups.ready && !s.popups.error && cl.popunder >= 2 && (!landHost || cl.listed >= 4) && (!adSiteHost || cl.adsite >= 2)), res.status || "no pop-up status (an older build?)");
+  // tab exists, and closes the window beside a link: the background page closes
+  // fewer (before: 5, 5 and 2).
+  check("popup: the background page counted what it closed, with no error", !!(s && s.popups && s.popups.ready && !s.popups.error && cl.popunder >= 2 && (!landHost || cl.listed >= 4) && (!adSiteHost || cl.adsite >= 1)), res.status || "no pop-up status (an older build?)");
   return res;
 }
 

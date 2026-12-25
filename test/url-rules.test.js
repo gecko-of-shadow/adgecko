@@ -18,7 +18,7 @@ import meta from "../src/rules/meta.json" with { type: "json" };
 import table from "../scripts/url-rule-sources.json" with { type: "json" };
 import neverBlock from "../src/rules/never-block-captcha.json" with { type: "json" };
 import {
-  activeLines, buildUrlRules, cleanPattern, MIN_GENERIC, MIN_NAV_GENERIC, parseLine, preprocessorValue,
+  activeLines, buildUrlRules, cleanPattern, MAX_REGEX_RULES, MIN_GENERIC, MIN_NAV_GENERIC, parseLine, preprocessorValue,
   namesOwnPath, ruleProblem, splitOptions, toRule, urlFilterToRegExp,
 } from "../scripts/lib/url-rules.mjs";
 import { evaluate, urlFilterToRegExp as matcherRegExp } from "./fixtures/dnr-matcher.js";
@@ -312,7 +312,9 @@ Deno.test("url rules: ruleProblem refuses each field form Chrome or the merger r
     { ...ok, condition: { urlFilter: "/x", initiatorDomains: [] } },
     { ...ok, condition: { urlFilter: "/x", resourceTypes: ["script"], excludedResourceTypes: ["image"] } },
     { ...ok, condition: { urlFilter: "/x", requestDomains: ["a.example"] } },
-    { ...ok, condition: { regexFilter: "x" } },
+    { ...ok, condition: { regexFilter: "x", urlFilter: "/x" } },
+    { ...ok, condition: { regexFilter: "" } },
+    { ...ok, condition: { regexFilter: "x", resourceTypes: ["main_frame"] } },
   ];
   for (const r of bad) assert(ruleProblem(r) !== null, "accepted: " + JSON.stringify(r));
 });
@@ -377,9 +379,9 @@ Deno.test("shipped url rules: a block without a host that is wide enough for any
   for (const r of urlRules) {
     const c = r.condition;
     if (r.action.type !== "block" || filterHost(c.urlFilter)) continue;
-    const re = c.urlFilter ? matcherRegExp(c.urlFilter) : null;
+    const re = c.regexFilter ? new RegExp(c.regexFilter, "i") : c.urlFilter ? matcherRegExp(c.urlFilter) : null;
     const hit = probes.find((u) => (!re || re.test(u)) && !(c.excludedRequestDomains || []).some((d) => new URL(u).hostname === d || new URL(u).hostname.endsWith("." + d)));
-    assert(!hit, `rule ${r.id} (${c.urlFilter || "no pattern"}) can block ${hit}`);
+    assert(!hit, `rule ${r.id} (${c.urlFilter || c.regexFilter || "no pattern"}) can block ${hit}`);
     if ((c.excludedRequestDomains || []).includes("hcaptcha.com")) wide++;
   }
   assert(wide > 0, "the pack has wide page-scoped blocks, and each leaves the never-block hosts out");
@@ -449,7 +451,7 @@ Deno.test("merger: URL rules get the ids after the domain rules, and a rule of a
     "block priority 3": { priority: 3, action: { type: "block" }, condition: { urlFilter: "||site.example/x" } },
     "action": { priority: 1, action: { type: "allowAllRequests" }, condition: { urlFilter: "||site.example/x" } },
     "domain rule field": { priority: 1, action: { type: "block" }, condition: { urlFilter: "/x/y/z", requestDomains: ["site.example"] } },
-    "regexFilter": { priority: 1, action: { type: "block" }, condition: { regexFilter: "ads" } },
+    "regexFilter": { priority: 1, action: { type: "block" }, condition: { regexFilter: "ads", urlFilter: "/ads" } },
     "no pattern and no pages": { priority: 1, action: { type: "block" }, condition: { resourceTypes: ["script"] } },
     "wildcard host": { priority: 1, action: { type: "block" }, condition: { urlFilter: "||*.example/x" } },
     "stream host": { priority: 1, action: { type: "block" }, condition: { urlFilter: `||${stream}/ads/` } },
@@ -553,4 +555,47 @@ Deno.test("shipped url rules: both forms are in the package, with their exceptio
   assert(ask("https://assets.adobedtm.com/launch-abc.min.js", "script", "news.example") !== "block", "the exception of the list");
   assert(ask("https://collect.stats-host.example/b", "ping", "news.example") === "block", "a ping to another site");
   assert(ask("https://news.example/b", "ping", "news.example") !== "block", "a site's own ping");
+});
+
+// ---- regular expressions (`/.../` patterns) ----
+const RE_DE = "/^https:\\/\\/[0-9a-z]{6,12}\\.de(?:\\/[a-z]{2,10}){1,3}$/$script,xhr,3p,match-case";
+Deno.test("url rules: a regular expression becomes a rule only on named pages, or when it is narrow", () => {
+  const c = cond(RE_DE);
+  assert(c && c.regexFilter === "^https:\\/\\/[0-9a-z]{6,12}\\.de(?:\\/[a-z]{2,10}){1,3}$" && !("urlFilter" in c) && c.isUrlFilterCaseSensitive === true && c.domainType === "thirdParty", JSON.stringify(c));
+  assert(ruleProblem(rule(RE_DE)) === null && ["hcaptcha.com", "gstatic.com", "twitch.tv"].every((h) => c.excludedRequestDomains.includes(h)), "it leaves the never-block hosts out");
+  const named = cond("/\\/[a-z]{5}\\.js/$script,domain=page.example");
+  assert(named && named.regexFilter && same(named.initiatorDomains, ["page.example"]), "named pages");
+  for (const l of [
+    "/\\/[a-z]{5}\\.js$/$script,3p", // not from the start of the address
+    "/^https:\\/\\/[a-z]{5}\\.example\\//$script,3p", // open end, any case
+    "/^https:\\/\\/cdn\\.[a-z]{5}\\.example\\/app\\.js$/$script,3p,match-case", // anybody's file name
+    "/^https:\\/\\/[a-z]{5}\\.example\\/[a-z]x$/$script", // also the page's own files
+    "/^https:\\/\\/[a-z]{5}\\.example\\/[a-z]x$/$3p", // every type
+    "/^https:\\/\\/[a-z]{5}\\.example\\/x$/$document", "/^https:\\/\\/[a-z]{5}\\.example\\/x$/$popup",
+    "@@/^https:\\/\\/[a-z]{5}\\.example\\/x$/$script,3p,match-case", // an exception for every page
+    "/^https:\\/\\/[a-z]{3,}\\.[a-z]{7,}\\.[a-z]{2,4}\\/.{12,}/$script,3p,domain=page.example", // nearly any script
+    "/(?=x)y[a-z]/$script,domain=page.example", "/(a)\\1/$script,domain=page.example", "/a{1200}b/$script,domain=page.example", "/a(b/$script,domain=page.example",
+  ]) assert(rule(l) === null, "kept: " + l);
+  assert(toRule(parseLine(RE_DE), Object.assign({}, env, { regexRefused: () => true }), {}) === null, "refused by Chrome");
+  assert(toRule(parseLine(RE_DE), env, { leaveOut: true }) === null, "a list with rules that are left out gives none for every page");
+});
+
+Deno.test("url rules: `_` between options says nothing, so the filter is kept", () => {
+  assert(same(cond("*$script,3p,denyallow=cdn.example,_,domain=page.example"), cond("*$script,3p,denyallow=cdn.example,domain=page.example")), "the same rule");
+});
+
+Deno.test("packed rules: regular expressions stay under Chrome's limit, block no page, and take no long time (Firefox)", async () => {
+  const packed = JSON.parse(await Deno.readTextFile(new URL("../src/rules/general-network.json", import.meta.url))).filter((r) => r.condition.regexFilter);
+  assert(packed.length > 100 && packed.length <= MAX_REGEX_RULES, "count: " + packed.length);
+  const refused = JSON.parse(await Deno.readTextFile(new URL("../scripts/regex-refused.json", import.meta.url))).refused.map((r) => r.regex);
+  assert(packed.some((r) => r.condition.regexFilter.includes("id=[12]")), "the Clickadu script pattern");
+  const long = ["https://abcdefgh.com/en/" + "ab/".repeat(600) + "?" + "a=b&".repeat(500), "https://abcdefgh.xyz/" + "aB3-".repeat(500) + "!", "https://a.example/" + "a".repeat(2000), "https://" + "a1-".repeat(60) + ".com/x.js"];
+  for (const r of packed) {
+    const c = r.condition;
+    assert(!refused.includes(c.regexFilter) && !(c.resourceTypes || []).includes("main_frame"), "rule " + r.id);
+    const re = new RegExp(c.regexFilter, c.isUrlFilterCaseSensitive ? "" : "i");
+    const t = performance.now();
+    for (const u of long) re.test(u);
+    assert(performance.now() - t < 60, `rule ${r.id} is slow (${Math.round(performance.now() - t)} ms): ${c.regexFilter}`);
+  }
 });

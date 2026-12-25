@@ -52,10 +52,11 @@ Deno.test("the URL rules in the packed file match dnr-merge-meta.json and meta.j
   assert(n("block") + n("allow") === urlRules.length, "a URL rule is a block or an allow rule");
   for (const r of urlRules) {
     assert(r.priority === 1 || (r.priority === 2 && r.action.type === "block"), "URL rule " + r.id + " has a list priority");
-    assert(!("requestDomains" in r.condition) && !("regexFilter" in r.condition), "URL rule " + r.id + " has a field of the domain rules");
-    assert(typeof r.condition.urlFilter === "string" || (r.condition.initiatorDomains || []).length > 0 || thirdPartyPings(r), "URL rule " + r.id + " has no urlFilter and no page scope");
+    assert(!("requestDomains" in r.condition), "URL rule " + r.id + " has a field of the domain rules");
+    assert(typeof (r.condition.urlFilter || r.condition.regexFilter) === "string" || (r.condition.initiatorDomains || []).length > 0 || thirdPartyPings(r), "URL rule " + r.id + " has no urlFilter and no page scope");
   }
-  assert(urlRules.filter((r) => !r.condition.urlFilter && !(r.condition.initiatorDomains || []).length).length <= 1, "more than one rule without an address and a page");
+  assert(urlRules.filter((r) => r.condition.regexFilter).length === meta.url_rules.regex, "regular expressions");
+  assert(urlRules.filter((r) => !r.condition.urlFilter && !r.condition.regexFilter && !(r.condition.initiatorDomains || []).length).length <= 1, "more than one rule without an address and a page");
   for (const r of listRules) assert(Array.isArray(r.condition.requestDomains) && !("urlFilter" in r.condition), "domain rule " + r.id + " in the URL part");
   const perList = Object.values(meta.url_rules.lists).reduce((a, l) => a + l.block + l.allow, 0);
   assert(perList >= urlRules.length, "the per-list counts cover the rules: " + perList);

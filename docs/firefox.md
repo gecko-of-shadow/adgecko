@@ -26,7 +26,7 @@ Why the matcher and not the rule tables:
 
 - Firefox permits 5,000 dynamic declarativeNetRequest rules. Chrome permits 30,000, and the list engine is written for that number.
 - One place decides a request. An allow rule (**Allow this site**, **Never block**, a list exception) is always seen together with the block rules.
-- A host lookup is a hash lookup. A URL rule with no host (about 16,000 since 0.3.17) is indexed by one word of its filter that a matching URL must contain whole, as in uBlock Origin; about 240 rules have no such word and are tested for each request. 20,000 decisions against the packed rules took about 1 second (Deno on the build machine, `test/firefox-engine.test.js`); before the word index, 72 seconds.
+- A host lookup is a hash lookup. A URL rule with no host (about 16,000 since 0.3.17) is indexed by one word of its filter that a matching URL must contain whole, as in uBlock Origin; about 400 rules have no such word (157 of them regular expressions, since 2026-12-25) and are tested for each request, most of them only on the pages that they name. 20,000 decisions against the packed rules took about 1 second (Deno on the build machine, `test/firefox-engine.test.js`); before the word index, 72 seconds.
 - The matcher can get rule types later that a rule table cannot express (section 7).
 - The response rewrites use the same matcher for their conditions (section 4).
 
@@ -174,6 +174,7 @@ This section gets the Firefox version, the date and the result of each `scripts/
   - In this run the page guard did not stop "click on plain content, `window.open`" in the top page: `window.open` gave the page a window, and the tab was created. The blocker cancelled its request and removed the tab 90 ms after it was made (rule 2). In the run before, the page guard stopped the same case with no tab. So the page guard is not always in time in Firefox, and the background page is the part that holds. Not examined: why the guard was late or off on that page.
   - One Firefox warning: "Script terminated by timeout" in `src/settings/features.js` (`resolve`), called from the `load` function of `src/settings/flags.js`. The probe of build 0.3.27 had the same kind of warning (in `overrideFor`, through the same call), and the run of be254ba had none: it comes and goes, and it is older than the pop-up blocker. It may be the reason for the late page guard above (a page whose flag script was stopped gets no switch). UNVERIFIED; see `TODO.md`, section F, item 9.
 - 2026-12-25, Firefox 162.0.2 on the same PC, new profile, `feat/blocking-audit`, `scripts/firefox-smoke.mjs --popups`: **44 of 45 checks passed**, and each pop-up case ended as wanted. The one that failed only counts the closed tabs: the page guard now stops made links and forms before a tab exists, so the background page closes fewer (2 pop-unders and 4 blocked pages, before at least 5 of each). The script expects the lower numbers since then.
+- 2026-12-25, the same Firefox, `trial/one-click`: **45 of 45 checks passed**. The window that a script opens beside a link of the site is closed now (one click, one destination).
 Open questions that only a real Firefox answers:
 
 - Does Firefox hold a request until the background page has started, at browser start and after the page unloaded?
