@@ -554,6 +554,18 @@ function installPopupGuard(target) {
       if (stopped(click.link)) held.run();
       else blocked(held.url);
     };
+    // A second window of the click. `url`, `landed`: the page that showed up in it.
+    const closeBeside = (click, w, url, landed) => {
+      const link = click.link;
+      w.closed = true;
+      // Chrome opens one window for each click. The page used it for the
+      // ad, so the link's own window did not come: the ad's window shows
+      // the link instead.
+      if (link && env.oneWindowPerClick && !link.shown) w.show(link.url);
+      else w.close();
+      if (link) link.shown = true;
+      blocked(url || w.url, landed);
+    };
     const settle = (click) => {
       apply(later, win, [() => {
         try {
@@ -568,14 +580,17 @@ function installPopupGuard(target) {
             const w = click.windows[i];
             if (w.closed || (w.host && siteOf(w.host) === siteOf(click.link.host))) continue;
             if (w.filled && w.filled()) continue;
-            w.closed = true;
-            // Chrome opens one window for each click. The page used it for the
-            // ad, so the link's own window did not come: the ad's window shows
-            // the link instead.
-            if (env.oneWindowPerClick && !click.link.shown) w.show(click.link.url);
-            else w.close();
-            click.link.shown = true;
-            blocked(w.url);
+            if (!w.waits) closeBeside(click, w);
+            else if (!w.timer) {
+              w.timer = true;
+              apply(later, win, [() => {
+                try {
+                  if (!w.closed && !w.filled()) closeBeside(click, w);
+                } catch {
+                  // the window stays
+                }
+              }, 3000]);
+            }
           }
         } catch {
           // the window stays
@@ -831,13 +846,17 @@ function installPopupGuard(target) {
         try {
           const rest = [];
           for (let i = 0; i < blanks.length; i++) {
-            const handle = blanks[i];
-            if (handle.closed) continue;
-            if (stillEmpty(handle)) rest[rest.length] = handle;
-            else if (flagOn() && elsewhere("https://" + host + "/")) {
-              handle.close();
-              blocked("https://" + host + "/", true);
-            }
+            const { handle, click, w } = blanks[i];
+            const url = "https://" + host + "/";
+            if (handle.closed || (w && w.closed)) continue;
+            if (stillEmpty(handle)) rest[rest.length] = blanks[i];
+            else if (flagOn() && elsewhere(url)) {
+              if (w) closeBeside(click, w, url, true);
+              else {
+                handle.close();
+                blocked(url, true);
+              }
+            } else if (w) w.closed = true; // judged: it stays
           }
           blanks = rest;
           // The answer was about another window of this tab: ask again.
@@ -847,19 +866,17 @@ function installPopupGuard(target) {
         }
       });
     }
-    const emptyWindow = (handle) => {
+    const emptyWindow = (handle, click, w) => {
       if (!handle || !env.askLanding) return;
       blanks = blanks.length < 5 ? blanks : [];
-      blanks[blanks.length] = handle;
+      blanks[blanks.length] = { handle, click, w };
       env.askLanding();
     };
     // An empty window that a script opened from a click on a link.
     const emptyBeside = (handle) => {
       const fresh = freshClick();
       if (!handle || !fresh || !(fresh.link || fresh.press)) return;
-      // It can become a window that the visitor always allows: its page decides.
-      if (env.allowed && env.allowed().length) return emptyWindow(handle);
-      fresh.windows[fresh.windows.length] = {
+      const w = fresh.windows[fresh.windows.length] = {
         host: "", closed: false, close: () => handle.close(), show: (to) => showLink(handle, to),
         // The page wrote something into it: a receipt, a print view.
         filled: () => {
@@ -868,8 +885,12 @@ function installPopupGuard(target) {
           return !!body && body.childElementCount > 0;
         },
       };
+      // It can become a window that the visitor always allows: the page that shows
+      // up in it decides. When none does, it is closed after 3 seconds.
+      w.waits = !!env.allowed && env.allowed().length > 0;
+      if (w.waits) emptyWindow(handle, fresh, w);
       if (fresh.link) settle(fresh);
-      if (!fresh.link || followed(fresh.link)) emptyWindow(handle);
+      if (!w.waits && (!fresh.link || followed(fresh.link))) emptyWindow(handle);
     };
     const showLink = (handle, to) => {
       const next = new URLCtor(to, baseOf() || env.location.href);

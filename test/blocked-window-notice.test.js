@@ -41,12 +41,15 @@ Deno.test("address: only a web address is kept, without a name and password in i
   same(F.cleanWindow({ host: "<b>x</b>" }).host, "", "not a host name");
 });
 
-Deno.test("allowed windows: one domain, from one site and the pages under it", () => {
+Deno.test("allowed windows: one domain, from one site", () => {
   const stored = { "news.example": ["shop.example"], "a.other.example": ["b.example", 5, "<x>"], bad: "x" };
   same(F.windowsAllowed(stored, "news.example"), ["shop.example"], "the site");
-  same(F.windowsAllowed(stored, "www.news.example"), ["shop.example"], "a page under it");
+  same(F.windowsAllowed(stored, "www.news.example"), ["shop.example"], "with www.");
+  same(F.windowsAllowed({ "www.news.example": ["shop.example"] }, "news.example"), ["shop.example"], "and without");
+  same(F.windowsAllowed({ "github.io": ["shop.example"] }, "someone.github.io"), [], "not each customer of a shared platform");
+  for (const h of ["__proto__", "constructor", "toString"]) same(F.windowsAllowed(stored, h), [], h);
   same(F.windowsAllowed(stored, "a.other.example"), ["b.example"], "names only");
-  for (const h of ["other.example", "example", "", "xnews.example", "news.example.evil.test"]) same(F.windowsAllowed(stored, h), [], h);
+  for (const h of ["other.example", "example", "", "sub.news.example", "xnews.example", "news.example.evil.test"]) same(F.windowsAllowed(stored, h), [], h);
   for (const bad of [null, 5, "x", []]) same(F.windowsAllowed(bad, "news.example"), [], "broken storage");
 });
 
@@ -100,6 +103,13 @@ function openPage({ stored = {}, url = "https://news.example/", ancestors = null
   win.matchMedia = (q) => ({ matches: reduced && /reduce/.test(q) });
   const doc = new EventTarget();
   doc.visibilityState = "visible";
+  // Only the browser can send a trusted event: `browser` stands for it.
+  const heard = [];
+  for (const t of [win, doc]) {
+    const add = t.addEventListener.bind(t);
+    t.addEventListener = (type, fn, o) => { heard.push([t, type, fn]); add(type, fn, o); };
+  }
+  const browser = (t, type) => { for (const [x, y, fn] of heard) if (x === t && y === type) fn({ type, isTrusted: true }); };
   let port = null;
   win.addEventListener("gk-p1", (e) => { port = e.ports[0]; });
   const chrome = {
@@ -110,7 +120,7 @@ function openPage({ stored = {}, url = "https://news.example/", ancestors = null
   const flags = [];
   port.onmessage = (m) => flags.push(m.data.f);
   return {
-    sent, flags, doc, win, say: async (m) => { port.postMessage(m); await wait(20); },
+    sent, flags, doc, win, browser, say: async (m) => { port.postMessage(m); await wait(20); },
     events: () => sent.filter((m) => m.type === "guardEvent"), close: () => port.close(),
   };
 }
@@ -127,17 +137,31 @@ Deno.test("page: the report goes on with a checked address; a flood does not", a
 Deno.test("page: it says when the page is hidden or left, only after a blocked click, and when movement is not wanted", async () => {
   const p = openPage({ reduced: true });
   const seen = () => p.sent.filter((m) => m.type === "pageSeen").map((m) => m.visible);
-  p.doc.dispatchEvent(new Event("visibilitychange"));
+  p.browser(p.doc, "visibilitychange");
   same(seen(), [], "an ordinary page says nothing");
   await p.say({ g: "popup", w: { url: "https://ads.example/x", click: true } });
   same(p.events()[0].window.still, true, "the system asks for less movement");
   p.doc.visibilityState = "hidden";
-  p.doc.dispatchEvent(new Event("visibilitychange"));
+  p.browser(p.doc, "visibilitychange");
   p.doc.visibilityState = "visible";
-  p.doc.dispatchEvent(new Event("visibilitychange"));
+  p.browser(p.doc, "visibilitychange");
   same(seen(), [false, true], "hidden, and shown again");
-  p.win.dispatchEvent(new Event("pagehide"));
+  for (let i = 0; i < 20; i++) {
+    p.win.dispatchEvent(new Event("pagehide"));
+    p.doc.dispatchEvent(new Event("visibilitychange"));
+  }
+  same([seen().length, p.sent.filter((m) => m.type === "pageLeft").length], [2, 0], "events that the page made itself");
+  p.browser(p.win, "pagehide");
   same(p.sent.filter((m) => m.type === "pageLeft").length, 1, "left");
+  p.close();
+});
+
+Deno.test("page: a report about windows does not swallow the one about a copied command", async () => {
+  const p = openPage();
+  await p.say({ g: "popup", w: { url: "https://ads.example/x", click: true } });
+  await p.say({ g: "clipboard" });
+  same(p.events().map((m) => m.kind), ["popup", "clipboard"], "both");
+  same(p.events()[0].top, "news.example", "with the site that it is from");
   p.close();
 });
 
@@ -154,8 +178,8 @@ Deno.test("page: the allowed windows are those of the site in the address bar, a
 
 const from = (tabId, more = {}) => Object.assign({ id: EXT, tab: { id: tabId }, frameId: 0, documentId: "doc-" + tabId, url: "https://news.example/" }, more);
 const say = (w, type, more, sender) => w.send(Object.assign({ source: "adgecko-general", type }, more), sender);
-const report = (w, tabId, url, more = {}, sender) => say(w, "guardEvent", { kind: "popup", window: { url, click: true, ...more } }, from(tabId, sender));
-const ask = async (w, tabId) => (await say(w, "tabSignal", { tabId })).signal;
+const report = (w, tabId, url, more = {}, sender) => say(w, "guardEvent", { kind: "popup", top: "news.example", window: { url, click: true, ...more } }, from(tabId, sender));
+const ask = async (w, tabId, host) => (await say(w, "tabSignal", { tabId, host })).signal;
 async function world(opts = {}) {
   const w = loadWorker(Object.assign({ store: { settings: settings(), siteOverrides: {} } }, opts));
   await until(() => w.button.look(0) !== "none", "the icon for all tabs");
@@ -192,6 +216,68 @@ slow("worker: a page that floods it, or forges its report", async () => {
   same(await say(w, "describeWindows", { hosts: ["x.test"] }, from(7)), undefined, "a page may not ask what is on the lists");
 });
 
+slow("worker: the card belongs to the site that it is from", async () => {
+  const w = await world({ setTimeout: (fn, ms) => (ms <= 3000 ? setTimeout(fn, ms / 5) : 0) });
+  await say(w, "guardEvent", { kind: "popup", leaving: true, top: "bad.example", window: { url: "https://evil.test/", click: true } }, from(7));
+  await stored(w, 7);
+  w.button.leave(7);
+  await until(() => w.button.look(7) === "working+dot", "carried to the next page");
+  same(await ask(w, 7, "bank.example"), null, "nothing on the page of another site");
+  same([w.button.look(7), JSON.stringify(w.session.tabSignals).includes("evil")], ["working", false], "no dot, and the address is gone");
+  await say(w, "guardEvent", { kind: "popup", top: "www.news.example", window: { url: "https://ads.test/", click: true } }, from(8));
+  await stored(w, 8);
+  same((await ask(w, 8, "news.example")).windows.length, 1, "the same site");
+  same(await ask(w, 8, ""), null, "a page that Adgecko does not know");
+});
+
+slow("worker: a blocked command stays on the card, whatever the page reports after it", async () => {
+  const w = await world();
+  for (let i = 0; i < 9; i++) await report(w, 7, "https://a" + i + ".test/");
+  await say(w, "guardEvent", { kind: "clipboard" }, from(7));
+  await until(() => ((w.session.tabSignals || {})[7] || {}).kind === "clipboard", "heard after a flood");
+  await report(w, 7, "https://ads.test/", {}, { documentId: "doc-b" });
+  await wait(50);
+  const s = await ask(w, 7);
+  same([s.kind, s.windows.length], ["clipboard", 3], "both");
+});
+
+slow("worker: a page that says again and again that it is left or shown", async () => {
+  const w = await world({ setTimeout: (fn, ms) => (ms <= 500 ? setTimeout(fn, ms / 10) : 0) });
+  await report(w, 7, "https://ads.test/", { still: true });
+  await stored(w, 7);
+  let reads = 0;
+  const get = w.chrome.storage.session.get;
+  w.chrome.storage.session.get = (...a) => { reads++; return get(...a); };
+  for (let i = 0; i < 2000; i++) {
+    say(w, "pageLeft", {}, from(7));
+    say(w, "pageSeen", { visible: true }, from(7));
+  }
+  await ask(w, 8);
+  await wait(100);
+  assert(reads < 10, "the queue of all tabs stays short: " + reads);
+});
+
+slow("worker: \"it did load\" counts only when the worker saw it", async () => {
+  const w = await world();
+  await report(w, 7, "https://ads.test/", { landed: true });
+  await stored(w, 7);
+  same((await ask(w, 7)).windows[0].landed, false, "the page only says so");
+});
+
+slow("worker: no answer about the lists is no \"not on any list\"", async () => {
+  for (const name of ["getDynamicRules", "getSessionRules", "getEnabledRulesets"]) {
+    const w = await world();
+    w.chrome.declarativeNetRequest[name] = (cb) => { w.chrome.runtime.lastError = { message: "x" }; cb(undefined); w.chrome.runtime.lastError = undefined; };
+    same(await say(w, "describeWindows", { hosts: ["a.test"] }), { ok: false }, name);
+  }
+});
+
+slow("worker: a web page outside a tab gets no answer meant for the menu", async () => {
+  const w = await world();
+  same(await say(w, "describeWindows", { hosts: ["a.test"] }, { id: EXT, url: "https://news.example/" }), undefined, "a web page");
+  same((await say(w, "describeWindows", { hosts: ["a.test"] }, { id: EXT, url: "chrome-extension://" + EXT + "/src/popup.html" })) !== undefined, true, "the menu");
+});
+
 slow("worker: the addresses go when the page is left, also when nobody asks", async () => {
   const w = await world({ setTimeout: (fn, ms) => (ms <= 500 ? setTimeout(fn, ms / 10) : 0) });
   await report(w, 7, "https://ads.test/", { still: true });
@@ -224,7 +310,9 @@ slow("worker: what it knows about a website, from its own lists only", async () 
   const ad = general.find((r) => r.action.type === "block" && r.condition.requestDomains && !r.condition.initiatorDomains).condition.requestDomains[0];
   // The fixture leaves the big file out.
   const listFetch = async (url) => new Response(url.endsWith("src/rules/threat-network.json") ? JSON.stringify(packed) : "");
+  const whole = general.find((r) => r.action.type === "block" && /^\|\|[a-z0-9.-]+\^$/.test(r.condition.urlFilter || "") && !r.condition.initiatorDomains && (r.condition.resourceTypes || []).includes("main_frame")).condition.urlFilter.slice(2, -1);
   const w = await world({ listFetch });
+  same((await say(w, "describeWindows", { hosts: [whole] })).about[whole], { bad: false, listed: true, stays: true }, "a host that a pattern blocks");
   const before = w.fetched.length;
   const about = (await say(w, "describeWindows", { hosts: [bad, "x." + ad, "plain.test", "<b>", 5] })).about;
   same([about[bad].bad, about["x." + ad].listed, about["plain.test"]], [true, true, { bad: false, listed: false, stays: false }], "malware, an ad host, nobody");
@@ -245,6 +333,18 @@ slow("worker: an ad page that the visitor always allows here is not closed by it
   same([one.host, one.landed, one.network], ["other.test", true, "Clickadu"], "the page that did load");
   await say(w, "scriptWindow", { top: "elsewhere.example" }, from(7));
   same(await opened("https://www.shop.test/?x=clickadu"), { close: true }, "not on another site");
+  await say(w, "visitorOpens", { host: "www.shop.test" });
+  same(await opened("https://www.shop.test/?x=clickadu"), { close: false }, "the visitor pressed Open it");
+  // A window with no opener tab, and two tabs that opened one a moment ago.
+  const alone = (url) => say(w, "openedAd", { opener: true }, { id: EXT, tab: { id: 9 }, frameId: 0, url });
+  await wait(50);
+  const kept = JSON.stringify(w.session.tabSignals);
+  await say(w, "scriptWindow", { top: "third.example" }, from(8));
+  same(await alone("https://ads2.test/?x=clickadu"), { close: true }, "closed");
+  await wait(50);
+  same(JSON.stringify(w.session.tabSignals), kept, "but not told on a tab that may be the wrong one");
+  await say(w, "scriptWindow", { top: "news.example" }, from(7));
+  same(await alone("https://m.shop.test/?x=clickadu"), { close: false }, "one of them always allows it");
 });
 
 // ---- the breathing icon ----
@@ -344,7 +444,7 @@ slow("Firefox: a tab that the background page closed stands on the card too, and
   const w = loadFirefoxBackground({ local: { settings: settings(), siteOverrides: {}, windowAllow: { "news.example": ["shop.test"] } } });
   await w.platform.ready;
   await until(() => w.toolbar.look(1) !== "none", "the icon for all tabs");
-  w.popups.relay.signal(1, "popup", { url: "https://ads.test/x", click: true });
+  w.popups.relay.signal(1, "popup", { url: "https://ads.test/x", click: true }, "news.example");
   await until(() => w.toolbar.look(1) === "working+dot", "the dot");
   same((await w.send({ source: "adgecko-general", type: "tabSignal", tabId: 1 })).signal.windows.map((x) => x.host), ["ads.test"], "the card");
 });
@@ -412,7 +512,7 @@ Deno.test("card: Open it opens that address in a new tab that has no way back; t
   const p = await card([win("a.test")], { about: { "a.test": NOBODY } });
   await p.rows()[0].buttons[0].fire("click");
   same(p.opened, [["https://a.test/x", "_blank", "noopener,noreferrer"]], "opened");
-  assert(p.background.some((m) => m.type === "visitorOpens" && m.tabId === 7), "the worker knows that it was the visitor");
+  assert(p.background.some((m) => m.type === "visitorOpens" && m.host === "a.test"), "the worker knows that it was the visitor");
 });
 
 Deno.test("card: Always allow covers the domain on this site only, and can be undone at once", async () => {

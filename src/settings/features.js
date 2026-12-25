@@ -477,15 +477,14 @@
   }
 
   // "Always allow" on the popup's card: windowAllow { "<site>": ["<domain>", ...] }.
-  // A window to that domain may open from that site (and the pages under it), and
+  // A window to that domain may open from that host (with or without "www."), and
   // from no other. The domain is a registrable one, compared as such.
   function windowsAllowed(stored, hostIn) {
     const host = normalizeHost(hostIn);
     const out = [];
     if (!host || !stored || typeof stored !== "object") return out;
-    const labels = host.split(".");
-    for (let i = 0; i < Math.max(1, labels.length - 1); i++) {
-      const key = labels.slice(i).join(".");
+    const bare = host.replace(/^www\./, "");
+    for (const key of [bare, "www." + bare]) {
       const list = Object.prototype.hasOwnProperty.call(stored, key) ? stored[key] : null;
       if (Array.isArray(list)) for (const d of list) if (isHostName(d) && !out.includes(d)) out.push(d);
     }

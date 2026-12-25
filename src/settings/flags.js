@@ -163,7 +163,7 @@
   // page opened ({opened: host}, see onOpened) or an empty one ({blank: true},
   // see onBlank), or any other window ({script: true}); and, in the top YouTube frame only, one YouTube start-time record ({y: ...}, see onStartTime). Anything
   // else is ignored (flags never travel this way).
-  let lastPing = 0;
+  const lastPing = {}; // kind -> when
   let pings = 0;
   function onGuardPing(m) {
     try {
@@ -175,15 +175,17 @@
       if (!d || typeof d !== "object" || (d.g !== "clipboard" && d.g !== "popup")) return;
       const w = d.g === "popup" ? F.cleanWindow(d.w) : null;
       const now = Date.now();
-      if (now - lastPing >= 2000) {
-        lastPing = now;
-        pings = 0;
+      if (now - (lastPing[d.g] || 0) >= 2000) {
+        lastPing[d.g] = now;
+        if (w) pings = 0;
       } else if (!w || ++pings > 5) return;
       const event = { source: "adgecko-general", type: "guardEvent", kind: d.g };
       if (d.leaving === true) event.leaving = true;
       if (w) {
         w.still = noMotion();
+        if (w.click && !clickedHere()) w.click = false;
         event.window = w;
+        event.top = topHost();
         watchPage(w.click);
       }
       chrome.runtime.sendMessage(event, () => void chrome.runtime.lastError);
@@ -192,6 +194,12 @@
     }
   }
 
+  // The page can say that there was a click; the browser knows whether this frame
+  // ever had one.
+  function clickedHere() {
+    const ua = typeof navigator === "undefined" ? null : navigator.userActivation;
+    return !ua || ua.hasBeenActive !== false;
+  }
   // The system asks for less movement: the icon does not breathe.
   function noMotion() {
     try {
@@ -200,7 +208,7 @@
       return false;
     }
   }
-  // After a block, the worker hears when this page is left (it drops the
+  // After a block, or a window that the worker may close, it hears when this page is left (it drops the
   // addresses) and, while the icon can breathe, when it is hidden or shown.
   let watching = false;
   let clickedAt = 0;
@@ -215,9 +223,10 @@
         // the worker looks by itself, too
       }
     };
-    window.addEventListener("pagehide", () => tell("pageLeft"));
-    document.addEventListener("visibilitychange", () => {
-      if (Date.now() - clickedAt < 5 * 60000) tell("pageSeen", { visible: document.visibilityState !== "hidden" });
+    // isTrusted: the page can send these events too.
+    window.addEventListener("pagehide", (e) => { if (e.isTrusted) tell("pageLeft"); });
+    document.addEventListener("visibilitychange", (e) => {
+      if (e.isTrusted && Date.now() - clickedAt < 5 * 60000) tell("pageSeen", { visible: document.visibilityState !== "hidden" });
     });
   }
 
@@ -237,6 +246,7 @@
   // The page opened an empty window: which page shows up in it?
   function onBlank(port) {
     if (!mayAsk()) return;
+    watchPage(false);
     chrome.runtime.sendMessage({ source: "adgecko-general", type: "openedBlank", top: topHost() }, (answer) => {
       void chrome.runtime.lastError;
       try {
@@ -248,7 +258,9 @@
   }
   // A script of the page opened a window that the guard cannot follow.
   function onScriptWindow() {
-    if (mayAsk()) chrome.runtime.sendMessage({ source: "adgecko-general", type: "scriptWindow", top: topHost() }, () => void chrome.runtime.lastError);
+    if (!mayAsk()) return;
+    watchPage(false);
+    chrome.runtime.sendMessage({ source: "adgecko-general", type: "scriptWindow", top: topHost() }, () => void chrome.runtime.lastError);
   }
   // This page has the address of an ad network. It closes itself when the worker
   // knows that a script of another tab opened a window a moment ago. A tab that
@@ -276,6 +288,7 @@
   }
   function onOpened(host, port) {
     if (typeof host !== "string" || host.length > 253 || !/^[a-z0-9.-]+$/.test(host) || !mayAsk()) return;
+    watchPage(false);
     chrome.runtime.sendMessage({ source: "adgecko-general", type: "openedHost", host, top: topHost() }, (answer) => {
       void chrome.runtime.lastError;
       try {

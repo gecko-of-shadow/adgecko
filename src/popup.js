@@ -527,7 +527,7 @@
   // address that the visitor typed.
   function openWindow(w) {
     if (!isWebAddress(w.url)) return;
-    chrome.runtime.sendMessage({ source: "adgecko-general", type: "visitorOpens", tabId: tabId() }, () => void chrome.runtime.lastError);
+    chrome.runtime.sendMessage({ source: "adgecko-general", type: "visitorOpens", host: w.host }, () => void chrome.runtime.lastError);
     window.open(w.url, "_blank", "noopener,noreferrer");
   }
   // One domain, from this page's own host. The pop-up guard reads it at once.
@@ -746,7 +746,7 @@
   // and takes the dot away (the visitor has now seen it).
   async function readSignal() {
     if (!activeTab || typeof activeTab.id !== "number") return;
-    const res = await notifyBackground("tabSignal", { tabId: activeTab.id });
+    const res = await notifyBackground("tabSignal", { tabId: activeTab.id, host: pageHost() });
     const kind = res && res.ok && res.signal ? res.signal.kind : "";
     copyBlocked = kind === "clipboard";
     blockedWindows = kind && Array.isArray(res.signal.windows) ? res.signal.windows : [];

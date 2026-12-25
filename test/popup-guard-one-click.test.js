@@ -13,7 +13,7 @@ const wait = (ms = 5) => new Promise((r) => setTimeout(r, ms));
 
 // A page with handlers for each event of a click. `windows` are the windows that
 // a script or a link opened and that are still open; `at` is the page's address.
-function setup({ on = true, oneWindowPerClick = false, helperFrame = false } = {}) {
+function setup({ on = true, oneWindowPerClick = false, helperFrame = false, allowed = [] } = {}) {
   const windows = [];
   const listeners = {};
   const handlers = {};
@@ -83,7 +83,7 @@ function setup({ on = true, oneWindowPerClick = false, helperFrame = false } = {
   loadPop().install({
     window: win, document: { baseURI: HOME, querySelector: () => null }, navigator: { userActivation: activation },
     location: helperFrame ? { href: "about:blank", hostname: "", origin: "https://news.example", protocol: "about:" } : { href: HOME, hostname: "news.example", protocol: "https:" },
-    now: () => t, flagOn: () => on, signal: () => { s.signals++; }, ask: (h) => s.asks.push(h), onAnswer() {},
+    now: () => t, flagOn: () => on, allowed: () => allowed, signal: () => { s.signals++; }, ask: (h) => s.asks.push(h), onAnswer() {},
     askLanding: () => { s.landings++; }, onLanding: (f) => { landed = f; }, oneWindowPerClick,
   });
   return Object.assign(s, {
@@ -341,4 +341,40 @@ Deno.test("an empty helper frame that nobody clicked opens no other site", () =>
   assert(s.win.open(AD) === null && s.signals === 1, "stopped");
   s.click(s.el("button"));
   assert(s.win.open(AD) !== null, "a button in the frame may");
+});
+
+// "Always allow" for one domain (2026-12-25) must not open the way for an empty
+// window that gets the address of another website.
+Deno.test("one click: an empty window on a site with an allowed domain is judged by the page that shows up in it", async () => {
+  const open = (oneWindowPerClick) => {
+    const s = setup({ allowed: ["shop.example"], oneWindowPerClick });
+    s.on("click", () => { s.empty = s.win.open("about:blank"); });
+    s.click(link(s, oneWindowPerClick ? { target: "_blank" } : {}));
+    return s;
+  };
+  const ad = open(false);
+  await wait();
+  assert(ad.windows.length === 1, "it waits: " + left(ad));
+  ad.empty.address = AD;
+  ad.land("ads.example");
+  assert(ad.empty.closed && ad.signals === 1, "an ad: closed " + left(ad));
+  const shop = open(false);
+  await wait();
+  shop.empty.address = "https://shop.example/x";
+  shop.land("shop.example");
+  await wait(3100);
+  assert(!shop.empty.closed && shop.signals === 0, "the allowed one: stays " + left(shop));
+  // Chrome gave the one window of the click to the script: it shows the link.
+  const one = open(true);
+  await wait();
+  one.empty.address = AD;
+  one.land("ads.example");
+  assert(!one.empty.closed && one.empty.address === HOME + "next", "the link's page is not lost: " + left(one));
+  // The page cut the way back, so nobody says which page shows up.
+  const cut = open(false);
+  await wait();
+  cut.empty.opener = null;
+  cut.empty.address = AD;
+  await wait(3100);
+  assert(cut.empty.closed && cut.signals === 1, "nobody vouched for it: " + left(cut));
 });

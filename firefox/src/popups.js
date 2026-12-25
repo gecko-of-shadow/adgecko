@@ -161,7 +161,7 @@ function installGeckoFxPopups(root, api, platform) {
   function alwaysOpen(o, host) {
     if (listed(ALLOWED_DESTINATIONS, host)) return true;
     const F = root.GeckoFeatures;
-    if (o.top && F && F.windowsAllowed && F.windowsAllowed(gate.windows, o.top).includes(site(host))) return true;
+    if (o.top && F && F.windowsAllowed && F.windowsAllowed(gate.windows, o.top).some((d) => d === host || d === site(host))) return true;
     return [o.top, o.doc].some((h) => h && (h === host || site(h) === site(host)));
   }
 
@@ -208,7 +208,7 @@ function installGeckoFxPopups(root, api, platform) {
         state.kept++;
       }
       // The dot: also for a stopped pop-up whose tab had to stay.
-      if ((ok || why !== "listed") && o.tabId !== null && typeof relay.signal === "function") relay.signal(o.tabId, "popup", { url, click: freshGesture(o.tabId) !== null });
+      if ((ok || why !== "listed") && o.tabId !== null && typeof relay.signal === "function") relay.signal(o.tabId, "popup", { url, click: freshGesture(o.tabId) !== null }, o.top);
     } catch (e) {
       noteError("close", e);
     }
