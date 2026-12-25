@@ -1843,6 +1843,35 @@ async function openedHost(host) {
   return { close: rules.some((r) => self.GeneralAdblockUpdate.blocksPage(r, host)) };
 }
 
+// A page opened an empty window where a window to another site would be stopped.
+// Its guard waits here (at most 10 s) for the page that shows up in a new window
+// of that tab. tabId -> the waiting answers; in memory only.
+const blankWaits = new Map();
+function openedBlank(tabId, sendResponse) {
+  const waits = blankWaits.get(tabId) || [];
+  blankWaits.set(tabId, waits.concat(sendResponse));
+  setTimeout(() => {
+    const left = (blankWaits.get(tabId) || []).filter((f) => f !== sendResponse);
+    if (left.length === (blankWaits.get(tabId) || []).length) return; // answered
+    if (left.length) blankWaits.set(tabId, left);
+    else blankWaits.delete(tabId);
+    sendResponse({ host: null });
+  }, 10000);
+}
+function openedPage(sender) {
+  const opener = sender.tab.openerTabId;
+  const waits = blankWaits.get(opener);
+  if (!waits || sender.frameId !== 0) return;
+  let host = "";
+  try {
+    host = new URL(sender.url).hostname;
+  } catch {
+    return;
+  }
+  blankWaits.delete(opener);
+  for (const answer of waits) answer({ host });
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || message.source !== "adgecko-general") return;
   // Popup and settings page only. A content-script sender carries a tab and
@@ -1867,6 +1896,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "openedHost") {
     if (!sender.tab) return;
     openedHost(message.host).then(sendResponse, () => sendResponse({ close: false }));
+    return true;
+  }
+  if (message.type === "openedBlank" || message.type === "openedPage") {
+    if (!sender.tab || GUARD_RELAY) return;
+    if (message.type === "openedPage") return openedPage(sender);
+    openedBlank(sender.tab.id, sendResponse);
     return true;
   }
   // The same script in the top frame: whether ads are blocked on its page.

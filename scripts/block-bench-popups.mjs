@@ -30,6 +30,13 @@ const CASES = {
   "click-button-ad-window": { want: "ad", html: (a) => page(`<button style="width:600px;height:400px">Play</button><script>document.addEventListener('click',()=>window.open(${a}))</script>`), listed: true },
   "tab-under": { want: "ad", html: (a) => page(`text<script>document.addEventListener('click',()=>{window.open(location.origin+'/next');location.href=${a}})</script>`), allowed: 1, self: true },
   "redirect-no-click": { want: "ad", click: null, html: (a) => page(`text<script>setTimeout(()=>{location.href=${a}},1500)</script>`), self: true },
+  "click-text-blank-window-first": { want: "ad", html: (a) => page(`text<script>document.addEventListener('click',()=>{const w=window.open('about:blank');setTimeout(()=>{w.location=${a}},300)})</script>`) },
+  "click-layer-with-handler": { want: "ad", html: (a) => page(`text<a id=l target=_blank style="position:fixed;inset:0;opacity:0;z-index:9">x</a><script>l.href=${a};l.addEventListener('click',()=>window.open(l.href))</script>`) },
+  "wanted-blank-window-first": { want: "ok", html: () => page(`<button style="width:600px;height:400px" onclick="const w=window.open('about:blank');setTimeout(()=>{w.location='http://shop.example:PORT/x'},300)">Shop</button>`) },
+  "wanted-print-window": { want: "ok", html: () => page(`text<script>document.addEventListener('click',()=>{const w=window.open('');w.document.write('receipt')})</script>`) },
+  "wanted-card": { want: "ok", html: () => page(`<div style="width:600px;height:400px;cursor:pointer">card</div><script>document.querySelector('div div').addEventListener('click',()=>{const l=document.createElement('a');l.href='http://shop.example:PORT/x';l.target='_blank';l.click()})</script>`) },
+  "wanted-dummy-link": { want: "ok", html: () => page(`<a href="#" target=_blank style="display:block;height:400px" onclick="window.open('http://shop.example:PORT/x')">pay</a>`), url: "shop.example" },
+  "wanted-stand-in-link": { want: "ok", html: () => page(`<a href="http://shop.example:PORT/x" target=_blank style="display:block;height:400px" onclick="const l=document.createElement('a');l.href='http://go.example:PORT/x';l.target='_blank';l.click();return false">shop</a>`), url: "go.example" },
   "wanted-coupon": { want: "ok", html: () => page(`<button style="width:600px;height:400px" onclick="window.open('/next');location.href='http://shop.example:PORT/x'">Code</button>`), self: "shop.example" },
   "wanted-made-link": { want: "ok", html: () => page(`<button style="width:600px;height:400px">Shop</button><script>document.querySelector('button').addEventListener('click',()=>{const l=document.createElement('a');l.href='http://shop.example:PORT/x';l.target='_blank';l.click()})</script>`) },
   "wanted-form": { want: "ok", html: () => page(`<form action="http://shop.example:PORT/x" target=_blank><button style="width:600px;height:400px">Pay</button></form>`) },
@@ -90,7 +97,7 @@ for (const [name, c] of Object.entries(CASES).sort((a, b) => !!a[1].listed - !!b
   const adOpen = opened.filter((t) => t.url.includes("ads.example")).length + (c.self && self && self.url.includes("ads.example") ? 1 : 0);
   const got = c.want === "ad" ? (adOpen ? "OPENED" : "stopped") : (opened.length && !(typeof c.self === "string" && !(self && self.url.includes(c.self))) ? "opened" : "BLOCKED");
   // "allowed": the window that the click itself opens must still come.
-  const lost = c.allowed && !opened.some((t) => t.url.includes("site.example"));
+  const lost = (c.allowed && !opened.some((t) => t.url.includes("site.example"))) || (c.url && !opened.some((t) => t.url.includes(c.url)));
   if (got === "OPENED" || got === "BLOCKED" || lost) bad++;
   console.log(`${name.padEnd(28)} want=${c.want} ${got}  windows=${opened.length}${lost ? "  THE WANTED WINDOW IS MISSING" : ""}`);
   for (const t of opened) await send("Target.closeTarget", { targetId: t.targetId }).catch(() => {});

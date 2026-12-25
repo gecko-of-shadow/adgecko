@@ -24,7 +24,7 @@ function setup({ on = true, oneWindowPerClick = false } = {}) {
   let handlers = [];
   const asks = [];
   class Element {
-    constructor(tag, attrs = {}, parent = null) { this.localName = tag; this.attrs = attrs; this.parent = parent; this.childElementCount = 0; this.textContent = attrs.text || ""; this.style = { setProperty: (k, v) => { this.style[k] = v; } }; this.box = { width: 100, height: 20 }; this.look = { opacity: "1", position: "static", backgroundImage: "none", backgroundColor: "rgba(0, 0, 0, 0)" }; }
+    constructor(tag, attrs = {}, parent = null) { this.localName = tag; this.attrs = attrs; this.parent = parent; this.childElementCount = 0; this.textContent = attrs.text || ""; this.style = { setProperty: (k, v) => { this.style[k] = v; } }; this.box = { width: 100, height: 20 }; this.look = { opacity: "1", position: "static", backgroundImage: "none", backgroundColor: "rgba(0, 0, 0, 0)", cursor: "auto" }; }
     getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
     getBoundingClientRect() { return this.box; }
     closest(sel) {
@@ -43,12 +43,18 @@ function setup({ on = true, oneWindowPerClick = false } = {}) {
   class HTMLFormElement extends HTMLElement {
     submit() { opened.push(this.attrs.action); }
   }
-  const event = (type, target, trusted) => ({ type, target, isTrusted: trusted, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, composedPath: () => [target] });
-  const dispatch = (e) => { for (const f of listeners[e.type] || []) f(e); return e; };
-  // A click event, the page's handlers, then the link itself.
+  const event = (type, target, trusted) => ({ type, target, isTrusted: trusted, eventPhase: 1, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, composedPath: () => [target] });
+  // The guard listens on the window, before (capture) and after (bubble) the page.
+  const run = (e, capture) => { for (const [f, c] of listeners[e.type] || []) if (c === capture) f(e); return e; };
+  const dispatch = (e) => { run(e, true); run(e, false); e.eventPhase = 0; return e; };
+  // A click event, the page's handlers, then the link itself. An element that is
+  // not in the page (detached) tells the window nothing.
   function fire(target, trusted) {
-    const e = dispatch(event("click", target, trusted));
+    const e = event("click", target, trusted);
+    if (!target.detached) run(e, true);
     for (const h of handlers) h(e);
+    if (!target.detached) run(e, false);
+    e.eventPhase = 0;
     const a = target.closest("a[href]");
     // Chrome opens one window for each click: after a window.open the link's own
     // window does not come any more (measured, Chromium 159).
@@ -58,8 +64,8 @@ function setup({ on = true, oneWindowPerClick = false } = {}) {
   const nav = {};
   const win = {
     Element, HTMLElement, HTMLFormElement, innerWidth: 1000, innerHeight: 800,
-    open: (u) => { const w = { url: u, closed: false, close() { w.closed = true; opened.splice(opened.indexOf(u), 1); }, location: { replace(to) { opened[opened.indexOf(u)] = to; } } }; opened.push(u); return w; },
-    addEventListener: (type, f) => { (listeners[type] ||= []).push(f); },
+    open: (u) => { const w = { url: u, closed: false, get document() { if (w.gone) throw new Error("SecurityError"); return {}; }, close() { w.closed = true; opened.splice(opened.indexOf(u), 1); }, opener: win, location: { replace(to) { opened[opened.indexOf(u)] = to; } } }; opened.push(u); return w; },
+    addEventListener: (type, f, c) => { (listeners[type] ||= []).push([f, c === true]); },
     getComputedStyle: (el) => el.look,
     navigation: { addEventListener: (type, f) => { nav[type] = f; } },
   };
@@ -67,18 +73,20 @@ function setup({ on = true, oneWindowPerClick = false } = {}) {
   const activation = { isActive: false };
   const g = loadPop();
   let answer = null;
+  let landed = null;
+  let landings = 0;
   g.install({
     window: win, document: { baseURI: "https://news.example/", querySelector: () => null }, navigator: { userActivation: activation },
     location: { href: "https://news.example/", hostname: "news.example" }, now: () => t, flagOn: () => on, signal: () => { signals++; },
-    ask: (host) => asks.push(host), onAnswer: (f) => { answer = f; }, oneWindowPerClick,
+    ask: (host) => asks.push(host), onAnswer: (f) => { answer = f; }, askLanding: () => { landings += 1; }, onLanding: (f) => { landed = f; }, oneWindowPerClick,
   });
   return {
-    win, opened, asks, answer: (h) => answer(h), signals: () => signals, advance: (ms) => { t += ms; },
+    win, opened, asks, answer: (h) => answer(h), land: (w, h) => { w.gone = true; landed(h); }, otherLanding: (h) => landed(h), landings: () => landings, signals: () => signals, advance: (ms) => { t += ms; },
     el: (tag, attrs, parent) => new HTMLElement(tag, attrs, parent),
     form: (attrs) => new HTMLFormElement("form", attrs),
-    onClick: (h) => { handlers = [h]; },
+    onClick: (h) => { handlers = [h]; }, event: (target) => fire(target, false),
     click: (target) => { activation.isActive = true; for (const type of ["pointerdown", "mousedown"]) dispatch(event(type, target, true)); return fire(target, true); },
-    submit: (form) => dispatch(event("submit", form, true)),
+    submit: (form, submitter = null) => dispatch(Object.assign(event("submit", form, true), { submitter })),
     go: (url, userInitiated = false) => { const e = { destination: { url }, userInitiated, cancelable: true, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }; nav.navigate(e); return e.defaultPrevented; },
   };
 }
@@ -138,6 +146,7 @@ Deno.test("form: a click on plain text sends no form into a new window; a button
   assert(s.opened.length === 1, "a form in the same tab is not judged");
   s.click(s.el("button"));
   assert(!s.submit(form).defaultPrevented, "a real button");
+  s.click(s.el("button"));
   form.submit();
   assert(s.opened.length === 2, "a real button, submit()");
 });
@@ -223,6 +232,133 @@ Deno.test("switched off (allowed site, pop-ups allowed): nothing is judged, aske
   assert(s.opened.length === 3 && !s.go(AD) && s.asks.length === 0 && s.signals() === 0, JSON.stringify(s.opened));
 });
 
+// ---- wanted windows and ways around, found by a second reader (2026-12-25) ----
+Deno.test("dummy link: href=# with a window of its own keeps that window", async () => {
+  for (const href of ["#", "", "https://news.example/#top"]) {
+    const s = setup({ oneWindowPerClick: true });
+    s.onClick(() => s.win.open("https://pay.example/x"));
+    s.click(s.el("a", { href, target: "_blank" }));
+    await tick();
+    assert(s.opened[0] === "https://pay.example/x" && s.signals() === 0, JSON.stringify(href) + ": " + s.opened);
+  }
+});
+
+Deno.test("made link beside a real one: opens when the page stops the real link afterwards, else not", async () => {
+  for (const stop of [true, false]) {
+    const s = setup();
+    s.onClick((e) => { if (!e.isTrusted) return; s.el("a", { href: "https://go.example/?to=shop", target: "_blank" }).click(); if (stop) e.preventDefault(); });
+    s.click(s.el("a", { href: "https://shop.example/", target: "_blank" }));
+    await tick();
+    assert(s.opened.join() === (stop ? "https://go.example/?to=shop" : "https://shop.example/"), stop + ": " + s.opened);
+    assert(s.signals() === (stop ? 0 : 1), "dot");
+  }
+});
+
+Deno.test("a link whose handler stops it does not count as an opened window", () => {
+  for (const way of ["click", "event"]) {
+    const s = setup();
+    const link = s.el("a", { href: "https://shop.example/", target: "_blank" });
+    s.onClick((e) => { if (e.target === link) e.preventDefault(); });
+    s.click(s.el("button"));
+    if (way === "click") link.click();
+    else s.event(link);
+    assert(s.win.open("https://shop.example/x") !== null, way + ": the window after an answer of the server");
+    assert(s.win.open(AD) === null, way + ": the second window");
+  }
+});
+
+Deno.test("clickable card or menu item without a role (hand cursor): made link, form and shop page stay", () => {
+  const s = setup();
+  const card = s.el("div");
+  card.look.cursor = "pointer";
+  s.click(card);
+  s.el("a", { href: "https://shop.example/", target: "_blank" }).click();
+  assert(s.opened.length === 1, "made link");
+  assert(!s.go("https://shop.example/"), "the page goes on to the shop");
+  s.click(card);
+  s.form({ action: "https://bank.example/", target: "_blank" }).submit();
+  assert(s.opened.length === 2 && s.signals() === 0, "form");
+  s.click(card);
+  assert(s.win.open(AD) === null, "window.open keeps its rule");
+});
+
+Deno.test("invisible link over the page: its own window.open is stopped too", () => {
+  const s = setup();
+  const l = s.el("a", { href: AD, target: "_blank" });
+  l.box = { width: 1000, height: 800 };
+  Object.assign(l.look, { position: "fixed", opacity: "0", cursor: "pointer" });
+  s.onClick(() => { s.win.open(AD); s.el("a", { href: AD, target: "_blank" }).click(); });
+  s.click(l);
+  assert(s.opened.length === 0, JSON.stringify(s.opened));
+});
+
+Deno.test("made link: a click inside a made click, and an address that changes in the handler, are judged", () => {
+  let s = setup();
+  const btn = s.el("i");
+  const ad = s.el("a", { href: AD, target: "_blank" });
+  s.onClick((e) => { if (e.target === btn) s.event(ad); });
+  s.click(text(s));
+  btn.click();
+  assert(s.opened.length === 0, "nested: " + s.opened);
+  s = setup();
+  const link = s.el("a", { href: "/x", target: "_blank" });
+  s.onClick((e) => { if (e.target === link) link.attrs.href = AD; });
+  s.click(text(s));
+  link.click();
+  assert(s.opened.length === 0, "changed address: " + s.opened);
+});
+
+Deno.test("the ad's window that shows the link instead has no way back to the page", async () => {
+  const s = setup({ oneWindowPerClick: true });
+  let w;
+  s.onClick(() => { w = s.win.open(AD); });
+  s.click(s.el("a", { href: "https://shop.example/", target: "_blank" }));
+  await tick();
+  assert(s.opened.join() === "https://shop.example/" && w.opener === null, JSON.stringify(s.opened));
+});
+
+Deno.test("form in a new window counts as a window, and a button's own address and target are read", () => {
+  const s = setup();
+  s.click(text(s));
+  s.form({ action: "/next", target: "_blank" }).submit();
+  assert(s.go(AD), "the page goes to an ad behind the form's window");
+  s.click(text(s));
+  const e = s.submit(s.form({ action: "/next" }), s.el("button", { formaction: AD, formtarget: "_blank" }));
+  assert(e.defaultPrevented, "formaction and formtarget");
+});
+
+// ---- a window that opens empty and gets its address later ----
+Deno.test("empty window first: after a click on plain text it is closed when another site shows up in it", () => {
+  const s = setup();
+  for (const blank of ["about:blank", "", undefined]) {
+    s.click(text(s));
+    const w = s.win.open(blank);
+    assert(w && !w.closed, "an empty window opens: a page may write or print in it");
+    s.land(w, "ads.example");
+    assert(w.closed, "closed, opened with " + blank);
+  }
+  assert(s.signals() === 3 && s.landings() === 3, "the dot, and one question for each window");
+});
+
+Deno.test("empty window first: the same site, a sign-in, a button, and a window that is still empty stay", () => {
+  const s = setup();
+  s.click(text(s));
+  let w = s.win.open("about:blank");
+  s.otherLanding("shop.example"); // another window of this tab
+  assert(!w.closed && s.landings() === 2, "still empty: asked again");
+  s.land(w, "accounts.google.com");
+  assert(!w.closed, "a sign-in");
+  s.click(text(s));
+  w = s.win.open("about:blank");
+  s.land(w, "www.news.example");
+  assert(!w.closed, "the same site");
+  s.click(s.el("button"));
+  w = s.win.open("about:blank");
+  s.otherLanding("shop.example");
+  assert(!w.closed && s.landings() === 3, "a button may open any site: no question");
+  assert(s.signals() === 0, "no dot");
+});
+
 // ---- the question about a listed ad host: relay and worker ----
 const EXT_ID = (w) => w.chrome.runtime.id;
 const landing = (id, hosts) => ({ id, priority: 1, action: { type: "block" }, condition: { requestDomains: hosts, resourceTypes: ["main_frame"] } });
@@ -276,4 +412,19 @@ Deno.test("relay: only a host name goes to the worker, and only a yes comes back
   assert(closes().join() === "ads.example", "answers: " + JSON.stringify(port.got));
   for (let i = 0; i < 30; i++) port.onmessage({ data: { opened: "h" + i + ".example" } });
   assert(sent.filter((m) => m.type === "openedHost").length <= 12, "a page that opens windows in a loop does not flood the worker");
+});
+
+Deno.test("worker: the page that shows up in the new window of a tab is told to that tab only, and only its host", async () => {
+  const { w } = await worker();
+  const say = (type, tab, url, more = {}) => w.send({ source: "adgecko-general", type }, { id: EXT_ID(w), tab, frameId: 0, url, ...more });
+  const first = say("openedBlank", { id: 7 }, "https://news.example/");
+  const other = say("openedBlank", { id: 8 }, "https://other.example/");
+  await say("openedPage", { id: 20, openerTabId: 7 }, "https://ads.example/x?id=1", { frameId: 3 });
+  await say("openedPage", { id: 20 }, "https://ads.example/x?id=1");
+  assert(await Promise.race([first, new Promise((r) => setTimeout(() => r("open"), 30))]) === "open", "not a top page, or no opener: no answer yet");
+  await say("openedPage", { id: 20, openerTabId: 7 }, "https://ads.example/x?id=1");
+  assert(JSON.stringify(await first) === '{"host":"ads.example"}', JSON.stringify(await first));
+  assert(await Promise.race([other, new Promise((r) => setTimeout(() => r("open"), 30))]) === "open", "another tab gets nothing");
+  await say("openedPage", { id: 21, openerTabId: 8 }, "https://b.example/");
+  assert((await other).host === "b.example", "its own new window");
 });
