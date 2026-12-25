@@ -242,6 +242,9 @@ Older decisions that are open:
 
 ### 5. Later
 
+- [ ] **Make Adgecko faster and lighter.** Asked for by the owner on 2026-12-23, not started. Its own session: first measure page load time, CPU and memory with and without Adgecko, then bring the owner a ranked plan. Change nothing before the owner approves it.
+  - Start it only when no other session tests on the same PC. Other work distorts the numbers.
+  - First numbers, from the blocking audit of 2026-12-23: 10 pages added up took 28.8 s without a blocker, 16.5 s with Adgecko and 15.2 s with uBlock Origin Lite.
 - [ ] **Chrome Web Store:** nothing was submitted. Read [docs/STORE-REVIEW-NOTES.md](docs/STORE-REVIEW-NOTES.md) first.
 - [ ] Not covered today: YouTube Studio, YouTube TV, and ads that are part of the video. YouTube Music and YouTube Kids are covered since 0.3.13 (the owner's choice of 2026-12-07); test them in real Chrome.
 - [x] Correct the header comment of `src/youtube.js` (lines 4 to 8). The owner let the agent decide on 2026-11-27. Done in PR 32 (comment only).

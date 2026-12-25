@@ -1,4 +1,5 @@
 import source from "../src/youtube.js" with { type: "text" };
+import { trackTimers } from "./fixtures/script-timers.mjs";
 
 function assert(condition, label) {
   if (!condition) throw new Error(label);
@@ -19,7 +20,7 @@ function cleanBody(id) {
   });
 }
 
-Deno.test("a reused player XHR returns the second response", async () => {
+Deno.test("a reused player XHR returns the second response", { sanitizeOps: true }, async () => {
   const saved = {
     document: globalThis.document,
     window: globalThis.window,
@@ -112,6 +113,7 @@ Deno.test("a reused player XHR returns the second response", async () => {
     return new Response(playerBody("videoA"), { status: 200 });
   };
   delete globalThis[Symbol.for("gk.y")];
+  const stopTimers = trackTimers();
   try {
     new Function(source)();
     player = element();
@@ -146,6 +148,7 @@ Deno.test("a reused player XHR returns the second response", async () => {
     await new Promise((resolve) => setTimeout(resolve, 600));
     assert(!document.getElementById("gk-n1"), "navigation cancels a label retry");
   } finally {
+    stopTimers();
     delete globalThis[Symbol.for("gk.y")];
     JSON.parse = saved.JSON;
     globalThis.document = saved.document;
@@ -156,7 +159,7 @@ Deno.test("a reused player XHR returns the second response", async () => {
   }
 });
 
-Deno.test("watch and shorts parsing keeps an ad-only player payload", () => {
+Deno.test("watch and shorts parsing keeps an ad-only player payload", { sanitizeOps: true }, () => {
   const savedParse = JSON.parse;
   const nodes = new Map();
   globalThis.document = {
@@ -186,6 +189,7 @@ Deno.test("watch and shorts parsing keeps an ad-only player payload", () => {
   globalThis.XMLHttpRequest = XMLHttpRequest;
   globalThis.fetch = async () => new Response("{}");
   delete globalThis[Symbol.for("gk.y")];
+  const stopTimers = trackTimers();
   try {
     new Function(source)();
     const adOnly = '{"adPlacements":[{"adPlacementRenderer":{}}],"playerAds":[{"playerLegacyDesktopWatchAdsRenderer":{}}]}';
@@ -199,6 +203,7 @@ Deno.test("watch and shorts parsing keeps an ad-only player payload", () => {
     assert(withVideo.videoDetails.videoId === "videoC", "a watch payload with video is kept");
     assert(!(withVideo.adPlacements || []).length, "ads are still removed when the video remains");
   } finally {
+    stopTimers();
     JSON.parse = savedParse;
   }
 });
