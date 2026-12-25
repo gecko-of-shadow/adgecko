@@ -531,6 +531,9 @@ function installGeneralAdblockUpdate(target) {
       if (payloads && payloads[n]) continue;
       if (Object.prototype.hasOwnProperty.call(packedLists, n)) sources.push(packedLists[n]);
     }
+    // The cancel lines of uBlock Origin's own lists, which the browser never
+    // downloads: they hold next to every downloaded list.
+    if (packedSrc && packedSrc.always) sources.push(packedSrc.always);
     for (const p of sources) {
       if (!p) continue;
       for (const c of Array.isArray(p.cancel) ? p.cancel : []) cancel.add(String(c));
@@ -771,7 +774,8 @@ function installGeneralAdblockUpdate(target) {
   const POPUP_LANDING_LISTS = ["easylist", "adguard_base"];
   const POPUP_AGREE_LISTS = ["easylist", "easyprivacy", "adguard_base"];
   const MAX_POPUP_LANDING_HOSTS = 8000;
-  function popupLandingEntries(payloads, perList, scoped) {
+  // takenBack: `$popup,badfilter` hosts of the lists that are only packed.
+  function popupLandingEntries(payloads, perList, scoped, takenBack) {
     const FO = filterOptions();
     if (!FO || !FO.DOCUMENT_KEY || !FO.isNavExempt || !FO.isNavProtected) return [];
     const parents = (h) => {
@@ -785,7 +789,7 @@ function installGeneralAdblockUpdate(target) {
     if (POPUP_AGREE_LISTS.some((n) => !(payloads && payloads[n]))) return [];
     const agree = new Set();
     for (const n of POPUP_AGREE_LISTS) for (const d of (perList && perList[n]) || []) agree.add(d);
-    const cancel = new Set();
+    const cancel = new Set(takenBack || []);
     // Exception hosts, and the parents of one (an exception for a subdomain).
     const excepted = new Set();
     const exceptedParent = new Set();
@@ -1817,7 +1821,8 @@ function installGeneralAdblockUpdate(target) {
     }
     // Ad landing pages: main_frame entries for popup-only hosts of the
     // browser ad lists (popupLandingEntries).
-    scoped = scoped.concat(popupLandingEntries(listPayloads, perList, scoped));
+    const always = bundled.packedCross && bundled.packedCross.always;
+    scoped = scoped.concat(popupLandingEntries(listPayloads, perList, scoped, always && always.popupCancel));
     const total = domains.length + scoped.length;
     // Sanity: a refreshed set much smaller than the bundle is a bad download.
     if (total < bundledDomains * 0.5) throw new Error("refreshed list too small");

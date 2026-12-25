@@ -3,7 +3,7 @@
 This directory ships **trimmed / converted** copies of public filter lists
 for Chrome MV3 `declarativeNetRequest`. Full upstream lists are not reproduced.
 
-Packed at: `2026-12-08T20:45:07Z` (UTC).
+Packed at: `2026-12-25T06:43:54Z` (UTC).
 
 ## Required credit
 
@@ -29,42 +29,42 @@ release gate and the tests.
 
 - URL: `https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext`
 - Role: `ads_trackers`
-- SHA-256 of downloaded bytes: `cc4ea07436574b5760713ba314c81f09f3857fc9f912b8e9ddf7e79b934e4fce`
+- SHA-256 of downloaded bytes: `95b7ff14410c964fda51dfe5fbed1b39bceb91bc975be4215e8805fb6db7879e`
 - License / terms: Peter Lowe's list - free for personal/non-commercial use; credit required. See https://pgl.yoyo.org/as/ (check page for current terms).
 
 ### urlhaus_hosts
 
 - URL: `https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-hosts-online.txt`
 - Role: `malware_threat`
-- SHA-256 of downloaded bytes: `7dc221ba6a0d522e722f6eeb65dc9fca1bd914bab10630ccb20a2f3af7314d7a`
+- SHA-256 of downloaded bytes: `c5bba2ac331df249594a6a75f994d4e1a73bb756b54e01b39369e6e56d2b6499`
 - License / terms: urlhaus-filter by curbengh (malware-filter project) - repository CC0 1.0 and MIT License; URLhaus data by abuse.ch - CC0 1.0 (not endorsed by abuse.ch). The one Curben list we use (owner decision #18b): URLhaus malware data only. https://gitlab.com/malware-filter/urlhaus-filter
 
 ### easylist
 
 - URL: `https://easylist.to/easylist/easylist.txt`
 - Role: `ads`
-- SHA-256 of downloaded bytes: `e5eda87ce37c63cb1e97e898d59bfe22d6adb1bd0ce79d7f6b4629dea9310e11`
+- SHA-256 of downloaded bytes: `fab383c05f436eacf05bb8402e36e3c7a5d093e35579e86705a91f8ee32ad009`
 - License / terms: EasyList - dual-licensed GNU GPL-3.0-or-later OR CC BY-SA 3.0-or-later. Credit: "The EasyList authors". https://easylist.to/pages/licence.html
 
 ### easyprivacy
 
 - URL: `https://easylist.to/easylist/easyprivacy.txt`
 - Role: `privacy`
-- SHA-256 of downloaded bytes: `54fa20a2e55dc8c0fcb4fc5ae03687a50dbec7803222aa82c6c390e1694ddd04`
+- SHA-256 of downloaded bytes: `5de53edd0f24f24d019cbf824b08c0333f37dc53801eee4bbb7cbe0eefe66ade`
 - License / terms: EasyPrivacy - same EasyList dual license (GPL-3.0-or-later OR CC BY-SA 3.0-or-later). Credit: "The EasyList authors".
 
 ### hagezi_pro_mini
 
 - URL: `https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.mini.txt`
 - Role: `ads_trackers`
-- SHA-256 of downloaded bytes: `97e3cb01717e3116273b67c113469369a287c8526a0f1fb1f76c5b96937b8a25`
+- SHA-256 of downloaded bytes: `e311d85d5fe6564847c19d076784af817549ab1678c4e01ea44a330afc27830f`
 - License / terms: HaGeZi DNS Blocklists (Pro mini) - GPL-3.0 (repository LICENSE, checked 2026-11-02). Credit: HaGeZi. https://github.com/hagezi/dns-blocklists
 
 ### ublock_badware
 
 - URL: `https://ublockorigin.github.io/uAssets/filters/badware.txt`
 - Role: `malware_threat`
-- SHA-256 of downloaded bytes: `f3e5949dd433e51b42ec27df53a1836e6498d092a12cfa9fcd3a534d87bc4975`
+- SHA-256 of downloaded bytes: `d3158078e7cebeccf638cf7a338010c07f889644de64b8a56242bc278cddf1ea`
 - License / terms: uBlock Origin badware filters (uAssets) - GPL-3.0 (repository LICENSE, checked 2026-11-02). Credit: Raymond Hill and uBlock Origin contributors. https://github.com/uBlockOrigin/uAssets
 
 ### dandelion_antimalware
@@ -78,14 +78,14 @@ release gate and the tests.
 
 - URL: `https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/fake.txt`
 - Role: `malware_threat`
-- SHA-256 of downloaded bytes: `2a904f918a879003566b9b4fae785788d318a34028b253a9fe7f6032c23f9112`
+- SHA-256 of downloaded bytes: `19e2525d0198a301fe5b931befa90c349c7992407e9812c383b0519834df09fc`
 - License / terms: HaGeZi DNS Blocklists (Fake) - GPL-3.0 (repository LICENSE, checked 2026-12-08). Credit: HaGeZi. https://github.com/hagezi/dns-blocklists
 
 ### adguard_base
 
 - URL: `https://filters.adtidy.org/extension/ublock/filters/2_without_easylist.txt`
 - Role: `ads`
-- SHA-256 of downloaded bytes: `0d60288657ea37a66193d1c9fc3099fb2e60dd1a11f726a29eb0770a8fdd7f4e`
+- SHA-256 of downloaded bytes: `a5b22a72a39bda355ae90050708bfe4b1b48a2b5403d68aa2330b1ab7cab8fe0`
 - License / terms: AdGuard Base filter (EasyList already removed) - GPL-3.0 (AdguardFilters repository LICENSE, checked 2026-11-02). Credit: AdGuard. https://github.com/AdguardTeam/AdguardFilters
 
 ## Sources read for URL rules only
@@ -97,28 +97,28 @@ Only their network filters are used, as URL rules in `general-network.json`.
 
 - URL: `https://ublockorigin.github.io/uAssets/filters/filters.min.txt`
 - Role: `ads`
-- SHA-256 of downloaded bytes: `897de8bf4ba11fe9923274d5898f582733e8a949db203f43c77fe5f6dc4e3243`
+- SHA-256 of downloaded bytes: `7af4a544bb7963b34e614d42d8cbc6d4c13daf6af72df9ae115df0e71602ed4a`
 - License / terms: uBlock filters (uAssets) - GPL-3.0 (repository LICENSE, checked 2026-12-08). Credit: Raymond Hill and uBlock Origin contributors. https://github.com/uBlockOrigin/uAssets
 
 ### ublock_unbreak
 
 - URL: `https://ublockorigin.github.io/uAssets/filters/unbreak.min.txt`
 - Role: `unbreak`
-- SHA-256 of downloaded bytes: `2070a40bc8f0e0edd44d206e5915bf84541ac830c7a373a311845df48f9e5a1a`
+- SHA-256 of downloaded bytes: `ad48a6b92b0d29c7261b3c10ba81d44d74bd0c26c30688078f1f797ca6fbdb8d`
 - License / terms: uBlock filters - Unbreak (uAssets) - GPL-3.0 (repository LICENSE, checked 2026-12-08). Credit: Raymond Hill and uBlock Origin contributors. https://github.com/uBlockOrigin/uAssets
 
 ### ublock_quick_fixes
 
 - URL: `https://ublockorigin.github.io/uAssets/filters/quick-fixes.min.txt`
 - Role: `ads`
-- SHA-256 of downloaded bytes: `a68e58759192a7369249a3e60996e36b3802f1d305d610f81cb68c332056ae65`
+- SHA-256 of downloaded bytes: `a6bcb6e1309317126ca0b9018c8fb53f86611ecbd78ce7ebc1d36873a44d4c16`
 - License / terms: uBlock filters - Quick fixes (uAssets) - GPL-3.0 (repository LICENSE, checked 2026-12-08). Credit: Raymond Hill and uBlock Origin contributors. https://github.com/uBlockOrigin/uAssets
 
 ### easylist_notifications
 
 - URL: `https://ublockorigin.github.io/uAssets/thirdparties/easylist-notifications.txt`
 - Role: `annoyances`
-- SHA-256 of downloaded bytes: `756ab0e3fd884d16c5c36b1a813531e756e1c3eb2d2d1016ac9552dee4acaea2`
+- SHA-256 of downloaded bytes: `0f37a0923a0f8bc7e3318cbc774d926b78b0ad21228e68a8b60e6007d6f6b069`
 - License / terms: EasyList - Notifications (Fanboy's Notifications Blocking List) - same EasyList dual license (GPL-3.0-or-later OR CC BY-SA 3.0-or-later). Credit: "The EasyList authors". https://easylist.to/pages/licence.html
 
 ## How we use them

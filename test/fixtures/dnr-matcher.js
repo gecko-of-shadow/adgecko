@@ -11,7 +11,8 @@
 // given: then every type it does not list, main_frame included),
 // excludedResourceTypes, domainType (site = last two labels; a request with no
 // initiator, e.g. a typed URL, counts as third-party), requestMethods (omitted
-// = all), excludedRequestMethods, regexFilter, simple urlFilter (||, ^, *, |).
+// = all), excludedRequestMethods, regexFilter, simple urlFilter (||, ^, *, |),
+// isUrlFilterCaseSensitive (default false).
 // The two Chrome behaviours above were checked in Chrome for Testing 155
 // (2026-11-03, a throwaway probe extension; its notes are not in the
 // repository, the results are these):
@@ -23,7 +24,7 @@ const anyUnder = (h, list) => (list || []).some((d) => under(h, d));
 const site = (h) => String(h || "").split(".").slice(-2).join(".");
 const ACTION_RANK = { allow: 3, allowAllRequests: 2, block: 1 };
 
-export function urlFilterToRegExp(f) {
+export function urlFilterToRegExp(f, caseSensitive) {
   let s = f;
   let prefix = "";
   let suffix = "";
@@ -33,7 +34,7 @@ export function urlFilterToRegExp(f) {
   else if (s.startsWith("|")) { prefix = "^"; s = s.slice(1); }
   if (s.endsWith("|")) { suffix = "$"; s = s.slice(0, -1); }
   const body = s.split("").map((c) => (c === "*" ? ".*" : c === "^" ? "(?:[^a-zA-Z0-9_\\-.%]|$)" : c.replace(/[.+?${}()|[\]\\/]/g, "\\$&"))).join("");
-  return new RegExp(prefix + body + suffix, "i");
+  return new RegExp(prefix + body + suffix, caseSensitive ? "" : "i");
 }
 
 // Rules are tested against the URL without its userinfo part, the same way
@@ -72,7 +73,8 @@ export function ruleMatches(rule, req) {
   if (c.requestMethods && !c.requestMethods.includes(req.method || "get")) return false;
   if (c.excludedRequestMethods && c.excludedRequestMethods.includes(req.method || "get")) return false;
   if (c.regexFilter && !compiledRegex("r:" + c.regexFilter, () => new RegExp(c.regexFilter)).test(url)) return false;
-  if (c.urlFilter && !compiledRegex("u:" + c.urlFilter, () => urlFilterToRegExp(c.urlFilter)).test(url)) return false;
+  const exact = c.isUrlFilterCaseSensitive === true;
+  if (c.urlFilter && !compiledRegex((exact ? "U:" : "u:") + c.urlFilter, () => urlFilterToRegExp(c.urlFilter, exact)).test(url)) return false;
   return true;
 }
 
