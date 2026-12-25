@@ -43,7 +43,7 @@ Deno.test("a grid Ad card is the node above the shared stream grid", () => {
           if (selector === '[data-a-target="preview-card-image-link"]' && child.attrs.target === "preview-card-image-link") {
             found.push(child);
           }
-          if (selector === "video" && child.attrs.tag === "video") found.push(child);
+          if (selector.startsWith("video") && child.attrs.tag === "video") found.push(child); // no small player here
           found.push(...child.querySelectorAll(selector));
         }
         return found;
@@ -98,6 +98,75 @@ Deno.test("directory page: a feedback button with no card boundary never hides t
   assert(api.cardFor(button) === null, "no boundary -> no card");
   api.hideDirectoryAds(html);
   for (const el of [html, body, root, tiles]) assert(!el.hidden, `${el.tagName} must stay visible`);
+});
+
+// The page as Twitch builds it (read 2026-12-24): after a click from a channel to the
+// directory the small player goes on inside the page, beside the box with the page's
+// content. That box has the ad banner at once and the categories a moment later.
+function pageNode(tagName, attrs, children) {
+  const el = { tagName, id: attrs.id || "", attrs, children, parentElement: null, hidden: false,
+    style: { setProperty(k, v) { if (k === "display" && v === "none") el.hidden = true; }, removeProperty(k) { if (k === "display") el.hidden = false; } },
+    matches: () => attrs.scroller === true,
+    querySelector(s) { return this.querySelectorAll(s)[0] || null; },
+    querySelectorAll(s, mini = false) {
+      const within = mini || attrs.mini === true;
+      const is = (c) => (s === "video" ? c.tagName === "VIDEO"
+        : s === "video:not(.persistent-player *)" ? c.tagName === "VIDEO" && !within
+        : s === api.FEEDBACK_SELECTOR ? c.tagName === "BUTTON"
+        : s === '[data-a-target="preview-card-image-link"]' ? c.attrs.preview === true
+        : s === 'a[href^="/directory/category/"]' ? c.attrs.category === true : false);
+      return this.children.flatMap((c) => [...(is(c) ? [c] : []), ...c.querySelectorAll(s, within)]);
+    } };
+  for (const c of children) c.parentElement = el;
+  return el;
+}
+const box = (...children) => pageNode("DIV", {}, children);
+const button = () => pageNode("BUTTON", {}, []);
+const video = () => pageNode("VIDEO", {}, []);
+const categories = () => box(...[1, 2, 3].map(() => box(pageNode("A", { category: true }, []))));
+const pageOf = (...inside) => pageNode("DIV", { id: "root" }, [box(pageNode("MAIN", {}, [pageNode("DIV", { scroller: true }, [box(...inside)])]))]);
+const hiddenIn = (el) => [...(el.hidden ? [el] : []), ...el.children.flatMap(hiddenIn)];
+
+for (const [when, tiles] of [["before its categories are there", () => []], ["with its categories", () => [categories()]]]) {
+  Deno.test("directory page " + when + ": the small player that goes on in the page is no card boundary", () => {
+    const small = pageNode("DIV", { mini: true }, [box(box(video()))]);
+    const root = pageOf(box(box(box(box(button())), ...tiles())), small);
+    api.hideDirectoryAds(root);
+    assertEquals(hiddenIn(root).length, 0, "the page stays visible");
+  });
+}
+
+Deno.test("directory page: the small player does not stop an ad card in the grid from being hidden", () => {
+  const card = box(box(button()));
+  const stream = () => box(pageNode("A", { preview: true }, []));
+  const root = pageOf(box(box(card, stream(), stream())), pageNode("DIV", { mini: true }, [box(video())]));
+  api.hideDirectoryAds(root);
+  assert(card.hidden && hiddenIn(root).length === 1, "the card, and only the card");
+});
+
+Deno.test("home page: a box with several categories is no ad card, also beside the video of the page", () => {
+  const root = pageOf(box(video()), box(box(box(button())), categories()));
+  api.hideDirectoryAds(root);
+  assertEquals(hiddenIn(root).length, 0, "the shelves stay");
+});
+
+Deno.test("home page: a box that was taken for an ad card before its categories came is shown again", () => {
+  const shelves = box(box(box(button())));
+  const root = pageOf(box(video()), shelves);
+  api.hideDirectoryAds(root);
+  assert(shelves.hidden, "nothing tells it from a card yet");
+  const late = categories();
+  shelves.children.push(late);
+  late.parentElement = shelves;
+  api.hideDirectoryAds(root);
+  assertEquals(hiddenIn(root).length, 0, "the shelves are back");
+});
+
+Deno.test("directory page: the climb ends at the page, also when a player stands outside of it", () => {
+  const main = pageNode("MAIN", {}, [pageNode("DIV", { scroller: true }, [box(box(button()))])]);
+  const root = pageNode("DIV", { id: "root" }, [box(box(main), box(video()))]);
+  api.hideDirectoryAds(root);
+  assertEquals(hiddenIn(root).length, 0, "nothing around the page is hidden");
 });
 
 // Stream display ads (2026-12-07): on a channel page Twitch shrinks the stream

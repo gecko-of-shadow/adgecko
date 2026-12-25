@@ -252,12 +252,20 @@
       if (anchor && mine) {
         // By Twitch's own segment numbers. The times can be off by the ads a session had
         // (0.235 s for each), and rounding then took the segment next to the right one.
-        const exact = clean && anchor.live !== null && mine.live !== null;
+        const exact = (clean || anchor.given) && anchor.live !== null && mine.live !== null;
         let shift = session.shift;
         if (exact) shift = anchor.seq + mine.live - anchor.live - mine.seq;
-        else if (shift === undefined) shift = session.warm && !clean ? 0 : anchor.seq + Math.round((mine.first - anchor.first) / anchor.step) - mine.seq;
+        else if (shift === undefined) {
+          shift = session.warm && !clean ? 0 : anchor.seq + Math.round((mine.first - anchor.first) / anchor.step) - mine.seq;
+          // The player's new session counts from 0 at its start ad, this list begins before that.
+          if (!clean && mine.seq + shift < 0) {
+            anchor.seq -= mine.seq + shift;
+            shift = -mine.seq;
+          }
+        }
         if (session.warm) session.shift = shift;
-        if (exact) out = shift ? out.replace(/^(#EXT-X-MEDIA-SEQUENCE:)(\d+)/m, (all, tag, n) => tag + (Number(n) + shift)) : out;
+        // At a start too: Twitch's own number stays as it is, the next lists count by it.
+        if (exact || (!clean && mine.live !== null)) out = shift ? out.replace(/^(#EXT-X-MEDIA-SEQUENCE:)(\d+)/m, (all, tag, n) => tag + (Number(n) + shift)) : out;
         else if (Math.abs(shift) > 2) out = out.replace(/^(#EXT-X-(?:MEDIA|TWITCH-LIVE)-SEQUENCE:)(\d+)/gm, (all, tag, n) => tag + (Number(n) + shift));
       }
       return out;
@@ -488,8 +496,9 @@
         say("ad break over after " + Math.round((t - ads.at) / 1000) + " s: " + (joint && joint.live == null ? "the recording of the running stream was shown" : ads.reads ? "live stream shown from " + ads.reads + " prepared streams" : "no prepared stream was used"));
         // The page catches up to the usual distance from live. After a break the
         // vendored script handled, it reloads the player itself: no message then.
-        // Not on the recording: it brings video each 10 s only, the player needs its distance there.
-        if (ads.reads && !ads.off && !ads.warm && !taped) tell({ covered: true, at: ads.at });
+        // Not on the recording: it brings video each 10 s only, the player needs its distance
+        // there. `backToLive` tells the page when the live stream has taken over.
+        if (ads.reads && !ads.off && !ads.warm && !taped) tell({ covered: true, at: ads.at, channel });
         gone = ads.ids;
         // After a start that a kept session covered, ads that come now are of a new break: the
         // vendored script played no backup. Also after `nextBreak`: the player's own session
@@ -625,6 +634,7 @@
         if (!hasAds(text)) {
           ads.bad = 0;
           ads.reads++;
+          ads.raw = false; // the player sees the numbers of the prepared sessions again
           // A session of an earlier page is past its ad and stays clean: it is read
           // again at each request of the player, as the player read it on that page.
           if (session.warm) {
@@ -634,7 +644,18 @@
               say("an ad at the start of " + channel + (session.fresh ? ": a new stream without an ad is shown" : ": a kept stream is shown, it is past its ad"));
             }
           }
+          // Right behind a kept session: its last list has the player's numbers.
+          if (!clean && !session.warm && ads.warm && ads.last && !(anchor && anchor.given)) {
+            anchor = shape(ads.last) || anchor;
+            if (anchor) anchor.given = true;
+          }
           const shown = { text: fit(text, session), at: now(), warm: !!session.warm };
+          // At a start ad the player's own list tells no live number: the first list that it
+          // was given does, and the next ones count from there.
+          if (!clean && !session.warm && !(anchor && anchor.given)) {
+            anchor = shape(shown.text) || anchor;
+            if (anchor) anchor.given = true;
+          }
           ads.shown.set(rendition, shown);
           ads.last = shown.text;
           hinted(shown.text);
@@ -804,7 +825,7 @@
       const more = taken(hasAds(text) ? latest : text, rec.seq);
       rec.seq += more;
       rec.back += more * length;
-      rec.seq -= step.ahead;
+      rec.seq -= step.ahead + step.apart;
       rec.late = step.late;
       rec.zero -= (step.clock - step.late) * 1000;
       rec.note = "the last seconds are shown again from the recording, it goes on through the ads";
@@ -893,9 +914,8 @@
     }
 
     // The recording goes on after the player's own ad, until enough sessions are ready
-    // for the next break. The player is 20 to 31 s behind live on it and stays so after
-    // the change to live, so this costs nothing, and a second break in the first
-    // minutes is not seen. Null: the live stream takes over.
+    // for the next break. The player is 20 to 31 s behind live on it, and a second break in
+    // the first minutes is not seen. Null: the live stream takes over (`backToLive`).
     async function stay(rendition) {
       if (!taped) return null;
       const t = now();
@@ -952,6 +972,7 @@
       step.exact = !!mine && mine.live !== null;
       const skip = step.exact ? joint.live - mine.live : nextSegment(starts);
       if (step.exact) step.ahead = first + skip - joint.next; // also when an ad comes next
+      if (step.exact || skip > 0 || joint.back) step.apart = 0;
       // The live stream has nothing newer yet.
       if (skip >= parts.length) return joint.text;
       // Found before, and the next segment is off the list now, after a break: it stays.
@@ -1002,17 +1023,42 @@
     // session (its addresses `all`): a backup that the vendored script opens has its own.
     //   late   seconds, of Twitch's stream clock; clock: of the wall clock
     //   ahead  segment numbers; exact: Twitch's own live number is right as it is
+    //   apart  more segment numbers, Twitch's own live number stays: see `keepLevel`
+    //   level  the player's number of a live segment less Twitch's own number of it
     function stepOf(all) {
-      if (!all.step) all.step = { late: 0, clock: 0, ahead: 0, exact: false };
+      if (!all.step) all.step = { late: 0, clock: 0, ahead: 0, apart: 0, exact: false, level: null };
       return all.step;
+    }
+
+    // The player's own session counts the segments of its ads, the prepared sessions shown in
+    // that time count the live ones: 16 for 15 in 30 s, and 16 for 7 on a channel with live
+    // segments of 4.2 s (measured 2026-12-24). With the numbers as they are the player loaded
+    // up to 12 s again, took itself for late, played at 1.03x for good and ran its buffer
+    // empty. So a live segment keeps the number it had for the player before the break.
+    function keepLevel(text, step) {
+      const mine = shape(text);
+      if (mine && mine.live !== null && step.level !== null) step.apart = mine.seq - step.ahead - mine.live - step.level;
+    }
+    function learnLevel(text, step) {
+      const mine = shape(text);
+      if (mine && mine.live !== null) step.level = mine.seq - step.ahead - step.apart - mine.live;
+    }
+
+    // The live stream goes on behind the recording now, 20 to 32 s behind live. The page
+    // plays a little faster until the distance of a usual start is back: 1.5 segments with
+    // low latency (the list has hints at the next ones then), 3 without.
+    function backToLive(text) {
+      const mine = shape(text);
+      if (mine) tell({ behind: true, near: Math.round(mine.step / 100) / 10 * (text.includes("#EXT-X-TWITCH-PREFETCH:") ? 1.5 : 3), channel });
     }
 
     // Null: nothing to change.
     function inStep(text, step) {
-      const { late, clock, ahead, exact } = step;
-      if (!late && !clock && !ahead) return null;
+      const { late, clock, ahead, exact, apart = 0 } = step;
+      if (!late && !clock && !ahead && !apart) return null;
       return text
-        .replace(exact ? /^(#EXT-X-MEDIA-SEQUENCE:)(\d+)/gm : /^(#EXT-X-(?:MEDIA|TWITCH-LIVE)-SEQUENCE:)(\d+)/gm, (all, tag, n) => tag + (Number(n) - ahead))
+        .replace(/^(#EXT-X-MEDIA-SEQUENCE:)(\d+)/gm, (all, tag, n) => tag + (Number(n) - ahead - apart))
+        .replace(/^(#EXT-X-TWITCH-LIVE-SEQUENCE:)(\d+)/gm, (all, tag, n) => tag + (Number(n) - (exact ? 0 : ahead)))
         .replace(/^(#EXT-X-PROGRAM-DATE-TIME:)(.+)$/gm, (all, tag, time) => tag + new Date(Date.parse(time) - clock * 1000).toISOString())
         .replace(/^(#EXT-X-TWITCH-(?:ELAPSED|TOTAL)-SECS:)([\d.]+)/gm, (all, tag, n) => tag + (Number(n) - late).toFixed(3));
     }
@@ -1027,6 +1073,7 @@
         ? mine.seq + (text.slice(0, live.index).match(/^#EXTINF:/gm) || []).length + joint.live - Number(live[1])
         : mine.seq + Math.round((joint.time - mine.first) / mine.step);
       step.ahead = next - joint.next;
+      step.apart = 0;
       step.exact = true;
     }
 
@@ -1102,6 +1149,9 @@
           if (mine.next && joint) {
             own = asPlayers(own);
             joint.own = true;
+          } else if (!mine.raw) {
+            keepLevel(own, step);
+            anchor = shape(own) || anchor; // a prepared session after it counts from here
           }
           // More ads can follow in this break: the recording goes on behind this playlist then.
           mine.last = own;
@@ -1130,6 +1180,7 @@
         mine.off = true;
       }
       joint = null;
+      mine.raw = true; // the player sees the numbers of its own session from here on
       return null;
     }
 
@@ -1219,23 +1270,44 @@
         }
         const step = stepOf(all);
         heard = now();
+        // What was shown to the session before this one says nothing about its numbers.
+        const moved = !!joint && !!joint.of && joint.of !== all;
+        if (moved) joint = null;
         if (hasAds(text)) {
           out = await onAds(rendition, text, step);
+          if (joint && !joint.of) joint.of = all;
+          // A session that starts with an ad goes on from the numbers of what is shown for it.
+          if (out != null && !taped && !joint && step.level === null && !hasAds(out)) learnLevel(out, step);
           // The recording has the player's numbers and times already.
           if (!(taped && out != null)) {
             // Right after the change from the recording to live: not from before that change,
             // the recording used fewer numbers for that time.
-            if (out != null && joint && joint.at && joint.live == null) out = without(out, joint.next + step.ahead - Number((/^#EXT-X-MEDIA-SEQUENCE:(\d+)/m.exec(out) || [])[1]));
+            if (out != null && joint && joint.at && joint.live == null) out = without(out, joint.next + step.ahead + step.apart - Number((/^#EXT-X-MEDIA-SEQUENCE:(\d+)/m.exec(out) || [])[1]));
             out = inStep(out == null ? text : out, step) || out;
           }
         } else if (ads && asked < ads.at) {
           // Asked for before the break began, answered after another quality's ads: no end of the break.
           out = ads.next && joint ? asPlayers(text) : inStep(text, step);
         } else {
+          const covered = !!ads && ads.reads > 0 && !ads.off && !ads.raw && !taped && (!joint || (joint.done && !ads.next));
           onClean(text);
+          if (moved) goneEnd = 0; // ads that come now are new ones for this session
+          if (covered) {
+            joint = null;
+            keepLevel(text, step);
+          }
           out = await stay(rendition);
           if (own !== turn) return response;
+          if (joint && !joint.of) joint.of = all;
+          const after = joint;
           if (out == null) out = join(text, step);
+          // The player's own stream is shown. What was shown before it can stay in its list for
+          // some 20 s more (`joint`), and a break can begin in that time.
+          if (!taped && !(after && out === after.text)) {
+            learnLevel(text, step);
+            if (after && !after.done && after.live == null) backToLive(text);
+            if (after) after.done = true;
+          }
         }
       } catch { /* the player gets its answer anyway */ }
       return out == null ? response : new Response(out, { status: 200, headers: { "Content-Type": "application/vnd.apple.mpegurl" } });
@@ -1289,10 +1361,15 @@
   //    player asks for is kept aside and given to it at the end; a speed the
   //    viewer picks in the player's menu plays at once and ends it. A pause, a
   //    stall and a limit of 2 minutes end it at once.
+  //    After Twitch's recording the player is 20 to 32 s behind live. Until
+  //    0.3.33 it stayed there for the whole visit. The worker part says when the
+  //    live stream has taken over and how close a usual start is; then the same
+  //    1.1x brings it back, for 6 minutes at most.
   function catchUp(win, name) {
     const RATE = 1.1;         // a little faster
     const WAIT = 6000;        // the player is back on its own stream by then
     const LIMIT = 120000;     // at most 2 minutes faster: 12 s of video
+    const LONG = 360000;      // after the recording at most 6 minutes: 36 s
     const SPARE = 1.5;        // less than this much farther behind than before: nothing to do
     const LEAST = 1.5;        // the usual distance is taken as at least this
     const KEEP = 600000;      // the distances of the last 10 minutes, one each second
@@ -1302,7 +1379,8 @@
       const say = sayIn(win);
       const ahead = (v) => (v.buffered.length ? v.buffered.end(v.buffered.length - 1) - v.currentTime : 0);
       const playing = () => {
-        for (const v of win.document.querySelectorAll("video")) if (!v.paused && v.readyState >= 3 && v.buffered.length) return v;
+        const small = near && !here(); // the stream goes on in the small player: no other video of that page
+        for (const v of win.document.querySelectorAll("video")) if (!v.paused && v.readyState >= 3 && v.buffered.length && (!small || (v.closest && v.closest(".persistent-player")))) return v;
         return null;
       };
       // The browser's own speed property of the video, from its prototype.
@@ -1313,9 +1391,19 @@
         }
         return null;
       };
+      // The page of the channel that the worker part named (also its other tabs and a player
+      // window), or a page of Twitch itself, where the stream goes on in the small player.
+      const parts = () => (win.location ? String(win.location.pathname).toLowerCase().split("/").filter(Boolean) : []);
+      const here = () => parts().includes(whose);
+      const elsewhere = () => !here() && !["", "directory", "search", "settings", "drops", "inventory", "subscriptions", "wallet", "friends", "prime", "turbo"].includes(parts()[0] || "");
       let seen = [];          // { t, a }: how far behind the newest video the player played
       let at = 0;             // start of the covered break that just ended
       let due = 0;            // look then
+      let near = 0;           // after the recording: the distance to go to, told by the worker part
+      let until = 0;          // and the end of trying
+      let told = 0;           // the last `near`
+      let done = 0;           // when it was reached
+      let whose = "";         // the channel of the last message
       let job = null;         // { v, speed, target, end, wanted } while faster
       const channel = new win.BroadcastChannel(name);
       channel.onmessage = (event) => {
@@ -1323,6 +1411,18 @@
         if (d && d.covered === true && typeof d.at === "number") {
           at = d.at;
           due = clock.now() + WAIT;
+          if (typeof d.channel === "string") whose = d.channel;
+          // The break began on the way back from the recording, and the distance is short for a
+          // moment in a break, before a prepared session brings its video: the way goes on.
+          if (told && (near || done >= at)) {
+            near = told;
+            until = due + LONG;
+          }
+        } else if (d && d.behind === true && typeof d.near === "number" && d.near > 0 && typeof d.channel === "string") {
+          near = told = d.near;
+          whose = d.channel;
+          due = clock.now() + WAIT;
+          until = due + LONG;
         }
       };
       const finish = (restore) => {
@@ -1337,13 +1437,20 @@
         const before = seen.filter((s) => s.t >= at - 60000 && s.t <= at - 2000).map((s) => s.a).sort((a, b) => a - b);
         seen = [];
         const speed = v && speedOf(v);
-        if (!speed || before.length < 5 || Object.prototype.hasOwnProperty.call(v, "playbackRate")) return;
+        if (!speed || (!near && before.length < 5) || Object.prototype.hasOwnProperty.call(v, "playbackRate")) return;
         const rate = speed.get.call(v);
-        if (!(rate >= 1 && rate < RATE)) return; // a speed someone chose on purpose
-        const target = Math.max(before[before.length >> 1], LEAST) + 0.5;
+        if (!(rate >= 1 && rate < RATE)) { // a speed someone chose on purpose
+          near = told = 0;
+          return;
+        }
+        const target = near || Math.max(before[before.length >> 1], LEAST) + 0.5;
         const behind = ahead(v) - target;
-        if (behind < SPARE) return;
-        job = { v, speed, target, end: t + LIMIT, wanted: rate };
+        if (behind < SPARE) {
+          if (near) done = t;
+          near = 0;
+          return;
+        }
+        job = { v, speed, target, end: near ? until : t + LIMIT, wanted: rate };
         const mine = job;
         Object.defineProperty(v, "playbackRate", {
           configurable: true,
@@ -1356,6 +1463,7 @@
             // the end of the catch-up, up to 2 minutes.
             if (job === mine && typeof x === "number" && x > 0 && !(x >= 1 && x < RATE) && Math.abs(x - RATE) > 0.001) {
               job = null;
+              near = told = 0;
               try { delete this.playbackRate; } catch { /* stays ours for this video */ }
               speed.set.call(this, x);
               say("a speed of " + x + "x was picked: the catch-up ends");
@@ -1365,12 +1473,21 @@
           },
         });
         speed.set.call(v, RATE);
-        say("the stream is " + behind.toFixed(1) + " s farther behind live than before the ad break: playing at " + RATE + "x until it is back");
+        say("the stream is " + behind.toFixed(1) + " s farther behind live " + (near ? "after the recording than usual" : "than before the ad break") + ": playing at " + RATE + "x until it is back");
       };
       const step = (t) => {
         const { v, speed } = job;
-        if (Math.abs(speed.get.call(v) - RATE) > 0.001) return finish(false); // set past us: leave it
+        if (Math.abs(speed.get.call(v) - RATE) > 0.001) { // set past us: leave it
+          near = told = 0;
+          return finish(false);
+        }
         if (v.paused || v.readyState < 3 || ahead(v) <= job.target || t >= job.end) {
+          // After the recording a pause or a stall only interrupts it.
+          if (near && (v.paused || v.readyState < 3)) due = t + WAIT;
+          else if (near) {
+            done = t;
+            near = 0;
+          }
           finish(true);
           say("back at normal speed, " + ahead(v).toFixed(1) + " s behind the newest video");
         }
@@ -1378,10 +1495,16 @@
       win.setInterval(() => {
         try {
           const t = clock.now();
+          if ((near || job) && whose && elsewhere()) {
+            near = told = due = 0;
+            if (job) return finish(true);
+          }
           if (job) return step(t);
           const v = playing();
           if (due && t >= due) {
-            due = 0;
+            if (near && t >= until) near = 0;
+            due = !v && near ? t + WAIT : 0;
+            if (!v && near) return;
             return begin(v, t);
           }
           if (v && speedOf(v) && speedOf(v).get.call(v) === 1) {

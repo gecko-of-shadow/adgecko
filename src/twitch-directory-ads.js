@@ -182,16 +182,22 @@ function installTwitchDirectoryAds(target) {
   // Climb from the feedback button to the ad card: stop at the first ancestor
   // whose parent holds a video or several preview cards. If no such boundary
   // is found (e.g. the ad video was blocked and the page uses category tiles,
-  // as on /directory), return null instead of a page-wide container.
+  // as on /directory), return null instead of a page-wide container. Twitch's small
+  // player goes on inside the page after a click from a channel: its video is no
+  // boundary. Until 0.3.33 it was one, and the page was blank (2026-12-24). The climb
+  // ends at the page itself, and a box with several categories is no card.
   function cardFor(node) {
     let current = node;
     for (let i = 0; i < 10 && current && current.parentElement; i++) {
       const parent = current.parentElement;
-      if (parent.querySelector && parent.querySelector("video")) return current;
+      if (isPageRoot(current)) return null;
       const previews = parent.querySelectorAll
         ? parent.querySelectorAll('[data-a-target="preview-card-image-link"]')
         : [];
-      if (previews.length > 1) return current;
+      if (previews.length > 1 || (parent.querySelector && parent.querySelector("video:not(.persistent-player *)"))) {
+        const categories = current.querySelectorAll ? current.querySelectorAll('a[href^="/directory/category/"]') : [];
+        return categories.length > 1 ? null : current;
+      }
       current = parent;
     }
     return null;
@@ -213,7 +219,27 @@ function installTwitchDirectoryAds(target) {
     if (!root || typeof root.querySelectorAll !== "function") return;
     root.querySelectorAll(BANNER_SELECTOR).forEach(hide);
     root.querySelectorAll('[aria-label="Advertisement"]').forEach(hide);
-    root.querySelectorAll(FEEDBACK_SELECTOR).forEach((button) => hide(cardFor(button)));
+    root.querySelectorAll(FEEDBACK_SELECTOR).forEach((button) => {
+      showAgain(button);
+      const card = cardFor(button);
+      if (!card) return;
+      hide(card);
+      cards.add(card);
+    });
+  }
+
+  // A box that looked like a card because the page was not there yet: its categories or
+  // streams came later, so it is a part of the page.
+  const cards = new WeakSet();
+  function showAgain(button) {
+    let box = button;
+    for (let i = 0; i < 10 && box; i++, box = box.parentElement) {
+      if (!cards.has(box)) continue;
+      const more = (s) => box.querySelectorAll(s).length > 1;
+      if (!more('a[href^="/directory/category/"]') && !more('[data-a-target="preview-card-image-link"]')) continue;
+      cards.delete(box);
+      box.style.removeProperty("display");
+    }
   }
 
   // Directory and home grids are where the in-grid Ad cards live. Channel

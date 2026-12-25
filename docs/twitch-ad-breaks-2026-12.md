@@ -207,7 +207,7 @@ The owner's screen recording of 2026-12-21 (Chrome, 0.3.31, signed in): a channe
 
 ### Limits
 
-- The player stays 20 to 31 s behind live after such a start (about 2 s on a usual start). It needs that much in hand, because the recording grows only each 10 s. A reload of the page brings it back to live.
+- The player stays 20 to 31 s behind live after such a start (about 2 s on a usual start). It needs that much in hand, because the recording grows only each 10 s. A reload of the page brings it back to live. Since 2026-12-24 it comes back by itself (section 14).
 - A channel without a recording still waits for Twitch's ad.
 - A second ad break in the first minutes still showed the notice (5 of about 80 visits). Changed in section 13.
 - UNVERIFIED: the owner's signed-in Chrome.
@@ -315,7 +315,7 @@ After a click that is too early (20 s in view) the prepared stream took over fro
 - A break of 4 minutes with a full pool stopped the picture two times for 2 s in the model.
 - A break of 4 minutes in which Twitch also refuses four requests stopped the picture for 2, 2 and 6 s in the model. Twitch refused none in the live checks.
 - Without a recording, a break for the whole channel in the first 35 to 40 s after the click stops the picture until the player's own ad is over (28.6 s in one live visit): no other session is past its ad by then. A second ad block soon after the first can do the same later on, and up to 12 s of video can be left out.
-- After a start on the recording the player stays 20 to 31 s behind live, as in section 11.
+- After a start on the recording the player stays 20 to 31 s behind live, as in section 11. Changed on 2026-12-24 (section 14).
 - The preview picture can be 5 minutes old.
 
 ### The owner's signed-in Chrome (2026-12-22)
@@ -331,3 +331,42 @@ The final build, loaded from its folder, on five live channels that raw requests
 | Without one, card in view before | 1.1 s | 20 s | none |
 
 The channels were changed in the same page, after a reload of the directory too. UNVERIFIED there: an ad break in the middle of a stream (none came in about 9 minutes).
+
+## 14. Out of sync after a covered break (2026-12-24)
+
+The owner reported that video goes out of sync and cannot be resumed. On 2026-12-09 there was a report of the same kind (section 9). Measured in the test browser on the owner's PC, not signed in.
+
+### The numbers after a break
+
+- An ad of 30.235 s has 16 segments (15 of 2 s and one of 0.235 s). The live stream has about 15 in that time, or 7 on a channel with live segments of 4.2 s. The player's own session counts its ad segments, and the prepared sessions count the live ones. So the player's own session came back with numbers that were too high: one for each ad, or 35 after four ads with live segments of 4.2 s.
+- Real breaks, read from raw playlists: 14 of 14 in one series, and 11 of 11 in a second one. Ten of those had live segments of 2 s and 1 to 6 ads, and the numbers were too high by exactly the number of ads. One had live segments of 4.2 s, and after six ads they were too high by 53. The clocks of the session with the ads were late by 0.2 to 0.4 s for each ad.
+- What Twitch's player does with it: it loads the last seconds again (3.6 s after two ads, 7.6 s after four), takes itself for about 10 s late, and plays at 1.03x to catch up with a delay that is not there. Its buffer runs empty again and again. It never ends by itself. A second break makes it worse. A pause and play ends it.
+- Sound and picture stayed together in all runs (the pieces given to the buffer were 0.00 to 0.02 s apart).
+
+| After a break of four ads, same live channel, same time | Old code | New code |
+|---|---|---|
+| Player's own idea of its delay | 10 to 11 s | 3 s |
+| At 1.03x or 1.1x | the whole 140 s | the first 38 s |
+| Least video in hand | 0.3 s | 1.8 s |
+| Time stamps going back | 7.6 s | none |
+
+The break was simulated: the test copy gave the worker part the playlists that Twitch sends in a real one.
+
+**The fix** (`keepLevel`, `learnLevel`): a live segment keeps the number that it had for the player before the break. Twitch's own live number tells which segment it is.
+
+### Back to live after the recording
+
+- With the old code a player that started on the recording was still 23.7 s behind live after 6.5 minutes.
+- With the new code the worker part tells the page when the live stream has taken over (`backToLive`), and the page plays at 1.1x: from 26.5 to 3.3 s behind, and from 27.6 to 5.4 s, in about 4 minutes, without a stop.
+- The stream stays on the recording for about 2.5 minutes first, until enough sessions are ready for the next break.
+
+### Not from Adgecko
+
+- After an error (#2000) or the end of a session, Play does nothing in Twitch's player, with and without Adgecko. A reload of the page helps.
+- While the player waits for video, its button still shows that it plays. The first click is a pause.
+- 11 pauses of 5 to 60 s on four live channels: the stream played again within 2.5 s each time.
+
+### Limits
+
+- Not measured in the owner's signed-in Chrome, not at source quality, and not with HEVC.
+- No case was found where sound and picture drift apart.

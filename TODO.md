@@ -23,6 +23,15 @@ Updated 2026-12-22 for 0.3.32.
 - **One more stop.** The same day the prepared stream of a channel was gone at its second read, and the picture stood still for 36 and 47 s. That broadcast ended and began anew within the next 24 minutes. Not looked into further.
 - **Reproduce.** `scripts/twitch-start-probe.mjs --case directory --seen 10` clicks before the stream is ready.
 
+## Twitch out of sync, and blank directory pages
+
+- [x] **Out of sync after ad breaks**, reported by the owner on 2026-12-24 and in another form on 2026-12-09. Cause, fix and measurements: `docs/twitch-ad-breaks-2026-12.md`, section 14.
+- [x] **Blank directory** after a click from a channel, reported on 2026-12-24. Fixed in `cardFor` (`src/twitch-directory-ads.js`).
+- [ ] In the owner's Chrome, signed in: a covered ad break, a start on the recording, and **Following** opened from a channel. UNVERIFIED there.
+- [ ] “Cannot be resumed” is explained only in part. No case was found where Adgecko stops Play from working. If it comes again: the channel, the time, and whether an error was on the player.
+- [ ] A pause in a background tab is undone when the tab is shown again. It comes from the vendored script, not from 0.3.33, and does not happen without Adgecko.
+- [ ] The vendored script takes an empty buffer for a pause by the viewer, so its own restarts stay off in a tab that is on the screen. Newer versions of other forks changed this (2026-12-07).
+
 ## Twitch pauses after Alt+Tab
 
 - [x] **Investigate intermittent playback pauses when switching windows.** Reported on 2026-12-19 while watching a live Twitch stream. Playback sometimes paused for longer than expected after Alt+Tab. It was playing normally again when reported. The duration, connection to ads and effect on other video sites are unknown.
