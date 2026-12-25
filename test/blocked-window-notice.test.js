@@ -94,7 +94,7 @@ Deno.test("guard: a domain that is always allowed here opens; others and lookali
 
 // ---- the page's own script passes it on ----
 
-function openPage({ stored = {}, url = "https://news.example/", ancestors = null, reduced = false, past = 1 } = {}) {
+function openPage({ stored = {}, url = "https://news.example/", ancestors = null, reduced = false, past = 1, answers = [], used = true, hidden = false } = {}) {
   const sent = [];
   const win = new EventTarget();
   const { hostname, origin, href } = new URL(url);
@@ -102,7 +102,8 @@ function openPage({ stored = {}, url = "https://news.example/", ancestors = null
   win.origin = origin;
   win.matchMedia = (q) => ({ matches: reduced && /reduce/.test(q) });
   const doc = new EventTarget();
-  doc.visibilityState = "visible";
+  doc.visibilityState = hidden ? "hidden" : "visible";
+  win.close = () => { win.shut = true; };
   // Only the browser can send a trusted event: `browser` stands for it.
   const heard = [];
   for (const t of [win, doc]) {
@@ -113,10 +114,10 @@ function openPage({ stored = {}, url = "https://news.example/", ancestors = null
   let port = null;
   win.addEventListener("gk-p1", (e) => { port = e.ports[0]; });
   const chrome = {
-    runtime: { lastError: undefined, getManifest: () => manifest, sendMessage: (m) => { sent.push(m); }, onMessage: { addListener() {} } },
+    runtime: { lastError: undefined, getManifest: () => manifest, sendMessage: (m, cb) => { sent.push(m); if (m.type === "openedPage") answers.push(cb); }, onMessage: { addListener() {} } },
     storage: { local: { get: (keys, cb) => cb(Object.fromEntries(keys.filter((k) => k in stored).map((k) => [k, structuredClone(stored[k])]))) }, onChanged: { addListener() {} } },
   };
-  new Function("chrome", "window", "location", "document", "MutationObserver", "setTimeout", "history", flagsSource)(chrome, win, { hostname, origin, href, ancestorOrigins: ancestors }, doc, class { observe() {} disconnect() {} }, () => 0, { length: past });
+  new Function("chrome", "window", "location", "document", "MutationObserver", "setTimeout", "history", "navigator", flagsSource)(chrome, win, { hostname, origin, href, ancestorOrigins: ancestors }, doc, class { observe() {} disconnect() {} }, () => 0, { length: past }, { userActivation: { hasBeenActive: used } });
   const flags = [];
   port.onmessage = (m) => flags.push(m.data.f);
   return {
@@ -175,6 +176,17 @@ Deno.test("page: a new tab without a way back says so only when a window is alwa
   same(told({ url: "https://www.youtube.com/watch?v=x", stored }), 1, "YouTube too");
   same(told({ url, stored, past: 2 }), 0, "a tab with a history");
   same(told({ url, stored, ancestors: ["https://news.example"] }), 0, "a frame");
+});
+
+Deno.test("page: a new tab closes itself only when nobody used it and it is in front", () => {
+  const closed = ({ visible = true, used = false } = {}) => {
+    const answers = [];
+    const p = openPage({ url: "https://shop.example/x", stored: { windowAllow: { "news.example": ["shop.example"] } }, answers, used, hidden: !visible });
+    p.close();
+    answers[0]({ close: true });
+    return p.win.shut === true;
+  };
+  same([closed(), closed({ visible: false }), closed({ used: true })], [true, false, false], "a script's window, a tab behind, a tab in use");
 });
 
 Deno.test("page: the allowed windows are those of the site in the address bar, also in a frame", async () => {
@@ -325,6 +337,16 @@ slow("worker: a window that its page cannot close any more closes itself, once i
   await wait(20);
   await report(w, 7, "https://ads.test/", { landed: true }, { documentId: "d2" });
   same(await shop, { close: false }, "another website stays");
+  // After a flood of other windows it is still heard, but only while a page waits.
+  for (let i = 0; i < 12; i++) await report(w, 7, "https://a" + i + ".test/", {}, { documentId: "d3" });
+  const last = land("https://late.test/");
+  await wait(20);
+  await report(w, 7, "https://late.test/", { landed: true }, { documentId: "d3" });
+  same(await last, { close: true }, "after a flood");
+  // "Open it" is the visitor's own.
+  await say(w, "visitorOpens", { host: "own.test", tabId: 7 });
+  say(w, "openedBlank", { top: "news.example" }, from(7));
+  same(await say(w, "openedPage", {}, { id: EXT, tab: { id: 9, openerTabId: 7 }, frameId: 0, url: "https://own.test/" }), undefined, "not judged");
 });
 
 slow("worker: no answer about the lists is no \"not on any list\"", async () => {
@@ -520,8 +542,7 @@ slow("Firefox: an empty window on a site with an allowed domain is judged by its
   await w.platform.ready;
   const tell = (type, tab, url, more) => w.send({ source: "adgecko-general", type, ...more }, { id: "@adgecko.test", tab, url, frameId: 0 });
   same(await tell("openedBlank", { id: 5 }, "https://other.example/", { top: "other.example" }), { host: null }, "a site without one: Firefox closes tabs itself");
-  const first = tell("openedBlank", { id: 7 }, "https://news.example/", { top: "news.example" });
-  await wait(50);
+  const first = tell("openedBlank", { id: 7 }, "https://news.example/", { top: "news.example" }); // and the page comes at once
   tell("openedPage", { id: 20, openerTabId: 7 }, "https://shop.example/x");
   same(await first, { host: "shop.example" }, "the page that asked hears it");
 });

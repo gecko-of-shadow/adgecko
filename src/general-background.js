@@ -1983,7 +1983,7 @@ function guardEvent(tabId, kind, documentId, leaving, report, top) {
   const now = Date.now();
   const w = kind === "popup" ? FEAT.cleanWindow(report) : null;
   // A flood of windows never hides a blocked command.
-  if (!mayReport(kind, tabId, now)) return;
+  if (!mayReport(kind, tabId, now) && !(w && w.landed && landedPages.has(tabId))) return;
   const burst = kind + (documentId || tabId); // a new page in the tab is a new burst
   const again = now - (lastSignalAt.get(burst) || 0) < 2000;
   if (again && !w) return; // coalesce bursts
@@ -2168,18 +2168,21 @@ const blankWaits = new Map();
 function openedBlank(tabId, sendResponse) {
   const waits = blankWaits.get(tabId) || [];
   blankWaits.set(tabId, waits.concat(sendResponse));
-  setTimeout(() => {
-    const left = (blankWaits.get(tabId) || []).filter((f) => f !== sendResponse);
-    if (left.length === (blankWaits.get(tabId) || []).length) return; // answered
-    if (left.length) blankWaits.set(tabId, left);
-    else blankWaits.delete(tabId);
-    sendResponse({ host: null });
-  }, 10000);
+  setTimeout(() => dropBlank(tabId, sendResponse), 10000);
+}
+function dropBlank(tabId, sendResponse) {
+  const left = (blankWaits.get(tabId) || []).filter((f) => f !== sendResponse);
+  if (left.length === (blankWaits.get(tabId) || []).length) return; // answered
+  if (left.length) blankWaits.set(tabId, left);
+  else blankWaits.delete(tabId);
+  sendResponse({ host: null });
 }
 function openedPage(sender, sendResponse) {
   const opener = sender.tab.openerTabId;
   const waits = blankWaits.get(opener);
   if (!waits || sender.frameId !== 0) return false;
+  // "Open it" on the card.
+  if (opener === visitorTab.id && Date.now() - visitorTab.at < SCRIPT_WINDOW_MS) return false;
   landedPages.delete(opener);
   landedPages.set(opener, { url: sender.url, answer: sendResponse });
   setTimeout(() => sendResponse({ close: false }), 5000);
@@ -2289,10 +2292,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (GUARD_RELAY) {
       // Firefox closes such tabs itself. Only a page with a window that is always
       // allowed waits for the answer (emptyBeside in src/guards/popups.js).
-      localGet(["windowAllow"]).then((s) => {
-        if (FEAT.windowsAllowed(s.windowAllow, message.top).length) openedBlank(sender.tab.id, sendResponse);
-        else sendResponse({ host: null });
-      }, () => sendResponse({ host: null }));
+      openedBlank(sender.tab.id, sendResponse); // first, for a fast page
+      localGet(["windowAllow"]).catch(() => ({})).then((s) => {
+        if (!FEAT.windowsAllowed(s.windowAllow, message.top).length) dropBlank(sender.tab.id, sendResponse);
+      });
       return true;
     }
     scriptWindow(sender.tab.id, message.top);

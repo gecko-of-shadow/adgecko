@@ -165,6 +165,7 @@
   // else is ignored (flags never travel this way).
   const lastPing = {}; // kind -> when
   let pings = 0;
+  let landings = 0; // pages in windows that opened empty: each may be reported once, whatever came before
   function onGuardPing(m) {
     try {
       const d = m && m.data;
@@ -178,7 +179,8 @@
       if (now - (lastPing[d.g] || 0) >= 2000) {
         lastPing[d.g] = now;
         if (w) pings = 0;
-      } else if (!w || ++pings > 5) return;
+      } else if (!w || (++pings > 5 && !(w.landed && landings > 0))) return;
+      if (w && w.landed && landings > 0) landings--;
       const event = { source: "adgecko-general", type: "guardEvent", kind: d.g };
       if (d.leaving === true) event.leaving = true;
       if (w) {
@@ -250,7 +252,10 @@
     chrome.runtime.sendMessage({ source: "adgecko-general", type: "openedBlank", top: topHost() }, (answer) => {
       void chrome.runtime.lastError;
       try {
-        if (answer && typeof answer.host === "string") port.postMessage({ landed: answer.host });
+        if (answer && typeof answer.host === "string") {
+          landings++;
+          port.postMessage({ landed: answer.host });
+        }
       } catch {
         // the window stays
       }
@@ -282,6 +287,7 @@
   // when a window is always allowed somewhere (allow). Without one, no ordinary new
   // tab wakes the worker.
   let toldOpened = false;
+  let started = false;
   function tellOpened(allow) {
     try {
       if (toldOpened || window.top !== window) return;
@@ -292,7 +298,9 @@
       chrome.runtime.sendMessage({ source: "adgecko-general", type: "openedPage" }, (answer) => {
         void chrome.runtime.lastError;
         // Judged by the page that opened it, which cannot close it without the way back.
-        if (answer && answer.close === true && !window.opener) window.close();
+        // Never a tab that the visitor used, or one behind (a click with Ctrl).
+        const used = typeof navigator !== "undefined" && navigator.userActivation && navigator.userActivation.hasBeenActive;
+        if (answer && answer.close === true && !window.opener && !used && document.visibilityState === "visible") window.close();
       });
     } catch {
       // nobody hears it
@@ -468,7 +476,9 @@
           // fail open
         }
         tellIcon(stored);
-        tellOpened(stored && stored[WINDOWS_KEY]);
+        // Only when the page starts, not after a change in Settings.
+        if (!started) tellOpened(stored && stored[WINDOWS_KEY]);
+        started = true;
       });
     } catch {
       // fail open
