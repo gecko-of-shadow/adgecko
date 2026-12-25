@@ -154,14 +154,15 @@
 
   // What a page-world script may send back: "a page guard blocked something
   // here" ({g: "clipboard" | "popup"}), forwarded to the worker for the
-  // toolbar dot, at most once per 2 s per frame; and, in the top YouTube frame
-  // only, one YouTube start-time record ({y: ...}, see onStartTime). Anything
+  // toolbar dot, at most once per 2 s per frame; the host of a window that the
+  // page opened ({opened: host}, see onOpened); and, in the top YouTube frame only, one YouTube start-time record ({y: ...}, see onStartTime). Anything
   // else is ignored (flags never travel this way).
   let lastPing = 0;
   function onGuardPing(m) {
     try {
       const d = m && m.data;
       if (d && typeof d === "object" && d.y) return onStartTime(d.y);
+      if (d && typeof d === "object" && d.opened) return onOpened(d.opened, this);
       if (!d || typeof d !== "object" || (d.g !== "clipboard" && d.g !== "popup")) return;
       const now = Date.now();
       if (now - lastPing < 2000) return;
@@ -170,6 +171,29 @@
     } catch {
       // no dot
     }
+  }
+
+  // The pop-up guard opened a window to another site: the worker says whether the
+  // lists block the pages of that host. Only a yes goes back, on the same port.
+  let questions = 0;
+  let questionsFrom = 0;
+  function onOpened(host, port) {
+    if (typeof host !== "string" || host.length > 253 || !/^[a-z0-9.-]+$/.test(host)) return;
+    const now = Date.now();
+    if (now - questionsFrom > 10000) {
+      questionsFrom = now;
+      questions = 0;
+    }
+    questions += 1;
+    if (questions > 10) return;
+    chrome.runtime.sendMessage({ source: "adgecko-general", type: "openedHost", host }, (answer) => {
+      void chrome.runtime.lastError;
+      try {
+        if (answer && answer.close === true) port.postMessage({ close: host });
+      } catch {
+        // the window stays
+      }
+    });
   }
 
   // One YouTube start-time record: top YouTube frame only, switch on, at most

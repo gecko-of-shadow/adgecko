@@ -820,6 +820,16 @@ function installGeneralAdblockUpdate(target) {
     return out;
   }
 
+  // true when this rule blocks the pages of its hosts, wherever they are
+  // opened from; with `host`, when it blocks the pages of that host.
+  function blocksPage(rule, host) {
+    const c = (rule && rule.condition) || {};
+    if (!rule || !rule.action || rule.action.type !== "block" || !Array.isArray(c.requestDomains) || !(c.resourceTypes || []).includes("main_frame")) return false;
+    if (Object.keys(c).some((k) => k !== "requestDomains" && k !== "resourceTypes")) return false;
+    if (host === undefined) return true;
+    return c.requestDomains.some((d) => host === d || host.endsWith("." + d));
+  }
+
   function mergedScope(d, key, whole) {
     const FO = filterOptions();
     if (FO && FO.scopeForMerge) return FO.scopeForMerge(d, key, whole.has(d));
@@ -1839,6 +1849,9 @@ function installGeneralAdblockUpdate(target) {
     const existing = (await deps.getDynamicRules()) || [];
     const removeRuleIds = existing.filter((r) => isOurRule(r.id)).map((r) => r.id);
     await deps.updateDynamicRules({ removeRuleIds, addRules });
+    // Which of them block whole pages: the worker reads only these rules when
+    // the pop-up guard asks about an opened window (blocksPage).
+    await deps.setState({ landingRules: addRules.filter((r) => blocksPage(r)).map((r) => r.id) });
     // The packed "general" ruleset stays enabled next to the refreshed rules:
     // it is the offline floor (and holds the 2,000,000 stream-site allows), so
     // those never depend on dynamic rules surviving. Only the lists switch
@@ -2043,7 +2056,7 @@ function installGeneralAdblockUpdate(target) {
     removeThreatRules, rebuildThreatRules,
     LIST_RULE_ID_BASE, KEPT_RULE_ID_BASE, ALLOW_RULE_ID_BASE, SOURCES, LIST_TIER_SOURCES, THREAT_ONLY, LIST_HOSTS, MAX_DROPPED_RATIO, MAX_PACKED_RULES_OFF,
     isNeverBlock, NEVER_BLOCK_SUFFIXES, NEVER_BLOCK_EXCEPTIONS, parseList, parseExpires, mergeDomains, hostsListSites, isSiteDomain, THIRD_PARTY_SCOPE, buildListRules, keptBundledRules, isPackedUrlRule, keepsWholeDomain,
-    popupLandingEntries, POPUP_LANDING_LISTS, POPUP_AGREE_LISTS, MAX_POPUP_LANDING_HOSTS,
+    blocksPage, popupLandingEntries, POPUP_LANDING_LISTS, POPUP_AGREE_LISTS, MAX_POPUP_LANDING_HOSTS,
     shouldRun, fastDue, FAST_MIN_MS, OWN_LISTS, OWN_MAX_LINES, OWN_MAX_BYTES, listDue, refresh, describeError, LIST_ALLOW_RULE_ID, listAllowRule, applyEnabled, isListUrl,
   });
 }

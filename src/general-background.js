@@ -1822,6 +1822,27 @@ if (GUARD_RELAY) {
   };
 }
 
+// The pop-up guard opened a window to another site and asks whether the lists
+// block the pages of that host. The browser stops such a page, but the empty
+// window would stay; on a yes the guard closes it. Only the downloaded rules are
+// read (listState.landingRules), so before the first download the answer is no.
+// The host is not stored. Firefox closes such tabs itself (GUARD_RELAY).
+async function openedHost(host) {
+  const no = { close: false };
+  if (GUARD_RELAY || typeof host !== "string" || host.length > 253 || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host)) return no;
+  const s = await localGet([LIST_STATE_KEY, "settings", "siteOverrides", THREAT_ALLOW_KEY]);
+  const ruleIds = s[LIST_STATE_KEY] && s[LIST_STATE_KEY].landingRules;
+  if (!Array.isArray(ruleIds) || !ruleIds.length) return no;
+  const allowed = Array.isArray(s[THREAT_ALLOW_KEY]) ? s[THREAT_ALLOW_KEY] : [];
+  if (allowed.some((d) => host === d || host.endsWith("." + d))) return no;
+  if (self.GeckoFeatures.resolve(s.settings, s.siteOverrides, host).network === false) return no;
+  const rules = await new Promise((resolve) => chrome.declarativeNetRequest.getDynamicRules({ ruleIds }, (r) => {
+    void chrome.runtime.lastError;
+    resolve(r || []);
+  }));
+  return { close: rules.some((r) => self.GeneralAdblockUpdate.blocksPage(r, host)) };
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || message.source !== "adgecko-general") return;
   // Popup and settings page only. A content-script sender carries a tab and
@@ -1841,6 +1862,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "guardEvent") {
     if (sender.tab && typeof sender.tab.id === "number" && GUARD_KINDS.includes(message.kind)) guardEvent(sender.tab.id, message.kind, sender.documentId);
     return;
+  }
+  // The same script: a window that its page opened (openedHost).
+  if (message.type === "openedHost") {
+    if (!sender.tab) return;
+    openedHost(message.host).then(sendResponse, () => sendResponse({ close: false }));
+    return true;
   }
   // The same script in the top frame: whether ads are blocked on its page.
   if (message.type === "pageIcon") {

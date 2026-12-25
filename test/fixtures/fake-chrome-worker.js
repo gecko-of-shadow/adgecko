@@ -78,7 +78,10 @@ export function loadWorker(opts = {}) {
       onChanged: { addListener(f) { changeListeners.push(f); } },
     },
     declarativeNetRequest: {
-      getDynamicRules(cb) { dnr.gets++; const snap = structuredClone(dnr.dynamic); later(() => withErr(undefined, cb, snap)); },
+      getDynamicRules(filter, done) { // (cb) or ({ ruleIds }, cb), as in Chrome
+        const cb = done || filter;
+        const ids = done && filter && filter.ruleIds;
+        dnr.gets++; const snap = structuredClone(ids ? dnr.dynamic.filter((r) => ids.includes(r.id)) : dnr.dynamic); later(() => withErr(undefined, cb, snap)); },
       updateDynamicRules(o, cb) {
         // Applied in call order (Chrome queues them), atomically.
         const rm = new Set(o.removeRuleIds || []);
