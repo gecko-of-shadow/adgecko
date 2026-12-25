@@ -96,7 +96,8 @@ function installGeneralAdblockUpdate(target) {
       "https://secure.fanboy.co.nz/easyprivacy.txt",
     ] },
     { name: "hagezi_pro_mini", url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.mini.txt", minDomains: 10000, mirrors: [], hostsList: true },
-    { name: "ublock_badware", url: "https://ublockorigin.github.io/uAssets/filters/badware.txt", minDomains: 500, mirrors: [] },
+    // maxAgeMs: checked daily, although the list's own header says 5 days.
+    { name: "ublock_badware", url: "https://ublockorigin.github.io/uAssets/filters/badware.txt", minDomains: 500, mirrors: [], maxAgeMs: 24 * 3600 * 1000 },
     { name: "dandelion_antimalware", url: "https://raw.githubusercontent.com/DandelionSprout/adfilt/master/Dandelion%20Sprout%27s%20Anti-Malware%20List.txt", minDomains: 1000, mirrors: [] },
     // HaGeZi Fake (owner decision 47, 0.3.21): scam shops, fake streaming
     // sites, subscription traps. threatOnly: it feeds only the threat tier
@@ -1147,12 +1148,13 @@ function installGeneralAdblockUpdate(target) {
   }
 
   // `present`: the list's payload is actually stored (validators are useless,
-  // and a 304 would leave the list empty, when it is not).
-  function listDue(meta, now, manual, present) {
+  // and a 304 would leave the list empty, when it is not). `maxAgeMs`: of the
+  // source, for a list that must be checked sooner than its header asks.
+  function listDue(meta, now, manual, present, maxAgeMs) {
     if (!meta || !meta.fetchedAt || !present) return true;
     if (manual) return true; // still conditional; a 304 costs nothing
     if (meta.fetchedAt > now + CLOCK_SKEW_MS) return true; // clock was set ahead
-    return now - meta.fetchedAt >= (meta.expiresMs || DEFAULT_EXPIRES_MS);
+    return now - meta.fetchedAt >= Math.min(meta.expiresMs || DEFAULT_EXPIRES_MS, maxAgeMs || Infinity);
   }
 
   function listMeta(m) {
@@ -1441,7 +1443,7 @@ function installGeneralAdblockUpdate(target) {
         // Our own files keep their 3 h check when a missing list makes every
         // alarm such a run.
         const fastNow = early && src.fast && !!meta && now - pastTime(meta.fetchedAt, now) >= FAST_MIN_MS;
-        if (!fastOnly && !fastNow && !listDue(meta, now, manual, !!meta)) continue;
+        if (!fastOnly && !fastNow && !listDue(meta, now, manual, !!meta, src.maxAgeMs)) continue;
         attempted += 1;
         try {
           let res = null;
