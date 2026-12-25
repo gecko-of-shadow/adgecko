@@ -774,7 +774,7 @@ function installPopupGuard(target) {
           try {
             if (flagOn()) {
               const address = call.length ? StringFn(call[0] == null ? "" : call[0]) : "";
-              suspect = (address === "" || lower(address) === "about:blank") && verdict("https://another-site.invalid/") !== null;
+              suspect = (address === "" || lower(address) === "about:blank") && verdict("https://example.invalid/") !== null;
               if (verdict(call[0])) {
                 blocked();
                 return null;
