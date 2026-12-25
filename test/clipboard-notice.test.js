@@ -333,7 +333,7 @@ Deno.test({
     assert(!("look" in picked.got.at(-1)), "Automatic: the system decides: " + JSON.stringify(picked.got.at(-1)));
     const none = await run("");
     assert(!("look" in none.got.at(-1)), "nothing picked");
-    assert(/clipboardGuardNotice\(document, showPopoverFn, \(\) => look\)/.test(source) && /look = dataOf\(m\)\.look;/.test(source), "the guard gives it to the notice");
+    assert(/clipboardGuardNotice\(document, showPopoverFn, \(\) => look\)/.test(source) && /\["look"\]\) \? dataOf\(m\)\.look : "";/.test(source), "the guard gives it to the notice");
     picked.port.close();
     none.port.close();
   },

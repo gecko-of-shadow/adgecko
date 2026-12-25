@@ -1817,8 +1817,8 @@ async function setTabIcon(tabId, icon, b) {
   if (!b) return;
   breathing.delete(tabId);
   // The page was left between the last look and the last picture: that picture may
-  // stand on the next page.
-  if (title) showIcon(tabId, { path: title === TITLE_ON || title === TITLE_HERE ? ICON_WORKING : ICON_OFF });
+  // stand on the next page. It gets an entry, so its icon follows the switches.
+  if (title) editTab(tabId, (entry) => Object.assign(entry, { at: entry.at || Date.now() })).catch(() => {});
 }
 
 async function breathe() {
@@ -1844,6 +1844,7 @@ function lookAt(tabId, then) {
   looking.add(tabId);
   editTab(tabId, () => false).then((entry) => {
     looking.delete(tabId);
+    if (!entry.kind) breathing.delete(tabId); // of a page that is gone
     if (then) then(entry);
   }).catch(() => looking.delete(tabId));
 }
@@ -1927,6 +1928,7 @@ async function signalNextPage(tabId) {
     let next = false;
     const entry = await editTab(tabId, (now) => {
       next = !!last && !now.kind;
+      if (next) breathing.delete(tabId); // of the page before
       return next ? Object.assign(now, last, { lit: now.lit, on: now.on, seen: false }) : false;
     }).catch(() => null);
     if (next && entry && entry.until > Date.now()) startBreath(tabId, entry);
@@ -1955,10 +1957,10 @@ function mayReport(kind, tabId, now) {
   return h.n <= WINDOWS_HEARD;
 }
 const siteOf = (host) => (/^[\d.]+$|^\[/.test(host) ? host : self.GeckoPublicSuffix.registrableDomain(host));
-function addWindow(entry, w) {
+function addWindow(entry, w, from) {
   const site = w.host ? siteOf(w.host) : "";
   const old = (entry.windows || []).filter((x) => x.site !== site);
-  entry.windows = [{ host: w.host, site, url: w.url, click: w.click, landed: w.landed }].concat(old);
+  entry.windows = [{ host: w.host, site, url: w.url, click: w.click, landed: w.landed, from }].concat(old);
   entry.more = Math.min(99, (entry.more || 0) + Math.max(0, entry.windows.length - WINDOWS_KEPT));
   entry.windows.length = Math.min(entry.windows.length, WINDOWS_KEPT);
 }
@@ -2003,13 +2005,14 @@ function guardEvent(tabId, kind, documentId, leaving, report, top) {
     }
   }
   editTab(tabId, (entry) => {
+    if (!entry.kind) breathing.delete(tabId); // of the page before, when it was hidden
     // The warning about a command stays until the page is left; the card about
     // windows stands beside it.
     Object.assign(entry, { at: now, kind: entry.kind === "clipboard" ? entry.kind : kind, seen: false });
     // Of one site only, the one in the address bar; a frame does not always know it.
     if (w && FEAT.isHostName(top)) {
       if (entry.windows && siteOf(entry.from) !== siteOf(top)) Object.assign(entry, { windows: undefined, more: 0 });
-      addWindow(entry, w);
+      addWindow(entry, w, top);
       entry.from = top;
     }
     // Five minutes from the first one that the visitor has not seen.

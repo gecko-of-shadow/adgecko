@@ -79,9 +79,10 @@ function setup({ on = true, oneWindowPerClick = false, helperFrame = false, allo
   };
   win.top = helperFrame ? {} : win;
   const activation = { isActive: false };
+  const doc = { baseURI: HOME, querySelector: () => null, activeElement: null };
   let landed = null;
   loadPop().install({
-    window: win, document: { baseURI: HOME, querySelector: () => null }, navigator: { userActivation: activation },
+    window: win, document: doc, navigator: { userActivation: activation },
     location: helperFrame ? { href: "about:blank", hostname: "", origin: "https://news.example", protocol: "about:" } : { href: HOME, hostname: "news.example", protocol: "https:" },
     now: () => t, flagOn: () => on, allowed: () => allowed, signal: () => { s.signals++; }, ask: (h) => s.asks.push(h), onAnswer() {},
     askLanding: () => { s.landings++; }, onLanding: (f) => { landed = f; }, oneWindowPerClick,
@@ -98,8 +99,11 @@ function setup({ on = true, oneWindowPerClick = false, helperFrame = false, allo
       for (const type of ["pointerup", "mouseup"]) fire(type, target, more);
       return fire(more.button ? "auxclick" : "click", target, more);
     },
-    // Enter on a focused element: the key, then the browser's click.
-    press: (target) => { fire("keydown", target, { key: "Enter" }); return fire("click", target); },
+    // Enter on a focused element: the key, then the browser's click, unless the page
+    // stopped the key.
+    press: (target) => { activation.isActive = true; const e = fire("keydown", target, { key: "Enter" }); return e.defaultPrevented ? e : fire("click", target); },
+    // The visitor clicks in a frame of the page: this page hears nothing of it.
+    clickInFrame: () => { activation.isActive = true; doc.activeElement = { localName: "iframe" }; },
     // The page moves itself. true: stopped.
     go: (url) => {
       const e = { destination: { url: abs(url) }, userInitiated: false, cancelable: true, defaultPrevented: false, preventDefault() { e.defaultPrevented = true; } };
@@ -422,4 +426,55 @@ Deno.test("one click: with an allowed domain, an empty window from the first eve
   early.on("pointerup", () => { early.empty.address = AD; early.land("ads.example"); });
   early.click(link(early));
   await onlyTheLink(early, "closed", 20);
+});
+
+// ---- wanted windows that 0.3.34 opened (review of 7d737a8) ----
+
+// A one-page site: the click on its link changes the address, the page stays.
+const routed = (s, address) => s.on("click", (e) => { if (e.isTrusted) { e.preventDefault(); s.at = HOME + "next"; s.go("/next"); if (address) s.win.open(address); } });
+
+Deno.test("one click: after a link of a one-page site, a click in a frame of the page opens its window", async () => {
+  for (const address of ["https://bank.example/3ds", "about:blank"]) {
+    const s = setup();
+    routed(s);
+    s.click(link(s));
+    await wait();
+    s.pass(1500);
+    s.clickInFrame();
+    const w = s.win.open(address);
+    assert(w, "no window for " + address);
+    await wait(300);
+    assert(!w.closed && s.signals === 0, address + ": " + left(s));
+  }
+  // The frame had the focus before the click already, or nobody clicked: as before.
+  const ad = setup();
+  routed(ad, AD);
+  ad.click(link(ad));
+  await wait(300);
+  assert(ad.windows.length === 0 && ad.signals > 0, "the ad of the click itself: " + left(ad));
+});
+
+Deno.test("one click: Enter on a link that the page handles itself opens the page's window", async () => {
+  for (const when of ["before", "after"]) for (const address of ["https://article.example/x", "about:blank"]) {
+    const s = setup();
+    s.on("keydown", (e) => {
+      if (when === "before") e.preventDefault();
+      s.w = s.win.open(address);
+      if (when === "after") e.preventDefault();
+    });
+    s.press(link(s));
+    await wait(30);
+    assert(s.windows.length === 1 && s.signals === 0, "prevented " + when + " the window, " + address + ": " + left(s));
+    if (address === "about:blank") {
+      s.windows[0].address = "https://article.example/x";
+      s.land("article.example");
+      await wait(1400);
+      assert(s.windows.length === 1 && s.signals === 0, "and it stays, prevented " + when + ": " + left(s));
+    }
+  }
+  // The link opens: the window is a second destination.
+  const s = setup();
+  s.on("keydown", () => { s.win.open(AD); });
+  s.press(link(s));
+  await onlyTheLink(s, "Enter on an ordinary link", 1400);
 });

@@ -276,6 +276,9 @@ slow("worker: windows of two sites never stand on one card", async () => {
   await from8("bank.example", "https://own.test/");
   await until(() => JSON.stringify(w.session.tabSignals).includes("own.test"), "the next one");
   same((await ask(w, 8, "bank.example")).windows.map((x) => x.host), ["own.test"], "only its own");
+  await from8("forum.bank.example", "https://two.test/");
+  await until(() => JSON.stringify(w.session.tabSignals).includes("two.test"), "from another host of the same site");
+  same((await ask(w, 8, "www.bank.example")).windows.map((x) => [x.host, x.from]), [["two.test", "forum.bank.example"], ["own.test", "bank.example"]], "each with the host that opened it");
 });
 
 slow("worker: many frames with a blocked command do not fill the queue", async () => {
@@ -547,6 +550,36 @@ slow("Firefox: an empty window on a site with an allowed domain is judged by its
   same(await first, { host: "shop.example" }, "the page that asked hears it");
 });
 
+slow("breathing: a hidden tab that goes to another page breathes again at the next blocked window", async () => {
+  for (const order of ["left first", "title first"]) {
+    const w = await world({ setTimeout: fast });
+    await report(w, 7, "https://ads.test/");
+    await until(() => steps(w, 7) > 4, "it moves");
+    if (order === "title first") w.button.leave(7);
+    await say(w, "pageSeen", { visible: false }, from(7));
+    await say(w, "pageLeft", {}, from(7));
+    w.button.leave(7);
+    await wait(60);
+    await report(w, 7, "https://more.test/", {}, { documentId: "doc-next" });
+    const n = steps(w, 7);
+    await until(() => steps(w, 7) > n + 4, "the next page, " + order);
+  }
+});
+
+slow("breathing: the next page's icon follows the switches, also after the last picture of the page before", async () => {
+  for (const on of [true, false]) {
+    const w = await world({ setTimeout: fast, store: { settings: settings(on ? {} : { network: false }), siteOverrides: {} } });
+    await report(w, 7, "https://ads.test/");
+    await until(() => steps(w, 7) > 4, "it moves");
+    w.button.leave(7);
+    await wait(80);
+    same([w.button.look(7), await rests(w, 7)], [on ? "working" : "off", true], "the next page");
+    await new Promise((r) => w.chrome.storage.local.set({ settings: settings({ network: !on }) }, r));
+    await until(() => w.button.look(8) === (on ? "off" : "working"), "every other tab");
+    await until(() => w.button.look(7) === (on ? "off" : "working"), "this tab too, from " + (on ? "on to off" : "off to on"));
+  }
+});
+
 // ---- the card in the popup ----
 
 const card = async (windows, { about = {}, more = 0, stored = {}, storage, kind = "popup" } = {}) => {
@@ -567,7 +600,7 @@ Deno.test("card: right below the header, with the domain, what it is, and two ch
   same([p.el["popup-card"].hidden, p.el["popup-title"].textContent], [false, "Blocked on your click"], "the title");
   same(p.words(), [["go.shop.test", "Not on any list. May lead elsewhere.", ["Open it", "Always allow"]]], "the row");
   same(p.rows()[0].strong, "shop.test", "the domain stands out");
-  same(p.rows()[0].buttons.map((b) => b.attrs["aria-label"]), ["Open shop.test", "Always allow shop.test from this site"], "for a screen reader");
+  same(p.rows()[0].buttons.map((b) => b.attrs["aria-label"]), ["Open it: shop.test", "Always allow shop.test from this site"], "for a screen reader, each with the words on the button");
 });
 
 Deno.test("card: what Adgecko knows about the website", async () => {
@@ -628,6 +661,18 @@ Deno.test("card: Always allow covers the domain on this site only, and can be un
   await p.rows()[0].buttons[1].fire("click");
   same(storage.windowAllow, { "other.example": ["b.test"] }, "undone");
   same(p.rows()[0].buttons[1].textContent, "Always allow", "as before");
+});
+
+Deno.test("card: carried over to another host of the site, Always allow is for the host that opened the window", async () => {
+  const storage = { popupWelcomed: true };
+  const p = await card([win("a.test", { from: "forum.news.example" }), win("b.test", { from: "www.news.example" })], { about: { "a.test": NOBODY, "b.test": NOBODY }, storage });
+  same(p.words().map((r) => r[1]), ["From forum.news.example. Not on any list. May lead elsewhere.", "Not on any list. May lead elsewhere."], "it names the other host; www. is the same site");
+  same(p.rows()[0].buttons[1].attrs["aria-label"], "Always allow a.test from forum.news.example", "for a screen reader");
+  await p.rows()[0].buttons[1].fire("click");
+  same(storage.windowAllow, { "forum.news.example": ["a.test"] }, "saved for the page that opened it");
+  same(p.words()[0].slice(1), ["Always allowed from forum.news.example. Click the link there again.", ["Open it", "Undo"]], "says where");
+  await p.rows()[0].buttons[1].fire("click");
+  same(storage.windowAllow, {}, "undone");
 });
 
 // ---- settings ----

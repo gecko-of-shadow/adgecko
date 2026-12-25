@@ -1354,7 +1354,8 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && typeof n
       p.addEventListener("message", (m) => {
         const f = flagsOf(m);
         if (f && typeof f === "object" && typeof f.guardClipboard === "boolean") on = f.guardClipboard;
-        if (f) look = dataOf(m).look;
+        // Its own key: a getter of the page would see the flags.
+        if (f) look = applyFn(hasOwn, dataOf(m), ["look"]) ? dataOf(m).look : "";
       });
       p.start();
     };

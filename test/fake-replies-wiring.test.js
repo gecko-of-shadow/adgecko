@@ -223,6 +223,6 @@ Deno.test({
     assert(own === worker && own > 0, "MAX_ALLOW of flags.js (" + own + ") equals THREAT_ALLOW_MAX of the worker (" + worker + ")");
     assert(/!changes\[ALLOW_KEY\][^\n]*\) return;/.test(flagsSource) && /KEYS\.concat\(ALLOW_KEY\b/.test(flagsSource), "a change of the allow list loads the flags again");
     // The script takes the list from the port message.
-    assert(/skipHosts: \(\) => skip/.test(src) && /const raw = f\.fakeSkip;/.test(src), "the script reads fakeSkip");
+    assert(/skipHosts: \(\) => skip/.test(src) && /\["fakeSkip"\]\) \? f\.fakeSkip : null;/.test(src), "the script reads fakeSkip");
   },
 });

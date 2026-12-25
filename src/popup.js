@@ -468,16 +468,24 @@
     const o = all[KEYS.windows];
     return o && typeof o === "object" && Array.isArray(o[host]) ? o[host] : [];
   }
+  // The host whose page opened the window. The card can stand on the next page of
+  // the same site (forum.example.com -> shop.example.com).
+  const openerOf = (w) => w.from || pageHost();
+  function elsewhereFrom(w) {
+    const bare = (h) => h.replace(/^www\./, "");
+    return bare(openerOf(w)) === bare(pageHost()) ? "" : openerOf(w);
+  }
   // What it is, in a few words: [words, can it be opened].
   function windowWords(w, allowed) {
+    const other = elsewhereFrom(w);
     if (!w.host) return ["It was closed before it had an address.", false];
     const about = aboutHosts && aboutHosts[w.host];
     if (!about) return [aboutFailed ? "Adgecko couldn’t check its lists. Open this menu again." : "\u00a0", true]; // a line, so nothing moves when the answer comes
     if (about.bad) return ["Known bad site, on the list of malware and scams. It stays closed.", false];
     const what = w.network ? "Ad network: " + w.network : about.listed ? "On the ad lists" : "Not on any list";
     if (about.stays) return [what + ", so its page stays blocked. To open it anyway, use Never block in Settings.", false];
-    if (allowed) return ["Always allowed from this site. Click the link again.", true];
-    return [what + "." + (w.landed ? "" : " May lead elsewhere."), true];
+    if (allowed) return ["Always allowed from " + (other ? other + ". Click the link there again." : "this site. Click the link again."), true];
+    return [(other ? "From " + other + ". " : "") + what + "." + (w.landed ? "" : " May lead elsewhere."), true];
   }
   const windowRows = new Map(); // host -> { li, host, what, open, always, w }
   function windowRow(w) {
@@ -494,14 +502,14 @@
     row.name.append(front, site);
     row.open.type = row.always.type = "button";
     row.open.textContent = "Open it";
-    row.open.setAttribute("aria-label", "Open " + w.site);
+    row.open.setAttribute("aria-label", "Open it: " + w.site); // begins with the words on it
     row.open.addEventListener("click", () => openWindow(row.w));
     row.always.addEventListener("click", guarded(() => allowWindow(row.w, row.always)));
     row.pair.append(row.open, row.always);
     row.li.append(row.name, row.what, row.pair);
     return row;
   }
-  function renderWindows(show, host) {
+  function renderWindows(show) {
     if (!popupList) return;
     const list = show ? blockedWindows : [];
     for (const w of list) if (!windowRows.has(w.host)) windowRows.set(w.host, windowRow(w));
@@ -510,14 +518,14 @@
       if (here && !row.li.parentNode) popupList.append(row.li);
       if (!here && row.li.parentNode) popupList.removeChild(row.li);
       if (!here) continue;
-      const allowed = windowsAllowedHere(host).includes(row.w.site);
+      const allowed = windowsAllowedHere(openerOf(row.w)).includes(row.w.site);
       const [words, can] = windowWords(row.w, allowed);
       const known = !!(aboutHosts && aboutHosts[key]);
       row.what.textContent = words;
       row.open.hidden = !can || !isWebAddress(row.w.url);
       row.always.hidden = !can;
       row.always.textContent = allowed ? "Undo" : "Always allow";
-      row.always.setAttribute("aria-label", allowed ? "Undo: do not always allow " + row.w.site : "Always allow " + row.w.site + " from this site");
+      row.always.setAttribute("aria-label", allowed ? "Undo: do not always allow " + row.w.site : "Always allow " + row.w.site + " from " + (elsewhereFrom(row.w) || "this site"));
       // Never a button for a website that turns out to be a bad one.
       row.open.disabled = row.always.disabled = busy || !known;
     }
@@ -531,9 +539,9 @@
     chrome.runtime.sendMessage({ source: "adgecko-general", type: "visitorOpens", host: w.host, tabId: tabId() }, () => void chrome.runtime.lastError);
     window.open(w.url, "_blank", "noopener,noreferrer");
   }
-  // One domain, from this page's own host. The pop-up guard reads it at once.
+  // One domain, from the host whose page opened the window. The pop-up guard reads it at once.
   async function allowWindow(w, button) {
-    const host = pageHost();
+    const host = openerOf(w);
     if (!host || !w.site) return null;
     await load();
     const stored = all[KEYS.windows];
@@ -586,7 +594,7 @@
       const listed = blocked && !popupsAllowed && blockedWindows.length > 0;
       popupCard.hidden = !(popupsAllowed || blocked);
       popupTitle.textContent = popupsAllowed ? "Pop-ups are allowed here" : !blocked ? "" : listed && blockedWindows[0].click ? "Blocked on your click" : "Pop-up blocked";
-      renderWindows(listed, host);
+      renderWindows(listed);
       popupNote.textContent = popupsAllowed
         ? (popupBlocked ? "Click the link on the page again." : "")
         : offer && !listed ? "Wanted it? Allow pop-ups, then click the link again." : "";

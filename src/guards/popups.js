@@ -70,6 +70,15 @@ const urlProtocol = urlGetter("protocol");
 const urlHostname = urlGetter("hostname");
 const urlHref = urlGetter("href");
 const dateNow = Date.now;
+// The page can put getters and setters on Object.prototype and Array.prototype. So
+// the guard's own objects have no prototype, a message is read by its own keys
+// only, and a list grows without a plain write to an index.
+const hasOwn = Object.prototype.hasOwnProperty;
+const defineProp = Object.defineProperty;
+const own = (o, key) => (o && typeof o === "object" && apply(hasOwn, o, [key]) ? o[key] : undefined);
+const add = (list, value) => {
+  defineProp(list, list.length, { __proto__: null, value, writable: true, enumerable: true, configurable: true });
+};
 
 function installPopupGuard(target) {
   // Destinations that legitimately open in a new window (sign-in, payment,
@@ -414,7 +423,7 @@ function installPopupGuard(target) {
       if (!env.signal) return;
       const link = lastClick && lastClick.link;
       const leaving = !!link && !link.opens && !link.ownTab && siteOf(link.host) === siteOf(webHost(baseOf() || env.location.href, env.location, ""));
-      const w = { url: "", host: "", click: !!freshClick() };
+      const w = { __proto__: null, url: "", host: "", click: !!freshClick() };
       if (landed) w.landed = true;
       try {
         w.host = url ? webHost(url, env.location, baseOf()) : "";
@@ -434,6 +443,31 @@ function installPopupGuard(target) {
       if (env.note && (!url || elsewhere(url))) env.note();
     };
     const freshClick = () => (lastClick && now() - lastClick.at < 5000 ? lastClick : null);
+    // The frame of this page that has the focus, or null.
+    const activeGet = getter(protoOf(win.Document), "activeElement");
+    const localNameGet = getter(protoOf(win.Element), "localName");
+    const nameOf = (el) => {
+      try {
+        return StringFn((localNameGet ? apply(localNameGet, el, []) : el && el.localName) || "");
+      } catch {
+        return "";
+      }
+    };
+    const focusedFrame = () => {
+      const el = activeGet ? apply(activeGet, env.document, []) : env.document.activeElement;
+      const name = el ? nameOf(el) : "";
+      return name === "iframe" || name === "frame" ? el : null;
+    };
+    // The click for the rule "one click, one destination". This page does not hear a
+    // click in a frame of it, but the focus goes there: then a window (the bank's
+    // page after "Pay" in a frame) belongs to that click, not to the link before.
+    const linkClick = () => {
+      const click = freshClick();
+      const frame = click && focusedFrame();
+      return frame && frame !== click.frame ? null : click;
+    };
+    // Enter on a link, and the page stopped the key: no click comes, the page acts by itself.
+    const ownKey = (click) => !!click.key && !click.link && prevented(click.key);
     // An empty frame that the page made: a click in the page lets it open windows.
     let helperFrame = false;
     try {
@@ -489,7 +523,7 @@ function installPopupGuard(target) {
       if (!opens && !any) return null;
       const url = StringFn(attribute(el, "href"));
       const host = webHost(url, env.location, baseOf());
-      return host ? { el, url, host, opens, target: attribute(el, "target") } : null;
+      return host ? { __proto__: null, el, url, host, opens, target: attribute(el, "target") } : null;
     };
     // Two addresses of one page, whatever comes after the #.
     const samePage = (url, other) => {
@@ -526,8 +560,8 @@ function installPopupGuard(target) {
     // stopped its link, and may still go there by script. A window can be closed
     // then; a link or a form of a script cannot, so it waits.
     const second = (url) => {
-      const fresh = freshClick();
-      const link = fresh && (fresh.link || (fresh.down && fresh.press));
+      const fresh = linkClick();
+      const link = fresh && (fresh.link || (fresh.down && !ownKey(fresh) && fresh.press));
       if (!link || !elsewhere(url)) return null;
       const host = webHost(url, env.location, baseOf());
       if (!host || siteOf(host) === siteOf(link.host)) return null;
@@ -538,9 +572,16 @@ function installPopupGuard(target) {
     const hold = (url, run) => {
       const click = lastClick;
       if (click.held && !click.held.done) return blocked(url);
-      const held = { run, url, done: false };
+      const held = { __proto__: null, run, url, done: false };
       click.held = held;
       if (click.link && read(phaseGet, click.link.event, "eventPhase") === 0) return apply(later, win, [() => letGo(click), 250]);
+      if (click.key) {
+        apply(later, win, [() => {
+          if (held.done || !ownKey(click)) return;
+          held.done = true;
+          run();
+        }, 0]);
+      }
       // The finger went up beside the link: no click comes.
       apply(later, win, [() => {
         if (!held.done) blocked(url);
@@ -579,8 +620,8 @@ function installPopupGuard(target) {
             return;
           }
           letGo(click);
-          for (let i = 0; i < click.windows.length; i++) {
-            const w = click.windows[i];
+          for (let i = 0; i < click.windows.list.length; i++) {
+            const w = click.windows.list[i];
             if (w.closed || (w.host && siteOf(w.host) === siteOf(click.link.host))) continue;
             if (w.filled && w.filled()) continue;
             // The link needs this window (closeBeside), and only an empty one can show it.
@@ -658,7 +699,7 @@ function installPopupGuard(target) {
       if (samePage(link.url)) return; // href="#": the page opens a window itself
       // shown: the link needs no window of a script to show in. The browser's own
       // new tab (Ctrl, middle click) counts as the one window of the click too.
-      lastClick.link = { event: e, el: link.el, host: link.host, url: link.url, opens: link.opens, target: link.target, shown: !link.opens && !ownTab, went: false, ownTab };
+      lastClick.link = { __proto__: null, event: e, el: link.el, host: link.host, url: link.url, opens: link.opens, target: link.target, shown: !link.opens && !ownTab, went: false, ownTab };
       settle(lastClick);
     }
     const beside = "second window in one click";
@@ -695,8 +736,8 @@ function installPopupGuard(target) {
       }
       if (after) return;
       if (!own) note(link.url);
-      judged = { event: e, host: link.host };
-      if (freshClick()) maybe[maybe.length] = e;
+      judged = { __proto__: null, event: e, host: link.host };
+      if (freshClick()) add(maybe, e);
     }
     let judged = { event: null, host: "" };
     const onClickAfter = (e) => {
@@ -792,7 +833,7 @@ function installPopupGuard(target) {
           prevent(e);
         } else if (freshClick()) {
           if (e.isTrusted !== true) note(url);
-          maybe[maybe.length] = e;
+          add(maybe, e);
         }
       } catch {
         // fail open
@@ -860,10 +901,14 @@ function installPopupGuard(target) {
           const rest = [];
           for (let i = 0; i < blanks.length; i++) {
             const { handle, w } = blanks[i];
-            const click = w && (blanks[i].click.windows.click || blanks[i].click);
+            const click = blanks[i].click && (blanks[i].click.windows.click || blanks[i].click);
             const url = "https://" + host + "/";
             if (handle.closed || (w && w.closed)) continue;
-            if (stillEmpty(handle)) rest[rest.length] = blanks[i];
+            if (click && ownKey(click)) {
+              if (w) w.closed = true; // the page's own window
+              continue;
+            }
+            if (stillEmpty(handle)) add(rest, blanks[i]);
             else if (w && click.link && (stopped(click.link) || siteOf(host) === siteOf(click.link.host))) w.closed = true; // the link's stand-in
             else if (flagOn() && elsewhere(url)) {
               if (w) closeBeside(click, w, url, true);
@@ -884,15 +929,15 @@ function installPopupGuard(target) {
     const emptyWindow = (handle, click, w) => {
       if (!handle || !env.askLanding) return;
       blanks = blanks.length < 5 ? blanks : [];
-      blanks[blanks.length] = { handle, click, w };
+      add(blanks, { __proto__: null, handle, click, w });
       env.askLanding();
     };
     // An empty window that a script opened from a click on a link.
     const emptyBeside = (handle) => {
-      const fresh = freshClick();
-      if (!handle || !fresh || !(fresh.link || fresh.press)) return;
-      const w = fresh.windows[fresh.windows.length] = {
-        host: "", closed: false, close: () => handle.close(), show: (to) => showLink(handle, to), empty: () => stillEmpty(handle),
+      const fresh = linkClick();
+      if (!handle || !fresh || !(fresh.link || fresh.press) || ownKey(fresh)) return;
+      const w = {
+        __proto__: null, host: "", url: "", waits: false, timer: false, closed: false, close: () => handle.close(), show: (to) => showLink(handle, to), empty: () => stillEmpty(handle),
         // The page wrote something into it: a receipt, a print view.
         filled: () => {
           if (!stillEmpty(handle)) return false;
@@ -900,12 +945,13 @@ function installPopupGuard(target) {
           return !!body && body.childElementCount > 0;
         },
       };
+      add(fresh.windows.list, w);
       // It can become a window that the visitor always allows: the page that shows
       // up in it decides. When none does, it is closed after 4 seconds (10 when empty).
       w.waits = !!env.allowed && env.allowed().length > 0;
       if (w.waits) emptyWindow(handle, fresh, w);
       if (fresh.link) settle(fresh);
-      if (!w.waits && (!fresh.link || followed(fresh.link))) emptyWindow(handle);
+      if (!w.waits && (!fresh.link || followed(fresh.link))) emptyWindow(handle, fresh);
     };
     const showLink = (handle, to) => {
       const next = new URLCtor(to, baseOf() || env.location.href);
@@ -923,17 +969,17 @@ function installPopupGuard(target) {
       const host = webHost(url, env.location, baseOf());
       if (!host) return;
       const w = {
-        host, url, closed: false, close: () => handle.close(),
+        __proto__: null, host, url, waits: false, closed: false, close: () => handle.close(),
         show: (to) => showLink(handle, to),
       };
-      const fresh = freshClick();
+      const fresh = linkClick();
       if (fresh) {
-        fresh.windows[fresh.windows.length] = w;
+        add(fresh.windows.list, w);
         if (fresh.link) settle(fresh);
       }
       if (!env.ask) return;
       asked = asked.length < 5 ? asked : [];
-      asked[asked.length] = w;
+      add(asked, w);
       env.ask(host);
     };
     // A gesture is recorded from its first event: pointerdown and mousedown
@@ -951,7 +997,8 @@ function installPopupGuard(target) {
         const sameGesture = lastClick && lastClick.down && type !== "pointerdown" && at - lastClick.at < (lastClick.press ? 5000 : 1000);
         const was = sameGesture ? lastClick : null;
         lastClick = {
-          at: was ? was.at : at, target: t, interactive: interactive(t), down: !clicked, windows: was ? was.windows : [],
+          __proto__: null, link: null, key: null, layer: false, frame: focusedFrame(),
+          at: was ? was.at : at, target: t, interactive: interactive(t), down: !clicked, windows: was ? was.windows : { __proto__: null, list: [], click: null },
           press: was ? was.press : null, held: was ? was.held : null, own: was ? was.own : false,
         };
         if (!sameGesture) newGesture();
@@ -984,21 +1031,19 @@ function installPopupGuard(target) {
     // text field, a "popunder". The focused element is the target: a control
     // counts as interactive; the page body or root (nothing focused) counts as
     // page content, like a click on plain text.
-    const localNameGet = getter(protoOf(win.Element), "localName");
     try {
       listenOn.addEventListener("keydown", (e) => {
         try {
           if (!e || e.isTrusted !== true) return;
           const t = clickedNode(e);
-          let name = "";
-          try {
-            name = StringFn((localNameGet ? apply(localNameGet, t, []) : t && t.localName) || "");
-          } catch {
-            name = "";
-          }
+          const name = nameOf(t);
           // Enter on a link: the browser's click comes next.
           const press = flagOn() && read(keyGet, e, "key") === "Enter" ? webLink(t) : null;
-          lastClick = { at: now(), target: t, interactive: name !== "" && name !== "body" && name !== "html", down: press !== null, windows: [], press, held: null, own: false };
+          lastClick = {
+            __proto__: null, link: null, key: press ? e : null, layer: false, frame: focusedFrame(),
+            at: now(), target: t, interactive: name !== "" && name !== "body" && name !== "html", down: press !== null,
+            windows: { __proto__: null, list: [], click: null }, press, held: null, own: false,
+          };
           newGesture();
         } catch {
           // fail open
@@ -1024,7 +1069,7 @@ function installPopupGuard(target) {
       win.open = new Proxy(nativeOpen, {
         apply(fn, self, args) {
           const call = [];
-          for (let i = 0; i < args.length; i++) call[i] = args[i];
+          for (let i = 0; i < args.length; i++) add(call, args[i]);
           // Coerce once outside the fail-open block so a stateful or throwing
           // toString() cannot pass judge() with one URL and open another.
           if (args.length > 0 && args[0] != null) call[0] = StringFn(args[0]);
@@ -1052,7 +1097,7 @@ function installPopupGuard(target) {
                 });
               }
               if (when === "after" || waits) return null;
-              const click = freshClick();
+              const click = linkClick();
               const link = click && (click.link || click.press);
               if (link && !empty && !inPlace && samePage(address, link.url)) click.own = true;
               if (freshClick()) opens += 1;
@@ -1103,10 +1148,6 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     const portsGet = meGetter("ports");
     const dataOf = dataGet ? (m) => applyFn(dataGet, m, []) : (m) => m && m.data;
     const portsOf = portsGet ? (e) => applyFn(portsGet, e, []) : (e) => e && e.ports;
-    const flagsOf = (m) => {
-      const d = dataOf(m);
-      return d && typeof d === "object" ? d.f : null;
-    };
     const take = (event) => {
       const ps = portsOf(event);
       const p = ps && ps[0];
@@ -1114,14 +1155,17 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       port = p;
       window.removeEventListener(PORT_EVENT, take, true);
       p.addEventListener("message", (m) => {
-        const f = flagsOf(m);
-        if (f && typeof f === "object" && typeof f.guardPopups === "boolean") {
-          on = f.guardPopups;
-          allowed = f.windows || [];
-        }
         const d = dataOf(m);
-        if (answer && d && typeof d === "object" && typeof d.close === "string") answer(d.close);
-        if (landed && d && typeof d === "object" && typeof d.landed === "string") landed(d.landed);
+        const f = own(d, "f");
+        const flag = own(f, "guardPopups");
+        if (typeof flag === "boolean") {
+          on = flag;
+          allowed = own(f, "windows") || [];
+        }
+        const close = own(d, "close");
+        const host = own(d, "landed");
+        if (answer && typeof close === "string") answer(close);
+        if (landed && typeof host === "string") landed(host);
       });
       p.start();
     };

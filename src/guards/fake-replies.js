@@ -611,6 +611,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       // script runs (review of M-1). Outside a browser (tests) plain property
       // reads are used.
       const applyFn = Reflect.apply;
+      const hasOwn = Object.prototype.hasOwnProperty;
       const meGetter = (k) => {
         const d = Object.getOwnPropertyDescriptor(MessageEvent.prototype, k);
         return d && typeof d.get === "function" ? d.get : null;
@@ -635,7 +636,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
           // The list first: when it cannot be read, the switch goes off.
           let list = null;
           try {
-            const raw = f.fakeSkip;
+            const raw = applyFn(hasOwn, f, ["fakeSkip"]) ? f.fakeSkip : null; // never one of the page
             if (Array.isArray(raw)) {
               list = [];
               for (let i = 0; i < raw.length; i++) if (typeof raw[i] === "string" && raw[i]) list[list.length] = raw[i];
