@@ -18,8 +18,8 @@ Adgecko is a Chrome Manifest V3 extension with no build step. Chrome loads the f
 | Session DNR rules | Written by `src/feed/client.js` through the worker | Rules of the signed threat feed. The feed is dormant. |
 | Content scripts | See section 2 | Hide rules, feature flags, site handlers, page guards. |
 | Service worker | `src/general-background.js` and its modules | All DNR writes, list refresh, settings sync, feed, toolbar icon, messages. |
-| Popup | `src/popup.html`, `popup.js`, `popup.css` | Site status, **Allow this site**, **Fix this site** and its second test (**Test with the ad lists off**, section 13). |
-| Settings page | `src/settings.html`, `settings.js` (loads `settings/features.js`, `threat/psl.js`, `threat/compile.js`) | All switches, the per-site list, list update and revert, **Allow this domain**. |
+| Popup | `src/popup.html`, `popup.js`, `popup.css` | The gecko (lit while ads are blocked on the page), site status, **Allow this site**, **Fix this site** and its second test (**Test without ad blocking**, section 13). |
+| Settings page | `src/settings.html`, `settings.js` (loads `settings/features.js`, `threat/psl.js`, `threat/compile.js`) | The main switch, one list of all sites with a choice of their own, the box **Never block**, the look, one switch for each thing that gets blocked, list update and revert. |
 
 Permissions and hosts: `STACK.md` and `INTEGRATIONS.md`.
 
@@ -90,17 +90,17 @@ A higher priority has precedence. Use a new id range only after you read this ta
 | 2,000,010 | block | Refreshed threat hosts | 600000 to 609999 | dynamic |
 | 2,000,010 | block | Signed-feed rules (dormant) | 700001 to 704500 | session |
 | 2,000,011 | block | uBlock Origin YouTube rules | 1 to 4 | static `ubo-youtube` |
-| 2,000,020 | allow | **Allow this domain**: matched by `requestDomains`, all resource types | 950000 to 950999 | dynamic |
+| 2,000,020 | allow | **Never block**: matched by `requestDomains`, all resource types | 950000 to 950999 | dynamic |
 | 3,000,000 | allow | List-download allow rule: initiator is the extension, target is a list host | 990001 | dynamic |
 
 - The three stream-site allow rules: `allowAllRequests` for YouTube and Kick frames, `allow` for `twitch.tv` without `ads.twitch.tv`, `allow` for seven player CDN hosts.
 - The extra tracker rule blocks `ads.twitch.tv` and its subdomains (owner decision 2026-11-20). It is the only block rule in `general` that names a stream host. UNVERIFIED in Chrome: the Twitch player with this host blocked.
 - The extra tracker rule also blocks ClickAdu's backup host `qkuodcarb.in` (0.3.30; no list named it on 2026-12-14).
 - A threat block is above the stream-site allow rules. Thus a threat host is blocked on stream pages also.
-- **Allow this site** (10,000) does not release a threat host. **Allow this domain** (2,000,020) does.
+- **Allow this site** (10,000) does not release a threat host. **Never block** (2,000,020) does.
 - Threat rules list eight resource types. Stylesheet, image and font are not in the list.
 - `isOurRule(id)` is true for 100000 to 899999 without the threat range. A list swap, the lists switch and `fallback()` remove only these ids.
-- `isThreatRule(id)` is true for 600000 to 609999. Only a threat rebuild, a threat removal or **Revert lists** changes this range.
+- `isThreatRule(id)` is true for 600000 to 609999. Only a threat rebuild, a threat removal or **Go back to the built-in lists** changes this range.
 - The code uses 30,000 as the dynamic rule limit (`DYNAMIC_RULE_LIMIT`).
 
 ## 5. The DNR write queue
@@ -124,7 +124,7 @@ Each worker start runs these statements in sequence:
 4. `ensureRefreshAlarm()` creates the `gecko-refresh` alarm only if it is missing.
 5. `storageReady()` starts the one-time migration of the old list storage key.
 6. `applyCachedFeed()` puts feed session rules back. With the feed dormant, it only records the dormant state.
-7. The toolbar icon is painted from storage. This step makes no DNR call.
+7. The toolbar icon for all tabs is painted from storage. This step makes no DNR call. A tab can have an icon of its own (section 7, `pageIcon` and `guardEvent`).
 8. The `onInstalled`, `onStartup`, `storage.onChanged` and `onMessage` listeners are added.
 
 A worker start alone does not call `applyGeneralState()`.
@@ -148,26 +148,27 @@ The release gate permits only these two alarms and no `setInterval` in the worke
 ## 7. Messages
 
 Each worker message has `source: "adgecko-general"`. The worker ignores a sender with a different extension id.
-A sender with a tab can send only `cosmeticCss` and `guardEvent`, unless its URL is the settings page.
+A sender with a tab can send only `cosmeticCss`, `guardEvent` and `pageIcon`, unless its URL is the settings page.
 
 | Type | Sender | Reply and effect |
 |---|---|---|
 | `cosmeticCss` | `src/cosmetic.js` | `{ css }`: the text of `src/cosmetic-hide.css`, or `null`. |
-| `guardEvent` | `src/settings/flags.js` | No reply. `{ kind }` is `clipboard` or `popup`. Sets the dot and a hover text (`SIGNAL_TITLES`) on the toolbar icon of that tab. In the Firefox build the pop-up blocker of the background page sets the same dot for a pop-up tab that it closed, with no message (`GeckoGuardRelay`, section 1). |
+| `guardEvent` | `src/settings/flags.js` | No reply. `{ kind }` is `clipboard` or `popup`. Puts a round magenta dot into the picture of that tab's toolbar icon (drawn on an `OffscreenCanvas`; no badge) and sets a hover text (`SIGNAL_TITLES`). In the Firefox build the pop-up blocker of the background page sets the same dot for a pop-up tab that it closed, with no message (`GeckoGuardRelay`, section 1). |
+| `pageIcon` | `src/settings/flags.js`, top frame | No reply. `{ lit }`: ads are blocked on this page or not. Sent only when the page differs from the switches for all sites (an allowed site; a stream site while the lists are off), so most pages send nothing. The tab gets the lit or the grey icon. |
 | `applyGeneralState` | popup | `{ ok, enabled, ruleset, allows }`. |
-| `tabSignal` | popup | `{ ok, signal }` for `{ tabId }`. Clears the dot and the hover text. For `popup` the popup shows its pop-up card (`#popup-card`, **Allow pop-ups on this site**: `siteOverrides[host].features.guardPopups = false`). |
-| `siteInfo` | popup | For `{ origin }`: host, stream flag, `limited` flag and the features that apply. |
+| `tabSignal` | popup | `{ ok, signal }` for `{ tabId }`. Takes the dot away; the event stays until the page is left, so the popup says it again when it is opened again. For `clipboard` the popup shows `#copy-card`, for `popup` its pop-up card (`#popup-card`, **Allow pop-ups here**: `siteOverrides[host].features.guardPopups = false`). |
+| `siteInfo` | popup | For `{ origin }`: host, stream flag, `limited` flag, the features that apply, `adsBlocked` (is the gecko lit; `adsBlocked()` in `src/settings/features.js`, the one rule for the popup and the toolbar) and `lines` (how old the lists are, in words; `listLines()` there). |
 | `updateLists` | settings page | `{ ok, result }`. Starts a manual refresh. |
 | `revertLists` | settings page | The result of `GU.revertLists`. |
 | `pageOrigin` | popup, with `chrome.tabs.sendMessage` to frame 0 | `{ origin }` from the top-frame content script. This message has no `source` field. |
 
-The dot data is in `chrome.storage.session` under `tabSignals`, for 50 tabs maximum. The worker changes this map one event at a time (`editSignals`), so blocks in several tabs at once all keep their event.
+What a tab's own icon shows is in `chrome.storage.session` under `tabSignals`, for 50 tabs maximum: `{ <tabId>: { at, lit, kind, seen, on } }`. The worker changes this map one event at a time (`editTab`), so blocks in several tabs at once all keep their event. The browser drops a tab's own icon and title when the tab opens another page or reloads (seen in Chromium 159 and Firefox 162; `pushState` keeps them). So the title is the marker: an entry counts only while the tab still has the title that belongs to it, and no title of an entry is the one for all tabs. Known limit: a page that is left at once can be heard after the next one opened, and that tab then has the wrong icon until its next page.
 
 ## 8. List refresh
 
 The engine is `src/general/update.js` (`GeneralAdblockUpdate`, alias `GU`). It contains no `chrome.*` call. The worker gives it `listDeps()`.
 
-1. Trigger: the alarm (`refreshLists(false)`), **Update lists** on the settings page or a first install (`refreshLists(true)`).
+1. Trigger: the alarm (`refreshLists(false)`), **Check now** on the settings page or a first install (`refreshLists(true)`).
 2. `ensureCosmetic()` seeds the hide rules from `src/rules/cosmetic-rules.json`, one time for each extension version.
 3. `GU.refresh(deps, { manual })` runs. It never throws. It returns `{ ok, ran, reason }`.
 4. `shouldRun` applies the throttle. A manual run always runs.
@@ -206,7 +207,7 @@ All keys are in `chrome.storage.local`, but `tabSignals` is in `chrome.storage.s
 | `settings` | `{ v: 2, enabled, features: { id: bool } }`. Source of truth. Version 1 differs in one point: its stored `guardPopups: false` is not kept (the default changed to on in 0.3.15). | settings page, worker migration |
 | `siteOverrides` | `{ host: { enabled?: false, features?: { id: bool } } }`. Source of truth. | popup, settings page |
 | `generalEnabled`, `generalAllowedOrigins` | Legacy mirrors (section 10). Their change starts `applyGeneralState()`. When `settings` exists, no code reads their values. | worker |
-| `threatAllowDomains` | The **Allow this domain** list. | settings page |
+| `threatAllowDomains` | The **Never block** list. | settings page |
 | `listState` | Small run metadata: lists, times, counts, errors, threat state. | worker |
 | `listData:<list>` | Parsed payload of one list, plain. Since 0.3.29 a key of the IndexedDB database `adgecko-lists` (`GeneralListStore`, `src/general/list-store.js`), not of `storage.local`. The worker starts the store at its start; the store moves what an older version left in `storage.local`, one list at a time, and removes it there. In `storage.local` only when the database does not open. Rule: nothing large in `storage.local`. Measured in Chromium: `CHANGELOG.md`, 0.3.29. | worker |
 | (Firefox build) | The Firefox build keeps `listData:<list>`, the hide-rule keys (all `cos` keys but `cosMeta`; `GeckoCosStore`) and its dynamic rules in an IndexedDB database of the background page, not in `storage.local` (`GeckoListStore`, `docs/firefox.md` section 4). Firefox sends each `storage.local` change to every document with a content script that listens; keep large values out of it. | worker |
@@ -221,13 +222,13 @@ All keys are in `chrome.storage.local`, but `tabSignals` is in `chrome.storage.s
 | `cosMeta` | Small gate record. All frames read it. A change starts the cosmetic script again. | worker |
 | `cosKeys` | Index of all hide-rule keys. Only the worker reads it. | worker |
 | `feedState`, `feedCache`, `feedPaused` | Feed status, two verified feed files, the derived pause switch. | worker |
-| `popupFix`, `popupWelcomed`, `uiTheme` | Pending **Fix this site** question (an entry with `lists: true` is the second test, **Test with the ad lists off**: an Allow of the host's own entry), welcome card, popup theme. | popup, settings page |
+| `popupFix`, `popupWelcomed`, `uiTheme` | Pending **Fix this site** question (an entry with `lists: true` is the second test, **Test without ad blocking**: an Allow of the host's own entry), welcome card, the look (all pages of the extension). | popup, settings page |
 | `ytStartTimes` | YouTube start times, opt-in: `{ v: 1, on, log: [{ time, version, kind, waitMs, ad, toast, timeout }] }`. `on` is off by default. At most 300 entries, the oldest go first. `time` is UTC to the minute. No video id, URL, title, channel or account. Rules: `GeckoFeatures.startTimes` in `src/settings/features.js`. | `src/settings/flags.js` (append, top YouTube frame), settings page (switch, Clear) |
-| `tabSignals` (session) | The last guard event for each tab. | worker |
+| `tabSignals` (session) | What a tab's own toolbar icon shows, and the last guard event of its page (section 7). | worker |
 
 - A file that uses a key of a different file repeats the string. Do not rename a key without a search of all files. `test/storage-keys.test.js` checks each key literal in `src/` against one known list (the keys of this table). Add a new key to that list and to this table.
 - **Packed list payloads.** The change from plain to gzip-compressed payloads comes in two releases, so that a step back to the release before stays safe. The constant `LIST_DATA_PACKED_WRITES` in `src/general-background.js` is the switch.
-  - Phase 1 (this build, constant `false`): the worker writes `listData:<name>` as before. It reads `listData:z:<name>` when no plain copy exists. When both keys exist, the plain copy wins and the packed key is removed. A packed copy that does not unpack is removed alone, and the next refresh downloads the list again. Nothing is deleted when `DecompressionStream` is missing or fails for a known good input. Before each refresh that runs, `dropStalePackedListData()` removes each packed key whose list has no entry in `listState`, and each packed key that has a plain copy next to it. **Revert lists** removes both keys. With `storage.local.getKeys` the worker finds each packed key; without it, only the keys of the list names it knows. UNVERIFIED in Chrome: `getKeys`, and `DecompressionStream` in the service worker.
+  - Phase 1 (this build, constant `false`): the worker writes `listData:<name>` as before. It reads `listData:z:<name>` when no plain copy exists. When both keys exist, the plain copy wins and the packed key is removed. A packed copy that does not unpack is removed alone, and the next refresh downloads the list again. Nothing is deleted when `DecompressionStream` is missing or fails for a known good input. Before each refresh that runs, `dropStalePackedListData()` removes each packed key whose list has no entry in `listState`, and each packed key that has a plain copy next to it. **Go back to the built-in lists** removes both keys. With `storage.local.getKeys` the worker finds each packed key; without it, only the keys of the list names it knows. UNVERIFIED in Chrome: `getKeys`, and `DecompressionStream` in the service worker.
   - Phase 2 (a later release, constant `true`): the worker writes the packed key. It writes the new copy first and removes the plain copy after it. If the write fails for the quota, it removes the plain copy and tries one more time. If that fails too, nothing is restored: the copy under the written key (if there was one) stays, and the list gets an error. A worker with no `CompressionStream` writes plain.
   - Both phases: a read, a write and the clean-up of list payloads run one at a time (`listDataExclusive()`). A write has both keys of a list in storage for a moment. A read in that moment would remove the packed key, which in phase 2 is the new copy, and the write would then remove the plain one.
   - Do not turn the constant on in the release that first reads the packed key. A build older than phase 1 never removes a packed key and writes plain copies next to it, which can go over the 10 MB quota.
@@ -312,11 +313,11 @@ Add a stream host to `STREAM_SITES` and to the three `exclude_matches` lists tog
 2. Each page-world script listens for `gk-p1` in the capture phase. It takes the first port and removes its listener.
 3. Each page-world script also dispatches `gk-r1` when it starts. This covers the case where it starts after `flags.js`.
 4. `flags.js` answers `gk-r1` only until the first of these events: the parser inserts a `<script>` element, the first `readystatechange`, or the first task after injection. The limit is 8 ports for each frame.
-5. `flags.js` reads `settings` and `siteOverrides`, resolves the flags and posts `{ f: { id: bool } }` on each port. A storage change of these keys sends new flags.
+5. `flags.js` reads `settings`, `siteOverrides` and `uiTheme`, resolves the flags and posts `{ f: { id: bool } }` on each port, with `look: "contrast"` or `"purple"` when that look was picked (the notice of the clipboard guard wears it). A storage change of these keys sends new flags.
 6. A page guard posts `{ g: "clipboard" }` or `{ g: "popup" }` when it blocks an action. `flags.js` then sends `guardEvent` to the worker, one time in 2 seconds maximum.
 7. In the top frame of `www.youtube.com`, `m.youtube.com` or `youtube.com` only, `src/youtube.js` posts `{ y: { kind, waitMs, ad, toast, timeout } }` after each measured video start, while the flag `ytTiming` is on. `flags.js` checks the record (`GeckoFeatures.startTimes.entry`), adds the minute and the extension version, and appends it to `ytStartTimes`, one record in 1 second maximum. No worker message. Best effort: the writes are in order inside one tab only, so two YouTube tabs at the same moment can lose one record, and a tab that read the log just before **Clear** can write old records back. `src/youtube.js` adds its poll and media listeners only while a start is pending, and drops a start at 60 s instead of a timeout when the player shows `.ytp-error` or `.ytp-offline-slate`, when the video never had metadata, or when it has data but sits paused with no spinner.
 
-- Flags sent: `youtubeWatchdog`, `youtubeCosmetic`, `kick`, `guardClipboard`, `guardPopups`, `fakeReplies`. In the top YouTube frame also `ytTiming` (`ytStartTimes.on`, off by default). `fakeReplies` is true only when `resolve()` gives true for `fakeReplies` and for `network`, and no ancestor frame is a stream site (or an origin that cannot be read; `location.ancestorOrigins`). Packed rule 1 (`allowAllRequests` on the YouTube and Kick frames) allows every request below such a frame. With `fakeReplies` true, the message can have `fakeSkip`: the overlap of `threatAllowDomains` (the user's **Allow this domain** list) with the request hosts of the reply table (a table host under an allowed domain, or an allowed domain under a table host). The list itself never goes to the page. Only the first 1,000 distinct domains of the list count, the same cap as the DNR allow rules (`THREAT_ALLOW_MAX`): a table host allowed after that has no allow rule, so it keeps its fake reply. The script gives no fake reply for a request host under a `fakeSkip` entry. `src/settings/flags.js` reads `threatAllowDomains` only for this, and a change of the key sends the flags again. The table hosts in `src/settings/flags.js` are a generated block (`FAKE-REPLY-HOSTS` markers, `scripts/build-fake-replies.mjs`).
+- Flags sent: `youtubeWatchdog`, `youtubeCosmetic`, `kick`, `guardClipboard`, `guardPopups`, `fakeReplies`. In the top YouTube frame also `ytTiming` (`ytStartTimes.on`, off by default). `fakeReplies` is true only when `resolve()` gives true for `fakeReplies` and for `network`, and no ancestor frame is a stream site (or an origin that cannot be read; `location.ancestorOrigins`). Packed rule 1 (`allowAllRequests` on the YouTube and Kick frames) allows every request below such a frame. With `fakeReplies` true, the message can have `fakeSkip`: the overlap of `threatAllowDomains` (the user's **Never block** list) with the request hosts of the reply table (a table host under an allowed domain, or an allowed domain under a table host). The list itself never goes to the page. Only the first 1,000 distinct domains of the list count, the same cap as the DNR allow rules (`THREAT_ALLOW_MAX`): a table host allowed after that has no allow rule, so it keeps its fake reply. The script gives no fake reply for a request host under a `fakeSkip` entry. `src/settings/flags.js` reads `threatAllowDomains` only for this, and a change of the key sends the flags again. The table hosts in `src/settings/flags.js` are a generated block (`FAKE-REPLY-HOSTS` markers, `scripts/build-fake-replies.mjs`).
 - Receivers: `src/youtube.js`, `src/kick.js`, `src/guards/clipboard.js`, `src/guards/popups.js`, `src/guards/fake-replies.js`. `src/guards/fake-replies.js` asks for a port only on a page of its reply table.
 - A frame with no host of its own uses the origin of the site that made it.
 - If no port arrives, each page-world feature keeps its built-in default. The pop-up guard's built-in value is off until the port says on (the registry default is on since 0.3.15). The fake replies are off until the port says on. `ytTiming` (YouTube start times) is off: no record is sent without it. The other defaults are on.
@@ -338,7 +339,7 @@ A page with no content script gives no reply. The popup then shows its "open a n
 "Something broke?" is a test in two steps. The popup cannot see which requests the rules blocked (that needs `activeTab` or `declarativeNetRequestFeedback`), so it gives a test, not a count.
 
 1. **Fix this site** turns off the `FIXABLE` features on the host's own entry. The line `fix-scope` (`scopeLine` in `src/popup.js`) is built from `siteInfo` `features[].on` for the page: what is off, what is still on (from `SCOPE_NAMES`), and `SCOPE_FRAMES`. It never names a filter as on that a switch turned off.
-2. After **No**, on an ordinary site where `network` is on, **Test with the ad lists off** writes `enabled: false` on the host's own entry (the same write as **Allow this site**) and a `popupFix` entry with `lists: true`. **Yes** keeps the Allow. **No** removes it again.
+2. After **No**, on an ordinary site where `network` is on, **Test without ad blocking** writes `enabled: false` on the host's own entry (the same write as **Allow this site**) and a `popupFix` entry with `lists: true`. **Yes** keeps the Allow. **No** removes it again.
 3. The scope line of step 2 comes from the same `scopeLine`. On the page, threat rules (priority above the Allow rule) and the clipboard guard (`keepOnAllow`) normally stay on. Each frame resolves its own address: the Allow rule matches by `initiatorDomains`, and `cosmetic.js` and the guard flags read the frame's hostname. So a frame from an address outside the tested host, also a sibling subdomain, keeps the ad lists, hiding and the guards. A frame under the tested host (a child subdomain) follows the page, because `initiatorDomains` and `overrideFor` both cover subdomains. `SCOPE_FRAMES` and the last "No" name the host ("outside <host>"). The MAIN-world guards stay installed whatever the flags say, so the last "No" says "likely not the cause" and points to `chrome://extensions`. `test/site-test-scope.test.js` proves these sentences.
 4. An unanswered step 2 ends after `LIST_TEST_TTL_MS` (24 hours, owner decision 2026-11-22). `FEAT.expireListTests` (pure, in `src/settings/features.js`) removes `enabled: false` from the host's own entry (other fields stay) and drops the `lists` record. The worker runs it (`expireListTestsNow`) at worker start, on `onStartup`, on each `gecko-refresh` alarm and before each `siteInfo`; `siteInfo` then carries `listTestExpired: true` and the popup reads storage again. Until then the popup shows "Allowed – not blocking here" and **Block again**, which also ends the test. No new alarm.
 
@@ -363,7 +364,7 @@ A page with no content script gives no reply. The popup then shows its "open a n
 - The host is a public suffix, a shared platform or a parent of one (`src/threat/psl.js`).
 - The host is below a single-service platform (for example `www.facebook.com`) or is an exact shared service host (for example `raw.githubusercontent.com`).
 
-The same function checks the signed feed. `userDomainReason()` applies the public-suffix check to the **Allow this domain** input.
+The same function checks the signed feed. `userDomainReason()` applies the public-suffix check to the **Never block** input.
 The captcha list has one source: `src/rules/never-block-captcha.json`. The packer generates `src/general/never-block-captcha.js` from it.
 
 The same file has the essential hosts in the key `essential` (24 entries on 2026-12-08: payment forms, sign-in pages, captcha widgets, code libraries). The generated file gives them as `ESSENTIAL`. The list tier (`isNeverBlock`, `is_never_block`) and the threat tier (`protectedReason`) read them; the merger, the YouTube sync and `meta.json` do not. No DNR allow rule exists for them: the entry only stops a block rule. Each entry is an exact function host with a vendor page as its source, because the tracker hosts of the same companies (`r.stripe.com`, `t.paypal.com`) must stay blockable. `test/essential-never-block.test.js` holds the rules for an entry. The two entries of the group `libraries` (`cdn.jsdelivr.net`, `unpkg.com`) are shared hosts: the URL-rule converter keeps a block there when it names a path of its own (`namesOwnPath`, `isSharedHost` in `scripts/lib/url-rules.mjs` and `scripts/pack-url-rules.mjs`; 57 shipped rules on 2026-12-09), and drops a block of the host or of a folder. UNVERIFIED in Chrome. On 2026-12-08 no shipped rule named an entry, so the list changes no shipped rule.
@@ -398,7 +399,7 @@ The Twitch script `src/vendor/vaft.user.js` is a byte-for-byte upstream copy. It
 | Fake replies | Internal error, no flag yet, a synchronous `XMLHttpRequest` | The native call goes to the network, and the DNR block stops it (fail-open to the block). |
 | Clipboard guard | `clipboard.write()` text cannot be read | The write is blocked while the guard is on (fail-closed). |
 | Allow rules | Registry not loaded | No allow rule is made (fail-closed). |
-| Threat hosts, **Allow this domain** | Public-suffix data not loaded | Rejected (fail-closed). |
+| Threat hosts, **Never block** | Public-suffix data not loaded | Rejected (fail-closed). |
 | List download | One list fails or is rejected | Its last good copy stays. Other lists continue. |
 | List download | No list server gives an answer | The run is a failure. The retry alarm follows. |
 | Rule swap | The swap throws | `fallback()` to the packed rules. |

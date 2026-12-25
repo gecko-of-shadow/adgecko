@@ -1,6 +1,6 @@
 # Handoff
 
-Updated 2026-12-24, branch `fix/twitch-out-of-sync` (not released): Twitch out of sync after ad breaks, the lag after the recording, and blank directory pages. Record: `docs/twitch-ad-breaks-2026-12.md`, section 14. Open points: `TODO.md`, "Twitch out of sync, and blank directory pages". For the next one: the model in `test/twitch-break-pool.test.js` now counts ad segments as Twitch does (`extra`), and "random visits" runs 150 random visits. `ADGECKO_SWEEP=2000` runs more. Run it after each change of the numbers: three reviews found faults that single cases did not show.
+Updated 2026-12-24 for Adgecko 0.3.34: the Twitch fixes (PR 100), the live exceptions (PR 97), the new look (PR 98) and a reliable `test/race.test.js` (PR 99). The four parts were joined and tried in the owner’s Chrome before the merge. Next: steps 1 to 5 of the blocking audit (`feat/blocking-audit`). Twitch out of sync after ad breaks, the lag after the recording, and blank directory pages. Record: `docs/twitch-ad-breaks-2026-12.md`, section 14. Open points: `TODO.md`, "Twitch out of sync, and blank directory pages". For the next one: the model in `test/twitch-break-pool.test.js` now counts ad segments as Twitch does (`extra`), and "random visits" runs 150 random visits. `ADGECKO_SWEEP=2000` runs more. Run it after each change of the numbers: three reviews found faults that single cases did not show.
 
 Updated 2026-12-23 for Adgecko 0.3.33: a Twitch stream that stops in a background tab is started again (`TODO.md`, "Twitch pauses after Alt+Tab"). Before that: 2026-12-22, Adgecko 0.3.32 (PR 94), the first section below. PR 90 and 91 are older Twitch work and are superseded.
 
@@ -14,7 +14,7 @@ Before that: 2026-12-19, Adgecko 0.3.31. [The release](https://github.com/gecko-
 - The published downloads passed 7 of 7 Chrome and 46 of 46 Firefox checks on controlled pages. Two Chrome for Testing upgrades from 0.3.30 reused the folder and Reload button, keeping a setting, an allowed site and an allowed domain. Firefox found the signed update through GitHub and retained a setting.
 - A live Twitch report described little interruption with brief extra refreshes. Track the intermittent [Twitch pause after Alt+Tab](TODO.md#twitch-pauses-after-alttab) separately from the window freeze. Its cause is UNVERIFIED. PR 84 is a diagnostic only. Issue 83 remains unresolved. Android PRs 18, 19, 28 and 29 are a separate app. The separate debug APK passed six tests and the controls on both Android 13 and 16 emulators. On Android 16 the encrypted DNS count rose by one with zero plain fallbacks. Physical Pixel behavior remains UNVERIFIED. Both Spotify prototypes passed nine simulated checks each. They would change the frozen gate. Keep them separate pending a decision and signed-in testing.
 
-## A better whitelist: live exceptions and outdated blocks (2026-12-23), branch `feat/better-whitelist`, not merged
+## A better whitelist: live exceptions and outdated blocks (2026-12-23), released with 0.3.34
 
 - **Ask.** The owner: fewer broken websites, without letting more ads, trackers or malware through. Plan approved on 2026-12-23: a list of exceptions that updates live, then the fix for outdated blocks as a separate change.
 - **Built, first commit:** `filters/adgecko-exceptions.txt` (12 pages), list `adgecko_allow` in `src/general/update.js` (`parseLiveExceptions`, `exceptionAllows`). Rules for a line: `filters/README.md`.
@@ -24,6 +24,18 @@ Before that: 2026-12-19, Adgecko 0.3.31. [The release](https://github.com/gecko-
 - **Differs from the plan:** when a public list has never arrived on an install, all packed rules stay on, not only the ones of that list. The package does not say which list a packed host came from. Naming the list would need a change of the packer and a new pack, and more bytes in the package.
 - **Needs a release** before anyone gets it. After that, a line in the exceptions file is live as soon as it is on `main`.
 - **Merge with care:** the blocking audit (`feat/blocking-audit`) may change `src/general/update.js` and the packed rules too. Merge one after the other.
+
+## The interface after the study (2026-12-23), released with 0.3.34
+
+- **Ask.** The owner: how can the interface become better in the same style? Three directions were drawn and measured (`docs/design/proposals/`). The pick: "Build 4, the mix. Repair the four bugs first." Also: "just do the work silently" (no label on videos).
+- **Built:** the popup (`src/popup.*`), the settings page (`src/settings.*`), the notice for a copied command (`src/guards/clipboard.js`), the toolbar icon for each tab (`pageIcon`, `editTab`, `drawDotIcon` in `src/general-background.js`, `tellIcon` in `src/settings/flags.js`), the pages of the Firefox build (`firefox/src/scripts*`, `access.*`, `theme.js`), plain labels in `src/settings/features.js`. The labels "Blocking ads" are gone (`src/youtube.js`) or not visible (`quietLabel` in `src/twitch-vendor-prelude.js`; the vendored file is not changed). Record: `docs/design/README.md`, step 11.
+- **The four bugs:** Firefox reports content scripts as `moz-extension://...` addresses, so the worker found none (`scriptRunsOn`): **Fix this site** and the pop-up card were dead there. The full-width buttons of the popup's sheet also held in the rows of the script panel. The Firefox pages did not read the picked look. "Block again" lost its colour under the mouse to a stronger rule.
+- **A trap:** a test that reads the source text finds none of these. The new models run the pages (`test/fixtures/popup-page.js`, `settings-page.js`, `fx-page.js`) and compute the sheet (`css-cascade.js`).
+- **Another trap:** the browser drops a tab's own icon and title on each new page, but not on `pushState`. The title is the marker that a stored event still belongs to the open page.
+- **Not changed:** permissions, the frozen files, the allow rules behind the popup, the storage keys.
+- **Checked:** every popup state in test Chromium 159 in both looks and in the system's colours; the toolbar of Chromium 159 and Firefox 162; the pages of the Firefox build in Firefox 162; `scripts/chrome-smoke.mjs` 7 of 7, `scripts/firefox-smoke.mjs --popups` 45 of 45. Live, not signed in: a YouTube video and a Twitch channel play, and no label shows. Whole suite: 1732 passed, 6 ignored. Release gate in folder mode: CLEAN (not with a zip: this PC has no `zip`). Two independent reviews, one of the design and one of the code; what they found is corrected or in `TODO.md`.
+- **Not checked:** the owner's own Chrome and Firefox, a live Twitch ad break with the hidden label (UNVERIFIED). The list for that is in `TODO.md`.
+- **Next:** PR 98 is open as a draft. The owner's look at the build; then merge it together with a release, because the README already describes the new look. PR 97 (the allow list) clashes in three files, none of them program code: `HANDOFF.md`, `docs/how-it-works.md` and `test/fixtures/fake-firefox.js` (`getManifest`: keep both changes). The second one to merge joins them by hand.
 
 ## Twitch breaks in the first minutes and the first picture (2026-12-22), for 0.3.32, branch `feat/twitch-first-visit`
 

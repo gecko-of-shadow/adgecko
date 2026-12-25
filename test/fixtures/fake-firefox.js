@@ -14,7 +14,9 @@
 //   - alarms.create throws on a key it does not know;
 //   - tabs: onCreated / onRemoved, get, query, remove, and windows.getAll,
 //     over a small table of tabs that the test fills (openTab below);
-//   - extension URLs start with moz-extension://<uuid>/.
+//   - extension URLs start with moz-extension://<uuid>/, and getManifest() gives
+//     the files of the content scripts as such full addresses (seen in Firefox
+//     162; Chrome gives them as the manifest has them).
 // UNVERIFIED: that a real Firefox behaves like this model.
 import "../../firefox/src/engine.js";
 import platformSource from "../../firefox/src/platform.js" with { type: "text" };
@@ -23,6 +25,7 @@ import scriptsSource from "../../firefox/src/scripts.js" with { type: "text" };
 import popupsSource from "../../firefox/src/popups.js" with { type: "text" };
 import backgroundSource from "../../src/general-background.js" with { type: "text" };
 import { rulesetList } from "../../scripts/build-firefox.mjs";
+import { canvas, fakeButton } from "./fake-button.js";
 
 const ROOT = new URL("../../", import.meta.url);
 const SRC = new URL("src/", ROOT);
@@ -127,6 +130,7 @@ export function loadFirefoxBackground(opts = {}) {
   const permissionListeners = { added: [], removed: [] };
   // The toolbar button: the global badge text and panel, and every badge call.
   const button = { text: "", popup: null, badge: [] };
+  const toolbar = fakeButton({ later: (fn) => later(fn) });
   // The address-bar button (script control): the last icon and title per tab.
   const pageButton = { icon: {}, title: {} };
   const tabRemovedListeners = [];
@@ -182,7 +186,12 @@ export function loadFirefoxBackground(opts = {}) {
       get lastError() { return lastError; },
       getURL: (p) => ORIGIN + "/" + String(p).replace(/^\//, ""),
       // opts.version: the add-on after an update.
-      getManifest: () => (opts.version ? Object.assign({}, chromeManifest, { version: opts.version }) : chromeManifest),
+      getManifest: () => {
+        const m = structuredClone(chromeManifest);
+        for (const cs of m.content_scripts) for (const k of ["js", "css"]) if (cs[k]) cs[k] = cs[k].map((p) => ORIGIN + "/" + p);
+        if (opts.version) m.version = opts.version;
+        return m;
+      },
       onMessage: { addListener(f) { messageListeners.push(f); } },
       onInstalled: { addListener(f) { installListeners.push(f); } },
       onStartup: { addListener(f) { startupListeners.push(f); } },
@@ -207,8 +216,9 @@ export function loadFirefoxBackground(opts = {}) {
       },
     },
     action: {
-      setIcon(_o, cb) { if (cb) cb(); },
-      setTitle(_o, cb) { if (cb) cb(); return cb ? undefined : Promise.resolve(); },
+      setIcon: toolbar.action.setIcon,
+      setTitle: toolbar.action.setTitle,
+      getTitle: toolbar.action.getTitle,
       setBadgeText(o, cb) { button.badge.push(o); if (o.tabId === undefined) button.text = o.text; if (cb) cb(); return cb ? undefined : Promise.resolve(); },
       setBadgeBackgroundColor(_o, cb) { if (cb) cb(); return cb ? undefined : Promise.resolve(); },
       getBadgeText(_o, cb) { if (cb) cb(""); },
@@ -283,6 +293,7 @@ export function loadFirefoxBackground(opts = {}) {
     if (p === "fx/rulesets.json") return new Response(JSON.stringify(rulesetList(chromeManifest)));
     if (p === "fx/rules/youtube-responses.json" && opts.responseRules) return new Response(JSON.stringify(opts.responseRules));
     if (p.startsWith("fx/rules/")) return new Response(Deno.readTextFileSync(new URL("firefox/rules/" + p.slice(9), ROOT)));
+    if (p.startsWith("icons/")) return new Response(p);
     return new Response(Deno.readTextFileSync(new URL(p, ROOT)));
   };
   const warnings = [];
@@ -327,7 +338,7 @@ export function loadFirefoxBackground(opts = {}) {
     // And the relay for the toolbar dot (the last lines of firefox/src/popups.js).
     globalThis.GeckoGuardRelay = popups.relay;
     try {
-      new Function("chrome", "importScripts", "setTimeout", "fetch", "console", backgroundSource)(api, importScripts, () => 0, pageFetch, quietConsole);
+      new Function("chrome", "importScripts", "setTimeout", "fetch", "console", "createImageBitmap", "OffscreenCanvas", backgroundSource)(api, importScripts, () => 0, pageFetch, quietConsole, canvas.createImageBitmap, canvas.OffscreenCanvas);
     } finally {
       delete globalThis.GeckoListStore;
       delete globalThis.GeckoCosStore;
@@ -385,7 +396,7 @@ export function loadFirefoxBackground(opts = {}) {
     },
     tabIds: () => Array.from(tabTable.keys()),
     // A value of the big store (the page's IndexedDB), or undefined.
-    big: (key) => (db.stores && db.stores.kv ? db.stores.kv.get(key) : undefined), request, respond, send, fetched, warnings, requestListeners, headerListeners, streams, alarms, button, pageButton, permissionChecks,
+    big: (key) => (db.stores && db.stores.kv ? db.stores.kv.get(key) : undefined), request, respond, send, fetched, warnings, requestListeners, headerListeners, streams, alarms, button, toolbar, pageButton, permissionChecks,
     removeTab: (tabId) => { for (const f of tabRemovedListeners) f(tabId, {}); },
     setHostAccess: (on) => {
       hostAccess = on;

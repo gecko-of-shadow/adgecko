@@ -287,7 +287,8 @@ Deno.test("a failed payload write is recorded in state and shown in the list sta
 
 Deno.test("popup shows a failed settings write instead of dropping it", () => {
   assert(/saveError = err \? "Could not save\. Try again\."/.test(popupSource) && /const err = chrome\.runtime\.lastError;/.test(popupSource), "save() checks lastError");
-  assert(popupSource.includes("pageStatus.textContent = saveError;"), "shown under the Allow button");
+  // What a person sees: test/popup-allow-page.test.js ("a failed Allow changes nothing on screen ...").
+  assert(popupSource.includes("pageStatus.textContent = saveError || "), "shown under the Allow button");
 });
 
 // ---- who reads what ----

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Adgecko</title>
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="popup" data-lead="allow">
+  <main>
+    <header class="top">
+      <span class="gecko" data-gecko></span>
+      <h1>Adgecko</h1>
+      <button class="gear" type="button" data-open="settings" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 4.8L10.5 2.2L13.5 2.2L13.7 4.8L15.9 5.7L17.8 4L20 6.2L18.3 8.1L19.2 10.3L21.8 10.5L21.8 13.5L19.2 13.7L18.3 15.9L20 17.8L17.8 20L15.9 18.3L13.7 19.2L13.5 21.8L10.5 21.8L10.3 19.2L8.1 18.3L6.2 20L4 17.8L5.7 15.9L4.8 13.7L2.2 13.5L2.2 10.5L4.8 10.3L5.7 8.1L4 6.2L6.2 4L8.1 5.7Z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+    </header>
+
+    <section id="welcome" class="card side" aria-labelledby="welcome-title">
+      <div>
+        <h2 id="welcome-title">You're protected</h2>
+        <p class="note">Nothing to set up</p>
+      </div>
+      <button class="btn small" type="button" data-act="welcome">Got it</button>
+    </section>
+
+    <p id="host" class="host"></p>
+    <p class="status" role="status">
+      <span id="mark" class="mark" aria-hidden="true">
+        <svg data-mark="ok" viewBox="0 0 18 18"><rect class="tile" x="1" y="1" width="16" height="16" rx="4"/><path class="tick" d="M5 9.4 7.9 12.2 13 6.4"/></svg>
+        <svg data-mark="stop" viewBox="0 0 18 18"><path class="power" d="M5.6 4.6a6 6 0 1 0 6.8 0M9 2v6.4"/></svg>
+      </span>
+      <span id="status-text"></span>
+    </p>
+
+    <button id="turn-on" class="btn fill wide big" type="button" data-act="on">Turn on</button>
+
+    <section id="popup-card" class="card" aria-labelledby="popup-title">
+      <h2 id="popup-title"></h2>
+      <p id="popup-note" class="note"></p>
+      <button id="popup-button" class="btn wide" type="button" data-act="popups"></button>
+    </section>
+    <section id="copy-card" class="card" aria-labelledby="copy-title">
+      <h2 id="copy-title">Copied command blocked</h2>
+      <p class="note">This page tried to put a command in your clipboard. Don't paste anything it tells you to run.</p>
+    </section>
+
+    <section id="fix-card" class="card" aria-label="Fix this site">
+      <div id="fix-start" class="side">
+        <div>
+          <h2>Something broke?</h2>
+          <p id="fix-hint" class="note">Keeps ad blocking on</p>
+        </div>
+        <button id="fix-button" class="btn" type="button" data-act="fix" aria-describedby="fix-hint">Fix this site</button>
+      </div>
+      <div id="fix-ask" role="group" aria-labelledby="fix-question">
+        <h2 id="fix-question">Did that fix it?</h2>
+        <p class="note">Reload the page and look.</p>
+        <button id="fix-reload" class="btn wide" type="button" data-act="reload">Reload page</button>
+        <div class="pair">
+          <button class="btn" type="button" data-act="yes">Yes</button>
+          <button class="btn" type="button" data-act="no">No</button>
+        </div>
+        <details name="fold">
+          <summary class="chev">What is off now?</summary>
+          <p id="fix-scope" class="note"></p>
+        </details>
+      </div>
+      <div id="fix-kept" class="side">
+        <h2>Fix is on</h2>
+        <button class="btn" type="button" data-act="undo">Undo fix</button>
+      </div>
+      <div id="fix-next">
+        <h2>Still broken?</h2>
+        <p class="note">All filters are back on. Next, test the page without ad blocking.</p>
+        <button class="btn fill wide" type="button" data-act="lists">Test without ad blocking</button>
+      </div>
+      <div id="fix-none">
+        <h2>Probably not Adgecko</h2>
+        <p class="note">The page stayed broken without ad blocking. All filters are back on.</p>
+      </div>
+    </section>
+
+    <section id="no-page">
+      <p class="note">Already on a website? Reload the page.</p>
+      <button class="link" type="button" data-open="settings">Website blocked by mistake? Allow it</button>
+    </section>
+
+    <button id="reload" class="btn fill wide big" type="button" data-act="reload">Reload page</button>
+    <button id="allow" class="btn wide big" type="button"></button>
+
+    <details id="more" class="more" name="fold">
+      <summary class="chev">Show more</summary>
+      <dl>
+        <div><dt>Filter lists</dt><dd>Up to date</dd></div>
+        <div><dt>Bad-site list</dt><dd>Up to date</dd></div>
+        <div><dt>Version</dt><dd>0.3.32</dd></div>
+      </dl>
+      <p class="note">Filter lists by the EasyList authors.</p>
+    </details>
+  </main>
+  <script src="../shared/gecko.js"></script>
+  <script src="../shared/mock.js"></script>
+  <script src="../shared/flow.js"></script>
+</body>
+</html>

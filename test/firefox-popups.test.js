@@ -321,7 +321,7 @@ Deno.test("firefox popups: a closed pop-up shows the dot on the page that opened
   await gesture(w, "plain");
   const p = await popup(w, "https://casino.example/welcome");
   assert(blocked(p.answer) && closed(w, p), "closed");
-  await until(() => w.button.badge.some((b) => b.tabId === 1 && b.text === " "), "the dot on tab 1");
+  await until(() => w.toolbar.look(1) === "working+dot", "the dot on tab 1");
   await until(() => w.session.tabSignals && w.session.tabSignals[1] && w.session.tabSignals[1].kind === "popup", "the popup can say what happened");
 });
 

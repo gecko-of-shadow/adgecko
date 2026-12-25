@@ -233,7 +233,7 @@ Deno.test("worker: the popup's revertLists message reverts and writes a status l
   const r = await w.send({ source: "adgecko-general", type: "revertLists" });
   assert(r && r.ok, JSON.stringify(r));
   assert(!("listData:easylist" in w.store) && w.store.listState.revertedAt > 0, "reverted");
-  assert(/Reverted to the packed lists/.test(w.store.generalListStatus), w.store.generalListStatus);
+  assert(/^Back to the built-in lists\./.test(w.store.generalListStatus), w.store.generalListStatus);
 });
 
 Deno.test("fetch rejects a response whose non-empty res.url has a different origin; empty/missing res.url passes", async () => {

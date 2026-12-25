@@ -1,7 +1,8 @@
-// Recomputes WCAG 2.1 contrast from the real CSS tokens of the popup and the
-// settings page, in the purple and the high-contrast theme. Text needs 4.5:1,
-// UI parts and focus rings 3:1 (1.4.3, 1.4.11). No text here is "large": the
-// biggest is 21 px at normal weight. Forced colours use the system palette.
+// Recomputes WCAG 2.2 contrast from the real CSS tokens (src/popup.css), in the
+// purple and the high-contrast theme. The settings page takes its colours from
+// the same sheet. Text needs 4.5:1, UI parts and focus rings 3:1 (1.4.3, 1.4.11);
+// no text is counted as "large". Forced colours use the system palette. The
+// colours of each button, also under the mouse: button-look.test.js.
 import popupCss from "../src/popup.css" with { type: "text" };
 import settingsHtml from "../src/settings.html" with { type: "text" };
 
@@ -50,15 +51,6 @@ const POPUP_THEMES = (() => {
     "automatic contrast": { ...base, ...tokens(popup, AUTO, "popup automatic contrast") },
   };
 })();
-const SETTINGS_THEMES = (() => {
-  const base = tokens(settingsCss, BASE, "settings purple");
-  return {
-    purple: base,
-    "manual contrast": { ...base, ...tokens(settingsCss, MANUAL, "settings manual contrast") },
-    "automatic contrast": { ...base, ...tokens(settingsCss, AUTO, "settings automatic contrast") },
-  };
-})();
-
 Deno.test("popup: every text and UI pair meets AA in each theme, hover included", () => {
   for (const [name, t] of Object.entries(POPUP_THEMES)) {
     const c = (k) => rgb(t[k]);
@@ -75,47 +67,38 @@ Deno.test("popup: every text and UI pair meets AA in each theme, hover included"
   }
 });
 
-Deno.test("settings page: every text and UI pair meets AA in each theme, hover, fields and placeholder included", () => {
-  for (const [name, t] of Object.entries(SETTINGS_THEMES)) {
+Deno.test("settings page: switches, text box and error meet AA in each theme, on the page and in its boxes", () => {
+  for (const [name, t] of Object.entries(POPUP_THEMES)) {
     const c = (k) => rgb(t[k]);
-    check(name, "text on page", c("--text"), c("--bg"), 4.5);
-    check(name, "text on section", c("--text"), c("--panel"), 4.5);
-    check(name, "note on section", c("--muted"), c("--panel"), 4.5);
-    check(name, "status line", c("--status"), c("--bg"), 4.5);
-    check(name, "button label", c("--accent-text"), c("--accent"), 4.5);
-    check(name, "button label on hover", c("--accent-text"), c("--accent-hover"), 4.5);
-    check(name, "button shape on section", c("--accent"), c("--panel"), 3);
-    check(name, "focus ring on section", c("--focus"), c("--panel"), 3);
-    check(name, "text box edge on section", c("--field-line"), c("--panel"), 3);
-    check(name, "text box edge on field", c("--field-line"), c("--field"), 3);
-    check(name, "placeholder", c("--placeholder"), c("--field"), 4.5);
+    for (const surface of ["--bg", "--panel"]) {
+      check(name, "edge of a text box or switch, and its knob, on " + surface, c("--edge"), c(surface), 3);
+      check(name, "a switch that is on, on " + surface, c("--accent"), c(surface), 3);
+      check(name, "edge of the error on " + surface, c("--stop"), c(surface), 3);
+    }
+    check(name, "knob of a switch that is on", c("--accent-text"), c("--accent"), 3);
+    check(name, "placeholder in the text box", c("--muted"), c("--bg"), 4.5);
   }
 });
 
-// The tokens above only count if the rules use them.
-Deno.test("the checked tokens are the ones the rules use", () => {
+// The tokens above only count if the rules use them, and if nothing else brings
+// in a colour of its own.
+Deno.test("the checked tokens are the ones the rules use, on both pages", () => {
   assert(/button\.primary:hover(?::not\(:disabled\))?\s*\{[^}]*background:\s*var\(--accent-hover\)/.test(popup), "popup hover uses the token");
-  assert(/button:hover\s*\{[^}]*background:\s*var\(--accent-hover\)/.test(settingsCss), "settings hover uses the token");
-  assert(!/button:hover\s*\{[^}]*filter:/.test(settingsCss), "a brightness filter would skip this check");
-  assert(/input\[type="text"\],\s*select\s*\{[^}]*border:\s*1px solid var\(--field-line\)/.test(settingsCss), "field edge uses the token");
-  assert(/::placeholder\s*\{[^}]*color:\s*var\(--placeholder\)[^}]*opacity:\s*1/.test(settingsCss), "placeholder uses the token");
+  assert(settingsHtml.includes('<link rel="stylesheet" href="popup.css">'), "the settings page uses the popup's sheet");
+  assert(!/--[\w-]+:|#[0-9a-f]{3,8}\b|rgba?\(|filter:/i.test(settingsCss), "the settings page has no colours of its own");
+  assert(/input\[type="text"\]\s*\{[^}]*border:\s*1px solid var\(--edge\)/.test(settingsCss), "field edge uses the token");
+  assert(/::placeholder\s*\{[^}]*color:\s*var\(--muted\)[^}]*opacity:\s*1/.test(settingsCss), "placeholder uses the token");
+  assert(/\.switch::before\s*\{[^}]*background:\s*var\(--edge\)/.test(settingsCss) && /\.switch:checked::before\s*\{[^}]*background:\s*var\(--accent-text\)/.test(settingsCss), "knob uses the tokens");
 });
 
-Deno.test("manual and automatic high contrast are the same theme, on both pages", () => {
-  for (const [name, css] of [["popup", popup], ["settings", settingsCss]]) {
-    const manual = tokens(css, MANUAL, name + " manual");
-    const auto = tokens(css, AUTO, name + " automatic");
-    assert(JSON.stringify(manual) === JSON.stringify(auto), `${name}: the two high-contrast blocks differ`);
-  }
+Deno.test("manual and automatic high contrast are the same theme", () => {
+  const manual = tokens(popup, MANUAL, "manual");
+  const auto = tokens(popup, AUTO, "automatic");
+  assert(JSON.stringify(manual) === JSON.stringify(auto), "the two high-contrast blocks differ");
 });
 
-Deno.test("the settings page's shared colours match the popup's", () => {
-  const p = POPUP_THEMES.purple, s = SETTINGS_THEMES.purple;
-  for (const k of ["--bg", "--panel", "--text", "--muted", "--accent", "--accent-hover", "--accent-text", "--focus"]) {
-    assert(p[k] === s[k], `${k}: popup ${p[k]}, settings ${s[k]}`);
-  }
-});
-
-Deno.test("the settings page does not scroll sideways at 320 px: the theme list may not outgrow its section", () => {
-  assert(/(?:^|\})\s*select\s*\{[^}]*max-width:\s*100%/.test(settingsCss), "select { max-width: 100% }");
+Deno.test("the settings page does not scroll sideways at 320 px: no column is wider than the page", () => {
+  assert(/\.columns\s*\{[^}]*minmax\(min\(100%, 400px\), 1fr\)/.test(settingsCss), "columns give way");
+  assert(/fieldset\s*\{[^}]*min-width:\s*0/.test(settingsCss), "a fieldset may shrink");
+  assert(!/(?:^|[;{\s])(?:min-)?width:\s*(?:3[3-9]\d|[4-9]\d\d|\d{4,})px/.test(settingsCss), "nothing has a fixed width over 320 px");
 });

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Adgecko</title>
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="popup">
+  <main>
+    <h1 class="sr">Adgecko</h1>
+    <header class="top">
+      <span class="gecko" data-gecko></span>
+      <div class="who">
+        <p id="host" class="host"></p>
+        <p class="status" role="status">
+          <span id="mark" class="mark" aria-hidden="true">
+            <svg data-mark="ok" viewBox="0 0 18 18"><rect class="tile" x="1" y="1" width="16" height="16" rx="4"/><path class="tick" d="M5 9.4 7.9 12.2 13 6.4"/></svg>
+            <svg data-mark="stop" viewBox="0 0 18 18"><path class="power" d="M5.6 4.6a6 6 0 1 0 6.8 0M9 2v6.4"/></svg>
+          </span>
+          <span id="status-text"></span>
+        </p>
+      </div>
+    </header>
+
+    <button id="turn-on" class="btn fill wide" type="button" data-act="on">Turn on</button>
+
+    <section id="welcome" class="strip row" aria-label="First start">
+      <p><b>You're protected</b><br>Nothing to set up</p>
+      <button class="btn small" type="button" data-act="welcome">Got it</button>
+    </section>
+    <section id="popup-line" class="strip row" aria-label="Pop-ups">
+      <p id="popup-text"></p>
+      <button id="popup-button" class="btn small" type="button" data-act="popups"></button>
+    </section>
+    <section id="copy-line" class="strip" aria-label="Copied command">
+      <p><b>Copied command blocked.</b> Don't paste anything this page tells you to run.</p>
+    </section>
+
+    <fieldset id="levels" class="levels">
+      <legend class="sr">Blocking on this site</legend>
+      <label class="level">
+        <input type="radio" name="level" value="full">
+        <span class="name">Full blocking</span>
+      </label>
+      <label id="level-light" class="level">
+        <input type="radio" name="level" value="light" aria-describedby="what-light">
+        <span class="name">Lighter blocking</span>
+        <span id="what-light" class="what">Something broke? Try this first</span>
+      </label>
+      <label class="level">
+        <input type="radio" name="level" value="off" aria-describedby="what-off">
+        <span class="name">Allow this site</span>
+        <span id="what-off" class="what">For sites you trust</span>
+      </label>
+    </fieldset>
+
+    <div id="reload" class="strip row next" role="status">
+      <p>Reload to see the change</p>
+      <button class="btn small fill" type="button" data-act="reload">Reload page</button>
+    </div>
+    <section id="no-page">
+      <p class="note">Already on a website? Reload the page.</p>
+      <button class="link" type="button" data-open="settings">Website blocked by mistake? Allow it</button>
+    </section>
+
+    <div class="foot">
+      <details id="more" class="more">
+        <summary class="chev">Show more</summary>
+        <dl>
+          <div><dt>Filter lists</dt><dd>Up to date</dd></div>
+          <div><dt>Bad-site list</dt><dd>Up to date</dd></div>
+          <div><dt>Version</dt><dd>0.3.32</dd></div>
+        </dl>
+        <p class="note">Filter lists by the EasyList authors.</p>
+      </details>
+      <button class="gear" type="button" data-open="settings" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 4.8L10.5 2.2L13.5 2.2L13.7 4.8L15.9 5.7L17.8 4L20 6.2L18.3 8.1L19.2 10.3L21.8 10.5L21.8 13.5L19.2 13.7L18.3 15.9L20 17.8L17.8 20L15.9 18.3L13.7 19.2L13.5 21.8L10.5 21.8L10.3 19.2L8.1 18.3L6.2 20L4 17.8L5.7 15.9L4.8 13.7L2.2 13.5L2.2 10.5L4.8 10.3L5.7 8.1L4 6.2L6.2 4L8.1 5.7Z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+    </div>
+  </main>
+  <script src="../shared/gecko.js"></script>
+  <script src="../shared/mock.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

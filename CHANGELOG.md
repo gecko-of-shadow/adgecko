@@ -4,15 +4,51 @@
 
 Release dates use local time (UTC−6). Filter list and package timestamps use UTC.
 
-## Unreleased
+## 0.3.34 (2026-12-24)
 
-**Twitch stays in step after ad breaks, and the directory is no longer blank.** No new browser permissions.
+**Twitch stays in step after ad breaks, fewer websites break, and Adgecko has a clearer look.** No new browser permissions.
 
-### What changed
+**[Download for Chrome (.zip)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.34/adgecko-0.3.34.zip)** · [First install](https://github.com/gecko-of-shadow/adgecko#install) · [Update and keep your settings](https://github.com/gecko-of-shadow/adgecko#update)
+
+Updating from an older version? Keep Adgecko installed. Replace the files in the original folder, then click the circular **Reload** arrow on Adgecko’s card at `chrome://extensions`.
+
+### Twitch
 
 - **After an ad break** the stream goes on at normal speed. Until now it could play slightly too fast for the rest of your visit, with short stops, and it got worse with each break. Pausing and playing again was the only way out.
 - **When a channel opens with an ad**, the stream catches up with live by itself. It plays a little faster for up to 6 minutes, and nothing is left out. Until now it stayed 20 to 32 seconds behind.
 - **Browse and Following** show their content when you come from a channel. Until now the page could stay blank until you reloaded it.
+
+### Fewer broken websites
+
+- **Twelve sign-in pages and dashboards** that a public list blocked by mistake work again. Adgecko now gets such corrections by itself, without a new version.
+- **A website that the public lists no longer block** is free after the next list download. Until now it stayed blocked until the next version of Adgecko.
+
+### A clearer look
+
+- **Menu:** The gecko is lit while ads are blocked on the open page and dark while they aren’t. Only the next step is a filled button, and a button that can’t do anything on the page isn’t shown. After a blocked pop-up or copied command, the menu says so until you leave the page.
+- **Toolbar icon:** It turns grey on a site that you allowed. The dot after a blocked pop-up or copied command is round, and the same in Chrome and Firefox.
+- **Settings:** One list holds all your sites, with **Undo** after each change. There is one switch for each thing that gets blocked. What only helps with a problem is folded under **For troubleshooting**.
+- **New names for some buttons:** **Allow this domain** is now **Never block**. **Update lists** is **Check now**, and **Revert lists** is **Go back to the built-in lists**. **Allow pop-ups on this site** is **Allow pop-ups here**, and **Test with the ad lists off** is **Test without ad blocking**.
+- **Copied commands:** The notice on the page says that it comes from Adgecko, stays until you close it, and follows your system’s high contrast.
+- **Twitch and YouTube:** Adgecko no longer writes “Blocking ads” on the video. While Twitch has only ads, the player still says why the picture stays black.
+- **Firefox:** The scripts panel is easier to read, and a choice shows at once. Without access to websites, Adgecko shows a dark gecko and one button.
+
+### Fixed
+
+- **Firefox:** **Fix this site** was always greyed out, and the card for a blocked pop-up never appeared. On Twitch, YouTube and Kick, **Allow this site** was greyed out too.
+- **Firefox:** The scripts panel broke site names into one letter per line, and its pages ignored **High contrast**.
+- **Block again** couldn’t be read while the mouse was on it.
+
+[Download the signed Firefox add-on (.xpi)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.34/adgecko-firefox-0.3.34.xpi) · [Firefox instructions](https://github.com/gecko-of-shadow/adgecko#install-in-firefox)
+
+### Known issues
+
+- **Some channels can still take about 34 seconds to start, or a minute and more during a long ad break.** This happens when a channel opens with an ad, has no public recording, and you open it from a link, a bookmark or a new tab, or within about 50 seconds after it came into view. We’re still working on it.
+- **On the same channels, the picture can stop for up to about 30 seconds soon after you open them.** This happens when the channel starts another ad break within about 40 seconds of your click. We’re still working on it.
+- **On the same channels, a long ad break can pause the picture for a few seconds.** We saw 4 seconds and then 2 seconds in a 3-minute break that began soon after opening the channel. We’re still working on it.
+- When an ad break comes soon after you open a channel, the last 20 to 30 seconds can play a second time.
+- An offline channel can show Twitch’s grey placeholder for a few seconds before its page is ready.
+- Keep Chrome’s built-in pop-up blocker on. A page can open a pop-up before Adgecko has loaded your settings. The [reported window freeze](https://github.com/gecko-of-shadow/adgecko/issues/83) is still under investigation.
 
 <details>
 <summary>What was tested?</summary>
@@ -22,6 +58,8 @@ In a test browser on live channels, not signed in, with the old and the new code
 - After a simulated break of four ads, the old code played too fast for the whole test (2 minutes 20 seconds). The new code was back to normal after about 40 seconds. In 11 of 11 real ad breaks on Twitch, the numbers behind the fault were off as in the simulation.
 - After a start on Twitch’s recording, the stream went from 26 to 3 seconds behind live in about 4 minutes. With the old code it was still 24 seconds behind after 6 and a half minutes.
 - The directory showed its categories after a click from a channel. With the old code it was blank.
+- The login page of Dub was broken 10 seconds after a fresh start, and worked after 22 seconds, once the outdated blocks were off.
+- All parts together were also tried by hand in a signed-in Chrome.
 
 </details>
 

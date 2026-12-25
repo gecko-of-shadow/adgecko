@@ -74,6 +74,9 @@ Style: most files define a local `function assert(c, l) { if (!c) throw new Erro
 | `dnr-corpus.json` | 230 requests with an expected result (`allow`, `block`, or `any` for reported only) and a note. `dnr-probe.test.js` and `scripts/dnr-probe.mjs` read it. |
 | `stream-hosts.txt` | Hosts that Twitch, YouTube and Kick need. No threat rule can match them. |
 | `png-reader.js` | Minimal PNG reader for the icon tests. |
+| `popup-page.js`, `settings-page.js`, `fx-page.js` | Small models of a page that run the real script: `openPopup()` for `src/popup.js`, `openSettings()` for `src/settings.js` (with a slow or failing storage), `openFxPage(html, script)` for the pages of the Firefox build. They know elements, clicks, the keyboard focus and storage events, no layout. |
+| `css-cascade.js` | `sheet(css)`: which value wins for an element (specificity, order, `@media`, custom properties). For tests of the look that a check of the source text misses, such as two rules that fight over one button. |
+| `fake-button.js` | Model of `chrome.action` that drops a tab's own icon and title when the page changes, as the browsers do. |
 | `threat-cache-mismatch/` | Three list files whose bytes differ from `src/rules/meta.json` on purpose. |
 | `twitch-*.m3u8` (4 files), `youtube-*.json` (2 files) | Synthetic or redacted playlists and responses. |
 | `ubo-youtube-run.mjs`, `ubo-youtube-edge.mjs`, `youtube-layers-run.mjs`, `youtube-ubo-sweep-run.mjs`, `youtube-decoy-run.mjs`, `youtube-clock-run.mjs`, `youtube-sim.mjs` | Runners that load the YouTube scripts under a page shim or a virtual clock. |
@@ -90,7 +93,7 @@ The worker model `loadWorker(opts)`:
 
 ## 4. Test inventory
 
-`test/` has 185 test files, all in one directory, and 29 fixture files (0.3.29).
+`test/` has 198 test files, all in one directory, and 34 fixture files (2026-12-23).
 
 | Subject | Test files (each name has the suffix `.test.js`) |
 |---|---|
@@ -104,8 +107,10 @@ The worker model `loadWorker(opts)`:
 | Cosmetic filtering | `cosmetic`, `cosmetic-filters`, `cosmetic-adopted-sheet`, `cosmetic-feature-gate`, `cosmetic-generichide`, `cosmetic-parse-nesting`, `cosmetic-resync-cost`, `cosmetic-unscoped-root`, `pr12-cosmetic-parent-child-exclusion`, `wave2-lists-cosmetic-pack`, `wave2-perf-cosmetic-index`, `cosmetic-frame-generics`, `cosmetic-grouped-sheet` |
 | Worker and list refresh | `threat-allow-before-packed-allows`, `background-message`, `dnr-queue`, `general-race`, `list-guard`, `list-refresh`, `list-expires-hosts`, `list-toggle-threat`, `storage-alarm`, `worker-restart`, `no-background-fetch`, `final-storage-budget`, `list-exception-allow-rules`, `packed-exception-allows`, `list-data-pack` (packed list payloads: read now, written by a later release; both modes), `list-store` (the list store in IndexedDB, the one-time move, the worker with and without a database), `threat-snapshot-package` (the snapshot is not packed; a worker without the file) |
 | Settings and registry | `settings`, `settings-page`, `settings-page-writes`, `flags-port-window`, `wave2-perf-features-idempotent`, `wave2-ux-settings`, `final-upgrade-*` (2 files), `storage-keys` (each storage key literal is in one known list), `settings-narrow-layout` |
-| Popup | `popup-allow-page`, `popup-design`, `popup-general`, `popup-ui-review`, `wave2-ux-popup`, `site-test-scope` (what the second test of "Something broke?" leaves on), `list-test-expiry` (an unanswered second test ends after 24 hours), `popup-disabled-button` |
-| Page guards | `guards`, `clipboard-0.3.6`, `popup-guard-keydown`, `final-clipboard-8-9-cross-realm-and-nested-copy` |
+| Popup | `popup-states` (what each state shows, which button is filled), `button-look`, `popup-allow-page`, `popup-design`, `popup-general`, `popup-ui-review`, `wave2-ux-popup`, `site-test-scope` (what the second test of "Something broke?" leaves on), `list-test-expiry` (an unanswered second test ends after 24 hours), `popup-disabled-button` |
+| Toolbar icon | `toolbar-icon` (lit, grey, the dot, a page that changes, two tabs at once), `icons` |
+| Pages of the Firefox build | `firefox-site-info`, `firefox-pages-look`, `firefox-script-panel`, `firefox-script-settings`, `firefox-ui-words` |
+| Page guards | `guards`, `clipboard-notice` (the notice on the page), `clipboard-0.3.6`, `popup-guard-keydown`, `final-clipboard-8-9-cross-realm-and-nested-copy` |
 | Fake replies (Part A of `docs/proposals/stand-ins.md`) | `fake-replies` (the script), `fake-replies-table` (the generated table against the packed rules, with `fixtures/dnr-matcher.js`), `fake-replies-wiring` (manifest, flags, the switch), `fake-replies-live-pin` (names that `scripts/chrome-live.mjs` depends on) |
 | Stand-in files (Part B, PR 5) | `stand-in-probe` (the pure parts of `scripts/stand-in-probe.mjs`: result of a request, rule shape, copy manifest, request host) |
 | Threat tier, public suffixes | `threat-tier`, `psl`, `no-openphish` |

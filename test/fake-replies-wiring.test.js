@@ -221,7 +221,7 @@ Deno.test({
     const own = cap(/const MAX_ALLOW = (\d+);/, flagsSource);
     const worker = cap(/const THREAT_ALLOW_MAX = (\d+);/, read("src/general-background.js"));
     assert(own === worker && own > 0, "MAX_ALLOW of flags.js (" + own + ") equals THREAT_ALLOW_MAX of the worker (" + worker + ")");
-    assert(/\[ALLOW_KEY\]\) return;/.test(flagsSource) && /KEYS\.concat\(ALLOW_KEY\)/.test(flagsSource), "a change of the allow list loads the flags again");
+    assert(/!changes\[ALLOW_KEY\][^\n]*\) return;/.test(flagsSource) && /KEYS\.concat\(ALLOW_KEY\b/.test(flagsSource), "a change of the allow list loads the flags again");
     // The script takes the list from the port message.
     assert(/skipHosts: \(\) => skip/.test(src) && /const raw = f\.fakeSkip;/.test(src), "the script reads fakeSkip");
   },

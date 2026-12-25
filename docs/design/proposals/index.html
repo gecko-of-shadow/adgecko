@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Adgecko: three directions</title>
+  <link rel="stylesheet" href="overview.css">
+</head>
+<body>
+  <header>
+    <h1>Adgecko: three directions</h1>
+    <p>Directions 1, 2 and 3 can be clicked. "Today" shows pictures of version 0.3.32.</p>
+    <div class="controls">
+      <div class="set" role="group" aria-label="Part" id="parts">
+        <button type="button" data-part="popup">Popup</button>
+        <button type="button" data-part="settings">Settings</button>
+        <button type="button" data-part="scripts">Firefox scripts</button>
+        <button type="button" data-part="notice">Notice on a page</button>
+        <button type="button" data-part="toolbar">Toolbar icon</button>
+      </div>
+      <div class="set" role="group" aria-label="Look" id="themes">
+        <button type="button" data-theme="purple">Purple</button>
+        <button type="button" data-theme="contrast">High contrast</button>
+      </div>
+    </div>
+    <div id="states" class="states">
+      <div class="set" role="group" aria-label="Popup state">
+        <button type="button" data-state="protected">Protected</button>
+        <button type="button" data-state="fix-asked">Fix, step 1</button>
+        <button type="button" data-state="fix-second">Fix, step 2</button>
+        <button type="button" data-state="allowed">Allowed</button>
+        <button type="button" data-state="popup-blocked">Pop-up</button>
+        <button type="button" data-state="copy-blocked">Command</button>
+        <button type="button" data-state="off">Adgecko off</button>
+        <button type="button" data-state="no-page">No website</button>
+        <button type="button" data-state="first-open">First open</button>
+        <button type="button" data-state="show-more">Show more</button>
+      </div>
+      <div class="set rare" role="group" aria-label="Rare states">
+        <button type="button" data-state="fix-failed">Fix failed</button>
+        <button type="button" data-state="fixed">Fixed</button>
+        <button type="button" data-state="allowed-now">Just allowed</button>
+        <button type="button" data-state="video-allowed">YouTube allowed</button>
+        <button type="button" data-state="kick">Kick</button>
+        <button type="button" data-state="bad-only">YouTube Studio</button>
+        <button type="button" data-state="lists-off">Ad lists off</button>
+        <button type="button" data-state="long-name">Long name</button>
+      </div>
+    </div>
+    <div class="set" role="group" aria-label="Version" id="versions" hidden>
+      <button type="button" data-version="0">Today</button>
+      <button type="button" data-version="1">1 Tidied up</button>
+      <button type="button" data-version="2">2 Neon sign</button>
+      <button type="button" data-version="3">3 One list</button>
+    </div>
+  </header>
+
+  <main id="stage"></main>
+
+  <table id="toolbar" hidden>
+    <thead><tr><th scope="col">State</th><th scope="col">Today, Chrome</th><th scope="col">Today, Firefox</th><th scope="col">Directions 1, 2 and 3</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Blocking</th><td><img src="today/icon-chrome-on.webp" alt="Purple gecko" width="64" height="64"></td><td><img src="today/icon-firefox-on.webp" alt="Purple gecko" width="64" height="64"></td><td><span class="icon big" data-icon="on"></span></td></tr>
+      <tr><th scope="row">Allowed site</th><td><img src="today/icon-chrome-on.webp" alt="Purple gecko, no difference" width="64" height="64"></td><td><img src="today/icon-firefox-on.webp" alt="Purple gecko, no difference" width="64" height="64"></td><td><span class="icon big" data-icon="off"></span></td></tr>
+      <tr><th scope="row">A pop-up or a command was blocked</th><td><img src="today/icon-chrome-dot.webp" alt="A magenta square covers the gecko's mouth" width="64" height="64"></td><td><img src="today/icon-firefox-dot.webp" alt="A thin magenta line above the icon" width="64" height="64"></td><td><span class="icon big" data-icon="dot"></span></td></tr>
+      <tr><th scope="row">Off</th><td><img src="today/icon-chrome-off.webp" alt="Grey gecko" width="64" height="64"></td><td><img src="today/icon-firefox-off.webp" alt="Grey gecko" width="64" height="64"></td><td><span class="icon big" data-icon="off"></span></td></tr>
+    </tbody>
+  </table>
+  <script src="overview.js"></script>
+</body>
+</html>

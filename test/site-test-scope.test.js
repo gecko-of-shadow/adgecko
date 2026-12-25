@@ -48,7 +48,7 @@ async function rulesWithAllow() {
 
 const FRAMES_LINE = (popupSource.match(/const SCOPE_FRAMES = "([^"]+)";/) || [])[1] || "";
 const NAMED = [...((popupSource.match(/const SCOPE_NAMES = \[([\s\S]*?)\];/) || [])[1] || "").matchAll(/\["(\w+)", "([^"]+)"\]/g)].map((m) => m[1]);
-const VERDICT = (popupSource.match(/const NOTE_LISTS_NO = "([^"]+)";/) || [])[1] || "";
+const VERDICT = ((popupSource.match(/const AFTER_LISTS = \["([^"]+)", "([^"]+)"\];/) || []).slice(1)).join(". ");
 
 Deno.test("second test: the Allow turns off the ad lists only for what the page itself loads", async () => {
   assert(AD_HOST && BAD_HOST, "fixtures found");
@@ -61,8 +61,8 @@ Deno.test("second test: the Allow turns off the ad lists only for what the page 
   assert(v([SITE, SIBLING], AD_HOST) === "block", "still on: the ad lists inside a frame from a sibling subdomain");
   assert(v([SITE], BAD_HOST) === "block", "still on: malware blocking");
   assert(v([SITE, CHILD], AD_HOST) === "allow", "a frame under the tested host follows the page (initiatorDomains covers subdomains)");
-  assert(FRAMES_LINE === "Frames from addresses outside {host} keep their own filters.", "the popup names the host: " + FRAMES_LINE);
-  assert(VERDICT.includes("Frames from addresses outside {host} kept their own filters."), "the verdict names the host: " + VERDICT);
+  assert(FRAMES_LINE === "Embedded pages from outside {host} keep their own filters.", "the popup names the host: " + FRAMES_LINE);
+  assert(VERDICT.includes("Embedded pages from outside {host} kept their own filters."), "the verdict names the host: " + VERDICT);
 });
 
 Deno.test("second test: on the page hiding and the pop-up guard are off and the clipboard guard stays; in other frames all stay on", () => {
@@ -85,7 +85,7 @@ Deno.test("second test: the page guards stay installed whatever the switches say
   for (const [name, src] of [["clipboard", clipboardSource], ["popups", popupsSource]]) {
     assert(/read at use time/.test(src), name + ": the guard reads its flag at use time (its header says so)");
   }
-  assert(VERDICT.includes("likely not the cause") && VERDICT.includes("turn it off in {addons}"), "the verdict hedges and names the last step: " + VERDICT);
+  assert(VERDICT.includes("probably not the cause") && VERDICT.includes("turn it off in {addons}"), "the verdict hedges and names the last step: " + VERDICT);
   // {addons} is chrome://extensions in the Chrome build (about:addons in the
   // Firefox build, test/firefox-ui-words.test.js).
   assert(popupSource.includes('IN_FIREFOX ? "about:addons" : "chrome://extensions"') && popupSource.includes('.replace("{addons}", ADDONS_PAGE)'), "the last step is the browser's add-ons page");

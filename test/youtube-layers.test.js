@@ -65,14 +65,11 @@ Deno.test("no uBO layer: the navigation sweep still hides the interruptions #toa
   assert(nav.hidden && nav.display === "none!important" && nav.pointerEvents === "none!important", "interruptions #toast not hidden: " + JSON.stringify(nav));
 });
 
-Deno.test("uBO layer: the navigation sweep still removes leftover ad nodes, but adds no 'Blocking ads' chip", () => {
-  assert(sweepUbo.adNodeRemoved, "rendered sidebar ad slot removed");
-  assert(sweepUbo.appendedToPlayer.length === 0, "appended into #movie_player: " + JSON.stringify(sweepUbo.appendedToPlayer));
-});
-
-Deno.test("no uBO layer: a DOM ad removal still shows the 'Blocking ads' chip", () => {
-  assert(sweepYt.adNodeRemoved, "rendered sidebar ad slot removed");
-  assert(sweepYt.appendedToPlayer.some((n) => n.id === "gk-n1" && n.text === "Blocking ads"), "chip: " + JSON.stringify(sweepYt.appendedToPlayer));
+Deno.test("with and without the uBO layer the navigation sweep removes leftover ad nodes, and nothing is said in the player", () => {
+  for (const [name, sweep] of [["uBO layer", sweepUbo], ["no uBO layer", sweepYt]]) {
+    assert(sweep.adNodeRemoved, name + ": rendered sidebar ad slot removed");
+    assert(sweep.appendedToPlayer.length === 0, name + ": appended into #movie_player: " + JSON.stringify(sweep.appendedToPlayer));
+  }
 });
 
 Deno.test("wait-reply catcher: only 104/105-byte videoplayback replies count", () => {

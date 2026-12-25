@@ -244,7 +244,7 @@ Deno.test("Allow while the Fix question is open, then Block again, does not leav
   await p.button.fire("click"); // Allow this site, question unanswered
   const q = await openPopup({ pageHref: "https://news.example/", storage });
   await q.button.fire("click"); // Block again
-  assertEquals(q.status.textContent, "✅ Protected");
+  assertEquals(q.status.textContent, "Protected");
   const F = globalThis.GeckoFeatures;
   const got = F.resolve(storage.settings, storage.siteOverrides || {}, "news.example");
   const stillAsks = q.el["fix-ask"].hidden === false;

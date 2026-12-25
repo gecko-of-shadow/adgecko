@@ -7,8 +7,8 @@ function assert(c, l) { if (!c) throw new Error(l); }
 const style = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
 
 Deno.test("settings list rows break long names without splitting words", () => {
-  const li = style.match(/^\s*li\s*\{([^}]*)\}/m);
-  assert(li, "li rule present");
+  const li = style.match(/^\s*\.sites \.host\s*\{([^}]*)\}/m);
+  assert(li, "rule for the site name present");
   assert(!/word-break\s*:\s*break-all/.test(li[1]), "no break-all on list rows: " + li[1]);
   assert(/overflow-wrap\s*:\s*anywhere/.test(li[1]), "long names still break: " + li[1]);
 });
@@ -23,5 +23,5 @@ Deno.test("settings text box keeps room for its placeholder (flex basis, may wra
   const flex = rule[1].match(/flex\s*:\s*1\s+1\s+(\d+(?:\.\d+)?)em/);
   assert(flex && Number(flex[1]) >= 17.5, "flex basis >= 17.5em (245 px at 14 px): " + rule[1]);
   assert(/min-width\s*:\s*0/.test(rule[1]), "still shrinks below the basis on very narrow screens");
-  assert(/\.row\s*\{[^}]*flex-wrap\s*:\s*wrap/.test(style), "the row wraps");
+  assert(/\.buttons, \.add-row\s*\{[^}]*flex-wrap\s*:\s*wrap/.test(style), "the row wraps");
 });

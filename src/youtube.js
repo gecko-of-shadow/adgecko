@@ -1354,12 +1354,7 @@ function startYoutubeAdblock() {
   } catch (error) {
     logFailOpen(error);
   }
-  let hideTimer = 0;
-  let noticeGeneration = 0;
-  // One announcement per video. Later player/DOM strips must not restart the hide.
-  let noticeLatched = false;
   let startNudged = false;
-  const retryTimers = new Set();
 
   function requestUrl(input) {
     if (typeof input === "string") return input;
@@ -1390,54 +1385,15 @@ function startYoutubeAdblock() {
       || document.querySelector("ytd-watch-flexy #player");
   }
 
-  function clearNoticeTimers() {
-    clearTimeout(hideTimer);
-    hideTimer = 0;
-    for (const timer of retryTimers) clearTimeout(timer);
-    retryTimers.clear();
-  }
-
-  function notify(blocking, attempt, generation) {
-    if (blocking && !strippedThisVideo) {
-      strippedThisVideo = true;
-      // With the uBO layer, our strips are watch/browse renderer drops only:
-      // they say nothing about the start, so they no longer arm the watchdog.
-      if (!api.UBO_LAYER) armStall(undefined, "ads stripped");
-    }
-    if (blocking && noticeLatched) return;
-    const existing = document.getElementById("gk-n1");
-    if (!blocking) {
-      noticeGeneration += 1;
-      clearNoticeTimers();
-      if (existing) existing.remove();
-      return;
-    }
-    const gen = generation == null ? noticeGeneration : generation;
-    if (gen !== noticeGeneration) return;
-    const player = playerRoot();
-    if (!player) {
-      const next = (attempt || 0) + 1;
-      if (next <= 8) {
-        const timer = setTimeout(() => {
-          retryTimers.delete(timer);
-          notify(true, next, gen);
-        }, 500);
-        retryTimers.add(timer);
-      }
-      return;
-    }
-    const notice = existing || document.createElement("div");
-    notice.id = "gk-n1";
-    notice.textContent = "Blocking ads";
-    notice.style.cssText = "position:absolute;top:8px;left:8px;z-index:60;color:#fff;background:rgba(0,0,0,.75);padding:4px 8px;font:12px/1.2 sans-serif;pointer-events:none;";
-    if (notice.parentElement !== player) player.appendChild(notice);
-    // Latch before returning so a mutation caused by this insert cannot extend the timer.
-    noticeLatched = true;
-    if (hideTimer) return;
-    hideTimer = setTimeout(() => {
-      hideTimer = 0;
-      if (gen === noticeGeneration) notify(false);
-    }, 8000);
+  // Ads were taken out of an answer of YouTube or off the page. Nothing says so in
+  // the player (the owner, 2026-12-23: "just do the work silently"). The first
+  // time for each video it arms the watchdog of a stuck start.
+  function adsStripped() {
+    if (strippedThisVideo) return;
+    strippedThisVideo = true;
+    // With the uBO layer, our strips are watch/browse renderer drops only:
+    // they say nothing about the start, so they do not arm the watchdog.
+    if (!api.UBO_LAYER) armStall(undefined, "ads stripped");
   }
 
   function removeDomAds() {
@@ -1452,9 +1408,8 @@ function startYoutubeAdblock() {
       removed = true;
     }
     // uBO layer: these removals are leftovers that uBO and the manifest CSS
-    // mostly cover; they say nothing about the player ads, so no chip in the
-    // page (docs/how-it-works.md, YouTube section).
-    if (removed && !api.UBO_LAYER) notify(true);
+    // mostly cover; they say nothing about the player ads.
+    if (removed && !api.UBO_LAYER) adsStripped();
   }
 
   function nudgeStart() {
@@ -1872,7 +1827,7 @@ function startYoutubeAdblock() {
         const stripped = api.stripValue(current, kind);
         if (stripped.blocked && (kind !== "player" || api.rootHasPlayback(stripped.value))) {
           current = stripped.value;
-          notify(true);
+          adsStripped();
         }
       } catch (error) {
         logFailOpen(error);
@@ -1894,7 +1849,7 @@ function startYoutubeAdblock() {
             if (!stripped.blocked) return;
             if (kind === "player" && !api.rootHasPlayback(stripped.value)) return;
             current = stripped.value;
-            notify(true);
+            adsStripped();
           } catch (error) {
             logFailOpen(error);
             current = value;
@@ -2014,11 +1969,8 @@ function startYoutubeAdblock() {
           inspectPlayerText(text);
         }
         const stripped = api.stripResponseText(text, url);
-        if (!stripped.blocked) {
-          if ((kind === "player" || kind === "reel") && !api.textLooksLikeAds(text)) notify(false);
-          return response;
-        }
-        notify(true);
+        if (!stripped.blocked) return response;
+        adsStripped();
         const headers = new Headers(response.headers);
         headers.delete("content-encoding");
         headers.delete("content-length");
@@ -2046,8 +1998,7 @@ function startYoutubeAdblock() {
     const stripped = api.stripResponseText(raw, url);
     st.cacheText = stripped.blocked ? stripped.text : raw;
     st.cacheGen = st.gen;
-    if (stripped.blocked) notify(true);
-    else if ((api.kindFor(url) === "player" || api.kindFor(url) === "reel") && !api.textLooksLikeAds(raw)) notify(false);
+    if (stripped.blocked) adsStripped();
     return st.cacheText;
   }
 
@@ -2078,7 +2029,7 @@ function startYoutubeAdblock() {
           const kind = api.kindFor(st.url || "");
           const stripped = api.stripValue(raw, kind);
           if (stripped.blocked && (kind !== "player" || api.rootHasPlayback(stripped.value))) {
-            notify(true);
+            adsStripped();
             return stripped.value;
           }
         } catch (error) {
@@ -2227,12 +2178,12 @@ function startYoutubeAdblock() {
       if (!stripped.blocked) return value;
       // Browse/watch/reel only drop ad entries. Player payloads must stay playable.
       if (kind === "browse" || kind === "watch" || kind === "reel") {
-        notify(true);
+        adsStripped();
         return stripped.value;
       }
       if (!api.rootHasPlayback(stripped.value) && !api.rootHasPlayback(value)) return value;
       if (kind === "player" && !api.rootHasPlayback(stripped.value)) return value;
-      notify(true);
+      adsStripped();
       return stripped.value;
     } catch (error) {
       logFailOpen(error);
@@ -2364,7 +2315,6 @@ function startYoutubeAdblock() {
       }
       if (to !== startedVideoId) startedVideoId = "";
     }
-    noticeLatched = false;
     startNudged = false;
     stalledReloaded = 0;
     clearTimeout(decoyTimer);
@@ -2391,7 +2341,6 @@ function startYoutubeAdblock() {
     mediaExhaustedNow = false;
     lastFailoverAt = 0;
     stopStall();
-    notify(false);
   }, true);
   document.addEventListener("yt-navigate-finish", () => {
     diag("navigation finished");

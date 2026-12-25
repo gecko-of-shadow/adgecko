@@ -36,28 +36,31 @@
   // keepOnAllow: the site switch ("Allow this site") leaves it on, on ordinary
   //        sites; its own per-site entry (Fix this site) still counts
   // sites: where the feature acts ("ordinary" = every site except STREAM_SITES)
+  // ads: it is what blocks the ads there (adsBlocked below)
+  // label: the words of its switch on the settings page, for people who do not
+  //        know how blocking works (docs/design/DESIGN-RULES.md: no jargon)
   const FEATURES = Object.freeze([
-    { id: "network", label: "Block ads and trackers (filter lists)", layer: "dnr", default: true, apply: "live", perSite: true, sites: ["ordinary"] },
-    { id: "threatTier", label: "Block known malware hosts (threat lists)", layer: "dnr", default: true, apply: "live", perSite: false, sites: ["all"] },
-    { id: "threatFeed", label: "Signed threat feed (off = Pause threat feed)", layer: "dnr", default: true, apply: "live", perSite: false, sites: ["all"] },
-    { id: "cosmetic", label: "Hide leftover ad boxes", layer: "isolated", default: true, apply: "live", perSite: true, sites: ["ordinary"], scripts: ["src/cosmetic.js"] },
-    { id: "twitchPlayer", label: "Twitch: ad-free stream swap (vendored)", layer: "main", default: true, apply: "always", perSite: false, sites: ["twitch.tv"], scripts: ["src/twitch-vendor-prelude.js", "src/vendor/vaft.user.js"] },
-    { id: "twitchDisplay", label: "Twitch: hide display ads (browse banners, ad video beside the stream)", layer: "isolated", default: true, apply: "live", perSite: true, sites: ["twitch.tv"], scripts: ["src/twitch-directory-ads.js"] },
-    { id: "youtubeScriptlets", label: "YouTube: uBlock Origin scriptlets (vendored)", layer: "main", default: true, apply: "always", perSite: false, sites: ["youtube.com", "youtubekids.com"], scripts: ["src/vendor/ubo-youtube.js", "src/vendor/ubo-youtube-isolated.js"] },
-    { id: "youtubeWatchdog", label: "YouTube: reload a stuck video start", layer: "main", default: true, apply: "live", perSite: true, sites: ["youtube.com"], scripts: ["src/youtube.js"] },
-    { id: "youtubeCosmetic", label: "YouTube: remove sponsored feed tiles (script part)", layer: "main", default: true, apply: "live", perSite: true, sites: ["youtube.com"], scripts: ["src/youtube.js"] },
-    { id: "kick", label: "Kick: skip in-stream ads", layer: "main", default: true, apply: "live", perSite: true, sites: ["kick.com"], scripts: ["src/kick.js"] },
-    { id: "guardClipboard", label: "Stop pages from copying shell commands (ClickFix)", layer: "main", default: true, apply: "live", perSite: true, keepOnAllow: true, sites: ["ordinary"], scripts: ["src/guards/clipboard.js"] },
-    { id: "guardPopups", label: "Block pop-ups opened without a click", layer: "main", default: true, apply: "live", perSite: true, sites: ["ordinary"], scripts: ["src/guards/popups.js"] },
+    { id: "network", label: "Ads and trackers", layer: "dnr", default: true, apply: "live", perSite: true, sites: ["ordinary"], ads: true },
+    { id: "threatTier", label: "Known bad sites", layer: "dnr", default: true, apply: "live", perSite: false, sites: ["all"] },
+    { id: "threatFeed", label: "Get newer bad-site lists between updates", layer: "dnr", default: true, apply: "live", perSite: false, sites: ["all"] },
+    { id: "cosmetic", label: "Empty ad boxes", layer: "isolated", default: true, apply: "live", perSite: true, sites: ["ordinary"], scripts: ["src/cosmetic.js"] },
+    { id: "twitchPlayer", label: "Twitch: ads in the stream", layer: "main", default: true, apply: "always", perSite: false, sites: ["twitch.tv"], scripts: ["src/twitch-vendor-prelude.js", "src/vendor/vaft.user.js"], ads: true },
+    { id: "twitchDisplay", label: "Twitch: ads around the stream", layer: "isolated", default: true, apply: "live", perSite: true, sites: ["twitch.tv"], scripts: ["src/twitch-directory-ads.js"] },
+    { id: "youtubeScriptlets", label: "YouTube: ads in videos", layer: "main", default: true, apply: "always", perSite: false, sites: ["youtube.com", "youtubekids.com"], scripts: ["src/vendor/ubo-youtube.js", "src/vendor/ubo-youtube-isolated.js"], ads: true },
+    { id: "youtubeWatchdog", label: "YouTube: reload a video that does not start", layer: "main", default: true, apply: "live", perSite: true, sites: ["youtube.com"], scripts: ["src/youtube.js"] },
+    { id: "youtubeCosmetic", label: "YouTube: leftover ad boxes and the \"interruptions\" message", layer: "main", default: true, apply: "live", perSite: true, sites: ["youtube.com"], scripts: ["src/youtube.js"] },
+    { id: "kick", label: "Kick: ads in the stream", layer: "main", default: true, apply: "live", perSite: true, sites: ["kick.com"], scripts: ["src/kick.js"], ads: true },
+    { id: "guardClipboard", label: "Commands that a page copies to trick you", layer: "main", default: true, apply: "live", perSite: true, keepOnAllow: true, sites: ["ordinary"], scripts: ["src/guards/clipboard.js"] },
+    { id: "guardPopups", label: "Pop-ups you did not ask for", layer: "main", default: true, apply: "live", perSite: true, sites: ["ordinary"], scripts: ["src/guards/popups.js"] },
     // Part A of docs/proposals/stand-ins.md. On by default with the stage A1
     // table only (owner decision 27). perSite without keepOnAllow:
     // "Allow this site" turns it off. Not in the popup FIXABLE list (decision 28).
-    { id: "fakeReplies", label: "Answer some blocked ad requests in the page", layer: "main", default: true, apply: "live", perSite: true, sites: ["ordinary"], scripts: ["src/guards/fake-replies.js"] },
+    { id: "fakeReplies", label: "Answer blocked ad requests on CNN, discovery+ and HBO Max", layer: "main", default: true, apply: "live", perSite: true, sites: ["ordinary"], scripts: ["src/guards/fake-replies.js"] },
     // Hides a "turn off your ad blocker" wall and gives the page its
     // scrolling back. Never a subscriber wall (the text must name an ad
     // blocker). "Allow this site" turns it off.
-    { id: "adblockWalls", label: "Remove \"turn off your ad blocker\" walls", layer: "isolated", default: true, apply: "live", perSite: true, sites: ["ordinary"], scripts: ["src/cosmetic.js"] },
-    { id: "guardMiners", label: "Block crypto-miner scripts", layer: "dnr", default: true, apply: "live", perSite: false, sites: ["ordinary"], available: false },
+    { id: "adblockWalls", label: "\"Turn off your ad blocker\" messages", layer: "isolated", default: true, apply: "live", perSite: true, sites: ["ordinary"], scripts: ["src/cosmetic.js"] },
+    { id: "guardMiners", label: "Scripts that mine coins on your computer", layer: "dnr", default: true, apply: "live", perSite: false, sites: ["ordinary"], available: false },
   ]);
   const IDS = Object.freeze(FEATURES.map((f) => f.id));
   const byId = (id) => FEATURES.find((f) => f.id === id) || null;
@@ -177,6 +180,41 @@
     return out;
   }
 
+  // The features that act on a page of `host`. A feature with page scripts
+  // counts only where the manifest loads one of them: music.youtube.com is a
+  // stream site, but src/youtube.js runs on www / m / the bare domain only.
+  // contentScripts: the content_scripts list of the manifest. Firefox gives the
+  // files as full addresses ("moz-extension://.../src/kick.js"), Chrome as
+  // written (test/firefox-site-info.test.js).
+  function patternMatchesHost(pattern, host) {
+    const m = /^(?:\*|https?):\/\/([^/]+)\//.exec(String(pattern || ""));
+    if (!m) return false;
+    const p = m[1].toLowerCase();
+    if (p === "*") return true;
+    if (p.startsWith("*.")) return host === p.slice(2) || host.endsWith(p.slice(1));
+    return host === p;
+  }
+  function featuresAt(hostIn, contentScripts) {
+    const host = normalizeHost(hostIn);
+    if (!host) return [];
+    const stream = isStreamHost(host);
+    const acts = (d) => (d === "all" || (d === "ordinary" ? !stream : host === d || host.endsWith("." + d)));
+    const loaded = (script) => (contentScripts || []).some((cs) => (cs.js || []).some((p) => p === script || p.endsWith("/" + script))
+      && (cs.matches || []).some((p) => patternMatchesHost(p, host))
+      && !(cs.exclude_matches || []).some((p) => patternMatchesHost(p, host)));
+    return FEATURES.filter((f) => f.sites.some(acts) && (!f.scripts || f.scripts.some(loaded)));
+  }
+
+  // Are ads blocked on a page of `host`? The gecko is lit only then, in the popup
+  // and on the toolbar (docs/design/DESIGN-RULES.md, 2026-12-23). An Allow leaves
+  // the built-in parts of YouTube and Twitch on. With Adgecko switched off they
+  // run too, but the visitor turned it off, so the gecko is dark.
+  function adsBlocked(settingsIn, overridesIn, host, contentScripts) {
+    if (!normalizeSettings(settingsIn).enabled) return false;
+    const on = resolve(settingsIn, overridesIn, host);
+    return featuresAt(host, contentScripts).some((f) => f.ads === true && on[f.id]);
+  }
+
   // One-time migration from the old keys (idempotent: a stored `settings`
   // wins). generalEnabled -> features.network; each generalAllowedOrigins host
   // -> a site override with the site switched off (what "Allow this page" did).
@@ -216,6 +254,29 @@
     }
     origins.sort();
     return { generalEnabled: s.enabled && s.features.network, generalAllowedOrigins: origins };
+  }
+
+  // How old the lists are, in a few words: for "Show more" in the popup (through
+  // the worker's siteInfo) and for the settings page. The stored status text with
+  // the reason of a failed download is only on the settings page, folded away.
+  // A refresh brings the bad-site lists too; the signed feed, once it is set up,
+  // is checked on its own.
+  function ago(at, now) {
+    const min = Math.floor((now - new Date(at).getTime()) / 60000);
+    if (!(min >= 1)) return "just now";
+    const [n, unit] = min < 60 ? [min, "minute"] : min < 48 * 60 ? [Math.round(min / 60), "hour"] : [Math.round(min / 1440), "day"];
+    return n + " " + unit + (n === 1 ? "" : "s") + " ago";
+  }
+  function listLines(stored, now) {
+    const st = stored || {};
+    const s = normalizeSettings(st.settings);
+    const text = String(st.generalListStatus || "");
+    let lists = /refresh failed/.test(text) ? "Built in, will try to update again" : "Built in";
+    if (/^(?:Lists updated|Revert failed)/.test(text)) lists = "Updated" + (st.generalListUpdatedAt ? " " + ago(st.generalListUpdatedAt, now) : "") + (/Problem/.test(text) ? ", not all lists" : "");
+    const feed = st.feedState || {};
+    const checked = s.features.threatFeed && feed.status === "active" && feed.source === "feed" && feed.fetchedAt;
+    const badSites = !s.enabled || !s.features.threatTier ? "Off" : checked ? "Checked " + ago(feed.fetchedAt, now) : lists;
+    return { lists, badSites };
   }
 
   // The popup's "Test with the ad lists off" is an Allow with a question: a
@@ -366,7 +427,7 @@
 
   root.GeckoFeatures = Object.freeze({
     STREAM_SITES, FEATURES, IDS, byId, normalizeHost, isStreamHost, streamExcludeMatches,
-    defaultSettings, normalizeSettings, normalizeOverrides, overrideFor, resolve, migrateLegacy, legacyMirror,
+    defaultSettings, normalizeSettings, normalizeOverrides, overrideFor, resolve, featuresAt, adsBlocked, listLines, migrateLegacy, legacyMirror,
     LIST_TEST_TTL_MS, expireListTests, startTimes,
   });
 })(typeof self !== "undefined" ? self : globalThis);

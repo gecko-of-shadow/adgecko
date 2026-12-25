@@ -4,6 +4,7 @@
   const api = typeof browser !== "undefined" ? browser : chrome;
   const $ = (id) => document.getElementById(id);
   const send = (msg) => api.runtime.sendMessage(Object.assign({ source: "adgecko-fx" }, msg));
+  const MODE_NAME = { off: "Off", balanced: "Balanced", strict: "Strict" };
 
   function el(tag, text, cls) {
     const n = document.createElement(tag);
@@ -12,30 +13,33 @@
     return n;
   }
 
-  function button(text, onClick) {
-    const b = el("button", text, "secondary");
-    b.type = "button";
-    b.addEventListener("click", onClick);
-    return b;
-  }
-
   async function change(c) {
     const res = await send({ type: "scripts-change", change: c });
-    if (!res || !res.ok) {
-      $("status").textContent = "Not saved: " + (res && res.error ? res.error : "no answer");
-      return null;
-    }
-    $("status").textContent = "Saved. Reload a page to apply it there.";
+    const saved = !!res && res.ok;
+    $("status").textContent = saved ? "" : "Not saved: " + (res && res.error ? res.error : "no answer");
+    if (!saved) return null;
     render(res.config);
     return res.config;
   }
 
-  function line(title, detail, buttons) {
+  // A row: the name, what holds for it, and Remove when it can be removed (the
+  // change that does it, and the heading for the keyboard after the last row).
+  function line(name, what, remove, heading) {
     const li = el("li");
-    const what = el("span", title, "what");
-    if (detail) what.appendChild(el("span", detail, "why"));
-    li.appendChild(what);
-    for (const b of buttons) li.appendChild(b);
+    li.appendChild(el("span", name, "name"));
+    li.appendChild(el("span", what, "what"));
+    if (!remove) return li;
+    const b = el("button", "Remove", "secondary small");
+    b.type = "button";
+    b.setAttribute("aria-label", "Remove: " + name);
+    b.addEventListener("click", async () => {
+      const list = li.parentNode;
+      const place = Array.from(list.children).indexOf(li);
+      if (!await change(remove)) return;
+      const next = list.children[Math.min(place, list.children.length - 1)];
+      ((next && next.querySelector("button")) || $(heading)).focus();
+    });
+    li.appendChild(b);
     return li;
   }
 
@@ -44,14 +48,14 @@
     const sites = Object.entries(cfg.sites || {}).sort((a, b) => a[0].localeCompare(b[0]));
     $("sites").replaceChildren(...sites.map(([s, e]) => {
       const parts = [];
-      if (e.mode) parts.push("mode " + e.mode);
-      if (e.allow && e.allow.length) parts.push("allowed: " + e.allow.join(", "));
-      if (e.block && e.block.length) parts.push("blocked: " + e.block.join(", "));
-      return line(s, parts.join(" · "), [button("Remove", () => change({ op: "forget-site", site: s }))]);
+      if (e.mode) parts.push(MODE_NAME[e.mode] || e.mode);
+      if (e.allow && e.allow.length) parts.push("Allowed: " + e.allow.join(", "));
+      if (e.block && e.block.length) parts.push("Blocked: " + e.block.join(", "));
+      return line(s, parts.join(". "), { op: "forget-site", site: s }, "sites-title");
     }));
     $("sites-empty").hidden = sites.length > 0;
-    const every = (cfg.allowEverywhere || []).map((h) => [h, "allowed"]).concat((cfg.blockEverywhere || []).map((h) => [h, "blocked"]));
-    $("everywhere").replaceChildren(...every.map(([h, what]) => line(h, what, [button("Remove", () => change({ op: "forget", host: h, scope: "everywhere", exact: true }))])));
+    const every = (cfg.allowEverywhere || []).map((h) => [h, "Allowed"]).concat((cfg.blockEverywhere || []).map((h) => [h, "Blocked"]));
+    $("everywhere").replaceChildren(...every.map(([h, what]) => line(h, what, { op: "forget", host: h, scope: "everywhere", exact: true }, "everywhere-title")));
     $("everywhere-empty").hidden = every.length > 0;
   }
 
@@ -79,11 +83,11 @@
     if (r.skipped) text += " " + plural(r.skipped, "entry", "entries") + " skipped.";
     $("import-result").textContent = text;
     const rows = [];
-    if (allow.length) rows.push(line("Allowed everywhere", allow.join(", "), []));
-    if (block.length) rows.push(line("Blocked everywhere", block.join(", "), []));
+    if (allow.length) rows.push(line("Allowed everywhere", allow.join(", ")));
+    if (block.length) rows.push(line("Blocked everywhere", block.join(", ")));
     if (samples.length) {
       const more = r.skipped > samples.length ? " (and " + (r.skipped - samples.length) + " more)" : "";
-      rows.push(line("Skipped", samples.map((x) => x.entry + " (" + x.why + ")").join(", ") + more, []));
+      rows.push(line("Skipped", samples.map((x) => x.entry + " (" + x.why + ")").join(", ") + more));
     }
     $("import-list").replaceChildren(...rows);
     lastImport = allow.length || block.length ? { allow, block } : null;
@@ -113,6 +117,8 @@
     $("import-details").hidden = true;
     $("import-result").textContent = "The import is undone.";
   });
-  $("forget-tabs").addEventListener("click", () => change({ op: "forget-tab-rules" }));
+  $("forget-tabs").addEventListener("click", async () => {
+    $("tabs-said").textContent = await change({ op: "forget-tab-rules" }) ? "Done. A tab follows once it is loaded again." : "";
+  });
   send({ type: "scripts-config" }).then((res) => render(res.config), (e) => { $("status").textContent = "Error: " + e.message; });
 })();

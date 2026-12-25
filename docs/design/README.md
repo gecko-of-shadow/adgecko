@@ -22,8 +22,9 @@ holds only `manifest.json`, `src/` and `icons/`).
 | `popup-states.jpg` | The older four-card states mockup. **Superseded** by `popup-single.jpg`. |
 | `DESIGN-RULES.md` | The owner's written design rules (copy of the project notes with the name and time zone taken out, plus an as-built note). The written rules win over the pictures. |
 | `icon-E-compare.png` | The original concept E picture next to the hand-drawn SVG icon rendered at 128, 48 and 16 px (added with the redrawn icon). |
-| `screenshots/` | The real popup and settings page in each state and theme, with its own README (added with the popup alignment). |
+| `screenshots/` | The real popup and settings page in each state and theme, with its own README. `2026-12-23/` holds today's design; the files next to it show the one before. |
 | `rejected/` | Every option the owner did not pick, kept as the decision trail. |
+| `proposals/` | The interface study of 2026-12-23: three directions to click through, today's version next to them, the measurements, and the mix that the owner picked. |
 
 ## The decision record
 
@@ -130,6 +131,48 @@ holds only `manifest.json`, `src/` and `icons/`).
    - The 2026-11-03 build (art + filter fixes) redraws the icon as concept E
      (see "The icon as built" below) and aligns the popup with the mockups.
 
+10. **The interface study (2026-12-23).** The owner asked how the interface can
+    become better in the same style. Three directions were drawn as pages to click
+    through (`proposals/`): 1 "tidied up" (the layout of step 8), 2 "neon sign" (a
+    big gecko in the middle), 3 "one list" (three choices instead of six buttons).
+    **The owner picked a mix:** the popup and the Firefox script panel of 1, the
+    notice and the settings page of 2, and new toolbar icons. Direction 3 was not
+    picked. The style profile in `proposals/README.md` was confirmed as right.
+    The designer had favoured direction 2 for the popup too; an independent review
+    showed that it gains nothing there, takes more room and leaves the owner's
+    layout.
+
+11. **As built (2026-12-23).** Pictures: `screenshots/2026-12-23/`. The points under
+    "Settle while building" in `proposals/README.md` came out like this:
+    - **The gecko** is drawn in the page as an outline (no picture file), so it is
+      sharp at every size and takes its colours from the sheet. It is not drawn until
+      the popup knows the page's state, so it never lights up and goes dark again.
+    - **One filled button at most.** Allow is filled while nothing else is next;
+      Reload after a change; the next test after a "No"; Turn on when Adgecko is off;
+      none after a blocked copied command. A button that could do nothing is not
+      shown. That goes one step further than the drawing, where it was grey.
+    - **The dot** is drawn into the icon picture, so it is round and the same in both
+      browsers. The popup says what was blocked until the page is left.
+    - **The notice** stays until it is closed; the next one takes its place. In high
+      contrast the gecko stands inside the frame: a white head over its edge could
+      not be seen on a white page. Whether the notice should also leave by itself is
+      open (the owner).
+    - **Labels on videos.** YouTube's is gone. Twitch's comes from the frozen vendored
+      file, so it is made but not visible. One line stays, in plain words, because the
+      picture is black then: "Only ads from Twitch right now. The stream comes back on
+      its own." Whether that one should go too is open (the owner).
+    - **Settings.** One list for all own sites, and every change there can be undone.
+      Words went from 588 to 149.
+    - **Firefox.** The script panel is direction 1. The settings page of the scripts
+      and the "no access to websites" panel were not drawn; they follow the same look.
+    - **Changed after two reviews** by readers who had not built it: three labels no
+      longer promise more than their switch does (a sheet that always runs hides the ads
+      in the YouTube feed, so that switch moved to the troubleshooting box). Escape
+      closes the notice, and it stands inside a modal dialog of the page. The keyboard
+      goes to Reload after a fix, not to Yes. The first card waits for a website.
+    - **Checked** in test browsers (Chromium 159, Firefox 162) with real clicks, in
+      both looks and in the system's colours. The owner's own browser is UNVERIFIED.
+
 ## The icon as built (2026-11-03)
 
 The JPEG is a lossy 1024 px picture with a baked-in background and glow, so it
@@ -149,8 +192,8 @@ States (the `data-state` attribute the build script sets on the SVG root):
 | State | Used when | Look |
 |---|---|---|
 | `normal` | the extension's own icon (`manifest.json` `icons`: extensions page, store) | full purple art; the pixel "ad" in the same purple |
-| `working` | the toolbar icon and the popup header while ordinary-site blocking is on | same art, the pixel "ad" lit up (white / pale lilac squares) |
-| `off` | the toolbar icon and the popup header while ordinary-site blocking is off | grey art, dimmer tongue, unlit pixels (in the high-contrast popup the filter turns the header icon white, almost the same as `working`; the status text shows the state only when the whole extension is off) |
+| `working` | the toolbar icon while ads are blocked on the page (the popup draws its own gecko since 2026-12-23) | same art, the pixel "ad" lit up (white / pale lilac squares) |
+| `off` | the toolbar icon while they are not: ad blocking is off, or the site is allowed (since 2026-12-23) | grey art, dimmer tongue, unlit pixels |
 
 The working icon is the one people see most (the toolbar default), so the lit
 "ad" says "it is snapping ads right now"; grey says "not blocking".

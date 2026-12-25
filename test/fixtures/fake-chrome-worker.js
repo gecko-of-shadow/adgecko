@@ -3,6 +3,7 @@
 // a non-unique rule id makes the whole update fail (Chrome: "Rule with id N
 // does not have a unique ID."), removing a missing id is ignored.
 import backgroundSource from "../../src/general-background.js" with { type: "text" };
+import { canvas, fakeButton } from "./fake-button.js";
 const SRC = new URL("../../src/", import.meta.url);
 export const EXT = "abcdefghijklmnopabcdefghijklmnop";
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
@@ -14,7 +15,11 @@ export function loadWorker(opts = {}) {
   const later = (fn, ms = 1) => setTimeout(fn, opts.jitter ? Math.floor(Math.random() * opts.jitter) : ms);
   const dnr = { dynamic: [], session: [], staticOn: true, threatOn: true, uboYoutubeOn: true, rulesetCalls: [], updates: 0, errors: [] , gets: 0};
   const fetched = [];
+  // opts.button and opts.session: give them to a second worker, and it starts as
+  // after a stop by Chrome: the toolbar and storage.session are still there.
+  const button = opts.button || fakeButton();
   const iconCalls = [];
+  const session = opts.session || {};
   let bytesRead = 0;
   const runtime = {
     id: EXT,
@@ -66,7 +71,10 @@ export function loadWorker(opts = {}) {
         },
         remove(keys, cb) { for (const k of [].concat(keys)) delete store[k]; later(() => withErr(undefined, cb)); },
       },
-      session: { get(_k, cb) { cb({ listRefreshStarted: opts.sessionStarted !== false }); }, set(_o, cb) { if (cb) cb(); } },
+      session: {
+        get(_k, cb) { cb(Object.assign({}, structuredClone(session), { listRefreshStarted: opts.sessionStarted !== false })); },
+        set(o, cb) { Object.assign(session, structuredClone(o)); if (cb) cb(); },
+      },
       onChanged: { addListener(f) { changeListeners.push(f); } },
     },
     declarativeNetRequest: {
@@ -109,7 +117,7 @@ export function loadWorker(opts = {}) {
         later(() => withErr(undefined, cb));
       },
     },
-    action: { setIcon(o, cb) { iconCalls.push(o); if (cb) cb(); }, setTitle() {} },
+    action: Object.assign({}, button.action, { setIcon(o, cb) { iconCalls.push(o); return button.action.setIcon(o, cb); } }),
     // Like Chrome before 150 when opts.strictAlarms: unknown keys throw.
     alarms: opts.noAlarms ? undefined : {
       create(name, info, cb) {
@@ -143,6 +151,7 @@ export function loadWorker(opts = {}) {
     const prefix = "chrome-extension://" + EXT + "/";
     // opts.noFile(path): true = this build has not that package file.
     if (url.startsWith(prefix) && opts.noFile && opts.noFile(url.slice(prefix.length))) throw new TypeError("Failed to fetch");
+    if (url.startsWith(prefix + "icons/")) return new Response(url.slice(prefix.length));
     if (url.startsWith(prefix) && files[url.slice(prefix.length)]) return new Response(files[url.slice(prefix.length)]());
     if (opts.listFetch) return opts.listFetch(url, init);
     throw new TypeError("Failed to fetch");
@@ -176,7 +185,7 @@ export function loadWorker(opts = {}) {
   // (src/general/list-store.js). Without it, as in the older tests, the
   // worker has none and keeps them in chrome.storage.local.
   // Startup timer suppressed like the repo tests.
-  new Function("chrome", "importScripts", "setTimeout", "fetch", "console", "__expose", "indexedDB", source)(chrome, importScripts, opts.setTimeout || (() => 0), fakeFetch, workerConsole, opts.expose, opts.indexedDB);
+  new Function("chrome", "importScripts", "setTimeout", "fetch", "console", "__expose", "indexedDB", "createImageBitmap", "OffscreenCanvas", source)(chrome, importScripts, opts.setTimeout || (() => 0), fakeFetch, workerConsole, opts.expose, opts.indexedDB, canvas.createImageBitmap, canvas.OffscreenCanvas);
   const send = (message, sender) => new Promise((resolve) => {
     const keep = onMessage(message, sender || { id: EXT, url: "chrome-extension://" + EXT + "/src/popup.html" }, resolve);
     if (keep !== true) resolve(undefined);
@@ -185,7 +194,7 @@ export function loadWorker(opts = {}) {
   const install = (details = { reason: "update" }) => { for (const f of installListeners) f(details); };
   const startup = () => { for (const f of startupListeners) f(); };
   return {
-    chrome, store, dnr, send, iconCalls, alarms, alarmCreates, fireAlarm, install, startup, fetched, warnings,
+    chrome, store, session, button, dnr, send, iconCalls, alarms, alarmCreates, fireAlarm, install, startup, fetched, warnings,
     get alarmListenerCount() { return alarmListeners.length; },
     get bytesRead() { return bytesRead; }, resetBytes() { bytesRead = 0; },
     get peakBytes() { return peakBytes; }, totalBytes,

@@ -1,8 +1,10 @@
 (function () {
-  // Adgecko popup (design rules, update 2026-11-02): icon,
+  // Adgecko popup (design rules, updates 2026-11-02 and 2026-12-23): gecko,
   // name and gear; the site; one status line; "Something broke? / Fix this
-  // site"; Allow this site / Block again; a folded "Show more". Advanced
-  // switches and the per-site list live on the settings page (the gear).
+  // site"; Allow this site / Block again; a folded "Show more". The gecko is
+  // lit only while ads are blocked on the open page. One button at most is
+  // filled, and a button that could do nothing does not show. Advanced
+  // switches and the list of sites live on the settings page (the gear).
   // popup.html may only load this file, so the feature registry is reached
   // through the worker ("siteInfo"). Writes go to the small `settings` /
   // `siteOverrides` keys; the worker turns them into blocking rules and the legacy
@@ -10,8 +12,6 @@
   const KEYS = {
     enabled: "generalEnabled",
     allowedOrigins: "generalAllowedOrigins",
-    listUpdatedAt: "generalListUpdatedAt",
-    listStatus: "generalListStatus",
     settings: "settings",
     overrides: "siteOverrides",
     // { host, at, prev: { <feature id>: true | false | null }, lists?: true, others?: { <host>: { at, prev, lists? } } }
@@ -26,8 +26,6 @@
   const DEFAULTS = {
     generalEnabled: true,
     generalAllowedOrigins: [],
-    generalListUpdatedAt: null,
-    generalListStatus: "Packed lists (checked every 3 hours).",
   };
   const FIX_TTL_MS = 24 * 60 * 60 * 1000;
   // "Something broke?" is a test in two steps. Each step says what is off and
@@ -42,23 +40,23 @@
   // installed whatever the switches say (they read their flag at use time),
   // so only chrome://extensions gives a page with no Adgecko at all.
   const SCOPE_NAMES = [
-    ["network", "the ad lists"],
-    ["threatTier", "malware blocking"],
-    ["cosmetic", "ad box hiding"],
-    ["guardClipboard", "the clipboard guard"],
+    ["network", "ad blocking"],
+    ["threatTier", "the bad-site check"],
+    ["cosmetic", "hiding of empty ad boxes"],
+    ["guardClipboard", "the copy guard"],
     ["guardPopups", "the pop-up guard"],
   ];
   // A frame under the tested host (login.example.com under example.com)
   // follows the page: the allow rule's initiatorDomains and overrideFor both
   // cover subdomains. Only frames from addresses outside the host keep their
   // own filters, so the line names the host.
-  const SCOPE_FRAMES = "Frames from addresses outside {host} keep their own filters.";
-  const SCOPE_FIX_STREAM = "Off here now: Adgecko's hiding helpers. The built-in ad blocking still runs.";
-  const NOTE_FIX_NO = "Turned back on. If the site still breaks, use Allow this site.";
-  const NOTE_FIX_NO_NEXT = "Turned back on. Still broken? Test with the ad lists off too.";
+  const SCOPE_FRAMES = "Embedded pages from outside {host} keep their own filters.";
+  const SCOPE_FIX_STREAM = "Off: hiding of ads around the video. On: the built-in ad blocking.";
+  // What stands in the card after a "No": [title, text].
+  const AFTER_FIX = ["Still broken?", "All filters are back on. You can allow this site instead."];
+  const AFTER_FIX_NEXT = ["Still broken?", "All filters are back on. Next, test the page without ad blocking."];
   // The Firefox build shows this same page (docs/firefox.md, section 1). There
-  // the add-ons page is about:addons, and the browser is not Chrome.
-  // UNVERIFIED in Firefox. Test: test/firefox-ui-words.test.js.
+  // the add-ons page is about:addons. Test: test/firefox-ui-words.test.js.
   const IN_FIREFOX = (() => {
     try {
       return String(chrome.runtime.getURL("")).startsWith("moz-extension:");
@@ -67,9 +65,14 @@
     }
   })();
   const ADDONS_PAGE = IN_FIREFOX ? "about:addons" : "chrome://extensions";
-  const NOTE_LISTS_NO = "Blocking is back on. The problem stayed with these filters off on this page, so they are likely not the cause. Frames from addresses outside {host} kept their own filters. To rule out Adgecko fully, turn it off in {addons} and reload the page.";
-  const FEED_STATE_KEY = "feedState";
-  const FEED_PAUSE_KEY = "feedPaused";
+  // Never "not Adgecko": the page guards stay installed whatever the switches
+  // say, and embedded pages from other addresses kept their own filters.
+  const AFTER_LISTS = ["Ad blocking is probably not the cause", "The page stayed broken without it. All filters are back on. Embedded pages from outside {host} kept their own filters. To rule out Adgecko fully, turn it off in {addons} and reload the page."];
+  const ASK = "Reload the page and look.";
+  const ASK_LISTS = ASK + " Yes keeps ad blocking off here.";
+  const HINT_FIX = "Keeps ad blocking on";
+  // Fix turns off the clipboard guard too (FIXABLE below).
+  const HINT_FIX_COPIED = "Turns off the guard that blocked this";
 
   function normalizeOrigin(url) {
     try {
@@ -92,8 +95,15 @@
   const brandIcon = el("brand-icon");
   const siteHost = el("site-host");
   const siteStatus = el("site-status");
+  const statusMark = el("status-mark");
+  const turnOn = el("turn-on");
   const welcome = el("welcome");
   const welcomeClose = el("welcome-close");
+  const fixCard = el("fix-card");
+  const fixStart = el("fix-start");
+  const fixHint = el("fix-hint");
+  const fixKept = el("fix-kept");
+  const fixAfter = el("fix-after");
   const fixSite = el("fix-site");
   const fixAsk = el("fix-ask");
   const fixYes = el("fix-yes");
@@ -102,7 +112,7 @@
   const allowSite = el("allow-site");
   const pageStatus = el("page-status");
   const openSettings = el("open-settings");
-  const signalLine = el("signal-line");
+  const copyCard = el("copy-card");
   const listsStatus = el("lists-status");
   const feedStatus = el("feed-status");
   const versionLine = el("version-line");
@@ -110,8 +120,10 @@
   const undoFixButton = el("undo-fix");
   const reloadPage = el("reload-page");
   const openAllowDomain = el("open-allow-domain");
-  if (IN_FIREFOX && openAllowDomain) openAllowDomain.textContent = "Firefox blocked the page? Allow its domain";
   const fixScope = el("fix-scope");
+  const fixAskNote = el("fix-ask-note");
+  const said = el("said"); // for a screen reader only
+  const copyKeys = el("copy-keys");
   const fixLists = el("fix-lists");
   const popupCard = el("popup-card");
   const popupTitle = el("popup-title");
@@ -122,19 +134,23 @@
   let pageChecked = false;
   let all = {}; // stored small keys
   let info = null; // worker's siteInfo answer for this page
+  let settled = false; // the worker was asked about this page once
   let saveError = "";
-  let note = "";
+  let after = null; // AFTER_... since a "No" in this popup
   let busy = false; // a button's save / worker round trip is still running
   // Set only by a click on Allow this site / Block again / Undo fix in this
   // popup: then the Reload page button shows. Nothing reloads by itself (a
   // reload can lose what was typed into a form).
   let offerReload = false;
+  // "Did that fix it?" asks for a reload first; true once that button was used.
+  let reloadDone = false;
   // Set only by a "No" to the first test in this popup: then "Test with the
   // ad lists off" shows (render() checks that it still applies).
   let offerLists = false;
-  // The dot on this tab was about a blocked pop-up (readSignal): the pop-up
-  // card offers "Allow pop-ups on this site" while this popup is open.
+  // What a page guard blocked on this page (readSignal): the pop-up card
+  // offers to allow pop-ups here, the card about a copied command warns.
   let popupBlocked = false;
+  let copyBlocked = false;
 
   function packagedVersion() {
     try {
@@ -232,8 +248,8 @@
     const off = named.filter(([id]) => !on.get(id)).map(([, name]) => name);
     const still = named.filter(([id]) => on.get(id)).map(([, name]) => name);
     const parts = [];
-    if (off.length) parts.push("Off here now: " + joinNames(off) + ".");
-    if (still.length) parts.push("Still on: " + joinNames(still) + ".");
+    if (off.length) parts.push("Off: " + joinNames(off) + ".");
+    if (still.length) parts.push("On: " + joinNames(still) + ".");
     parts.push(SCOPE_FRAMES.replace("{host}", host));
     return parts.join(" ");
   }
@@ -401,29 +417,31 @@
     return changed;
   }
 
-  function feedText() {
-    if (!extensionOn()) return "Threat feed: off (extension turned off, packed threat list off too).";
-    const s = all[KEYS.settings];
-    // The stored feed text assumes the packed list is on.
-    const tell = (t) => (s && s.features && s.features.threatTier === false ? t.replace(/packed threat list (still on|in use)/, "packed threat list off too") : t);
-    if (all[FEED_PAUSE_KEY] === true) return tell("Threat feed: paused (packed threat list still on).");
-    const st = all[FEED_STATE_KEY] || {};
-    const base = tell(st.text || "Threat feed: not set up (packed threat list in use).");
-    if (st.status === "active" && st.source === "feed" && st.fetchedAt) {
-      const mins = Math.max(0, Math.round((Date.now() - st.fetchedAt) / 60000));
-      return base + (mins < 120 ? " Checked " + mins + " min ago." : " Checked " + Math.round(mins / 60) + " h ago.");
-    }
-    return base;
+  // Are ads blocked on this page? The gecko is lit only then. The rule is
+  // adsBlocked() in src/settings/features.js, the same as for the toolbar icon.
+  function adsBlocked(host, allowed) {
+    if (!host) return false;
+    return info ? info.adsBlocked === true : listsOn() && !allowed;
   }
 
-  function listText() {
-    const base = all[KEYS.listStatus] || DEFAULTS.generalListStatus;
-    if (!all[KEYS.listUpdatedAt]) return base;
-    try {
-      return base + " Last update: " + new Date(all[KEYS.listUpdatedAt]).toLocaleString() + ".";
-    } catch {
-      return base;
-    }
+  // Nothing blocks ads on this page although nothing else says so: Kick with its
+  // switch off, or a site whose entry has the ad lists off.
+  function offHere(host) {
+    return !!info && info.host === host && info.adsBlocked === false;
+  }
+
+  // The status line: [mark, words]. The mark is a tick, a power sign or none;
+  // the words alone say it too.
+  function statusLine(origin, host, limited, allowed, fewer) {
+    if (!extensionOn()) return ["stop", builtInBlocker(host) ? "Off – built-in " + builtInBlocker(host) + " ad blocking still runs" : "Adgecko is off"];
+    if (!origin) return ["none", pageChecked ? "Adgecko works on websites only" : ""];
+    if (limited) return ["none", threatHere() ? "Only known bad sites are blocked here" : "Nothing is blocked here"];
+    if (allowed) return builtInBlocker(host) ? ["none", "Allowed – built-in " + builtInBlocker(host) + " ad blocking still runs"] : ["stop", "Allowed – not blocking here"];
+    // The "ads and trackers" switch is off. The lists never act on stream
+    // sites, so the line is for ordinary sites.
+    if (!listsOn() && !streamHere(host)) return ["stop", "Ad blocking is off"];
+    if (offHere(host)) return ["stop", "Ad blocking is off here"];
+    return ["ok", fewer ? "Protected – fewer filters here" : "Protected"];
   }
 
   function render() {
@@ -436,83 +454,107 @@
     const limited = !!(origin && info && info.host === host && info.limited === true);
     const pending = pendingFix(host);
     const fixed = !!origin && on && !allowed && !limited && !pending && fixedHere(host);
-    if (brandIcon) {
-      // Same trigger as the toolbar icon: the master switch and list blocking.
-      const blocking = on && listsOn();
-      brandIcon.dataset.glow = blocking ? "on" : "off";
-      brandIcon.src = blocking ? "../icons/icon48-working.png" : "../icons/icon48-off.png";
+    const works = !!origin && on && !limited; // Fix and Allow can do something
+
+    if (brandIcon) brandIcon.dataset.lit = !settled ? "wait" : adsBlocked(host, allowed) ? "on" : "off";
+    siteHost.textContent = host || (pageChecked ? "No website found" : "Checking this page…");
+    siteHost.dataset.long = host.length > 22 ? "true" : "false";
+    const [mark, words] = statusLine(origin, host, limited, allowed, fixed || !!pending);
+    siteStatus.textContent = words;
+    if (statusMark) statusMark.dataset.mark = mark;
+
+    // What is switched off in settings can be switched on right here.
+    const listsOff = works && !listsOn() && !streamHere(host);
+    if (turnOn) {
+      turnOn.hidden = !(!on || listsOff);
+      turnOn.textContent = on ? "Turn ad blocking on" : "Turn on";
+      turnOn.disabled = busy;
     }
-    siteHost.textContent = host || (pageChecked ? "No web page" : "Checking this page…");
 
-    // One status line, text first (never colour alone).
-    if (!origin) siteStatus.textContent = "";
-    else if (!on) siteStatus.textContent = "Off – turned off in settings";
-    else if (limited) siteStatus.textContent = threatHere() ? "Malware blocking only – ad scripts don't run on this site" : "Nothing runs on this site";
-    else if (allowed) siteStatus.textContent = builtInBlocker(host) ? "Allowed – built-in " + builtInBlocker(host) + " ad blocking still runs" : "Allowed – not blocking here";
-    // The "Block ads and trackers (filter lists)" switch is off (listsOn, the
-    // same test as the icon above).
-    // The lists never act on stream sites, so the line is for ordinary sites.
-    else if (!listsOn() && !streamHere(host)) siteStatus.textContent = "Ad lists off – turned off in settings";
-    else if (fixed) siteStatus.textContent = "Protected – some filters off here (Fix this site)";
-    else siteStatus.textContent = "✅ Protected";
-
-    allowSite.disabled = !origin || !on || limited;
-    // No aria-pressed: the label names the action and changes, and the
-    // status line gives the state ("Block again, pressed" read as blocking).
-    // data-allowed only gives the outlined look (popup.css).
-    allowSite.dataset.allowed = allowed ? "true" : "false";
-    allowSite.textContent = allowed ? "Block again" : "Allow this site";
-    if (!origin) {
-      // Pages open from before the extension loaded have no content script to ask.
-      pageStatus.textContent = pageChecked ? "Open a normal http(s) page to allow it. Already on one? Reload it." : "Checking this page…";
-    } else {
-      pageStatus.textContent = saveError;
+    // What a page guard blocked. Allow keeps the clipboard guard on, so that
+    // card shows on an allowed site too.
+    if (copyCard) copyCard.hidden = !copyBlocked;
+    if (popupCard) {
+      const popupsAllowed = works && !allowed && !pending && popupsAllowedHere(host);
+      const offer = works && !allowed && !pending && !popupsAllowed && popupBlocked && popupGuardHere(host);
+      // With the guard off in settings there is no switch to offer, but the
+      // card still says what the dot was about.
+      const blocked = popupBlocked && works && !allowed && !pending && !fixed;
+      popupCard.hidden = !(popupsAllowed || blocked);
+      popupTitle.textContent = popupsAllowed ? "Pop-ups are allowed here" : blocked ? "Pop-up blocked" : "";
+      popupNote.textContent = popupsAllowed
+        ? (popupBlocked ? "Click the link on the page again." : "")
+        : offer ? "Wanted it? Allow pop-ups, then click the link again." : "";
+      allowPopups.textContent = popupsAllowed ? "Block pop-ups again" : "Allow pop-ups here";
+      allowPopups.hidden = !(popupsAllowed || offer);
+      allowPopups.disabled = busy;
     }
-    // Chrome's own "blocked by an extension" page has no address the popup
-    // can read, so the way out (settings > Allow this domain) is offered on
-    // every page without one.
-    if (openAllowDomain) openAllowDomain.hidden = !!origin || !pageChecked;
-    if (reloadPage) reloadPage.hidden = !(offerReload && origin && tabId() !== null);
+    // The first card of all goes when there is something to read above it.
+    if (welcome && (copyBlocked || popupBlocked)) welcome.hidden = true;
 
-    const canFix = !!origin && on && !allowed && fixIds().length > 0;
+    // "Something broke?": the button, the question, the kept fix, or what a
+    // "No" showed. Before the page has answered, the button stands there
+    // greyed out, so nothing jumps under the mouse a moment later.
+    const canFix = works && !allowed && fixIds().length > 0;
+    const starts = !pending && !fixed && !after;
+    if (fixCard) fixCard.hidden = (settled || !on) && !pending && !fixed && !after && !canFix;
+    if (fixStart) fixStart.hidden = !starts;
     fixSite.hidden = !!pending || fixed;
     fixSite.disabled = !canFix || busy;
+    if (fixHint) fixHint.textContent = copyBlocked ? HINT_FIX_COPIED : listsOff ? "" : HINT_FIX;
+    if (fixKept) fixKept.hidden = !fixed;
     if (undoFixButton) {
       undoFixButton.hidden = !fixed;
       undoFixButton.disabled = busy;
     }
     fixAsk.hidden = !pending;
     if (fixScope) fixScope.textContent = pending ? scopeLine(host) : "";
+    if (fixAskNote) fixAskNote.textContent = pending && pending.lists ? ASK_LISTS : ASK;
+    if (fixReload) fixReload.dataset.quiet = reloadDone ? "true" : "false";
+    const next = !!after && offerLists && !pending && listsTestable(origin, host);
     if (fixLists) {
-      fixLists.hidden = !(offerLists && !pending && listsTestable(origin, host));
+      fixLists.hidden = !next;
       fixLists.disabled = busy;
     }
-    fixNote.textContent = note;
+    if (fixAfter) fixAfter.textContent = after ? after[0] : "";
+    fixNote.textContent = after ? after[1] : "";
 
-    // Pop-up card: a pop-up was just blocked here (offer to allow pop-ups on
-    // this site), or pop-ups are allowed here (offer to block them again).
-    if (popupCard) {
-      const usable = !!origin && on && !allowed && !limited && !pending;
-      const popupsAllowed = usable && popupsAllowedHere(host);
-      const offer = usable && !popupsAllowed && popupBlocked && popupGuardHere(host);
-      popupCard.hidden = !(popupsAllowed || offer);
-      popupTitle.textContent = popupsAllowed ? "Pop-ups are allowed on this site." : offer ? "A pop-up was blocked on this page." : "";
-      popupNote.textContent = popupsAllowed
-        ? (popupBlocked ? "Click the link or button on the page again to open it." : "")
-        : offer ? "Wanted it? Allow pop-ups here, then click the link or button again." : "";
-      allowPopups.textContent = popupsAllowed ? "Block pop-ups again" : "Allow pop-ups on this site";
-      allowPopups.disabled = busy;
+    // One button at most is filled: the next step. Allow is the filled one
+    // when nothing else is next, but not after a trick of the page.
+    const reload = !!(offerReload && origin && !pending && tabId() !== null);
+    if (reloadPage) {
+      reloadPage.hidden = !reload;
+      reloadPage.dataset.quiet = next ? "true" : "false";
     }
+    if (said) said.textContent = reload ? "Reload the page to see the change." : "";
+    allowSite.disabled = !works;
+    // Not next to the second question: its "No" brings the blocking back.
+    allowSite.hidden = (pageChecked || !on) && (!works || !!(pending && pending.lists));
+    // No aria-pressed: the label names the action and changes, and the
+    // status line gives the state ("Block again, pressed" read as blocking).
+    // data-allowed and data-quiet only give the outlined look (popup.css).
+    allowSite.dataset.allowed = allowed ? "true" : "false";
+    allowSite.dataset.quiet = !allowed && (reload || next || !!pending || copyBlocked || listsOff || offHere(host)) ? "true" : "false";
+    allowSite.textContent = allowed ? "Block again" : "Allow this site";
 
-    if (listsStatus) listsStatus.textContent = listText();
-    if (feedStatus) feedStatus.textContent = feedText();
-    if (versionLine) versionLine.textContent = "Version " + packagedVersion();
+    // Pages open from before the extension loaded have no content script to ask.
+    pageStatus.textContent = saveError || (!origin && on && pageChecked ? "Already on a website? Reload the page." : "");
+    // The browser's own "blocked by an extension" page has no address the
+    // popup can read, so the way out (the settings page) is offered on every
+    // page without one.
+    if (openAllowDomain) openAllowDomain.hidden = !!origin || !pageChecked;
+
+    // The words come from the worker (listLines in src/settings/features.js).
+    const lines = (info && info.lines) || { lists: "", badSites: "" };
+    if (listsStatus) listsStatus.textContent = lines.lists;
+    if (feedStatus) feedStatus.textContent = lines.badSites;
+    if (versionLine) versionLine.textContent = packagedVersion();
   }
 
   function load() {
     return new Promise((resolve) => {
       try {
-        chrome.storage.local.get(Object.keys(DEFAULTS).concat([KEYS.settings, KEYS.overrides, KEYS.fix, KEYS.welcomed, KEYS.theme, FEED_STATE_KEY, FEED_PAUSE_KEY]), (got) => {
+        chrome.storage.local.get(Object.keys(DEFAULTS).concat([KEYS.settings, KEYS.overrides, KEYS.fix, KEYS.welcomed, KEYS.theme]), (got) => {
           void chrome.runtime.lastError;
           all = Object.assign({}, DEFAULTS, got || {});
           resolve();
@@ -596,23 +638,14 @@
     });
   }
 
-  // The magenta dot: the worker says what a page guard blocked on this tab
-  // and clears the dot (the visitor has now seen it).
+  // The magenta dot: the worker says what a page guard blocked on this page
+  // and takes the dot away (the visitor has now seen it).
   async function readSignal() {
-    if (!activeTab || typeof activeTab.id !== "number" || !signalLine) return;
+    if (!activeTab || typeof activeTab.id !== "number") return;
     const res = await notifyBackground("tabSignal", { tabId: activeTab.id });
     const kind = res && res.ok && res.signal ? res.signal.kind : "";
-    const reason = kind === "clipboard"
-      ? "Blocked: this page tried to put a command into your clipboard."
-      : kind === "popup" ? "Blocked a pop-up on this page." : "";
-    signalLine.textContent = reason;
+    copyBlocked = kind === "clipboard";
     popupBlocked = kind === "popup";
-    render();
-    // The dot is already gone, so this is the one chance to read why. A
-    // blocked pop-up shows in its own card at the top when it can be allowed
-    // there; anything else opens Show more.
-    const more = el("more");
-    if (reason && more && !(popupBlocked && popupCard && !popupCard.hidden)) more.open = true;
   }
 
   function tabId() {
@@ -657,13 +690,18 @@
       } finally {
         busy = false;
         render();
-        try {
-          if (target && !target.hidden && !target.disabled) target.focus();
-        } catch {
-          // fake DOM
-        }
+        focusOn(target);
       }
     };
+  }
+
+  // A button that goes away takes the keyboard focus with it: hand it on.
+  function focusOn(target) {
+    try {
+      if (target && !target.hidden && !target.disabled) target.focus();
+    } catch {
+      // fake DOM
+    }
   }
 
   // Allow writes this page's own host (other addresses of the same site count
@@ -692,7 +730,7 @@
     else entry.enabled = false;
     if (Object.keys(entry).length) o[key] = entry;
     else delete o[key];
-    note = "";
+    after = null;
     if (await save(...fixWrite(fixes, { [KEYS.overrides]: o }))) offerReload = true;
     await refreshInfo();
     render();
@@ -721,12 +759,13 @@
     entry.features = features;
     o[host] = entry;
     fixes[host] = { at: Date.now(), prev };
-    note = "";
+    after = null;
+    reloadDone = false;
     await save(...fixWrite(fixes, { [KEYS.overrides]: o }));
     await refreshInfo();
     render();
     applyRules();
-    return fixYes;
+    return fixReload;
   }));
 
   function pageHost() {
@@ -735,7 +774,7 @@
   }
 
   fixYes.addEventListener("click", async () => {
-    note = "";
+    after = null;
     const fixes = fixMap();
     delete fixes[fixKey(pageHost(), fixes)];
     const saved = await save(...fixWrite(fixes, {}));
@@ -766,8 +805,7 @@
     await refreshInfo();
     const origin = currentOrigin();
     offerLists = saved && !lists && listsTestable(origin, pageHost());
-    if (lists) note = saved && changed ? NOTE_LISTS_NO.replace("{host}", host).replace("{addons}", ADDONS_PAGE) : "";
-    else note = saved && changed ? (offerLists ? NOTE_FIX_NO_NEXT : NOTE_FIX_NO) : "";
+    after = !(saved && changed) ? null : lists ? [AFTER_LISTS[0], AFTER_LISTS[1].replace("{host}", host).replace("{addons}", ADDONS_PAGE)] : offerLists ? AFTER_FIX_NEXT : AFTER_FIX;
     render();
     applyRules();
     if (offerLists) return fixLists;
@@ -785,12 +823,13 @@
       o[host] = Object.assign({}, o[host], { enabled: false });
       const fixes = fixMap();
       fixes[host] = { at: Date.now(), prev: {}, lists: true };
-      note = "";
+      after = null;
+      reloadDone = false;
       if (await save(...fixWrite(fixes, { [KEYS.overrides]: o }))) offerLists = false;
       await refreshInfo();
       render();
       applyRules();
-      return fixYes;
+      return fixReload;
     }));
   }
 
@@ -805,7 +844,7 @@
       const features = (o[host] && o[host].features) || {};
       for (const id of FIXABLE) if (features[id] === false) prev[id] = null;
       undoFix(o, host, prev);
-      note = "";
+      after = null;
       if (await save({ [KEYS.overrides]: o })) offerReload = true;
       await refreshInfo();
       render();
@@ -830,7 +869,7 @@
       else delete entry.features;
       if (Object.keys(entry).length) o[host] = entry;
       else delete o[host];
-      note = "";
+      after = null;
       await save({ [KEYS.overrides]: o });
       await refreshInfo();
       render();
@@ -839,10 +878,40 @@
     }));
   }
 
-  if (fixReload) fixReload.addEventListener("click", reloadTab);
-  if (reloadPage) reloadPage.addEventListener("click", reloadTab);
+  // "Turn on" / "Turn the ad lists on": that one switch of the settings page,
+  // the others stay as they are.
+  if (turnOn) {
+    turnOn.addEventListener("click", guarded(async () => {
+      const old = all[KEYS.settings] && typeof all[KEYS.settings] === "object" ? all[KEYS.settings] : {};
+      const settings = extensionOn()
+        ? Object.assign({}, old, { features: Object.assign({}, old.features, { network: true }) })
+        : Object.assign({}, old, { enabled: true });
+      if (await save({ [KEYS.settings]: settings })) offerReload = true;
+      await refreshInfo();
+      render();
+      applyRules();
+      return reloadPage;
+    }));
+  }
 
-  // Opens the settings page at the Allow this domain box. tabs.create needs no
+  // Reloaded: the button steps back, and what comes after it is next.
+  if (fixReload) {
+    fixReload.addEventListener("click", () => {
+      reloadTab();
+      reloadDone = true;
+      render();
+    });
+  }
+  if (reloadPage) {
+    reloadPage.addEventListener("click", () => {
+      reloadTab();
+      offerReload = false;
+      render();
+      focusOn(allowSite);
+    });
+  }
+
+  // Opens the settings page at the Never block box. tabs.create needs no
   // "tabs" permission; openOptionsPage is the fallback (no jump to the box).
   if (openAllowDomain) {
     const fallback = () => {
@@ -876,6 +945,7 @@
   if (welcomeClose) {
     welcomeClose.addEventListener("click", () => {
       welcome.hidden = true;
+      focusOn(fixCard.hidden || fixSite.hidden ? allowSite : fixSite);
     });
   }
 
@@ -883,18 +953,26 @@
     // A busy page answers late, so show the stored state before asking it.
     await load();
     applyTheme();
-    // One small "You're protected" card on the very first open, never again.
-    if (welcome && all[KEYS.welcomed] !== true && extensionOn()) {
-      welcome.hidden = false;
-      await save({ [KEYS.welcomed]: true });
-      saveError = ""; // nothing the visitor did or can retry
-    }
+    if (copyKeys && typeof navigator !== "undefined" && /^Mac/.test(navigator.platform)) copyKeys.textContent = "Cmd+C";
+    // One small "You're protected" card on the first website, never again.
+    let first = !!welcome && all[KEYS.welcomed] !== true && extensionOn();
+    if (first) welcome.hidden = false;
     render();
     await queryActiveTab();
     pageChecked = true;
-    await refreshInfo();
+    if (first && !currentOrigin()) {
+      first = false; // it waits for a website
+      welcome.hidden = true;
+    }
+    // Both answers before the page is drawn, so no card pushes a button away
+    // from under the mouse.
+    await Promise.all([refreshInfo(), readSignal()]);
+    settled = true;
     render();
-    await readSignal();
-    await applyRules();
+    applyRules();
+    if (first) {
+      await save({ [KEYS.welcomed]: true });
+      saveError = ""; // nothing the visitor did or can retry
+    }
   })();
 })();

@@ -23,3 +23,12 @@ New single popup layout (replaces the 4 state cards):
 - **Allow this site** button (toggles to "Block again" when allowed)
 - Show more fold stays (default folded)
 - Status line copy (the owner): "streams untouched" was confusing, dropped. Use just "✅ Protected" / "Allowed – not blocking here". No jargon in status text.
+
+## Update 2026-12-23 (the owner)
+The owner picked a mix of two drawn directions (`proposals/README.md`) and confirmed the style profile in that file:
+- Popup and Firefox script panel: direction 1. The layout and order of 2026-11-02 stay. The gecko is about twice as big, sharp at every size, and lit only while ads are blocked on the open page; it is dark when they are not. Two states, not a mood icon.
+- **Allow this site** is the filled button, **Fix this site** an outlined one in its card, with a line that says it keeps ad blocking on. **Block again** is outlined. A red power sign marks an allowed site.
+- Notice on a page and settings page: direction 2, with the big neon gecko. About the notice the owner said: "i like this".
+- Toolbar icon: grey on an allowed site too, and the magenta dot is a round dot ("better method").
+- No label on the screen that says ads are being blocked: "just do the work silently". This ends the "Blocking ads" label on YouTube and Twitch. The warning about a blocked copied command stays, because the visitor has to act on it.
+- As built (`README.md`, step 11): one filled button at most, the next step; a button that could do nothing is not shown; "Test with the ad lists off" is now "Test without ad blocking"; the notice stays until it is closed. Two points wait for the owner: should the notice also leave by itself, and should Twitch's one line about a black picture stay.
