@@ -447,9 +447,54 @@
     });
   }
 
+  // A window that the pop-up guard blocked, as src/guards/popups.js reports it and
+  // src/settings/flags.js passes it on. The page can forge the report, so it is
+  // checked in both places that take it: only a web address, not too long, without
+  // the user name that can make it look like another site. host is the name as the
+  // browser reads it (a lookalike letter shows as xn--...). null: not a report.
+  const WINDOW_URL_MAX = 4096;
+  const HOST_NAME = /^(?:[a-z0-9_-]+(?:\.[a-z0-9_-]+)*|\[[0-9a-f:.]+\])$/;
+  const isHostName = (h) => typeof h === "string" && h.length <= 253 && HOST_NAME.test(h);
+  function cleanWindow(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const out = { url: "", host: "", click: raw.click === true, landed: raw.landed === true, still: raw.still === true };
+    if (typeof raw.url === "string" && raw.url.length <= WINDOW_URL_MAX) {
+      try {
+        const u = new URL(raw.url);
+        const host = normalizeHost(u.hostname);
+        if ((u.protocol === "http:" || u.protocol === "https:") && isHostName(host)) {
+          u.username = "";
+          u.password = "";
+          out.host = host;
+          if (u.href.length <= WINDOW_URL_MAX) out.url = u.href;
+        }
+      } catch {
+        // no address
+      }
+    }
+    if (!out.host && isHostName(raw.host)) out.host = raw.host;
+    return out;
+  }
+
+  // "Always allow" on the popup's card: windowAllow { "<site>": ["<domain>", ...] }.
+  // A window to that domain may open from that site (and the pages under it), and
+  // from no other. The domain is a registrable one, compared as such.
+  function windowsAllowed(stored, hostIn) {
+    const host = normalizeHost(hostIn);
+    const out = [];
+    if (!host || !stored || typeof stored !== "object") return out;
+    const labels = host.split(".");
+    for (let i = 0; i < Math.max(1, labels.length - 1); i++) {
+      const key = labels.slice(i).join(".");
+      const list = Object.prototype.hasOwnProperty.call(stored, key) ? stored[key] : null;
+      if (Array.isArray(list)) for (const d of list) if (isHostName(d) && !out.includes(d)) out.push(d);
+    }
+    return out;
+  }
+
   root.GeckoFeatures = Object.freeze({
     STREAM_SITES, FEATURES, IDS, byId, normalizeHost, isStreamHost, streamExcludeMatches,
     defaultSettings, normalizeSettings, normalizeOverrides, overrideFor, resolve, featuresAt, adsBlocked, listLines, migrateLegacy, legacyMirror,
-    LIST_TEST_TTL_MS, expireListTests, startTimes, isAdAddress,
+    LIST_TEST_TTL_MS, expireListTests, startTimes, isAdAddress, cleanWindow, windowsAllowed, isHostName,
   });
 })(typeof self !== "undefined" ? self : globalThis);

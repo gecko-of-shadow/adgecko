@@ -98,6 +98,7 @@ export function loadWorker(opts = {}) {
         dnr.session = dnr.session.filter((r) => !rm.has(r.id)).concat(structuredClone(o.addRules || []));
         later(() => withErr(undefined, cb));
       },
+      getEnabledRulesets(cb) { later(() => withErr(undefined, cb, [].concat(dnr.staticOn ? "general" : [], dnr.threatOn ? "threat" : []))); },
       // Single rules of a static ruleset, switched off (dnr.disabled).
       getDisabledRuleIds(_o, cb) { const snap = (dnr.disabled || []).slice(); later(() => withErr(undefined, cb, snap)); },
       updateStaticRules(o, cb) {

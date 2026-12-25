@@ -3,6 +3,7 @@
 // tab.url out. cosmetic.js asks the registry (listed before it in the manifest)
 // which hosts are stream sites. Shared by the popup tests.
 import "../../src/settings/features.js";
+import { element } from "./settings-page.js";
 import popupSource from "../../src/popup.js" with { type: "text" };
 import popupHtml from "../../src/popup.html" with { type: "text" };
 import cosmeticSource from "../../src/cosmetic.js" with { type: "text" };
@@ -78,7 +79,7 @@ export function startFrame(href, isTop) {
 // the extension loaded, chrome://). `answerLater` holds the reply until `answer()`.
 // The fake worker answers "siteInfo" from the registry (like src/general-background.js)
 // and "tabSignal" from `signal`.
-export async function openPopup({ pageHref, scripted = true, stored = {}, answerLater = false, signal = null, storage: shared = null, streamTop = false, failSet = null, failRemove = false, limited = null }) {
+export async function openPopup({ pageHref, scripted = true, stored = {}, answerLater = false, signal = null, storage: shared = null, streamTop = false, failSet = null, failRemove = false, limited = null, about = {} }) {
   const storage = shared || Object.assign({}, stored);
   const F = globalThis.GeckoFeatures;
   // frameId -> listeners. The subframe comes first, so it would win a broadcast.
@@ -127,6 +128,8 @@ export async function openPopup({ pageHref, scripted = true, stored = {}, answer
         background.push(msg);
         if (msg.type === "siteInfo") return cb(siteInfo(msg.origin));
         if (msg.type === "tabSignal") return cb({ ok: true, signal });
+        // about null: the worker has not answered yet.
+        if (msg.type === "describeWindows") return about ? cb({ ok: true, about }) : undefined;
         cb({ ok: true });
       },
       openOptionsPage() { background.push({ type: "openOptionsPage" }); },
@@ -204,12 +207,18 @@ export async function openPopup({ pageHref, scripted = true, stored = {}, answer
   elements.welcome.hidden = true;
   elements["fix-ask"].hidden = true;
   const rootAttrs = {};
+  // The list of blocked windows is made by the script: elements with children.
+  const made = { activeElement: null };
+  if ("popup-list" in elements) elements["popup-list"] = element("ul", made);
+  const opened = [];
+  const window = { open: (...args) => { opened.push(args); return null; }, close() {} };
   const document = {
+    createElement: (tag) => element(tag, made),
     getElementById: (id) => elements[id] || null,
     documentElement: { setAttribute: (k, v) => { rootAttrs[k] = v; }, removeAttribute: (k) => { delete rootAttrs[k]; } },
   };
 
-  new Function("document", "chrome", popupSource)(document, chrome);
+  new Function("document", "chrome", "window", popupSource)(document, chrome, window);
   await settle();
   await settle();
   await settle();
@@ -223,6 +232,7 @@ export async function openPopup({ pageHref, scripted = true, stored = {}, answer
     storage,
     sent,
     background,
+    opened,
     async answer() {
       assert(pending, "popup asked the page");
       pending();

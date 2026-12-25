@@ -213,7 +213,22 @@ h1 {
   box-shadow: var(--card-glow);
 }
 .card-title { font-weight: 600; }
-#welcome { margin-top: 12px; }
+#welcome, #popup-card { margin-top: 12px; }
+/* The windows that were blocked. The domain is what decides, so it is the biggest;
+   the names in front of it are quieter, for a page can write anything there. */
+.windows { margin: 0; padding: 0; list-style: none; }
+.windows li { padding: 8px 0 10px; }
+.windows li + li { border-top: 1px solid var(--line); }
+.windows .window-host {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.windows .window-host strong { color: var(--text); font-size: 20px; font-weight: 650; }
+.windows li + li .window-host strong { font-size: 16px; }
+.windows .pair > button { flex: 1; }
+#popup-list:not(:empty) ~ #allow-popups { width: auto; min-height: 32px; padding: 4px 10px; font-size: 13px; }
 .note {
   margin-top: 3px;
   color: var(--muted);

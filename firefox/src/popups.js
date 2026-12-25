@@ -70,7 +70,7 @@ function installGeckoFxPopups(root, api, platform) {
     waitMs: 150, // and with no click known, this long more
   };
   const state = { ready: false, error: null, closed: { listed: 0, popunder: 0, adsite: 0 }, kept: 0 };
-  const gate = { settings: null, overrides: null };
+  const gate = { settings: null, overrides: null, windows: null };
   const pending = new Map(); // tabId -> { at, opener (tab id or null), req (request id or null), origin }
   const gestures = new Map(); // tabId -> { at, kind, links: [host], tabUrl, docUrl }
   const waiters = new Set(); // called at the next click report
@@ -156,9 +156,12 @@ function installGeckoFxPopups(root, api, platform) {
     return { tabId, top: top || doc, doc: doc || top };
   }
 
-  // The opening page's own site, or a sign-in, payment or share window.
+  // The opening page's own site, a sign-in, payment or share window, or a domain
+  // that the visitor always allows from that site.
   function alwaysOpen(o, host) {
     if (listed(ALLOWED_DESTINATIONS, host)) return true;
+    const F = root.GeckoFeatures;
+    if (o.top && F && F.windowsAllowed && F.windowsAllowed(gate.windows, o.top).includes(site(host))) return true;
     return [o.top, o.doc].some((h) => h && (h === host || site(h) === site(host)));
   }
 
@@ -194,7 +197,8 @@ function installGeckoFxPopups(root, api, platform) {
     const all = api.windows && api.windows.getAll ? await api.windows.getAll() : [];
     return all.length > 1;
   }
-  async function close(tabId, o, why) {
+  // `url`: for the popup's card. The tab was closed before a page showed up in it.
+  async function close(tabId, o, why, url) {
     try {
       const ok = await safeToClose(tabId);
       if (ok) {
@@ -204,16 +208,16 @@ function installGeckoFxPopups(root, api, platform) {
         state.kept++;
       }
       // The dot: also for a stopped pop-up whose tab had to stay.
-      if ((ok || why !== "listed") && o.tabId !== null && typeof relay.signal === "function") relay.signal(o.tabId, "popup");
+      if ((ok || why !== "listed") && o.tabId !== null && typeof relay.signal === "function") relay.signal(o.tabId, "popup", { url, click: freshGesture(o.tabId) !== null });
     } catch (e) {
       noteError("close", e);
     }
   }
-  async function closeListed(tabId, p) {
+  async function closeListed(tabId, p, url) {
     try {
       await ready;
       const o = await openerOf(p);
-      if (guardOn([o.top, o.doc])) await close(tabId, o, "listed");
+      if (guardOn([o.top, o.doc])) await close(tabId, o, "listed", url);
     } catch (e) {
       noteError("blocked pop-up", e);
     }
@@ -230,7 +234,7 @@ function installGeckoFxPopups(root, api, platform) {
       if (!guardOn([o.top, o.doc]) || alwaysOpen(o, host)) return undefined;
       const g = freshGesture(o.tabId);
       if (g && g.kind === "link" && g.links.some((h) => site(h) === site(host))) return undefined;
-      close(details.tabId, o, "adsite");
+      close(details.tabId, o, "adsite", details.url);
       return { cancel: true };
     } catch (e) {
       noteError("ad address", e);
@@ -262,7 +266,7 @@ function installGeckoFxPopups(root, api, platform) {
       if (g.kind === "plain") why = "popunder";
       else if (!deliberate(g, host, o) && networkOn(o.top) && adSite(details.url, host)) why = "adsite";
       if (!why) return undefined;
-      close(details.tabId, o, why);
+      close(details.tabId, o, why, details.url);
       return { cancel: true };
     } catch (e) {
       noteError("pop-up check", e);
@@ -312,7 +316,7 @@ function installGeckoFxPopups(root, api, platform) {
       return undefined;
     }
     if (info && info.listBlocked) {
-      closeListed(tabId, p);
+      closeListed(tabId, p, details.url);
       return undefined;
     }
     if (adAddress(details.url)) return judgeAd(details, p);
@@ -349,9 +353,10 @@ function installGeckoFxPopups(root, api, platform) {
   // ---- start ------------------------------------------------------------------
 
   async function load() {
-    const got = await api.storage.local.get(["settings", "siteOverrides"]);
+    const got = await api.storage.local.get(["settings", "siteOverrides", "windowAllow"]);
     gate.settings = got && got.settings ? got.settings : {};
     gate.overrides = got && got.siteOverrides ? got.siteOverrides : {};
+    gate.windows = got ? got.windowAllow : null;
     state.ready = true;
   }
   // On a failed read the settings stay unknown, and nothing is closed.
@@ -360,6 +365,7 @@ function installGeckoFxPopups(root, api, platform) {
   function onStorageChanged(changes, area) {
     if (area !== "local") return;
     if (changes.settings) gate.settings = changes.settings.newValue || {};
+    if (changes.windowAllow) gate.windows = changes.windowAllow.newValue || null;
     if (changes.siteOverrides) gate.overrides = changes.siteOverrides.newValue || {};
   }
 

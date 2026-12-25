@@ -3,13 +3,13 @@
 // src/settings/features.js, and what only helps with a problem, folded away
 // (YouTube start times, the full text of the last list update). Writes only the
 // small keys settings / siteOverrides / threatAllowDomains / uiTheme /
-// ytStartTimes; the worker does the rest. No remote code, no eval, text only.
+// windowAllow / iconBreathes / ytStartTimes; the worker does the rest. No remote code, no eval, text only.
 (function () {
   const F = globalThis.GeckoFeatures;
   const TC = globalThis.GeckoThreatCompile;
   const $ = (id) => document.getElementById(id);
   const ST = F.startTimes;
-  const KEYS = ["settings", "siteOverrides", "threatAllowDomains", "feedState", "generalListStatus", "generalListUpdatedAt", "uiTheme", ST.KEY];
+  const KEYS = ["settings", "siteOverrides", "threatAllowDomains", "feedState", "generalListStatus", "generalListUpdatedAt", "uiTheme", "windowAllow", "iconBreathes", ST.KEY];
   const THEMES = ["auto", "purple", "contrast"];
   let stored = {};
 
@@ -155,6 +155,30 @@
   const wordsOf = (entry) => Object.entries(entry.features || {}).map(([id, on]) => F.byId(id).label + ": " + (on ? "on" : "off")).join(", ");
   const allowedDomains = () => (Array.isArray(stored.threatAllowDomains) ? [...new Set(stored.threatAllowDomains)] : []);
 
+  // "Always allow" on the popup's card: { site: [domains whose windows may open] }.
+  function allowedWindows() {
+    const out = {};
+    for (const [host, list] of Object.entries(stored.windowAllow && typeof stored.windowAllow === "object" ? stored.windowAllow : {})) {
+      const domains = Array.isArray(list) ? [...new Set(list.filter(F.isHostName))] : [];
+      if (F.isHostName(host) && domains.length) out[host] = domains;
+    }
+    return out;
+  }
+  function lessMovement() {
+    try {
+      return matchMedia("(prefers-reduced-motion: reduce)").matches;
+    } catch {
+      return false;
+    }
+  }
+  const setWindow = (host, to, on) => {
+    const map = allowedWindows();
+    const rest = (map[host] || []).filter((d) => d !== to);
+    map[host] = on ? rest.concat(to) : rest;
+    if (!map[host].length) delete map[host];
+    return set({ windowAllow: map });
+  };
+
   // What was taken away on this page and can be put back while the page is open:
   // row key -> { host, was (its entry in siteOverrides, or null for a domain), what }.
   const gone = new Map();
@@ -165,26 +189,35 @@
       const kind = kindOf(entry);
       rows.push({ key: "site " + host, host, kind, what: KINDS[kind].what || wordsOf(entry), button: KINDS[kind].button });
     }
+    for (const [host, domains] of Object.entries(allowedWindows())) {
+      for (const to of domains) rows.push({ key: "window " + host + " " + to, host, to, kind: "window", what: "Opens windows to " + to, button: "Block again" });
+    }
     for (const host of allowedDomains()) rows.push({ key: "domain " + host, host, kind: "never", what: KINDS.never.what, button: KINDS.never.button });
     const keys = new Set(rows.map((r) => r.key));
     for (const [key, g] of gone) {
       if (keys.has(key)) gone.delete(key); // that site was changed again, here or in the popup
-      else rows.push({ key, host: g.host, kind: "gone", what: g.what, button: "Undo" });
+      else rows.push({ key, host: g.host, to: g.to, kind: "gone", what: g.what, button: "Undo" });
     }
     return rows.sort((a, b) => (a.host + " " + a.key < b.host + " " + b.key ? -1 : 1));
   }
 
   // The row is the one that was on screen at the click; the step reads fresh storage.
-  function pressRow({ key, host, kind }) {
+  function pressRow({ key, host, to, kind }) {
     return queued(async () => {
       const sites = F.normalizeOverrides(stored.siteOverrides);
       const domains = allowedDomains();
       const back = kind === "gone" ? gone.get(key) : null;
       if (kind === "gone") {
         if (!back) return;
-        const saved = back.was ? await set({ siteOverrides: Object.assign(sites, { [host]: back.was }) }) : await set({ threatAllowDomains: domains.concat(host) });
+        const saved = to ? await setWindow(host, to, true) : back.was ? await set({ siteOverrides: Object.assign(sites, { [host]: back.was }) }) : await set({ threatAllowDomains: domains.concat(host) });
         if (saved) gone.delete(key);
         show("sites-said", host + ": " + (saved ? "as before" : ""));
+        return;
+      }
+      if (kind === "window") {
+        if (!await setWindow(host, to, false)) return;
+        gone.set(key, { host, to, was: null, what: "Windows to " + to + " blocked again" });
+        show("sites-said", host + ": windows to " + to + " blocked again");
         return;
       }
       let was = null;
@@ -259,7 +292,7 @@
       if (!s.row || s.row.button !== row.button) {
         s.button.textContent = row.button;
         // The name says which site: "Remove example.com", not five times "Remove".
-        s.button.setAttribute("aria-label", row.button + " " + row.host);
+        s.button.setAttribute("aria-label", row.to ? row.button + ": windows from " + row.host + " to " + row.to : row.button + " " + row.host);
       }
       s.row = row;
     }
@@ -314,6 +347,8 @@
     const theme = THEMES.includes(stored.uiTheme) ? stored.uiTheme : "auto";
     for (const t of THEMES) $("look-" + t).checked = t === theme;
     applyTheme(theme);
+    // Until it is picked here, the system's wish for less movement counts.
+    $("icon-breathes").checked = typeof stored.iconBreathes === "boolean" ? stored.iconBreathes : !lessMovement();
   }
 
   // ---- filter lists ----
@@ -365,6 +400,7 @@
       await set({ uiTheme: t });
     });
   }
+  $("icon-breathes").addEventListener("change", () => set({ iconBreathes: $("icon-breathes").checked }));
   $("update-lists").addEventListener("click", async () => {
     if (checking) return;
     checking = true;

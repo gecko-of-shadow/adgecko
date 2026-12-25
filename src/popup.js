@@ -22,6 +22,7 @@
     fix: "popupFix",
     welcomed: "popupWelcomed",
     theme: "uiTheme", // "auto" | "purple" | "contrast" (settings page)
+    windows: "windowAllow", // { "<site>": ["<domain>", ...] }: windows that may always open from there
   };
   const DEFAULTS = {
     generalEnabled: true,
@@ -128,6 +129,8 @@
   const popupCard = el("popup-card");
   const popupTitle = el("popup-title");
   const popupNote = el("popup-note");
+  const popupList = el("popup-list");
+  const popupRest = el("popup-rest");
   const allowPopups = el("allow-popups");
 
   let activeTab = null;
@@ -150,6 +153,11 @@
   // What a page guard blocked on this page (readSignal): the pop-up card
   // offers to allow pop-ups here, the card about a copied command warns.
   let popupBlocked = false;
+  // The windows it blocked, newest first: { host, site, url, click, landed, network },
+  // how many more there were, and what the worker knows about each host.
+  let blockedWindows = [];
+  let moreWindows = 0;
+  let aboutHosts = null;
   let copyBlocked = false;
 
   function packagedVersion() {
@@ -444,6 +452,100 @@
     return ["ok", fewer ? "Protected – fewer filters here" : "Protected"];
   }
 
+  // ---- the windows that were blocked ----
+
+  // The page can write its address as it likes, so everything here is text, and only
+  // a web address can be opened.
+  const isWebAddress = (url) => {
+    try {
+      return /^https?:$/.test(new URL(url).protocol);
+    } catch {
+      return false;
+    }
+  };
+  function windowsAllowedHere(host) {
+    const o = all[KEYS.windows];
+    return o && typeof o === "object" && Array.isArray(o[host]) ? o[host] : [];
+  }
+  // What it is, in a few words: [words, can it be opened].
+  function windowWords(w, allowed) {
+    if (!w.host) return ["It was closed before it had an address.", false];
+    const about = aboutHosts && aboutHosts[w.host];
+    if (!about) return ["\u00a0", true]; // a line, so nothing moves when the answer comes
+    if (about.bad) return ["Known bad site, on the list of malware and scams. It stays closed.", false];
+    const what = w.network ? "Ad network: " + w.network : about.listed ? "On the ad lists" : "Not on any list";
+    if (about.stays) return [what + ", so its page stays blocked. To open it anyway, use Never block in Settings.", false];
+    if (allowed) return ["Always allowed from this site. Click the link again.", true];
+    return [what + "." + (w.landed ? "" : " May lead elsewhere."), true];
+  }
+  const windowRows = new Map(); // host -> { li, host, what, open, always, w }
+  function windowRow(w) {
+    const make = (tag, className) => {
+      const e = document.createElement(tag);
+      e.className = className || "";
+      return e;
+    };
+    const row = { li: make("li"), name: make("p", "window-host"), what: make("p", "note"), pair: make("div", "pair"), open: make("button", "secondary small"), always: make("button", "secondary small"), w };
+    const front = make("span");
+    const site = make("strong");
+    front.textContent = w.host.endsWith(w.site) ? w.host.slice(0, w.host.length - w.site.length) : "";
+    site.textContent = w.host ? w.site : "Unknown website";
+    row.name.append(front, site);
+    row.open.type = row.always.type = "button";
+    row.open.textContent = "Open it";
+    row.open.setAttribute("aria-label", "Open " + w.site);
+    row.open.addEventListener("click", () => openWindow(row.w));
+    row.always.addEventListener("click", guarded(() => allowWindow(row.w, row.always)));
+    row.pair.append(row.open, row.always);
+    row.li.append(row.name, row.what, row.pair);
+    return row;
+  }
+  function renderWindows(show, host) {
+    if (!popupList) return;
+    const list = show ? blockedWindows : [];
+    for (const w of list) if (!windowRows.has(w.host)) windowRows.set(w.host, windowRow(w));
+    for (const [key, row] of windowRows) {
+      const here = list.some((w) => w.host === key);
+      if (here && !row.li.parentNode) popupList.append(row.li);
+      if (!here && row.li.parentNode) popupList.removeChild(row.li);
+      if (!here) continue;
+      const allowed = windowsAllowedHere(host).includes(row.w.site);
+      const [words, can] = windowWords(row.w, allowed);
+      const known = !!(aboutHosts && aboutHosts[key]);
+      row.what.textContent = words;
+      row.open.hidden = !can || !isWebAddress(row.w.url);
+      row.always.hidden = !can;
+      row.always.textContent = allowed ? "Undo" : "Always allow";
+      row.always.setAttribute("aria-label", allowed ? "Undo: do not always allow " + row.w.site : "Always allow " + row.w.site + " from this site");
+      // Never a button for a website that turns out to be a bad one.
+      row.open.disabled = row.always.disabled = busy || !known;
+    }
+    popupRest.textContent = list.length && moreWindows > 0 ? "And " + moreWindows + (moreWindows > 98 ? "+" : "") + " more" : "";
+  }
+  // In a new tab with no way back to the page. Opened by this page, not by the
+  // browser: a website then treats it like a link from anywhere, not like an
+  // address that the visitor typed.
+  function openWindow(w) {
+    if (!isWebAddress(w.url)) return;
+    chrome.runtime.sendMessage({ source: "adgecko-general", type: "visitorOpens", tabId: tabId() }, () => void chrome.runtime.lastError);
+    window.open(w.url, "_blank", "noopener,noreferrer");
+  }
+  // One domain, from this page's own host. The pop-up guard reads it at once.
+  async function allowWindow(w, button) {
+    const host = pageHost();
+    if (!host || !w.site) return null;
+    await load();
+    const stored = all[KEYS.windows];
+    const map = stored && typeof stored === "object" ? JSON.parse(JSON.stringify(stored)) : {};
+    const list = windowsAllowedHere(host);
+    const next = list.includes(w.site) ? list.filter((d) => d !== w.site) : list.concat(w.site);
+    if (next.length) map[host] = next;
+    else delete map[host];
+    await save({ [KEYS.windows]: map });
+    render();
+    return button;
+  }
+
   function render() {
     const on = extensionOn();
     const origin = currentOrigin();
@@ -480,12 +582,14 @@
       // With the guard off in settings there is no switch to offer, but the
       // card still says what the dot was about.
       const blocked = popupBlocked && works && !allowed && !pending && !fixed;
+      const listed = blocked && !popupsAllowed && blockedWindows.length > 0;
       popupCard.hidden = !(popupsAllowed || blocked);
-      popupTitle.textContent = popupsAllowed ? "Pop-ups are allowed here" : blocked ? "Pop-up blocked" : "";
+      popupTitle.textContent = popupsAllowed ? "Pop-ups are allowed here" : !blocked ? "" : listed && blockedWindows[0].click ? "Blocked on your click" : "Pop-up blocked";
+      renderWindows(listed, host);
       popupNote.textContent = popupsAllowed
         ? (popupBlocked ? "Click the link on the page again." : "")
-        : offer ? "Wanted it? Allow pop-ups, then click the link again." : "";
-      allowPopups.textContent = popupsAllowed ? "Block pop-ups again" : "Allow pop-ups here";
+        : offer && !listed ? "Wanted it? Allow pop-ups, then click the link again." : "";
+      allowPopups.textContent = popupsAllowed ? "Block pop-ups again" : listed ? "Allow all pop-ups here" : "Allow pop-ups here";
       allowPopups.hidden = !(popupsAllowed || offer);
       allowPopups.disabled = busy;
     }
@@ -554,7 +658,7 @@
   function load() {
     return new Promise((resolve) => {
       try {
-        chrome.storage.local.get(Object.keys(DEFAULTS).concat([KEYS.settings, KEYS.overrides, KEYS.fix, KEYS.welcomed, KEYS.theme]), (got) => {
+        chrome.storage.local.get(Object.keys(DEFAULTS).concat([KEYS.settings, KEYS.overrides, KEYS.fix, KEYS.welcomed, KEYS.theme, KEYS.windows]), (got) => {
           void chrome.runtime.lastError;
           all = Object.assign({}, DEFAULTS, got || {});
           resolve();
@@ -645,7 +749,18 @@
     const res = await notifyBackground("tabSignal", { tabId: activeTab.id });
     const kind = res && res.ok && res.signal ? res.signal.kind : "";
     copyBlocked = kind === "clipboard";
-    popupBlocked = kind === "popup";
+    blockedWindows = kind && Array.isArray(res.signal.windows) ? res.signal.windows : [];
+    moreWindows = kind ? res.signal.more || 0 : 0;
+    popupBlocked = kind === "popup" || blockedWindows.length > 0;
+  }
+  // The worker reads its lists, which takes a moment: the card stands there already.
+  async function readAbout() {
+    const hosts = blockedWindows.map((w) => w.host).filter(Boolean);
+    if (!hosts.length) return;
+    const res = await notifyBackground("describeWindows", { hosts });
+    if (!res || !res.ok) return;
+    aboutHosts = res.about;
+    render();
   }
 
   function tabId() {
@@ -969,6 +1084,7 @@
     await Promise.all([refreshInfo(), readSignal()]);
     settled = true;
     render();
+    readAbout();
     applyRules();
     if (first) {
       await save({ [KEYS.welcomed]: true });
