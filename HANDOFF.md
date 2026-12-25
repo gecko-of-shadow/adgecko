@@ -32,8 +32,10 @@ Before that: 2026-12-19, Adgecko 0.3.31. [The release](https://github.com/gecko-
 - **"Always allow"** is `windowAllow` in `storage.local`: a page host and the registrable domains that it may open. It is no pop-up permission for the site.
 - **A page can forge the report.** So: only http and https, text only, 10 entries for each tab, a limit on the rate, and no window without a click in the popup. The card is shown only on the site that it is from.
 - **The system’s "less movement"** keeps the gecko still until the visitor turns on the switch in Settings. The owner’s Windows had its animations off on 2026-12-25.
+- **Checked (2026-12-25):** the whole suite on this branch, the release gate on the packed files (11.9 MB of 12.5 MB), `scripts/firefox-smoke.mjs --popups` 45 of 45, `scripts/block-bench-one-click.mjs` 29 of 29 tricks and 22 of 22 wanted windows, `scripts/chrome-live.mjs --only D,E` (YouTube, Twitch, Kick; no ad break came up on Twitch or Kick), the sign-in page of Dub. An independent review in four rounds; what it found is fixed, except the known case in `TODO.md`.
+- **Cost against 0.3.34:** 8 ms more for a page with 40 scripts, 8 MB more at rest, about 60 MB more in the first seconds after the start of the browser. Breathing: under 1% of one core; the worker sleeps again after about 30 s.
 - **Repeat the checks:** `scripts/blocked-window-check.mjs` (the card and the icon in a real browser), `scripts/speed-check.mjs` (load, click, processor, memory).
-- **Privacy check:** the new entries of `src/rules/packed-cross.json` are host names from public lists, each proven by text comparison. The checker runs from the base commit, so its fix must be merged first.
+- **Privacy check:** the new entries of `src/rules/packed-cross.json` are host names from public lists, each proven by text comparison. The checker runs from the base commit, so its fix must be merged first. The 157 regular expressions in `general-network.json` have not been through the check with the secret patterns yet; it has no exemption for them.
 - **UNVERIFIED** in the owner's Chrome and Firefox.
 
 ## One click, one destination (2026-12-25), branch `trial/one-click`, for 0.3.35
