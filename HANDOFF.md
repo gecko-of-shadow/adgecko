@@ -1,6 +1,8 @@
 # Handoff
 
-Updated 2026-12-24 for Adgecko 0.3.34: the Twitch fixes (PR 100), the live exceptions (PR 97), the new look (PR 98) and a reliable `test/race.test.js` (PR 99). The four parts were joined and tried in the owner’s Chrome before the merge. Next: steps 1 to 5 of the blocking audit (`feat/blocking-audit`). Twitch out of sync after ad breaks, the lag after the recording, and blank directory pages. Record: `docs/twitch-ad-breaks-2026-12.md`, section 14. Open points: `TODO.md`, "Twitch out of sync, and blank directory pages". For the next one: the model in `test/twitch-break-pool.test.js` now counts ad segments as Twitch does (`extra`), and "random visits" runs 150 random visits. `ADGECKO_SWEEP=2000` runs more. Run it after each change of the numbers: three reviews found faults that single cases did not show.
+Updated 2026-12-25 for Adgecko 0.3.35, prepared on `trial/one-click` and not released: the blocking audit (PR 101), one click for one page, the ban of Clickadu, and the notice of blocked windows. Next: the owner’s yes. PR 101’s privacy check fails on host names from public lists; the fix has to be on `main` before the pull request is checked again ("The notice of blocked windows" below).
+
+Before that: 2026-12-24, Adgecko 0.3.34: the Twitch fixes (PR 100), the live exceptions (PR 97), the new look (PR 98) and a reliable `test/race.test.js` (PR 99). The four parts were joined and tried in the owner’s Chrome before the merge. Next: steps 1 to 5 of the blocking audit (`feat/blocking-audit`). Twitch out of sync after ad breaks, the lag after the recording, and blank directory pages. Record: `docs/twitch-ad-breaks-2026-12.md`, section 14. Open points: `TODO.md`, "Twitch out of sync, and blank directory pages". For the next one: the model in `test/twitch-break-pool.test.js` now counts ad segments as Twitch does (`extra`), and "random visits" runs 150 random visits. `ADGECKO_SWEEP=2000` runs more. Run it after each change of the numbers: three reviews found faults that single cases did not show.
 
 Updated 2026-12-23 for Adgecko 0.3.33: a Twitch stream that stops in a background tab is started again (`TODO.md`, "Twitch pauses after Alt+Tab"). Before that: 2026-12-22, Adgecko 0.3.32 (PR 94), the first section below. PR 90 and 91 are older Twitch work and are superseded.
 
@@ -14,7 +16,7 @@ Before that: 2026-12-19, Adgecko 0.3.31. [The release](https://github.com/gecko-
 - The published downloads passed 7 of 7 Chrome and 46 of 46 Firefox checks on controlled pages. Two Chrome for Testing upgrades from 0.3.30 reused the folder and Reload button, keeping a setting, an allowed site and an allowed domain. Firefox found the signed update through GitHub and retained a setting.
 - A live Twitch report described little interruption with brief extra refreshes. Track the intermittent [Twitch pause after Alt+Tab](TODO.md#twitch-pauses-after-alttab) separately from the window freeze. Its cause is UNVERIFIED. PR 84 is a diagnostic only. Issue 83 remains unresolved. Android PRs 18, 19, 28 and 29 are a separate app. The separate debug APK passed six tests and the controls on both Android 13 and 16 emulators. On Android 16 the encrypted DNS count rose by one with zero plain fallbacks. Physical Pixel behavior remains UNVERIFIED. Both Spotify prototypes passed nine simulated checks each. They would change the frozen gate. Keep them separate pending a decision and signed-in testing.
 
-## Blocking on ordinary websites: steps 1 to 5 (2026-12-25), not released
+## Blocking on ordinary websites: steps 1 to 5 (2026-12-25), for 0.3.35
 
 - **Ask.** The owner on 2026-12-25: "Yes, steps 1 to 5, and raise the package limit in scripts/release-gate.sh to 12.5 MB." Step 6 is for later.
 - **Built** on `feat/blocking-audit`, one commit for each step. Results and limits: `docs/blocking-audit-2026-12.md`, "Results of steps 1 to 5".
@@ -23,9 +25,20 @@ Before that: 2026-12-19, Adgecko 0.3.31. [The release](https://github.com/gecko-
 - **Not built:** closing the ad window beside an ordinary link. It closes wanted windows of a few sites too, so it is the owner's choice.
 - **UNVERIFIED** in the owner's Chrome and Firefox.
 
-## Trial: one click, one destination (2026-12-25), branch `trial/one-click`, not released
+## The notice of blocked windows (2026-12-25), branch `trial/one-click`, for 0.3.35
 
-- **Ask.** The owner on 2026-12-25: something that prevents "2 actions happening from 1 click", and a full ban of the ad network Clickadu. For a trial copy only.
+- **Ask.** The owner: after a click’s extra window was stopped, the toolbar gecko "breathes" for about 5 minutes. The menu shows, right below the logo, what was blocked, what that website is and its domain, with two choices: open it again, or whitelist that click.
+- **Built:** the guard reports the address (`blocked` in `src/guards/popups.js`), `src/settings/flags.js` cleans it (`GeckoFeatures.cleanWindow`), the worker keeps it in `storage.session` for the open page (`addWindow`, `editTab`), the popup shows it (`renderWindows`). The breathing is in `src/general-background.js` (`startBreath`): 8 pictures drawn once, 2 a second, only for the tab in front.
+- **"Always allow"** is `windowAllow` in `storage.local`: a page host and the registrable domains that it may open. It is no pop-up permission for the site.
+- **A page can forge the report.** So: only http and https, text only, 10 entries for each tab, a limit on the rate, and no window without a click in the popup. The card is shown only on the site that it is from.
+- **The system’s "less movement"** keeps the gecko still until the visitor turns on the switch in Settings. The owner’s Windows had its animations off on 2026-12-25.
+- **Repeat the checks:** `scripts/blocked-window-check.mjs` (the card and the icon in a real browser), `scripts/speed-check.mjs` (load, click, processor, memory).
+- **Privacy check:** the new entries of `src/rules/packed-cross.json` are host names from public lists, each proven by text comparison. The checker runs from the base commit, so its fix must be merged first.
+- **UNVERIFIED** in the owner's Chrome and Firefox.
+
+## One click, one destination (2026-12-25), branch `trial/one-click`, for 0.3.35
+
+- **Ask.** The owner on 2026-12-25: something that prevents "2 actions happening from 1 click", and a full ban of the ad network Clickadu. First for a trial copy, then for 0.3.35.
 - **Built** on top of `feat/blocking-audit`: the rule in `src/guards/popups.js`, the Clickadu address rule (`isAdAddress`; Chrome: `openedAd` in `src/general-background.js`; Firefox: rule 4 in `firefox/src/popups.js`), list rules that were lost.
 - **Lost list rules:** the option `_` (a separator that says nothing) made the packer drop 18 lines, among them the AdGuard Base rule for Clickadu's changing hosts. Regular expressions were never converted; now those for named pages and the narrow ones are.
 - **After each pack** run `scripts/check-regex-rules.mjs`. With one wrong regular expression Chrome does not load the extension at all.

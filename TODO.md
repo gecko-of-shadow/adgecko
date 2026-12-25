@@ -9,6 +9,18 @@ Updated 2026-12-22 for 0.3.32.
 - The full network refresh is packed since 2026-12-25 (`feat/blocking-audit`). The threat list of that day adds no public address to the generated files: each address in them was there before.
 - The window freeze in issue 83 is unresolved. For video freezes, distinguish a stalled picture from an unresponsive window. Check audio, address bar response and recovery after switching windows. The diagnostic in PR 84 stays separate. Android and Spotify remain separate from the browser package.
 
+## Pop-ups in 0.3.35
+
+Seen in test browsers only. UNVERIFIED in the owner's own Chrome and Firefox (`HANDOFF.md`, first sections):
+
+- [ ] On a site that opens an ad with a click: the link opens, the ad does not, the gecko breathes (switch it on in Settings when Windows shows no animations), and the menu names the domain.
+- [ ] **Open it** opens the page once. **Always allow**, then the same click: the window opens. **Block again** in Settings undoes it.
+- [ ] Sign-in with a Google or Apple window, a payment, a share button, and a shop link with Ctrl and with the middle button.
+- [ ] Signed in: Twitch, YouTube and the sign-in page of Dub.
+- [ ] Decide: a shop's coupon window beside a link that also opens is stopped, and the menu offers it. Keep it like that?
+- [ ] A link that opens in a new tab, and a script that opens an empty window with the same click and sends it to an ad 200 ms later: the ad takes the link's place (`scripts/block-bench-one-click.mjs`, KNOWN). Chrome gives the click one window, and the page still holds it. Idea, not started: close that window and let the worker open the link, after the content script itself saw the visitor's click on exactly that link; without that proof any page could open tabs.
+- Known limits: a page that moves its own tab without a click; clicks less than about a second apart; 74 list lines with `denyallow` and 44 regular expressions that Chrome refuses are still left out.
+
 ## The interface of 2026-12-23
 
 Built on `feat/ui-research` (PR 98, a draft), not released (`HANDOFF.md`, first section; pictures in `docs/design/screenshots/2026-12-23/`). Seen in test browsers only. UNVERIFIED in the owner's own Chrome and Firefox:

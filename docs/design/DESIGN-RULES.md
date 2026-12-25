@@ -32,3 +32,11 @@ The owner picked a mix of two drawn directions (`proposals/README.md`) and confi
 - Toolbar icon: grey on an allowed site too, and the magenta dot is a round dot ("better method").
 - No label on the screen that says ads are being blocked: "just do the work silently". This ends the "Blocking ads" label on YouTube and Twitch. The warning about a blocked copied command stays, because the visitor has to act on it.
 - As built (`README.md`, step 11): one filled button at most, the next step; a button that could do nothing is not shown; "Test with the ad lists off" is now "Test without ad blocking"; the notice stays until it is closed. Two points wait for the owner: should the notice also leave by itself, and should Twitch's one line about a black picture stay.
+
+## Update 2026-12-25 (the owner)
+The owner designed a notice for a window that was blocked on a click:
+- The toolbar gecko "breathes" slowly, like a soft light, for about 5 minutes. This is the one exception to "No animations" and "Quiet alerts" above.
+- In the popup, right beneath the logo: what was blocked, a description of the website, and its domain. The domain is what the visitor needs to decide.
+- Two choices there: open it, or always allow it.
+- As built: a purple glow on the icon, 8 steps in 4 seconds, 2 pictures a second, only while the tab is shown. It ends when the popup is opened, the page is left or 5 minutes are over; then the still dot stays. A switch under **Look** turns it off. It starts switched off when the system asks for less movement (on Windows: animation effects off), and the visitor's own choice counts more.
+- As built: the newest three windows and a count of the rest. The registrable domain is large, the names in front of it are small and quiet, because a page can write anything there. No "Open it" and no "Always allow" for a website on the malware list.

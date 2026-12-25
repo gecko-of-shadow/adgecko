@@ -14,6 +14,18 @@ high-contrast mode (`--force-high-contrast`), not an emulation.
 | `toolbar.webp` | The toolbar icon at 200 %: lit, grey on an allowed site, with the dot |
 | `firefox.webp` | The pages that only the Firefox build has |
 
+## The notice of blocked windows: `2026-12-25/`
+
+Taken by `scripts/blocked-window-check.mjs --shots` from the real menu in Chromium
+159, on invented sites. Adgecko has no light look; the last two are high contrast
+and system colours.
+
+| File | What it shows |
+|---|---|
+| `menu.webp` | One window with a very long name, the same one after **Always allow**, three windows, the end of the card with 12, and three in the two other looks |
+| `settings.webp` | **Block again** for an allowed window, and the switch for the breathing (off, because the system of the test PC asks for less movement) |
+| `toolbar.webp` | The eight pictures of the breathing icon |
+
 ## The design before it (2026-11-03)
 
 Real screenshots for review, not mockups. Taken in Chrome for Testing 155

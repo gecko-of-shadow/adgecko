@@ -335,7 +335,7 @@ Nothing else leaves the page: no text, no address, no position. The background p
 
 The report and the request are two messages on two paths. The blocker waits 40 ms for the report, and 150 ms more when it has none; then it lets the tab open. A tab to the opening page's own site, a sign-in, payment or share window, and every tab where the blocker is off are answered at once, with no wait. Another new tab that a page opened is held 40 ms, or about 0.2 s when no click report came.
 
-**The dot.** A closed pop-up shows the magenta dot on the tab that opened it, and the popup's card counts it, through the shared worker: the build puts a relay object into `GeckoGuardRelay` before the worker loads, and the worker puts its function for a guard event into it (`src/general-background.js`; the same kind of seam as `GeckoListStore`). The Chrome build has no relay, and the worker then does nothing.
+**The dot.** A closed pop-up shows the magenta dot on the tab that opened it, and the popup's card shows its address, through the shared worker: the build puts a relay object into `GeckoGuardRelay` before the worker loads, and the worker puts its function for a guard event into it (`src/general-background.js`; the same kind of seam as `GeckoListStore`). The Chrome build has no relay, and the worker then does nothing. Since 0.3.35 the relay also carries the address of the closed tab and whether a click came before it, and a domain that the visitor always allows from the site (`windowAllow`) is left open.
 
 **The status message** has `popups`: `ready`, `error`, `closed` (`listed`, `popunder`, `adsite`), `kept`, and the number of tabs and clicks in memory.
 
