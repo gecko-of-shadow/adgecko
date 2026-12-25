@@ -55,7 +55,7 @@ The manifest omits `history`, `cookies`, `tabs`, `activeTab`, `scripting`, `webR
 - **Backup playlists.** Adgecko sends the new tokens and playback options to `usher.ttvnw.net`. It leaves out your original token and session ID. It replaces prepared sessions after at most eight minutes.
 - **Channels on your screen.** While a `www.twitch.tv` tab is visible, Adgecko reads the channel links in view in the sidebar and on stream cards. It asks `gql.twitch.tv` which of them are live and have no recording that everyone can watch. For those it opens one stream session each, as for the backup sessions above: without cookies, account credentials or device IDs. A page opens at most 20 such sessions in eight minutes. It can ask about more channels than that. It stops when Twitch’s player says that you have Turbo. Twitch can see which channels your IP address asked about, also if you never open them.
 - **Stream recording.** When you open a channel, Adgecko asks Twitch for its recording of the running stream. It shows the recording if the channel opens with an ad, or if the backup sessions don’t last for an ad break. It sends the channel name, the recording’s number and a fresh playback token, without cookies, account credentials or device IDs. The video comes from the address that Twitch gives.
-- **Preview picture.** While a channel’s player starts, Adgecko shows Twitch’s own preview picture of that channel. The page loads it from `static-cdn.jtvnw.net`, the host of the pictures on Twitch’s stream cards. Turning off **Twitch: hide display ads** stops this.
+- **Preview picture.** While a channel’s player starts, Adgecko shows Twitch’s own preview picture of that channel. The page loads it from `static-cdn.jtvnw.net`, the host of the pictures on Twitch’s stream cards. Turning off **Twitch: ads around the stream** stops this.
 - [Adgecko’s Twitch code](../src/twitch-vendor-prelude.js) sets `twitchAdSolutions_updateCheck` to `false` in Twitch site data to disable vaft’s daily GitHub version check. The script ships with the extension.
 
 </details>
@@ -74,8 +74,8 @@ Select the gear in Adgecko’s toolbar popup to open **Settings**.
 
 | Saved item | Your controls |
 | --- | --- |
-| Sites you allowed or changed | Choose **Block again** or **Undo fix** under **Per-site switches**. For a domain exception, choose **Remove** under **Allow this domain**. |
-| Downloaded lists | **Update lists** checks now. **Revert lists** clears downloaded copies and restores bundled rules. Automatic updates continue. |
+| Sites you allowed or changed | Choose **Block again**, **Undo fix** or **Remove** under **Your sites**. |
+| Downloaded lists | **Check now** looks for newer lists. **Go back to the built-in lists**, under **For troubleshooting**, clears downloaded copies and restores bundled rules. Automatic updates continue. |
 | **YouTube start times** (off by default) | Adgecko can log how long up to 300 videos take to start, without titles or IDs. To clear the log, close YouTube tabs, turn recording off and click **Clear**. |
 
 Removing Adgecko [clears its local Chrome settings](https://developer.chrome.com/docs/extensions/reference/api/storage#local), including the YouTube log. Twitch site data and copies made with **Copy as text** or **Download** are separate.
@@ -84,7 +84,7 @@ Removing Adgecko [clears its local Chrome settings](https://developer.chrome.com
 <summary>What exactly stays in the browser?</summary>
 
 - **YouTube timing log** (`ytStartTimes`). Recording has its own switch. It covers visible YouTube watch pages and drops the oldest entries first. Each entry records the UTC minute, Adgecko version, first load or in-page navigation, wait in milliseconds, whether an ad or interruption notice appeared and whether playback timed out after 60 seconds. Waiting rooms, errors and starts paused for a click are skipped. The log excludes the video ID, URL, title, channel and account. If [a YouTube tab saves a new entry](../src/settings/flags.js) as you clear the log, older entries can reappear.
-- **Toolbar.** Chrome keeps the last blocked pop-up or clipboard event’s type and time per tab for the toolbar dot. Opening the popup clears that report. Restarting Chrome clears the session. The theme, welcome card and pending **Fix this site** question are local preferences.
+- **Toolbar.** For a tab whose icon differs from the usual one, Chrome keeps whether ads are blocked on the open page, and the type and time of the last blocked pop-up or copied command. No address is kept. The dot goes when you open the popup, and the report counts only until you leave the page. Restarting Chrome clears it. The look, welcome card and pending **Fix this site** question are local preferences.
 - **Twitch.** Recent and prepared playlists use `gk.twitch.warm` in Twitch’s `localStorage`. The player checks saved addresses against Twitch hosts under `ttvnw.net` and `live-video.net` before reuse. If storage is blocked, it can still prepare backups for the current stream. The script can preserve volume and quality in Twitch site data and record a reload time for the tab.
 - **Empty replies.** On `cnn.com`, `discoveryplus.com` and `hbomax.com`, some blocked ad requests get an empty answer inside the page. This feature keeps no log.
 - **Filter data.** Parsed lists normally use an extension database (IndexedDB, `adgecko-lists`). If it’s unavailable, Adgecko can use `chrome.storage.local`. It doesn’t use Chrome’s sync storage.

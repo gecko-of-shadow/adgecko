@@ -6,13 +6,26 @@ Release dates use local time (UTC−6). Filter list and package timestamps use U
 
 ## Unreleased
 
-**Twitch stays in step after ad breaks, and the directory is no longer blank.** No new browser permissions.
+**A clearer Adgecko: the gecko lights up while ads are blocked, and the settings speak plain words.** No new browser permissions.
 
 ### What changed
 
 - **After an ad break** the stream goes on at normal speed. Until now it could play slightly too fast for the rest of your visit, with short stops, and it got worse with each break. Pausing and playing again was the only way out.
 - **When a channel opens with an ad**, the stream catches up with live by itself. It plays a little faster for up to 6 minutes, and nothing is left out. Until now it stayed 20 to 32 seconds behind.
 - **Browse and Following** show their content when you come from a channel. Until now the page could stay blank until you reloaded it.
+- **Menu:** The gecko is lit while ads are blocked on the open page and dark while they aren’t. Only the next step is a filled button, and a button that can’t do anything on the page isn’t shown. After a blocked pop-up or copied command, the menu says so until you leave the page.
+- **Toolbar icon:** It turns grey on a site that you allowed. The dot after a blocked pop-up or copied command is round, and the same in Chrome and Firefox.
+- **Settings:** One list holds all your sites, with **Undo** after each change. There is one switch for each thing that gets blocked. What only helps with a problem is folded under **For troubleshooting**.
+- **New names for some buttons:** **Allow this domain** is now **Never block**. **Update lists** is **Check now**, and **Revert lists** is **Go back to the built-in lists**. **Allow pop-ups on this site** is **Allow pop-ups here**, and **Test with the ad lists off** is **Test without ad blocking**.
+- **Copied commands:** The notice on the page says that it comes from Adgecko, stays until you close it, and follows your system’s high contrast.
+- **Twitch and YouTube:** Adgecko no longer writes “Blocking ads” on the video. While Twitch has only ads, the player still says why the picture stays black.
+- **Firefox:** The scripts panel is easier to read, and a choice shows at once. Without access to websites, Adgecko shows a dark gecko and one button.
+
+### Fixed
+
+- **Firefox:** **Fix this site** was always greyed out, and the card for a blocked pop-up never appeared. On Twitch, YouTube and Kick, **Allow this site** was greyed out too.
+- **Firefox:** The scripts panel broke site names into one letter per line, and its pages ignored **High contrast**.
+- **Block again** couldn’t be read while the mouse was on it.
 
 <details>
 <summary>What was tested?</summary>

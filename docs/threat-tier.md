@@ -31,12 +31,12 @@ Owner decisions about the sources:
 | YouTube and Kick frame `allowAllRequests`, Twitch and player-CDN allows | 2,000,000 | Stream pages keep playing |
 | YouTube doubleclick block | 2,000,001 | |
 | **Threat blocks** | **2,000,010** | `main_frame, sub_frame, script, xmlhttprequest, ping, media, websocket, other`; 80 hosts for each rule; no initiator condition |
-| **Allow this domain** | **2,000,020** | Every resource type, also `main_frame`; storage key `threatAllowDomains` |
+| **Never block** | **2,000,020** | Every resource type, also `main_frame`; storage key `threatAllowDomains` |
 | List-download allow | 3,000,000 | The extension's own downloads |
 
 - 2,000,010 is above the stream-site allows. Thus a threat host is also blocked inside YouTube and Kick frames and embeds.
 - Stylesheets, fonts and images from a threat host are left to the ordinary lists.
-- **Allow this domain** uses `requestDomains`, which also matches subdomains: `example.test` also allows `www.example.test`. It can only allow more.
+- **Never block** uses `requestDomains`, which also matches subdomains: `example.test` also allows `www.example.test`. It can only allow more.
 
 ## Protected hosts
 
@@ -57,7 +57,7 @@ Owner decisions about the sources:
 - An exact shared service host (`SERVICE_HOSTS`, 12 names: for example `raw.githubusercontent.com`, `js.stripe.com`, `www.recaptcha.net`) or a parent of one. Hosts below them can still be blocked.
 - A cloud region name below a private wildcard rule (`REGIONAL_WILDCARD_BASES`: for example `us-west-1.compute.amazonaws.com`). One machine name below a region can still be blocked.
 
-The same check guards the signed feed and the **Allow this domain** box (it refuses `github.io` but accepts `me.github.io`). Without the data file, nothing is accepted. The pack of 2026-11-14 rejected five hosts as public suffixes (`3utilities.com`, `ru.com`, `fastvps-server.com`, `webhop.me`, `cprapid.com`).
+The same check guards the signed feed and the **Never block** box (it refuses `github.io` but accepts `me.github.io`). Without the data file, nothing is accepted. The pack of 2026-11-14 rejected five hosts as public suffixes (`3utilities.com`, `ru.com`, `fastvps-server.com`, `webhop.me`, `cprapid.com`).
 
 **Limit for each refresh.** One list refresh can add 2,500 new threat hosts maximum, and 20 % of the previous set maximum. A larger change keeps the previous rules and shows the reason. The same change (within 10 %) on the next refresh is accepted.
 
@@ -66,11 +66,11 @@ The same check guards the signed feed and the **Allow this domain** box (it refu
 - It skips ICANN public suffixes (`co.uk`) and non-public IPv4 addresses (security review L-3), at refresh time and in the packer. Private suffixes and shared-platform parents stay up to the lists there.
 - It blocks the opening of a page (`main_frame`) only for an explicit `$doc` / `$document` list entry or a plain `$all` entry. A filter with only negated types (`$~script`) never blocks the opening of its host.
 - Stream and player hosts, and a small list of affiliate redirectors that people click on purpose (`NAV_EXEMPT` in `src/general/filter-options.js`), never get a navigation block from this tier.
-- **Allow this site** in the popup lifts a navigation block for links from that site. **Allow this domain** on the settings page lifts it everywhere, also for a typed address.
+- **Allow this site** in the popup lifts a navigation block for links from that site. **Never block** on the settings page lifts it everywhere, also for a typed address.
 
 ## Switches
 
-- The switch is **Block known malware hosts** on the settings page (feature `threatTier`). The master switch also turns the tier off. It is not a per-site switch.
+- The switch is **Known bad sites** on the settings page (feature `threatTier`). The master switch also turns the tier off. It is not a per-site switch.
 - The lists switch, **Allow this site** and a failed list refresh do not remove threat rules.
 
 ## Tests

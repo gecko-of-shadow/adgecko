@@ -23,5 +23,5 @@ Where the list material is in this package:
 Updates: the zip holds a packed copy of the lists. The extension also
 downloads new copies of the lists in the background. The "gecko-refresh"
 alarm wakes it every 3 hours. It downloads a list again at most every
-12 hours. A fresh install downloads the lists at once. "Update lists" on the
+12 hours. A fresh install downloads the lists at once. "Check now" on the
 settings page downloads them when you click it.

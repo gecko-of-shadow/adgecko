@@ -1,0 +1,131 @@
+/* Direction 3: one list with three choices. Quiet and short: the site and its
+   status come first, the choice below shows the state and changes it. */
+.popup { width: 300px; }
+.popup main { padding: 12px 14px 10px; }
+.top { display: flex; align-items: center; gap: 10px; }
+.top .gecko { width: 54px; --gk-weight: 6; }
+.who { flex: 1; min-width: 0; }
+.host { font-size: 18px; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+.host.long { font-size: 15px; }
+.status { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 13px; }
+
+.levels { margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); overflow: clip; }
+.level {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 11px;
+  padding: 8px 12px;
+  border-left: 3px solid transparent;
+}
+.level + .level { border-top: 1px solid var(--line); }
+.level:first-of-type { min-height: 42px; }
+.level input { grid-row: 1 / 3; width: 18px; height: 18px; margin: 0; accent-color: var(--outline); }
+.level .name { font-weight: 600; line-height: 1.3; }
+.level .name:last-child { grid-row: 1 / 3; }
+.level .what { color: var(--muted); font-size: 12.5px; line-height: 1.3; }
+.level:hover { background: var(--tint); }
+.level:has(input:checked) { border-left-color: var(--accent); background: rgba(143, 61, 255, 0.2); }
+.level:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
+.level input:focus-visible { outline: none; }
+:root[data-theme="contrast"] .level:has(input:checked) { background: #333333; }
+
+.strip { margin-top: 12px; padding: 9px 12px; border: 1px solid var(--edge); border-radius: 10px; font-size: 13px; }
+.strip.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.strip.next { margin-top: 10px; padding: 0 0 0 2px; border: 0; }
+.note { color: var(--muted); font-size: 13px; }
+#no-page { margin-top: 12px; }
+#no-page .link { margin-top: 6px; text-align: left; }
+#turn-on { margin-top: 12px; }
+#turn-on:not([hidden]) ~ .levels { margin-top: 10px; }
+
+.foot { position: relative; margin-top: 6px; }
+.foot .gear { position: absolute; top: -5px; right: -6px; }
+.more { font-size: 13px; }
+.more > summary { width: fit-content; padding: 4px 0; color: var(--outline); }
+.more dl { margin-top: 4px; }
+.more dl div { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.more dt { color: var(--muted); }
+.more .note { margin-top: 8px; }
+
+@media (prefers-contrast: more) {
+  :root:not([data-theme="purple"]) .level:has(input:checked) { background: #333333; }
+}
+@media (forced-colors: active) {
+  .levels, .strip { border-color: CanvasText; }
+  .level { border-left-color: Canvas; }
+  .level input { forced-color-adjust: auto; }
+  .strip.next { border-color: Canvas; }
+  /* Stronger than the high-contrast rules above: Windows can switch both on. */
+  :root:root:root .level:has(input:checked) { border-left-color: Highlight; background: SelectedItem; color: SelectedItemText; forced-color-adjust: none; }
+  .level:has(input:checked) .what { color: SelectedItemText; }
+}
+
+/* Settings page: folded groups. The line of a fold shows what is set. */
+.settings main { max-width: 640px; margin: 0 auto; padding: 20px 16px 32px; }
+.settings .top { margin-bottom: 16px; }
+.settings .top .gecko { width: 64px; }
+.settings .top h1 { flex: 1; font-size: 20px; font-weight: 650; }
+#master-text:not(:empty) { margin: -6px 0 12px; }
+.line { display: flex; align-items: center; gap: 10px; min-height: 32px; }
+.line input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--outline); }
+.group { border: 1px solid var(--line); border-top-width: 0; background: var(--panel); }
+.group:first-of-type { border-top-width: 1px; border-radius: 10px 10px 0 0; }
+.group:last-of-type { border-radius: 0 0 10px 10px; }
+.group > summary { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 16px; }
+.group > summary:hover { background: var(--tint); }
+.group h2 { flex: 1; font-size: 15px; font-weight: 600; }
+.group .now { color: var(--muted); }
+.group .inside { padding: 2px 16px 14px; }
+.sites li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 4px 10px; padding: 6px 0; }
+.sites li + li { border-top: 1px solid var(--line); }
+.sites .name { overflow-wrap: anywhere; font-weight: 600; }
+.sites .what { grid-row: 1; grid-column: 2; color: var(--muted); }
+.sites .what:empty { display: none; }
+.sites select, .add input {
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+}
+.sites select { width: 178px; }
+.add { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.add input { flex: 1 1 180px; min-width: 0; min-height: 40px; padding: 0 12px; }
+.add input::placeholder { color: var(--muted); opacity: 1; }
+.add .note { flex: 1 0 100%; }
+.add .note:empty { display: none; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.settings fieldset:disabled { opacity: 0.5; }
+@media (max-width: 480px) {
+  .sites li { grid-template-columns: 1fr auto; }
+  .sites .name { grid-column: 1 / 3; }
+  .sites select { width: 100%; }
+  .sites .what { grid-row: 2; grid-column: 1; }
+}
+
+/* Firefox: the script panel, built the same way as the popup. */
+.code { flex: none; width: 40px; height: 40px; fill: none; stroke: var(--gk); stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+.rows li { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.rows .text { flex: 1; min-width: 0; }
+.rows .name { display: block; overflow-wrap: anywhere; font-weight: 600; line-height: 1.25; }
+.rows .what { display: block; color: var(--muted); font-size: 12px; }
+.rows select { width: 124px; min-height: 32px; padding: 0 6px; border: 1px solid var(--edge); border-radius: 8px; background: var(--bg); font-size: 13px; }
+.scripts #reload { margin-top: 10px; }
+#rows { margin-top: 6px; }
+.fold { font-size: 13px; }
+.fold summary { padding: 7px 0; color: var(--outline); }
+.scripts main > .link { margin-top: 2px; }
+@media (forced-colors: active) { .code { stroke: CanvasText; } }
+
+/* On a web page: one line, the reason on request. */
+.notice { max-width: 340px; padding: 8px 8px 8px 12px; border: 1px solid var(--gk); border-radius: 10px; background: var(--panel); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45); font-size: 13px; }
+.notice .short { display: flex; align-items: center; gap: 10px; }
+.notice .short p { flex: 1; font-weight: 600; }
+.notice .gecko { width: 34px; --gk-weight: 8; }
+.notice summary { width: fit-content; margin-left: 44px; padding: 3px 0; color: var(--outline); }
+.notice details p { margin: 2px 8px 4px 44px; }
+.close { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; }
+.close:hover { border-color: var(--edge); }
+.close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }

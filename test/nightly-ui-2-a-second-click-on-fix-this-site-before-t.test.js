@@ -116,5 +116,5 @@ Deno.test("a double-click on Fix keeps the original prev, so No turns the filter
   const left = (storage.siteOverrides || {})["news.example.com"];
   assertEquals(left && left.features, undefined, "No turns every switch Fix changed back on");
   // Site-breakage job: on an ordinary site the note points to the second test.
-  assertEquals(p.el["fix-note"].textContent, "Turned back on. Still broken? Test with the ad lists off too.");
+  assertEquals(p.el["fix-note"].textContent, "All filters are back on. Next, test the page without ad blocking.");
 });

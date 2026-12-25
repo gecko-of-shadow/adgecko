@@ -30,6 +30,44 @@ Deno.test("firefox script choices: Remove on one host in the settings page keeps
   assert(res.config.blockEverywhere.join() === "ads.shop.example", "block: " + res.config.blockEverywhere.join());
 });
 
+// Until 2026-12-23 the panel showed what happened when the page was loaded, so a row
+// stayed under "Blocked" after Allow, with the same button (seen in Firefox 162).
+Deno.test("firefox script choices: the panel's list follows a choice at once, and says that the page is older", async () => {
+  const w = await load({ v: 1, mode: "balanced" });
+  await w.request({ url: PAGE, type: "main_frame" });
+  for (const url of ["https://cdn.widgets.example/w.js", "https://www.google.com/recaptcha/api.js", "https://news.example/app.js"]) await w.request(script(url));
+  const see = (v, host) => { const i = v.items.find((x) => x.host === host); return (i.block ? "blocked " : "runs ") + i.reason; };
+  const view = async () => w.send({ source: "adgecko-fx", type: "scripts-view", tabId: 1, url: PAGE }, PANEL);
+  const first = await view();
+  assert(see(first, "cdn.widgets.example") === "blocked blocked" && see(first, "www.google.com") === "runs service" && !first.stale, JSON.stringify(first.items));
+  assert(!JSON.stringify(first.items).includes("w.js"), "the panel gets hosts, not addresses");
+  const allowed = (await change(w, { op: "allow", site: "news.example", host: "widgets.example" })).view;
+  assert(see(allowed, "cdn.widgets.example") === "runs rule" && allowed.stale === true, "allowed: " + JSON.stringify(allowed.items));
+  assert((await view()).stale === true, "also when the panel is opened again before the reload");
+  const back = (await change(w, { op: "forget", site: "news.example", host: "widgets.example" })).view;
+  assert(see(back, "cdn.widgets.example") === "blocked blocked" && back.stale === false, "Undo: " + JSON.stringify(back.items));
+  // A known service is known by its address too: without it, it would fall out of the list here.
+  const strict = (await change(w, { op: "site-mode", site: "news.example", mode: "strict" })).view;
+  assert(see(strict, "www.google.com") === "runs service" && see(strict, "news.example") === "blocked strict-own" && strict.stale === true, "strict: " + JSON.stringify(strict.items));
+  const off = (await change(w, { op: "site-mode", site: "news.example", mode: "off" })).view;
+  assert(see(off, "cdn.widgets.example") === "runs off", "off: " + JSON.stringify(off.items));
+  // The button in the address bar still tells what the open page got.
+  assert(/1 blocked/.test(w.pageButton.title[1] || ""), "the button: " + w.pageButton.title[1]);
+});
+
+Deno.test("firefox script choices: Undo of an allow for this tab leaves the other tabs and the other sites of the tab", async () => {
+  const w = await load({ v: 1, mode: "balanced" });
+  await w.request({ url: PAGE, type: "main_frame" });
+  const W = "https://cdn.widgets.example/w.js", O = "https://cdn.other-widgets.example/o.js";
+  for (const [host, tabId] of [["widgets.example", 1], ["other-widgets.example", 1], ["widgets.example", 2]]) await change(w, { op: "allow", scope: "tab", site: "news.example", host, tabId });
+  assert(!blocked(await w.request(script(W))) && !blocked(await w.request(script(W, { tabId: 2 }))), "allowed in both tabs");
+  const res = await change(w, { op: "forget", scope: "tab", tabId: 1, site: "news.example", host: "widgets.example" });
+  assert(res.ok, JSON.stringify(res));
+  assert(blocked(await w.request(script(W))), "blocked again in this tab");
+  assert(!blocked(await w.request(script(O))) && !blocked(await w.request(script(W, { tabId: 2 }))), "the others stay");
+  assert(JSON.stringify(w.session.fxScriptsTemp || w.session).includes("other-widgets.example"), "kept for a restart of the background page: " + JSON.stringify(w.session));
+});
+
 Deno.test("firefox script choices: Undo in the panel (it names the site) still takes away an imported host of that site", async () => {
   const w = await load({ v: 1, mode: "balanced", allowEverywhere: ["ajax.widgets.example", "other.example"], blockEverywhere: ["bad.widgets.example"] });
   const res = await change(w, { op: "forget", site: "news.example", host: "widgets.example", scope: "everywhere" });

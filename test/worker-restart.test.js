@@ -87,9 +87,9 @@ Deno.test("after Revert lists a throttled alarm tick does not bring back the old
   assert(w.store.generalListUpdatedAt > 0, "update time set");
   assert((await send(w, "revertLists")).ok, "revert");
   await settle(300);
-  assert(w.store.generalListUpdatedAt === null && /^Reverted/.test(w.store.generalListStatus), "reverted status");
+  assert(w.store.generalListUpdatedAt === null && /^Back to the built-in lists/.test(w.store.generalListStatus), "reverted status");
   assert(!w.store.listState.updatedAt, "state forgets the old refresh time");
   w.fireAlarm("gecko-refresh");
   await settle(800);
-  assert(w.store.generalListUpdatedAt === null && /^Reverted/.test(w.store.generalListStatus), "kept after a throttled tick: " + w.store.generalListStatus + " / " + w.store.generalListUpdatedAt);
+  assert(w.store.generalListUpdatedAt === null && /^Back to the built-in lists/.test(w.store.generalListStatus), "kept after a throttled tick: " + w.store.generalListStatus + " / " + w.store.generalListUpdatedAt);
 });

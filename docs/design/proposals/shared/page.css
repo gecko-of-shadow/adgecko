@@ -1,0 +1,11 @@
+/* An invented news page, to show Adgecko's notice in place. Videos get no label:
+   the owner wants ad blocking to work without a word (2026-12-23). */
+.news { margin: 0; min-height: 100vh; background: #fbfaf7; color: #222; font: 16px/1.6 Georgia, serif; }
+.news .head { padding: 18px 40px; border-bottom: 1px solid #ddd; font-size: 26px; font-weight: 700; }
+.news .body { display: flex; flex-wrap: wrap; gap: 36px; max-width: 1000px; padding: 26px 40px; }
+.news article { flex: 1 1 340px; }
+.news h1 { margin: 0 0 10px; font-size: 30px; line-height: 1.2; }
+.news article p { margin: 0 0 14px; }
+.news .fake { padding: 10px 18px; border: 0; border-radius: 6px; background: #1d5fd1; color: #fff; font: 600 15px sans-serif; display: inline-block; }
+.notice { position: fixed; right: 16px; bottom: 16px; color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", sans-serif; }
+@media (max-width: 480px) { .notice { left: 16px; } }

@@ -112,7 +112,7 @@ Deno.test("WP-23.1: No works while the worker is still applying the Fix", async 
   assertEquals(storage.siteOverrides, {}, "No did not turn the filters back on while the worker was busy");
   assertEquals(storage.popupFix, undefined, "the Fix question stays");
   // Site-breakage job: on an ordinary site the note points to the second test.
-  assertEquals(p.el["fix-note"].textContent, "Turned back on. Still broken? Test with the ad lists off too.");
+  assertEquals(p.el["fix-note"].textContent, "All filters are back on. Next, test the page without ad blocking.");
   // Allow, then Block again at once: the second click is not lost.
   await p.el["allow-site"].click();
   await settle();
@@ -138,14 +138,16 @@ Deno.test("WP-23.2: Undo fix moves keyboard focus to Fix this site", async () =>
   assertEquals(p.doc.activeElement && p.doc.activeElement.id, "fix-site", "focus is on Fix this site");
 });
 
-Deno.test("WP-23.2: after Fix, focus is on Yes before the slow worker answers", async () => {
+// Reload page is the next step (docs/design/README.md, step 11). On Yes, a second
+// press of Enter kept a Fix that nobody had looked at.
+Deno.test("WP-23.2: after Fix, focus is on Reload page before the slow worker answers", async () => {
   const storage = structuredClone(BASE);
   const p = await openPopup(storage, "https://news.example.com/");
   p.el["fix-site"].focus();
   p.hold();
   const done = p.el["fix-site"].click();
   await settle();
-  assertEquals(p.doc.activeElement && p.doc.activeElement.id, "fix-yes", "focus is on Yes");
+  assertEquals(p.doc.activeElement && p.doc.activeElement.id, "fix-reload", "focus is on Reload page");
   p.release();
   await done;
 });
@@ -161,7 +163,7 @@ Deno.test("WP-23.2: after No, focus is on the next step: the second test, or All
   p.el["fix-no"].focus();
   await p.el["fix-no"].click();
   await settle();
-  assertEquals(p.doc.activeElement && p.doc.activeElement.id, "fix-lists", "focus is on Test with the ad lists off");
+  assertEquals(p.doc.activeElement && p.doc.activeElement.id, "fix-lists", "focus is on Test without ad blocking");
 
   const off = Object.assign(structuredClone(BASE), { generalEnabled: false, settings: { v: 1, enabled: true, features: { network: false } } });
   const q = await openPopup(off, "https://news.example.com/");
@@ -174,15 +176,34 @@ Deno.test("WP-23.2: after No, focus is on the next step: the second test, or All
   assertEquals(q.doc.activeElement && q.doc.activeElement.id, "allow-site", "focus is on Allow this site");
 });
 
+Deno.test("popup: a button that goes away hands the keyboard focus on", async () => {
+  const p = await openPopup(structuredClone(BASE), "https://news.example.com/");
+  await p.el["allow-site"].click();
+  await settle();
+  p.el["reload-page"].focus();
+  await p.el["reload-page"].click();
+  await settle();
+  assertEquals([p.el["reload-page"].hidden, p.doc.activeElement && p.doc.activeElement.id], [true, "allow-site"], "after the reload: Block again");
+
+  const first = Object.assign(structuredClone(BASE), {});
+  delete first.popupWelcomed;
+  const w = await openPopup(first, "https://news.example.com/");
+  assertEquals(w.el.welcome.hidden, false, "the first open");
+  w.el["welcome-close"].focus();
+  await w.el["welcome-close"].click();
+  await settle();
+  assertEquals([w.el.welcome.hidden, w.doc.activeElement && w.doc.activeElement.id], [true, "fix-site"], "after Got it: the next button");
+});
+
 // Item 4: the status line said Protected with the filter lists off.
 Deno.test("WP-23.4: the status line says so when the ad lists are off", async () => {
   const storage = Object.assign(structuredClone(BASE), { generalEnabled: false, settings: { v: 1, enabled: true, features: { network: false } } });
   const p = await openPopup(storage, "https://news.example.com/");
-  assertEquals(p.el["site-status"].textContent, "Ad lists off – turned off in settings");
-  assertEquals(p.el["brand-icon"].dataset.glow, "off", "icon agrees");
+  assertEquals(p.el["site-status"].textContent, "Ad blocking is off");
+  assertEquals(p.el["brand-icon"].dataset.lit, "off", "gecko agrees");
   // Lists on: unchanged.
   const q = await openPopup(structuredClone(BASE), "https://news.example.com/");
-  assertEquals(q.el["site-status"].textContent, "✅ Protected");
+  assertEquals(q.el["site-status"].textContent, "Protected");
 });
 
 // Item 5: Allow on YouTube / Twitch leaves the built-in (vendored) ad
@@ -209,7 +230,7 @@ Deno.test("WP-23.6: no Did that fix it? after the Fix was undone on the settings
   const p = await openPopup(storage, "https://news.example.com/");
   assertEquals(p.el["fix-ask"].hidden, true, "a stale question shows");
   assertEquals(p.el["fix-site"].hidden, false, "Fix this site is offered again");
-  assertEquals(p.el["site-status"].textContent, "✅ Protected");
+  assertEquals(p.el["site-status"].textContent, "Protected");
   await p.el["fix-site"].click();
   await settle();
   assertEquals(storage.popupFix.prev, fix.prev, "a new Fix keeps what was there before");

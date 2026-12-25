@@ -138,9 +138,9 @@ Deno.test("no new permissions: no tabs, no all-sites host access", () => {
 
 Deno.test("a page with no address offers Allow its domain, which opens settings at #allow", async () => {
   const p = await openPopup({ pageHref: null, storage: { popupWelcomed: true } });
-  assertEquals(p.el["site-host"].textContent, "No web page");
+  assertEquals(p.el["site-host"].textContent, "No website found");
   assertEquals(p.el["open-allow-domain"].hidden, false, "button shown");
-  assert(p.el["page-status"].textContent.startsWith("Open a normal http(s) page"), "old explanation kept");
+  assert(p.el["page-status"].textContent.includes("Reload the page"), "a page opened before Adgecko needs a reload");
   await p.el["open-allow-domain"].fire("click");
   assertEquals(p.calls.create.length, 1, "one tab opened");
   assert(p.calls.create[0].url.endsWith("src/settings.html#allow"), "opens " + p.calls.create[0].url);
@@ -162,7 +162,7 @@ Deno.test("on a normal https page the Allow its domain button is hidden", async 
 
 Deno.test("a kept Fix shows its own status and Undo fix in place of Fix this site", async () => {
   const p = await openPopup({ storage: { popupWelcomed: true, siteOverrides: { "news.example.com": { features: FIXED } } } });
-  assertEquals(p.status.textContent, "Protected – some filters off here (Fix this site)");
+  assertEquals(p.status.textContent, "Protected – fewer filters here");
   assertEquals(p.el["undo-fix"].hidden, false, "Undo fix shown");
   assertEquals(p.el["fix-site"].hidden, true, "Fix this site hidden");
   assertEquals(p.el["fix-ask"].hidden, true, "no question");
@@ -173,7 +173,7 @@ Deno.test("Undo fix removes only this host's Fix switches, then shows Protected 
   const p = await openPopup({ storage });
   await p.el["undo-fix"].fire("click");
   assertEquals(storage.siteOverrides, { "other.example": { features: FIXED } }, "only this host's entry removed");
-  assertEquals(p.status.textContent, "✅ Protected");
+  assertEquals(p.status.textContent, "Protected");
   assertEquals(p.el["undo-fix"].hidden, true);
   assertEquals(p.el["fix-site"].hidden, false);
   assert(p.el["fix-site"].focused > 0, "keyboard focus moves to Fix this site");
@@ -211,13 +211,13 @@ Deno.test("Yes keeps the Fix: the next popup shows the fixed status", async () =
   await p.el["fix-site"].fire("click");
   await p.el["fix-yes"].fire("click");
   const q = await openPopup({ storage });
-  assertEquals(q.status.textContent, "Protected – some filters off here (Fix this site)");
+  assertEquals(q.status.textContent, "Protected – fewer filters here");
   assertEquals(q.el["undo-fix"].hidden, false);
 });
 
 Deno.test("plain words: new strings in the popup, no jargon, FIXABLE lists agree", () => {
-  for (const s of ["Reload page", "Undo fix", "Chrome says the page is blocked? Allow its domain"]) assert(popupHtml.includes(s), "missing: " + s);
-  assert(popupSource.includes("Protected – some filters off here (Fix this site)"), "status text");
+  for (const s of ["Reload page", "Undo fix", "Website blocked by mistake? Allow it"]) assert(popupHtml.includes(s), "missing: " + s);
+  assert(popupSource.includes("Protected – fewer filters here"), "status text");
   const list = (src) => src.match(/const FIXABLE = (\[[^\]]*\]);/)[1];
   assertEquals(list(settingsSource), list(popupSource), "settings.js and popup.js agree on the Fix switches");
   assertEquals([...popupSource.matchAll(/chrome\.tabs\.reload\(/g)].length, 1, "one reload call, inside reloadTab()");

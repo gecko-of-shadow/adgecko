@@ -69,19 +69,26 @@ Deno.test("prelude: a page without storage gives no error; outside the worker pa
   const guard = pagePart.indexOf('if (!href || !apply(own.startsWith, href, ["blob:"])) return null;');
   assert(guard !== -1 && guard < pagePart.indexOf("new own.XHR()") && pagePart.includes('apply(own.open, request, ["GET", href, false]);'), "it reads blob: addresses only");
   assert(!/\beval\s*\(|new Function|innerHTML/.test(code), "no eval and no HTML");
-  // Two DOM uses. The links to channels in view, read only: their address and their place.
+  // Three DOM uses. The links to channels in view, read only: their address and their place.
   // The part for a stream that stops in the background is looked at on its own: it listens to
   // the page's video, reads Twitch's player object from #root, and writes to nothing in the page.
   const from = code.indexOf("function keepPlaying(win)"), to = code.indexOf("function prepareSeen(win, name)");
   assert(from > 0 && to > from, "the background part");
-  const back = code.slice(from, to), rest = code.slice(0, from) + code.slice(to);
+  // The part for the label of the vendored script is looked at on its own too: it listens to
+  // the player's worker and writes to that label only.
+  const label = code.indexOf("function quietLabel(win, worker)"), labelEnd = code.indexOf("\n  }\n", label);
+  assert(label > to && labelEnd > label, "the label part");
+  const quiet = code.slice(label, labelEnd);
+  assert((quiet.match(/document\.\w+\([^)]*\)/g) || []).join() === 'document.querySelectorAll(".tas-adblock-overlay")', "it takes the label only");
+  assert((quiet.match(/addEventListener\("\w+"/g) || []).join() === 'addEventListener("message"' && !/fetch|XMLHttpRequest|localStorage|BroadcastChannel|postMessage|Interval|Timeout/.test(quiet), "it listens to the worker, and asks, sends and stores nothing");
+  const back = code.slice(from, to), rest = code.slice(0, from) + code.slice(to, label) + code.slice(labelEnd);
   assert((back.match(/\bdoc\.\w+/g) || []).every((x) => ["doc.hidden", "doc.addEventListener", "doc.querySelector"].includes(x)) && (back.match(/doc\.querySelector\("#root"\)/g) || []).length === 1, "the background part reads the videos and the player only");
   assert(!/fetch|XMLHttpRequest|localStorage|BroadcastChannel/.test(back), "it sends and stores nothing itself");
   assert((rest.match(/\bdoc\.(?!hidden|querySelectorAll)/g) || []).length === 0 && (rest.match(/doc\.querySelectorAll\(/g) || []).length === 2, "the links of the cards and of the sidebar");
   // And the catch-up after a covered break reads the page's <video> elements,
   // and only the video it speeds up gets a speed property, removed again at the end
   // (test/twitch-break-pool.test.js, "catch-up").
-  assert((code.match(/document\./g) || []).length === 1 && code.includes('win.document.querySelectorAll("video")'), "the catch-up reads the video elements");
+  assert((rest.match(/document\./g) || []).length === 1 && rest.includes('win.document.querySelectorAll("video")'), "the catch-up reads the video elements");
   const defines = code.match(/Object\.defineProperty\(([a-z]+), "([A-Za-z]+)"/g) || [];
   assert(defines.length === 1 && defines[0] === 'Object.defineProperty(v, "playbackRate"' && code.includes("delete v.playbackRate;"), "one property, on the video, removed again: " + defines.join());
   // It listens on one channel of its own, with a new random name for each page; never to the page's messages.
@@ -90,6 +97,62 @@ Deno.test("prelude: a page without storage gives no error; outside the worker pa
   assert(!/core\.\w+\s*=[^=]/.test(back), "and writes nothing to Twitch's player");
   assert((back.match(/\.postMessage\(/g) || []).length === 1 && back.includes('core.postMessage("play")'), "and sends Twitch's player one word");
   assert((pagePart.match(/\.postMessage\(/g) || []).length === 2 && pagePart.includes("channel.postMessage({ seed: list })"), "one message, to the player's worker: the kept sessions");
+});
+
+// The vendored script's own code for its label, in a small model of the page. Its Worker class
+// extends the page's one and listens in its constructor, so the prelude must come after it.
+async function playerPage() {
+  const start = vendor.indexOf("    function adblockBannerText(data) {");
+  const end = vendor.indexOf("    // Traverse React's fiber tree", start);
+  assert(start !== -1 && end > start, "vendor slice for the label");
+  assert(vendor.includes("if (e.data.key == 'UpdateAdBlockBanner') {") && vendor.includes("allBackupsAdLaden: streamInfo.IsShowingAd && streamInfo.AllBackupsAdLaden === true"), "the message of the vendored worker");
+  const boxes = [];
+  const root = { isConnected: true, querySelector: () => boxes[0] || null, appendChild: (el) => { boxes.push(el); } };
+  const make = () => { const p = { textContent: "" }; return { style: {}, querySelector: (q) => (q === "p" ? p : null) }; };
+  const document = { createElement: make, addEventListener() {}, querySelector: (q) => (q === ".video-player" ? root : null), querySelectorAll: (q) => (q === ".tas-adblock-overlay" ? boxes : []) };
+  const update = new Function("document", "playerBufferState", "hideTwitchAdOverlays",
+    "let cachedPlayerRootDiv = null, isActivelyStrippingAds = false;\n" + vendor.slice(start, end) + "\nreturn updateAdblockBanner;")(document, { isLive: true }, () => {});
+  class XMLHttpRequest { open() {} overrideMimeType() {} send() {} get status() { return 200; } get responseText() { return "function hookWorkerFetch() {}"; } }
+  const win = {
+    Worker: class { heard = []; addEventListener(type, fn) { if (type === "message") this.heard.push(fn); } },
+    Blob: class { }, URL: { createObjectURL: () => "blob:x", revokeObjectURL() {} }, XMLHttpRequest, document, setTimeout: () => 0,
+  };
+  new Function("localStorage", "window", prelude)(storage(), win);
+  const worker = new (class extends win.Worker {
+    constructor(url) {
+      super(url);
+      this.addEventListener("message", (e) => { if (e.data.key == "UpdateAdBlockBanner") update(e.data); });
+    }
+  })("blob:https://www.twitch.tv/1");
+  await Promise.resolve();
+  return { box: () => boxes[0], text: () => boxes[0].querySelector("p").textContent, say: (data) => { for (const fn of worker.heard) fn({ data }); } };
+}
+
+Deno.test("the label: while an ad is kept away nothing is said in the player", async () => {
+  const p = await playerPage();
+  for (const more of [{}, { isMidroll: true }, { isStrippingAdSegments: true }, { activeBackupPlayerType: "embed" }]) {
+    p.say({ key: "UpdateAdBlockBanner", hasAds: true, allBackupsAdLaden: false, ...more });
+    assert(p.box().style.display === "block", "the vendored script shows its box: " + JSON.stringify(more));
+    assert(p.box().style.visibility === "hidden", "and nobody sees it: " + JSON.stringify(more));
+  }
+  p.say({ key: "UpdateAdBlockBanner", hasAds: false });
+  assert(p.box().style.display === "none" && p.box().style.visibility === "hidden", "after the break");
+});
+
+Deno.test("the label: while Twitch has only ads the picture stays black, and the player says why in plain words", async () => {
+  const p = await playerPage();
+  p.say({ key: "UpdateAdBlockBanner", hasAds: true, allBackupsAdLaden: true, isMidroll: true });
+  assert(p.box().style.display === "block" && !p.box().style.visibility, "visible");
+  assert(p.text() === "Only ads from Twitch right now. The stream comes back on its own.", "the text: " + p.text());
+  p.say({ key: "UpdateAdBlockBanner", hasAds: true, allBackupsAdLaden: false });
+  assert(p.box().style.visibility === "hidden", "a clean stream was found: quiet again");
+});
+
+Deno.test("the label: other messages and a page without the box change nothing", async () => {
+  const p = await playerPage();
+  p.say({ key: "PauseResumePlayer" });
+  p.say({});
+  assert(!p.box(), "no box, no error");
 });
 
 Deno.test("manifest: the prelude is listed right before the vendored script, in the same entry", () => {

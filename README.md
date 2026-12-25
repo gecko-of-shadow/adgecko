@@ -22,12 +22,12 @@ Adgecko isn’t in the Chrome Web Store. You install it from a folder on your co
 3. **Turn on Developer mode** in the top right. Click **Load unpacked** in the top left.
 4. **Select the folder** that contains `manifest.json`, `icons` and `src`. Keep this folder in place. Chrome reads it each time it starts.
 
-**Check that it works.** Reload a regular website. Click the puzzle piece next to the address bar, then **Adgecko**. Look for the site name and **Protected**. You can pin the gecko to keep it in the toolbar.
+**Check that it works.** Reload a regular website. Click the puzzle piece next to the address bar, then **Adgecko**. Look for the lit gecko, the site name and **Protected**. You can pin the gecko to keep it in the toolbar.
 
 <details>
 <summary>See the Adgecko menu in Chrome</summary>
 
-<img src="docs/guide/popup.png" width="300" alt="Adgecko on a test site showing Protected, Fix this site, Allow this site and Show more">
+<img src="docs/guide/popup.png" width="300" alt="Adgecko on a test site: a lit gecko, Protected, Fix this site, Allow this site and Show more">
 
 </details>
 
@@ -47,7 +47,7 @@ At `chrome://extensions`, turn on **Developer mode**. On Adgecko’s card, click
 3. Open `chrome://extensions` and turn on **Developer mode**. Click the circular **Reload** arrow on Adgecko’s card, next to the on/off switch.
 4. Check that the card says **0.3.33**, then reload your open websites.
 
-**Update lists** in Adgecko’s settings only refreshes the ad and malware lists. Use the steps above for a new version of the extension.
+**Check now** in Adgecko’s settings only refreshes the filter lists. Use the steps above for a new version of the extension.
 
 ## How to use
 
@@ -55,11 +55,11 @@ Adgecko starts working when you install it. Click the gecko on a website to see 
 
 - **Fix this site** helps when a button disappears or a page breaks. It can turn off pop-up and clipboard checks for that site. [Try it on a site you trust](docs/allow-a-page.md#fix-this-site-first).
 - **Allow this site** lets a site show ads. Click **Block again** to undo it. Malware blocking and built-in Twitch and YouTube filters can still run. [See what changes](docs/allow-a-page.md#what-allowing-changes).
-- **Show more** gives you the version and list status. The **gear** opens settings, including your saved sites and display theme.
+- **Show more** gives you the version and list status. The **gear** opens settings, including your sites and the look.
 
 ## Features
 
-Adgecko blocks many ads and trackers, hides empty ad boxes and removes some “turn off your ad blocker” messages. It also blocks known malware sites and checks for suspicious commands that a page tries to copy to your clipboard.
+Adgecko blocks many ads and trackers, hides empty ad boxes and removes some “turn off your ad blocker” messages. It also blocks known bad sites, such as malware pages, and checks for suspicious commands that a page tries to copy to your clipboard.
 
 ### Limits
 
@@ -83,21 +83,23 @@ Choose the extracted folder where you can see `manifest.json`. If you see only a
 
 Save your work. On a site you trust, choose **Fix this site** → **Reload page**. Try the page again, then reopen Adgecko and answer **Did that fix it?** [See how to undo a fix](docs/allow-a-page.md#undo-it).
 
-If Chrome blocked the whole page, [check the address and warning first](docs/allow-a-page.md#a-page-chrome-says-is-blocked). Allowing a domain can bypass malware protection.
+If Chrome blocked the whole page, [check the address and warning first](docs/allow-a-page.md#a-page-chrome-says-is-blocked). Allowing a domain also lifts the check for known bad sites.
 
 </details>
 
 <details>
-<summary>The gecko is gray or “Allow this site” is unavailable</summary>
+<summary>The gecko is grey or “Allow this site” is missing</summary>
 
-Open a regular website and reload it. Chrome’s own settings pages don’t support these controls. A gray icon means general ad blocking is off. Open the gear to check your settings.
+A grey gecko means that ads aren’t blocked on this page: you allowed the site, or ad blocking is off in the settings. Open Adgecko to see which, and to turn it back on.
+
+On Chrome’s own pages there is nothing to allow. Open a regular website and reload it.
 
 </details>
 
 <details>
 <summary>Copying text lost the formatting or a command didn’t copy</summary>
 
-On most sites, clipboard protection keeps only plain text. If a page’s **Copy** button won’t copy a command, check what it does before using it. You can select trusted text and press **Ctrl+C** (**⌘C** on a Mac). This won’t restore the formatting.
+On most sites, Adgecko’s check of copied text keeps only plain text. If a page’s **Copy** button won’t copy a command, check what it does before using it. You can select trusted text and press **Ctrl+C** (**⌘C** on a Mac). This won’t restore the formatting.
 
 </details>
 
@@ -113,7 +115,7 @@ If you report a freeze, mention whether sound continued, whether the address bar
 <details>
 <summary>How do I switch everything off?</summary>
 
-The master switch in Settings stops the YouTube network rules. Some Twitch and YouTube features keep running until you turn Adgecko off at `chrome://extensions` and reload the tab.
+The main switch in Settings stops the YouTube network rules. Some Twitch and YouTube features keep running until you turn Adgecko off at `chrome://extensions` and reload the tab.
 
 </details>
 

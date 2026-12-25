@@ -1,27 +1,57 @@
-/* Script control pages of the Firefox build. Uses the variables of
-   src/popup.css, so the pages follow its themes. */
-.modes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  margin: 10px 0 4px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+/* The pages of the Firefox build: the panel of the address-bar button, the settings
+   page of the scripts, and the panel while Firefox keeps Adgecko off websites.
+   Colours, cards, buttons and the look (purple, high contrast) are the popup's
+   (src/popup.css). Below stands only what these pages have more. */
+.code { flex: none; width: 32px; height: 32px; fill: none; stroke: var(--gk); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+h2 { margin: 0; font-size: inherit; }
+
+.modes { display: grid; grid-template-columns: 3fr 2fr; min-width: 0; margin: 8px 0 0; padding: 4px 12px 8px; border: 1px solid var(--line); border-radius: 10px; }
+.modes legend { padding: 0 4px; color: var(--muted); font-size: 13px; }
+.modes label { display: flex; align-items: center; gap: 10px; min-height: 30px; cursor: pointer; }
+.modes input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--outline); }
+#mode-note { margin: 6px 0 10px; }
+
+.rows { margin: 0; padding: 0; list-style: none; }
+.rows li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 7px 0; }
+.rows li + li { border-top: 1px solid var(--line); }
+/* The name has a line of its own; what it is and the buttons stand under it. */
+.rows .name { flex: 1 0 100%; overflow-wrap: anywhere; font-weight: 600; line-height: 1.25; }
+.rows .what { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--muted); font-size: 12px; }
+/* The popup's buttons are as wide as the popup. */
+.rows button { flex: none; width: auto; outline-offset: 2px; }
+
+.fold { margin: 0; border-bottom: 1px solid var(--line); }
+.fold > summary { width: auto; margin: 0; padding: 7px 0; }
+.fold .rows { margin-bottom: 4px; }
+#reload { margin-bottom: 8px; }
+
+/* The settings page: one column, with the boxes of Adgecko's own settings page. */
+.settings-page main { max-width: 640px; margin: 0 auto; padding: 20px 16px 32px; }
+.settings-page .top { margin-bottom: 16px; }
+.settings-page .card { margin-bottom: 16px; padding: 16px 18px; border-color: var(--line); border-radius: 16px; box-shadow: none; }
+.settings-page .card-title { margin-bottom: 4px; font-size: 17px; font-weight: 650; }
+.settings-page .modes { grid-template-columns: 1fr; margin: 0; padding: 0; border: 0; }
+.settings-page .modes label { min-height: 44px; }
+.settings-page .modes .note { display: block; margin: 0; }
+.settings-page .rows .what { font-size: 13px; }
+.settings-page .card > button { width: auto; }
+.settings-page .fold { border: 0; }
+.settings-page .fold .note + .note { margin-top: 6px; }
+.settings-page textarea, .settings-page input[type="file"] { display: block; width: 100%; margin-top: 10px; }
+.settings-page textarea { min-height: 6em; padding: 8px 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
+.settings-page textarea::placeholder { color: var(--muted); opacity: 1; }
+details.card { margin-top: 0; font-size: inherit; }
+details.card > summary { width: auto; margin: 0; }
+/* A change that was not saved: always in view. Rendered while empty, so a screen
+   reader hears it. */
+.settings-page #status { position: fixed; bottom: 16px; left: 50%; max-width: calc(100% - 40px); padding: 10px 16px; border: 1px solid var(--stop); border-radius: 10px; background: var(--panel); transform: translateX(-50%); }
+.settings-page #status:empty { padding: 0; border: 0; }
+
+.access .status-row { margin-bottom: 0; }
+.access #allow { margin-top: 12px; }
+
+@media (forced-colors: active) {
+  .code { stroke: CanvasText; }
+  .modes, .rows li, .fold, .settings-page .card, .settings-page textarea, .settings-page #status { border-color: CanvasText; }
+  .modes legend, .rows .what { color: CanvasText; }
 }
-.modes legend { padding: 0 4px; color: var(--muted); }
-.modes label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
-.rows { list-style: none; margin: 6px 0 0; padding: 0; }
-.rows li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 0;
-  border-top: 1px solid var(--line);
-}
-.rows li:first-child { border-top: none; }
-.rows .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.rows .why { display: block; color: var(--muted); font-size: 0.86em; }
-.rows button { flex: none; padding: 4px 8px; }
-.settings-page main { max-width: 640px; margin: 0 auto; }
-.settings-page textarea { width: 100%; min-height: 6em; box-sizing: border-box; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }

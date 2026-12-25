@@ -39,8 +39,8 @@ The column "Context" uses these words: SW (service worker), CS-n (content script
 | `kick.js` | CS-5 | Kick in-stream ad skip. Frozen. |
 | `twitch-vendor-prelude.js` | CS-1 | Runs right before the vendored Twitch script. Sets the script's option that switches off its update check. Holds the break pool (prepared stream sessions for ad breaks), which it puts into the player's worker in front of the vendored worker code, and the catch-up to live after a covered break (since 0.3.24), and the kept sessions: the player's clean session for a reload of the same channel (`gk.twitch.warm`, 2026-12-16), the start from Twitch's recording when a first visit begins with an ad (2026-12-21), and the sessions prepared for channels whose links are in view (`prepareSeen`, 2026-12-22). |
 | `twitch-directory-ads.js` | CS-6 | Hides the Twitch directory banner and ad cards. On a channel page, stops and hides the separate ad video beside the stream. |
-| `popup.html`, `popup.js`, `popup.css` | POPUP | The toolbar popup. It gets the feature registry from the worker with `siteInfo`. |
-| `settings.html`, `settings.js` | SETTINGS | Feature switches, per-site list, allow-domain box, feed status. The page has its own `<style>` block. |
+| `popup.html`, `popup.js`, `popup.css` | POPUP | The toolbar popup. It gets the feature registry from the worker with `siteInfo`. `popup.css` holds the colours, buttons, cards, the gecko and both looks for every page of the extension, also those of the Firefox build. |
+| `settings.html`, `settings.js` | SETTINGS | The settings page. It loads `popup.css`; its own `<style>` block holds only what the page has more, and no colours. |
 | `LICENSE.txt` | NONE | Byte copy of the root `LICENSE`, for the zip. After a change to `LICENSE`, copy it again (`test/license.test.js`). |
 | `LICENSE-EasyList.txt` | NONE | Licence note for the EasyList data. |
 
@@ -146,7 +146,7 @@ UNVERIFIED: no change and test run proved these steps. They come from the struct
 ### A new feature switch
 
 1. Add one entry to `FEATURES` in `src/settings/features.js`: `id`, `label`, `layer`, `default`, `apply`, `perSite`, `sites`. Optional keys: `keepOnAllow`, `available`, `scripts`.
-2. Do not add markup to the settings page. `src/settings.js` makes the list from `F.FEATURES`. Do not add the registry to the popup. It gets the features from the worker.
+2. Give the id a place in `PLACES` in `src/settings.js`, which makes the switch with the label of the registry. `test/settings-page.test.js` fails for a feature without a place. Write the label in plain words: what gets blocked. Do not add the registry to the popup. It gets the features from the worker.
 3. For a `dnr` feature, add the rule logic to the worker or to `src/general/update.js`.
 4. For a `main` feature, read the switch from the port of `src/settings/flags.js`, and add the id to `PAGE_FLAGS` there. Use `src/guards/popups.js` as the model.
 5. For an `isolated` feature, call `GeckoFeatures.resolve(...)` in the content script. Use `src/twitch-directory-ads.js` as the model.

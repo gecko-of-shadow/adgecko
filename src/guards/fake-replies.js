@@ -120,7 +120,7 @@ function installFakeReplies(target) {
       }
     };
     const flagOn = env.flagOn || (() => false);
-    // Request hosts that the user allowed ("Allow this domain"): the user's
+    // Request hosts that the user allowed ("Never block"): the user's
     // allow rule lifts the network block for them, so they get no fake reply.
     const skipHosts = env.skipHosts || (() => null);
     // A handler or an options object with no prototype: page code cannot add

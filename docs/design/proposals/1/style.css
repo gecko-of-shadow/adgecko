@@ -1,0 +1,113 @@
+/* Direction 1: today's layout, tidied up. A soft light behind the gecko while
+   ads are blocked, none when they are not. */
+:root { --light: rgba(143, 61, 255, 0.34); }
+:root[data-theme="contrast"] { --light: transparent; }
+@media (prefers-contrast: more) {
+  :root:not([data-theme="purple"]) { --light: transparent; }
+}
+.popup { width: 300px; }
+.popup main { padding: 14px; }
+.popup[data-lit="on"] main { background: radial-gradient(118px 84px at 54px 46px, var(--light), transparent); }
+.top { display: flex; align-items: center; gap: 12px; }
+.top .gecko { width: 80px; --gk-weight: 3; }
+.top h1 { flex: 1; font-size: 20px; font-weight: 650; }
+
+.host { margin-top: 10px; font-size: 20px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+.host.long { font-size: 16px; }
+.status { display: flex; align-items: center; gap: 7px; margin: 3px 0 14px; }
+
+.card {
+  margin-bottom: 12px;
+  padding: 11px 12px;
+  border: 1px solid #5a34a6;
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 0 12px rgba(143, 61, 255, 0.22);
+}
+:root[data-theme="contrast"] .card { border-color: var(--line); box-shadow: none; }
+.card h2 { font-size: 14px; font-weight: 600; }
+.note { color: var(--muted); font-size: 13px; }
+.card .note { margin-top: 3px; }
+#fix-hint { margin-top: 0; }
+.card .btn.wide { margin-top: 10px; }
+#welcome { margin-top: 12px; }
+.side { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.side > div { flex: 1 1 90px; }
+.pair { display: flex; gap: 8px; margin-top: 8px; }
+.pair .btn { flex: 1; }
+.card details { margin-top: 8px; font-size: 13px; }
+.card summary { padding: 3px 0; color: var(--outline); }
+
+.btn.big { min-height: 44px; font-size: 15px; }
+.btn.back:not(.fill) { color: var(--outline); }
+#turn-on { margin-bottom: 12px; }
+#reload:not([hidden]) + #allow { margin-top: 10px; }
+#no-page .link { margin-top: 8px; text-align: left; }
+
+.more { margin-top: 8px; font-size: 13px; }
+.more > summary { padding: 3px 0; color: var(--outline); text-align: right; }
+.more dl div { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.more dt { color: var(--muted); }
+.more .note { margin-top: 8px; }
+
+@media (prefers-contrast: more) {
+  :root:not([data-theme="purple"]) .card { border-color: var(--line); box-shadow: none; }
+}
+@media (forced-colors: active) {
+  .card { border-color: CanvasText; }
+}
+
+/* Settings page: the same cards, one column. */
+.settings main { max-width: 680px; margin: 0 auto; padding: 20px 16px 32px; }
+.settings .top { margin-bottom: 16px; }
+.settings .top .gecko { width: 72px; }
+.settings .card { padding: 14px 16px; }
+.settings .card h2, .settings legend { padding: 0; font-size: 16px; font-weight: 650; }
+.settings h2.next { margin-top: 14px; }
+.settings .note { font-size: 13px; }
+.line { display: flex; align-items: center; gap: 10px; min-height: 30px; }
+.line input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--outline); }
+.looks { display: flex; flex-wrap: wrap; column-gap: 24px; }
+.looks legend { float: left; width: 100%; }
+.sites { margin-top: 4px; }
+.sites li { display: grid; grid-template-columns: 1fr 1fr auto; align-items: center; gap: 4px 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.sites .name { overflow-wrap: anywhere; font-weight: 600; }
+.sites .what { color: var(--muted); }
+.sites .btn { min-width: 116px; }
+.add { margin-top: 12px; }
+.add-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.add input { flex: 1 1 180px; min-width: 0; min-height: 40px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--bg); color: var(--text); }
+.add input::placeholder { color: var(--muted); opacity: 1; }
+.lists { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.settings summary { font-size: 16px; font-weight: 650; }
+.settings fieldset:disabled { opacity: 0.5; }
+@media (max-width: 480px) {
+  .sites li { grid-template-columns: 1fr auto; }
+  .sites .what { grid-row: 2; }
+  .sites .btn { grid-row: 1 / 3; grid-column: 2; }
+}
+
+/* Firefox: the script panel. The rows no longer take the full-width buttons. */
+.code { width: 32px; height: 32px; fill: none; stroke: var(--gk); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.modes { display: grid; grid-template-columns: 3fr 2fr; margin-top: 12px; padding: 4px 12px 8px; border: 1px solid var(--line); border-radius: 10px; }
+.modes legend { padding: 0 4px; color: var(--muted); font-size: 13px; }
+#mode-note { margin: 6px 0 12px; }
+.rows li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 7px 0; }
+.rows li + li { border-top: 1px solid var(--line); }
+.rows .text { display: contents; }
+.rows .name { flex: 1 0 100%; overflow-wrap: anywhere; font-weight: 600; line-height: 1.25; }
+.rows .what { flex: 1; color: var(--muted); font-size: 12px; }
+.fold { border-bottom: 1px solid var(--line); font-size: 13px; }
+.fold summary { padding: 7px 0; color: var(--outline); }
+.scripts #reload { margin-bottom: 8px; }
+.scripts main > .link { margin-top: 10px; }
+@media (forced-colors: active) { .code { stroke: CanvasText; } }
+
+/* On a web page: stays until it is closed, says who speaks. */
+.notice { display: flex; gap: 12px; max-width: 370px; padding: 12px 10px 12px 14px; border: 1px solid var(--gk); border-radius: 10px; background: var(--panel); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45); }
+.notice .gecko { width: 46px; --gk-weight: 6; }
+.notice h2 { font-size: 14px; font-weight: 650; }
+.notice p { margin-top: 4px; font-size: 13px; }
+.close { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; }
+.close:hover { border-color: var(--edge); }
+.close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }

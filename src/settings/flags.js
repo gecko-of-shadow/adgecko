@@ -33,12 +33,18 @@
 // extension version, and appends it to chrome.storage.local ytStartTimes
 // (at most 300 entries). Nothing else is stored; nothing leaves the browser.
 // The switch (ytStartTimes.on) travels down as the flag "ytTiming".
+//
+// The toolbar icon: the top frame tells the worker when ads are not blocked on
+// this page although the lists are on (an allowed site), or are blocked although
+// the lists are off (YouTube). See tellIcon.
 (function () {
   const PORT_EVENT = "gk-p1"; // same ids in src/youtube.js, src/kick.js, src/guards/*.js
   const REQ_EVENT = "gk-r1";
   const MAX_PORTS = 8; // one per page-world script in this frame (at most 3 today)
   const KEYS = ["settings", "siteOverrides"];
-  // The user's "Allow this domain" list (settings page). Read only for the
+  // The look that was picked in the settings: the notice of the clipboard guard wears it.
+  const LOOK_KEY = "uiTheme";
+  // The user's "Never block" list (settings page). Read only for the
   // fake replies: an allowed request host gets no fake reply, because the
   // user's allow rule lifts the network block for it. The list never goes to
   // the page (the page world can read a port message): this script compares
@@ -64,6 +70,7 @@
     // no start times here
   }
   let timingOn = false;
+  let look = ""; // "contrast" or "purple"; "" is Automatic
   let flags = null;
   let fakeSkip = [];
   const under = (h, d) => h === d || h.endsWith("." + d);
@@ -139,7 +146,7 @@
       out.fakeReplies = flags.fakeReplies === true && flags.network === true && !underStream;
       if (out.fakeReplies && fakeSkip.length) out.fakeSkip = fakeSkip.slice();
       if (ytTop) out.ytTiming = timingOn === true;
-      port.postMessage({ f: out });
+      port.postMessage(look ? { f: out, look } : { f: out });
     } catch {
       // page-world features keep their defaults
     }
@@ -262,19 +269,54 @@
     return "";
   }
 
+  // The icon for all tabs follows the switches in settings. Only a page where it
+  // is different says so, so an ordinary page never wakes the worker. After the
+  // first word every change is told (Allow this site, Block again).
+  let told = null;
+  function tellIcon(stored) {
+    try {
+      if (window.top !== window) return;
+      const s = stored && stored.settings;
+      const host = siteHost(); // of the site that opened it, for an empty window
+      if (!host) return;
+      const lit = F.adsBlocked(s, stored && stored.siteOverrides, host, chrome.runtime.getManifest().content_scripts);
+      if (told === null ? lit === F.legacyMirror(s).generalEnabled : lit === told) return;
+      // Loaded ahead of the click: the tab still shows another page.
+      if (document.prerendering) return void document.addEventListener("prerenderingchange", load, { once: true });
+      told = lit;
+      chrome.runtime.sendMessage({ source: "adgecko-general", type: "pageIcon", lit }, () => void chrome.runtime.lastError);
+    } catch {
+      // the icon for all tabs stays
+    }
+  }
+  // Back from the browser's memory (the Back button): the browser dropped the
+  // tab's own icon in the meantime, and a switch can have changed.
+  try {
+    window.addEventListener("pageshow", (e) => {
+      if (!e.persisted) return;
+      told = null;
+      load();
+    });
+  } catch {
+    // the icon for all tabs stays
+  }
+
   function load() {
     try {
-      chrome.storage.local.get(ytTop ? KEYS.concat(ST.KEY) : KEYS.concat(ALLOW_KEY), (stored) => {
+      chrome.storage.local.get(ytTop ? KEYS.concat(ST.KEY) : KEYS.concat(ALLOW_KEY, LOOK_KEY), (stored) => {
         void chrome.runtime.lastError;
         try {
           if (ytTop) timingOn = ST.normalize(stored && stored[ST.KEY]).on;
           const rawSkip = stored && stored[ALLOW_KEY];
           fakeSkip = skipList(rawSkip);
+          const picked = stored && stored[LOOK_KEY];
+          look = picked === "contrast" || picked === "purple" ? picked : "";
           flags = F.resolve(stored && stored.settings, stored && stored.siteOverrides, siteHost());
           for (const p of ports) send(p);
         } catch {
           // fail open
         }
+        tellIcon(stored);
       });
     } catch {
       // fail open
@@ -334,7 +376,7 @@
           for (const p of ports) send(p);
         }
       }
-      if (!changes.settings && !changes.siteOverrides && !changes[ALLOW_KEY]) return;
+      if (!changes.settings && !changes.siteOverrides && !changes[ALLOW_KEY] && !changes[LOOK_KEY]) return;
       load();
     });
   } catch {

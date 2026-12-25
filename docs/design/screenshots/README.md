@@ -1,4 +1,20 @@
-# Popup and settings screenshots (2026-11-03)
+# Popup and settings screenshots
+
+## Today's design: `2026-12-23/`
+
+Real pages of the extension, not drawings, on invented sites. Chromium 159 and
+Firefox 162, each with a new profile. "System colours" is the browser's own
+high-contrast mode (`--force-high-contrast`), not an emulation.
+
+| File | What it shows |
+|---|---|
+| `popup-purple.webp`, `popup-contrast.webp`, `popup-forced.webp` | Fifteen states of the real toolbar popup in each look |
+| `settings.webp` | The settings page: normal, off, high contrast, system colours, unfolded, 320 px wide |
+| `notice.webp` | The notice on a page after a copied command was blocked, also over a modal dialog of the page |
+| `toolbar.webp` | The toolbar icon at 200 %: lit, grey on an allowed site, with the dot |
+| `firefox.webp` | The pages that only the Firefox build has |
+
+## The design before it (2026-11-03)
 
 Real screenshots for review, not mockups. Taken in Chrome for Testing 155
 (headless, 1x scale) with the unpacked extension from this branch:

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Adgecko settings</title>
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="settings" data-lit="on">
+  <main>
+    <header class="top">
+      <span class="gecko" data-gecko></span>
+      <h1>Adgecko settings</h1>
+      <label class="line"><input id="master" type="checkbox" checked> <span>Adgecko is on</span></label>
+    </header>
+    <p id="master-text" class="note" role="status" data-off="Off. Only the built-in ad blocking on Twitch and YouTube runs."></p>
+
+    <details class="group" open>
+      <summary class="chev"><h2>Your sites</h2><span id="count" class="now">4</span></summary>
+      <div class="inside">
+        <form id="add" class="add">
+          <label for="add-site" class="sr">Site to add</label>
+          <input id="add-site" type="text" placeholder="Find or add a site" autocomplete="off" spellcheck="false">
+          <button class="btn" type="submit">Add</button>
+          <p id="add-said" class="note" role="status"></p>
+        </form>
+        <ul id="sites" class="sites">
+          <li>
+            <span class="name">shop.example</span>
+            <select aria-label="Blocking on shop.example"><option>Full blocking</option><option>Lighter blocking</option><option selected>Allowed</option><option>No bad-site check</option></select>
+            <button class="btn small" type="button" data-done="Back to full blocking"><span class="do">Remove</span><span class="sr"> shop.example</span></button>
+            <span class="what" role="status"></span>
+          </li>
+          <li>
+            <span class="name">forum.example</span>
+            <select aria-label="Blocking on forum.example"><option>Full blocking</option><option selected>Lighter blocking</option><option>Allowed</option><option>No bad-site check</option></select>
+            <button class="btn small" type="button" data-done="Back to full blocking"><span class="do">Remove</span><span class="sr"> forum.example</span></button>
+            <span class="what" role="status"></span>
+          </li>
+          <li>
+            <span class="name">bank.example</span>
+            <select aria-label="Blocking on bank.example"><option selected>Full, pop-ups allowed</option><option>Full blocking</option><option>Lighter blocking</option><option>Allowed</option><option>No bad-site check</option></select>
+            <button class="btn small" type="button" data-done="Back to full blocking"><span class="do">Remove</span><span class="sr"> bank.example</span></button>
+            <span class="what" role="status"></span>
+          </li>
+          <li>
+            <span class="name">tools.example</span>
+            <select aria-label="Blocking on tools.example"><option>Full blocking</option><option>Lighter blocking</option><option>Allowed</option><option selected>No bad-site check</option></select>
+            <button class="btn small" type="button" data-done="Back to full blocking"><span class="do">Remove</span><span class="sr"> tools.example</span></button>
+            <span class="what" role="status"></span>
+          </li>
+        </ul>
+      </div>
+    </details>
+
+    <details class="group">
+      <summary class="chev"><h2>On all websites</h2><span class="now" data-count>All on</span></summary>
+      <fieldset class="inside" data-needs-on>
+        <legend class="sr">What gets blocked on all websites</legend>
+        <label class="line"><input type="checkbox" checked> <span>Ads and trackers</span></label>
+        <label class="line"><input type="checkbox" checked> <span>Known bad sites</span></label>
+        <label class="line"><input type="checkbox" checked> <span>Empty ad boxes</span></label>
+        <label class="line"><input type="checkbox" checked> <span>Pop-ups you did not ask for</span></label>
+        <label class="line"><input type="checkbox" checked> <span>Commands that a page copies to trick you</span></label>
+        <label class="line"><input type="checkbox" checked> <span>"Turn off your ad blocker" messages</span></label>
+      </fieldset>
+    </details>
+
+    <details class="group">
+      <summary class="chev"><h2>On video sites</h2><span class="now" data-count>All on</span></summary>
+      <fieldset class="inside" data-needs-on>
+        <legend class="sr">What gets blocked on video sites</legend>
+        <p class="note">Ad blocking inside Twitch streams and YouTube videos is always on.</p>
+        <label class="line"><input type="checkbox" checked> <span>Twitch: ads around the stream</span></label>
+        <label class="line"><input type="checkbox" checked> <span>YouTube: sponsored videos in the feed</span></label>
+        <label class="line"><input type="checkbox" checked> <span>YouTube: restart a video that gets stuck</span></label>
+        <label class="line"><input type="checkbox" checked> <span>Kick: ads in the stream</span></label>
+      </fieldset>
+    </details>
+
+    <details class="group">
+      <summary class="chev"><h2>Look</h2><span id="look-now" class="now">Automatic</span></summary>
+      <fieldset class="inside">
+        <legend class="sr">Look</legend>
+        <label class="line"><input type="radio" name="look" value="auto"> <span>Automatic</span></label>
+        <label class="line"><input type="radio" name="look" value="purple"> <span>Purple</span></label>
+        <label class="line"><input type="radio" name="look" value="contrast"> <span>High contrast</span></label>
+      </fieldset>
+    </details>
+
+    <details class="group">
+      <summary class="chev"><h2>Filter lists</h2><span id="lists" class="now" role="status">Up to date</span></summary>
+      <div class="inside buttons">
+        <button id="check" class="btn small" type="button">Check now</button>
+        <button class="btn small" type="button">Go back to the built-in lists</button>
+      </div>
+    </details>
+
+    <details class="group">
+      <summary class="chev"><h2>For troubleshooting</h2></summary>
+      <div class="inside">
+        <label class="line"><input type="checkbox" checked> <span>Answer blocked ad requests, so fewer pages break</span></label>
+        <label class="line"><input type="checkbox"> <span>Record how long YouTube videos take to start</span></label>
+        <p class="note">The record stays in this browser. It never holds the video, the channel or your account.</p>
+        <div class="buttons"><button class="btn small" type="button">Copy the record</button></div>
+      </div>
+    </details>
+  </main>
+  <script src="../shared/gecko.js"></script>
+  <script src="../shared/mock.js"></script>
+  <script src="../shared/settings.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>
