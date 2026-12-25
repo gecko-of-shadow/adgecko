@@ -463,10 +463,10 @@
         const u = new URL(raw.url);
         const host = normalizeHost(u.hostname);
         if ((u.protocol === "http:" || u.protocol === "https:") && isHostName(host)) {
-          u.username = "";
-          u.password = "";
           out.host = host;
-          if (u.href.length <= WINDOW_URL_MAX) out.url = u.href;
+          // Without a name and a secret in front of the host (https://bank.example@ads.example/).
+          const url = u.origin + u.pathname + u.search + u.hash;
+          if (url.length <= WINDOW_URL_MAX) out.url = url;
         }
       } catch {
         // no address
