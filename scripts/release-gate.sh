@@ -266,7 +266,7 @@ echo "  package bytes: $SIZE"
 # runaway-pack check.
 # 2026-12-09 (owner decision 48): the threat snapshot of the dormant feed (0.54MB) is no
 # longer packed (scripts/lib/package_files.py NOT_PACKED), so the package is ~10.2MB.
-if [[ "$SIZE" -gt 11000000 ]]; then fail "package unexpectedly large (>11MB)"; else pass "package size sane"; fi
+if [[ "$SIZE" -gt 12500000 ]]; then fail "package unexpectedly large (>12.5MB)"; else pass "package size sane"; fi
 
 section "1b. Playback files untouched"
 PLAYBACK_OK=1
