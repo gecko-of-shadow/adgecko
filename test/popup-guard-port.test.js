@@ -95,6 +95,43 @@ quiet("port: a page that catches writes to arrays cannot keep the guard from its
   p.close();
 });
 
+// A Proxy asks its handler for "get" too. A handler with a prototype takes that
+// from the page, which gets the browser's own function with it.
+quiet("the page cannot take the browser's own functions out of the guards", async () => {
+  const p = page();
+  await p.say({ f: { guardPopups: true } });
+  const taken = [];
+  const trap = (t) => { taken.push(t); return undefined; };
+  const props = Object.fromEntries(["get", "has", "ownKeys", "getOwnPropertyDescriptor", "getPrototypeOf", "defineProperty"].map((k) => [k, { value: trap, writable: true }]));
+  const names = (f) => { for (const look of [() => f.name, () => "x" in f, () => Object.getPrototypeOf(f), () => Object.keys(f)]) { try { look(); } catch { /* the trap's answer is refused */ } } };
+  const clipboard = { writeText() {}, write() {} };
+  const listeners = {};
+  const win = { addEventListener(t, f) { (listeners[t] ||= []).push(f); }, removeEventListener() {}, dispatchEvent() {} };
+  win.top = win;
+  new Function("window", "document", "navigator", "location", clipboardSource)(win, { addEventListener() {}, execCommand() {} }, { clipboard }, { hostname: "news.example" });
+  const before = [p.win.open, clipboard.writeText, clipboard.write].map(String).length;
+  const found = [];
+  // Without prototypes in the way: Object.defineProperty itself reads "get".
+  for (const k of Object.keys(props)) Object.prototype[k] = trap;
+  try {
+    for (const f of [p.win.open, clipboard.writeText, clipboard.write]) names(f);
+    found.push(...taken.filter((t) => typeof t === "function"));
+  } finally {
+    for (const k of Object.keys(props)) delete Object.prototype[k];
+  }
+  assert(before === 3 && !found.length, "taken: " + found.map((f) => f.name));
+  p.click();
+  assert(p.win.open("https://ads.example/") === null, "the guard still judges");
+  p.close();
+});
+
+Deno.test("every proxy of the page guards has a handler without a prototype", () => {
+  for (const [name, text] of [["popups", popupsSource], ["clipboard", clipboardSource]]) {
+    const all = text.match(/new Proxy\([^{]*\{[^\n]*(?:\n[^\n]*)?/g) || [];
+    assert(all.length > 0 && all.every((x) => x.includes("__proto__: null")), name + ": " + all.filter((x) => !x.includes("__proto__: null")).join(" / "));
+  }
+});
+
 quiet("port: the clipboard guard gives the page nothing of the flags either", async () => {
   const listeners = {};
   const win = { addEventListener(t, f) { (listeners[t] ||= []).push(f); }, removeEventListener() {}, dispatchEvent() {} };

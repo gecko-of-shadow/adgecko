@@ -605,6 +605,8 @@ Deno.test("url rules: third_party and narrow of the source table make a block sm
   const by = (u) => rules.find((r) => r.condition.urlFilter === u);
   assert(by("://matomo.").condition.domainType === "thirdParty" && !by("/other.js").condition.domainType, "third party only");
   assert(!by("/piwik.") && by("/piwik.js") && same(by("/piwik.php").condition.excludedInitiatorDomains, ["a.example"]) && same(by("/piwik.js").condition.resourceTypes, by("/piwik.php").condition.resourceTypes), "the parts keep the options");
+  const back = build([{ name: "p", text: "/piwik.$script,domain=a.example|b.example\n://matomo.$domain=a.example|b.example\n/piwik.$script,domain=b.example,badfilter\n://matomo.$domain=b.example,badfilter", thirdParty: /^:\/\/matomo\.$/, narrow: { "/piwik.": ["/piwik.js"] } }]).rules;
+  assert(back.length === 2 && back.every((r) => same(r.condition.initiatorDomains, ["a.example"])), "a page that the list takes back: " + JSON.stringify(back.map((r) => r.condition)));
   let refused = "";
   try { build([{ name: "p", text: "/piwik.", narrow: { "/piwik.": ["/matomo.js"] } }]); } catch (e) { refused = e.message; }
   assert(/narrow/.test(refused), "a part that is not smaller is refused");

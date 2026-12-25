@@ -460,11 +460,12 @@ function installPopupGuard(target) {
     };
     // The click for the rule "one click, one destination". This page does not hear a
     // click in a frame of it, but the focus goes there: then a window (the bank's
-    // page after "Pay" in a frame) belongs to that click, not to the link before.
+    // page after "Pay" in a frame) belongs to that click, not to the link before. A
+    // page can put the focus there itself, so not within half a second of the click.
     const linkClick = () => {
       const click = freshClick();
       const frame = click && focusedFrame();
-      return frame && frame !== click.frame ? null : click;
+      return frame && frame !== click.frame && now() - click.at >= 500 ? null : click;
     };
     // Enter on a link, and the page stopped the key: no click comes, the page acts by itself.
     const ownKey = (click) => !!click.key && !click.link && prevented(click.key);
@@ -753,7 +754,7 @@ function installPopupGuard(target) {
       try {
         const native = proto && proto[key];
         if (typeof native !== "function") return;
-        proto[key] = new Proxy(native, { apply: handler });
+        proto[key] = new Proxy(native, { __proto__: null, apply: handler }); // no "get" of the page in it
       } catch {
         // stays native
       }
@@ -1067,7 +1068,7 @@ function installPopupGuard(target) {
     const nativeOpen = win.open;
     try {
       win.open = new Proxy(nativeOpen, {
-        apply(fn, self, args) {
+        __proto__: null, apply(fn, self, args) {
           const call = [];
           for (let i = 0; i < args.length; i++) add(call, args[i]);
           // Coerce once outside the fail-open block so a stateful or throwing

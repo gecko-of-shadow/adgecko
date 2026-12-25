@@ -891,7 +891,7 @@ function installClipboardGuard(target) {
     if (clipOwner && typeof clipOwner.writeText === "function") {
       try {
         const wrapped = new Proxy(clipOwner.writeText, {
-          apply(fn, self, args) {
+          __proto__: null, apply(fn, self, args) {
             if (args.length === 0) return apply(fn, self, args); // native error
             let text;
             try {
@@ -920,7 +920,7 @@ function installClipboardGuard(target) {
     if (writeOwner && typeof writeOwner.write === "function" && typesGet && getTypeFn && blobTextFn) {
       try {
         const wrappedWrite = new Proxy(writeOwner.write, {
-          apply(fn, self, args) {
+          __proto__: null, apply(fn, self, args) {
             if (args.length === 0) return apply(fn, self, args); // native error
             // One synchronous snapshot, taken the way the native sequence
             // conversion reads it (the iterator). The checked items are the
@@ -1037,7 +1037,7 @@ function installClipboardGuard(target) {
     if (execOwner && typeof execOwner.execCommand === "function") {
       try {
         const wrappedExec = new Proxy(execOwner.execCommand, {
-          apply(fn, self, args) {
+          __proto__: null, apply(fn, self, args) {
             if (args.length === 0) return apply(fn, self, args); // native error
             const call = [];
             for (let i = 0; i < args.length; i++) call[i] = args[i];
@@ -1082,7 +1082,7 @@ function installClipboardGuard(target) {
     if (itemsDesc && typeof itemsDesc.get === "function" && itemsDesc.configurable) {
       try {
         const wrappedItems = new Proxy(itemsDesc.get, {
-          apply(fn, self, args) {
+          __proto__: null, apply(fn, self, args) {
             const list = apply(fn, self, args);
             try {
               if (isCopyData(self) && isObj(list)) apply(wmSet, copyMap, [list, copyKind(self)]);
@@ -1110,7 +1110,7 @@ function installClipboardGuard(target) {
     if (dtOwner && typeof dtOwner.setData === "function") {
       try {
         const wrappedSet = new Proxy(dtOwner.setData, {
-          apply(fn, self, args) {
+          __proto__: null, apply(fn, self, args) {
             if (args.length < 2) return apply(fn, self, args);
             const call = [];
             for (let i = 0; i < args.length; i++) call[i] = args[i];
@@ -1140,7 +1140,7 @@ function installClipboardGuard(target) {
     if (addOwner && typeof addOwner.add === "function") {
       try {
         const wrappedAdd = new Proxy(addOwner.add, {
-          apply(fn, self, args) {
+          __proto__: null, apply(fn, self, args) {
             if (args.length < 2) return apply(fn, self, args);
             const call = [];
             for (let i = 0; i < args.length; i++) call[i] = args[i];

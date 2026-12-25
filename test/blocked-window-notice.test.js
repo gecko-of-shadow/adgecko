@@ -572,8 +572,9 @@ slow("breathing: the next page's icon follows the switches, also after the last 
     await report(w, 7, "https://ads.test/");
     await until(() => steps(w, 7) > 4, "it moves");
     w.button.leave(7);
-    await wait(80);
-    same([w.button.look(7), await rests(w, 7)], [on ? "working" : "off", true], "the next page");
+    await until(() => w.button.look(7) === (on ? "working" : "off"), "the next page");
+    await until(() => rests(w, 7), "and it is still");
+    same(w.button.look(7), on ? "working" : "off", "still the right one");
     await new Promise((r) => w.chrome.storage.local.set({ settings: settings({ network: !on }) }, r));
     await until(() => w.button.look(8) === (on ? "off" : "working"), "every other tab");
     await until(() => w.button.look(7) === (on ? "off" : "working"), "this tab too, from " + (on ? "on to off" : "off to on"));

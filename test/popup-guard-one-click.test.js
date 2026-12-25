@@ -446,7 +446,12 @@ Deno.test("one click: after a link of a one-page site, a click in a frame of the
     await wait(300);
     assert(!w.closed && s.signals === 0, address + ": " + left(s));
   }
-  // The frame had the focus before the click already, or nobody clicked: as before.
+  // The page puts the focus into its frame during the click: nobody clicked there.
+  const fake = setup();
+  fake.on("click", () => { fake.clickInFrame(); fake.win.open(AD); });
+  fake.click(link(fake));
+  await onlyTheLink(fake, "a focus by script", 30);
+  // Nobody clicked in a frame: as before.
   const ad = setup();
   routed(ad, AD);
   ad.click(link(ad));

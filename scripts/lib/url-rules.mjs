@@ -481,8 +481,9 @@ export function buildUrlRules(sources, env) {
     if (cancelled.has(filterId(f0.whole || f0))) { st.cancelled++; continue; }
     let f = f0;
     if (partial.size) {
-      const split = FO.initiatorSplit(f0.key);
-      const drop = split ? partial.get(baseFilterId(f0, split[0])) : null;
+      const listed = f0.whole || f0;
+      const split = FO.initiatorSplit(listed.key);
+      const drop = split ? partial.get(baseFilterId(listed, split[0])) : null;
       if (drop) {
         const nextKey = FO.removeInitiators(f0.key, drop);
         if (nextKey === null) { st.cancelled++; continue; }
