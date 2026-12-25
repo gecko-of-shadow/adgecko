@@ -20,7 +20,8 @@
 //    hosts, captcha hosts), and never blocks opening a page of a
 //    navigation-exempt or stream host.
 //  - An unanchored pattern shorter than MIN_GENERIC characters is dropped
-//    unless the filter names the pages it applies to (`$domain=`).
+//    unless the filter names the pages it applies to (`$domain=`), or blocks
+//    third-party pings only (`*$ping,third-party`).
 //  - `$important` on a block filter gets priority 2 (IMPORTANT_PRIORITY), so it
 //    overrides priority-1 `@@` list exceptions while staying well below Allow
 //    this site (10,000), stream allows (2,000,000), threat tier (2,000,010) and
@@ -102,7 +103,7 @@ export function cleanPattern(p0) {
 const hostUnder = (h, d) => h === d || h.endsWith("." + d);
 
 // One list line -> null (not a network filter, or dropped) or
-// { exception, urlFilter, host, key, cancel, matchCase, domainForm, plain }.
+// { exception, urlFilter, host, key, cancel, matchCase, domainForm, tierReads, plain }.
 //  key: a filter-options.js scope key ("" = every type but the page itself).
 //  domainForm: the line is `||host^` with or without options (the form the
 //  list tier reads). plain: domainForm without options.
@@ -121,6 +122,9 @@ export function parseLine(raw) {
   const res = FO.convertOptions(opts, { exclusionOnly: true });
   if (!res) return null;
   const domainForm = FO.DOMAIN_RE.test(pat);
+  // The list tier has no form for a `||host^` filter that only names pages to
+  // leave alone (`$domain=~host.example`), and drops it. A URL rule has one.
+  const tierReads = domainForm && !!FO.convertOptions(opts);
   return {
     exception,
     urlFilter: clean.urlFilter,
@@ -130,6 +134,7 @@ export function parseLine(raw) {
     important: !exception && IMPORTANT_RE.test(opts),
     matchCase: MATCH_CASE_RE.test(opts),
     domainForm,
+    tierReads,
     plain: domainForm && !opts0,
     popup,
   };
@@ -241,7 +246,10 @@ export function toRule(f, env, opt) {
   let key = f.key;
   let parts = key ? FO.parseKey(key) : {};
   const scoped = !!(parts.i);
-  if (!f.urlFilter && !scoped) return null; // "every URL" needs named pages
+  // "Every URL" needs named pages. The one exception: a third-party block of
+  // pings only (`*$ping,third-party`). A ping carries no answer to the page.
+  const pingsOnly = !f.exception && !f.urlFilter && parts.t === "ping" && parts.p === "thirdParty";
+  if (!f.urlFilter && !scoped && !pingsOnly) return null;
   if (!f.host && f.urlFilter && !f.urlFilter.startsWith("|") && f.urlFilter.replace(/[*^]/g, "").length < MIN_GENERIC && !scoped) return null;
   if (!f.exception) {
     if (f.host && env.isNeverBlock(f.host)) {
@@ -306,7 +314,8 @@ export function ruleProblem(rule) {
   if ("urlFilter" in c) {
     if (typeof c.urlFilter !== "string" || !c.urlFilter || !ASCII_RE.test(c.urlFilter)) return "urlFilter text";
     if (c.urlFilter.startsWith("||*")) return "urlFilter starts with ||*";
-  } else if (!(Array.isArray(c.initiatorDomains) && c.initiatorDomains.length)) return "no urlFilter and no initiatorDomains";
+  } else if (!(Array.isArray(c.initiatorDomains) && c.initiatorDomains.length) &&
+    !(rule.action.type === "block" && c.domainType === "thirdParty" && JSON.stringify(c.resourceTypes) === '["ping"]')) return "no urlFilter and no initiatorDomains";
   for (const k of ["initiatorDomains", "excludedInitiatorDomains", "excludedRequestDomains", "resourceTypes", "excludedResourceTypes", "requestMethods", "excludedRequestMethods"]) {
     if (k in c && !(Array.isArray(c[k]) && c[k].length && c[k].every((v) => typeof v === "string" && v))) return k;
   }
@@ -356,7 +365,7 @@ export function buildUrlRules(sources, env) {
         }
         continue;
       }
-      if (src.tier && f.domainForm && (!f.exception || f.plain)) continue;
+      if (src.tier && f.domainForm && (f.exception ? f.plain : f.tierReads)) continue;
       // Rules of this list that a page can need (leave_out in the source table).
       if (src.leaveOut && !f.exception && src.leaveOut.test(f.urlFilter)) { st.left_out++; continue; }
       if (mode !== "all" && (!f.exception || (mode === "blocked-exceptions" && !(f.host && env.blockedAny(f.host))))) { st.not_wanted++; continue; }

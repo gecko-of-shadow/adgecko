@@ -262,7 +262,9 @@ def number_url_rules(rules: list[dict], first_id: int) -> list[dict]:
         uf = cond.get("urlFilter")
         if uf is None:
             if not cond.get("initiatorDomains"):
-                raise ValueError(f"URL rule {len(out)} has no urlFilter and no initiatorDomains")
+                pings_only = (rule.get("action") or {}).get("type") == "block" and cond.get("domainType") == "thirdParty" and cond.get("resourceTypes") == ["ping"]
+                if not pings_only:
+                    raise ValueError(f"URL rule {len(out)} has no urlFilter and no initiatorDomains")
         elif not isinstance(uf, str) or not uf or not all(0x21 <= ord(c) <= 0x7E for c in uf) or uf.startswith("||*"):
             raise ValueError(f"URL rule {len(out)} has a urlFilter that Chrome refuses: {uf!r}")
         if action == "block" and isinstance(uf, str):

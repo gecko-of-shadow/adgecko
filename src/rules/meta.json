@@ -1,5 +1,5 @@
 {
-  "packed_at_utc": "2026-12-25T06:51:32Z",
+  "packed_at_utc": "2026-12-25T06:52:56Z",
   "format": "chrome_declarativeNetRequest_rules_array",
   "domains_total": 162041,
   "domains_covered_by_parent": 12883,
@@ -192,28 +192,28 @@
   },
   "list_input": "local copies of the list addresses (--lists-from)",
   "url_rules": {
-    "rules": 24266,
-    "block": 19010,
+    "rules": 24327,
+    "block": 19071,
     "allow": 5256,
-    "bytes": 3029396,
+    "bytes": 3039886,
     "lists": {
       "easylist": {
         "rules": "all",
-        "block": 3065,
+        "block": 3078,
         "allow": 566,
-        "covered_by_domain_block": 48,
+        "covered_by_domain_block": 57,
         "dropped_by_guard": 165
       },
       "ublock_badware": {
         "rules": "all",
-        "block": 746,
+        "block": 755,
         "allow": 1,
         "covered_by_domain_block": 1,
         "dropped_by_guard": 28
       },
       "dandelion_antimalware": {
         "rules": "all",
-        "block": 193,
+        "block": 213,
         "allow": 0,
         "covered_by_domain_block": 0,
         "dropped_by_guard": 10
@@ -227,7 +227,7 @@
       },
       "ublock_unbreak": {
         "rules": "all",
-        "block": 119,
+        "block": 118,
         "allow": 1132,
         "covered_by_domain_block": 23,
         "dropped_by_guard": 2
@@ -241,9 +241,9 @@
       },
       "adguard_base": {
         "rules": "all",
-        "block": 4634,
+        "block": 4635,
         "allow": 2905,
-        "covered_by_domain_block": 141,
+        "covered_by_domain_block": 142,
         "dropped_by_guard": 76
       },
       "easylist_notifications": {
@@ -255,10 +255,10 @@
       },
       "easyprivacy": {
         "rules": "all",
-        "block": 7669,
+        "block": 7688,
         "allow": 851,
-        "covered_by_domain_block": 118,
-        "dropped_by_guard": 31
+        "covered_by_domain_block": 127,
+        "dropped_by_guard": 30
       },
       "adgecko_exceptions": {
         "rules": "exceptions",
@@ -269,6 +269,6 @@
       }
     }
   },
-  "general_network_rules_total": 27232,
-  "general_network_merged_at_utc": "2026-12-25T06:51:43Z"
+  "general_network_rules_total": 27293,
+  "general_network_merged_at_utc": "2026-12-25T06:53:07Z"
 }

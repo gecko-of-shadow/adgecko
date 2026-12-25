@@ -519,3 +519,38 @@ Deno.test("shipped url rules: trackers by address are blocked; cookie notices, b
     ["https://embed.reddit.com/svc/shreddit/graphql", "xmlhttprequest", "embed.reddit.com"],
   ]) assert(!block(url, type, site), "a file that the page needs is blocked: " + url);
 });
+
+// ---- Two forms that no tier could read (2026-12-25) ----
+Deno.test("url rules: `||host^` with only pages to leave alone becomes a URL rule, because the list tier drops it", () => {
+  const { rules } = build([{ name: "easyprivacy", tier: true, text: [
+    "||tags.example^$third-party,domain=~owner.example|~shop.example",
+    "||read-by-tier.example^$third-party",
+    "||one-page.example^$domain=a.example",
+    "||gone.example^$third-party,domain=~owner.example",
+    "||gone.example^$third-party,domain=~owner.example,badfilter",
+    "@@||tags.example/launch-$script",
+  ].join("\n") }]);
+  assert(same(rules.map((r) => [r.action.type, r.condition]), [
+    ["block", { urlFilter: "||tags.example^", domainType: "thirdParty", excludedInitiatorDomains: ["owner.example", "shop.example"] }],
+    ["allow", { urlFilter: "||tags.example/launch-", resourceTypes: ["script"] }],
+  ]), JSON.stringify(rules));
+});
+
+Deno.test("url rules: `*$ping,third-party` blocks pings to other sites; no wider form without an address does", () => {
+  const { rules } = build([{ name: "easyprivacy", tier: true, text: "*$ping,third-party\n*$ping\n*$script,third-party\n*$ping,image,third-party\n@@*$ping,third-party" }]);
+  assert(rules.length === 1 && ruleProblem(rules[0]) === null, JSON.stringify(rules));
+  const c = rules[0].condition;
+  assert(same(c.resourceTypes, ["ping"]) && c.domainType === "thirdParty" && !("urlFilter" in c), JSON.stringify(c));
+  assert(c.excludedRequestDomains.includes("youtube.com") && c.excludedRequestDomains.includes("hcaptcha.com"), "the never-block hosts stay out");
+  assert(ruleProblem({ priority: 1, action: { type: "block" }, condition: { resourceTypes: ["ping"] } }) !== null, "not for the page's own pings");
+  assert(ruleProblem({ priority: 1, action: { type: "allow" }, condition: { resourceTypes: ["ping"], domainType: "thirdParty" } }) !== null, "not as an exception");
+});
+
+Deno.test("shipped url rules: both forms are in the package, with their exceptions", () => {
+  const ask = (url, type, initiator) => evaluate(generalRules, { url, type, method: "get", initiator }).action;
+  assert(ask("https://assets.adobedtm.com/abc/track.js", "script", "news.example") === "block", "a tag manager on another site");
+  assert(ask("https://assets.adobedtm.com/abc/track.js", "script", "www.adobe.com") !== "block", "its owner's site");
+  assert(ask("https://assets.adobedtm.com/launch-abc.min.js", "script", "news.example") !== "block", "the exception of the list");
+  assert(ask("https://collect.stats-host.example/b", "ping", "news.example") === "block", "a ping to another site");
+  assert(ask("https://news.example/b", "ping", "news.example") !== "block", "a site's own ping");
+});

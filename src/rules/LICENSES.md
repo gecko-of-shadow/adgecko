@@ -3,7 +3,7 @@
 This directory ships **trimmed / converted** copies of public filter lists
 for Chrome MV3 `declarativeNetRequest`. Full upstream lists are not reproduced.
 
-Packed at: `2026-12-25T06:51:32Z` (UTC).
+Packed at: `2026-12-25T06:52:56Z` (UTC).
 
 ## Required credit
 
