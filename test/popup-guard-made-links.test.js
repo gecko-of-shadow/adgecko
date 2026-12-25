@@ -422,9 +422,9 @@ Deno.test("worker: the page that shows up in the new window of a tab is told to 
   await say("openedPage", { id: 20, openerTabId: 7 }, "https://ads.example/x?id=1", { frameId: 3 });
   await say("openedPage", { id: 20 }, "https://ads.example/x?id=1");
   assert(await Promise.race([first, new Promise((r) => setTimeout(() => r("open"), 30))]) === "open", "not a top page, or no opener: no answer yet");
-  await say("openedPage", { id: 20, openerTabId: 7 }, "https://ads.example/x?id=1");
+  say("openedPage", { id: 20, openerTabId: 7 }, "https://ads.example/x?id=1");
   assert(JSON.stringify(await first) === '{"host":"ads.example"}', JSON.stringify(await first));
   assert(await Promise.race([other, new Promise((r) => setTimeout(() => r("open"), 30))]) === "open", "another tab gets nothing");
-  await say("openedPage", { id: 21, openerTabId: 8 }, "https://b.example/");
+  say("openedPage", { id: 21, openerTabId: 8 }, "https://b.example/");
   assert((await other).host === "b.example", "its own new window");
 });

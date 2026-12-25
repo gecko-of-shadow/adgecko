@@ -94,7 +94,7 @@ Deno.test("guard: a domain that is always allowed here opens; others and lookali
 
 // ---- the page's own script passes it on ----
 
-function openPage({ stored = {}, url = "https://news.example/", ancestors = null, reduced = false, past = 1, referrer = "" } = {}) {
+function openPage({ stored = {}, url = "https://news.example/", ancestors = null, reduced = false, past = 1 } = {}) {
   const sent = [];
   const win = new EventTarget();
   const { hostname, origin, href } = new URL(url);
@@ -103,7 +103,6 @@ function openPage({ stored = {}, url = "https://news.example/", ancestors = null
   win.matchMedia = (q) => ({ matches: reduced && /reduce/.test(q) });
   const doc = new EventTarget();
   doc.visibilityState = "visible";
-  doc.referrer = referrer;
   // Only the browser can send a trusted event: `browser` stands for it.
   const heard = [];
   for (const t of [win, doc]) {
@@ -166,14 +165,14 @@ Deno.test("page: a report about windows does not swallow the one about a copied 
   p.close();
 });
 
-Deno.test("page: a new tab without a way back says so only for a site with an allowed window", () => {
+Deno.test("page: a new tab without a way back says so only when a window is always allowed", () => {
   const told = (o) => { const p = openPage(o); p.close(); return p.sent.filter((m) => m.type === "openedPage").length; };
   const stored = { windowAllow: { "news.example": ["shop.example"] } };
   const url = "https://shop.example/x";
   same(told({ url }), 0, "an ordinary new tab never wakes the worker");
-  same(told({ url, stored, referrer: "https://other.example/" }), 0, "from another site");
-  same(told({ url, stored, referrer: "https://news.example/" }), 1, "from that site");
-  same(told({ url, stored }), 1, "from a site that does not say its name");
+  same(told({ url, stored: { windowAllow: {} } }), 0, "nothing is allowed any more");
+  same(told({ url, stored }), 1, "with an allowed window, whatever the way that it came");
+  same(told({ url: "https://www.youtube.com/watch?v=x", stored }), 1, "YouTube too");
   same(told({ url, stored, past: 2 }), 0, "a tab with a history");
   same(told({ url, stored, ancestors: ["https://news.example"] }), 0, "a frame");
 });
@@ -309,6 +308,25 @@ slow("worker: \"it did load\" counts only when the worker saw it", async () => {
   same((await ask(w, 7)).windows[0].landed, false, "the page only says so");
 });
 
+slow("worker: a window that its page cannot close any more closes itself, once it is judged", async () => {
+  const w = await world({ setTimeout: (fn, ms) => (ms === 5000 ? setTimeout(fn, 300) : setTimeout(fn, ms)) });
+  const land = async (url) => {
+    const asked = say(w, "openedBlank", { top: "news.example" }, from(7));
+    const page = say(w, "openedPage", {}, { id: EXT, tab: { id: 9, openerTabId: 7 }, frameId: 0, url });
+    await asked;
+    return page;
+  };
+  const ad = land("https://ads.test/long?x=1");
+  await wait(20);
+  await report(w, 7, "https://ads.test/", { landed: true });
+  same(await ad, { close: true }, "blocked");
+  same((await ask(w, 7)).windows[0].url, "https://ads.test/long?x=1", "with its whole address");
+  const shop = land("https://shop.test/");
+  await wait(20);
+  await report(w, 7, "https://ads.test/", { landed: true }, { documentId: "d2" });
+  same(await shop, { close: false }, "another website stays");
+});
+
 slow("worker: no answer about the lists is no \"not on any list\"", async () => {
   for (const name of ["getDynamicRules", "getSessionRules", "getEnabledRulesets"]) {
     const w = await world();
@@ -385,7 +403,7 @@ slow("worker: an ad page that the visitor always allows here is not closed by it
   same(await opened("https://land.test/?x=clickadu"), { close: true }, "once only");
   // A window with no opener tab, and two tabs that opened one a moment ago.
   const alone = (url) => say(w, "openedAd", { opener: true }, { id: EXT, tab: { id: 9 }, frameId: 0, url });
-  await wait(50);
+  await until(() => JSON.stringify(w.session.tabSignals).includes("land.test"), "told");
   const kept = JSON.stringify(w.session.tabSignals);
   await say(w, "scriptWindow", { top: "third.example" }, from(8));
   same(await alone("https://ads2.test/?x=clickadu"), { close: true }, "closed");
@@ -495,6 +513,17 @@ slow("Firefox: a tab that the background page closed stands on the card too, and
   w.popups.relay.signal(1, "popup", { url: "https://ads.test/x", click: true }, "news.example");
   await until(() => w.toolbar.look(1) === "working+dot", "the dot");
   same((await w.send({ source: "adgecko-general", type: "tabSignal", tabId: 1 })).signal.windows.map((x) => x.host), ["ads.test"], "the card");
+});
+
+slow("Firefox: an empty window on a site with an allowed domain is judged by its page too", async () => {
+  const w = loadFirefoxBackground({ local: { settings: settings(), siteOverrides: {}, windowAllow: { "news.example": ["shop.example"] } } });
+  await w.platform.ready;
+  const tell = (type, tab, url, more) => w.send({ source: "adgecko-general", type, ...more }, { id: "@adgecko.test", tab, url, frameId: 0 });
+  same(await tell("openedBlank", { id: 5 }, "https://other.example/", { top: "other.example" }), { host: null }, "a site without one: Firefox closes tabs itself");
+  const first = tell("openedBlank", { id: 7 }, "https://news.example/", { top: "news.example" });
+  await wait(50);
+  tell("openedPage", { id: 20, openerTabId: 7 }, "https://shop.example/x");
+  same(await first, { host: "shop.example" }, "the page that asked hears it");
 });
 
 // ---- the card in the popup ----

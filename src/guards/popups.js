@@ -583,15 +583,21 @@ function installPopupGuard(target) {
             const w = click.windows[i];
             if (w.closed || (w.host && siteOf(w.host) === siteOf(click.link.host))) continue;
             if (w.filled && w.filled()) continue;
-            if (!w.waits) closeBeside(click, w, w.url, w.landed);
+            // The link needs this window (closeBeside), and only an empty one can show it.
+            if (!w.waits || (env.oneWindowPerClick && !click.link.shown)) closeBeside(click, w);
             else if (!w.timer) {
               w.timer = true;
+              let seen = false;
               const look = (last) => {
                 try {
                   if (w.closed || w.filled()) return;
                   // Still empty: a slow website. The worker waits 10 seconds for it.
-                  if (!last && w.empty()) apply(later, win, [() => look(true), 7000]);
-                  else closeBeside(click, w);
+                  if (!last && w.empty()) apply(later, win, [() => look(true), 6500]);
+                  // A page is there: the word about it can come a moment later.
+                  else if (!seen) {
+                    seen = true;
+                    apply(later, win, [() => look(true), 1000]);
+                  } else closeBeside(click, w);
                 } catch {
                   // the window stays
                 }
@@ -860,13 +866,7 @@ function installPopupGuard(target) {
             if (stillEmpty(handle)) rest[rest.length] = blanks[i];
             else if (w && click.link && (stopped(click.link) || siteOf(host) === siteOf(click.link.host))) w.closed = true; // the link's stand-in
             else if (flagOn() && elsewhere(url)) {
-              if (w && !click.link && click.press) {
-                // The finger is still down: the click on the link comes (settle), or not.
-                Object.assign(w, { waits: false, host, url, landed: true });
-                apply(later, win, [() => {
-                  if (!w.closed && !click.windows.click) closeBeside(click, w, url, true);
-                }, 1200]);
-              } else if (w) closeBeside(click, w, url, true);
+              if (w) closeBeside(click, w, url, true);
               else {
                 handle.close();
                 blocked(url, true);
@@ -901,7 +901,7 @@ function installPopupGuard(target) {
         },
       };
       // It can become a window that the visitor always allows: the page that shows
-      // up in it decides. When none does, it is closed after 3 seconds (10 when empty).
+      // up in it decides. When none does, it is closed after 4 seconds (10 when empty).
       w.waits = !!env.allowed && env.allowed().length > 0;
       if (w.waits) emptyWindow(handle, fresh, w);
       if (fresh.link) settle(fresh);

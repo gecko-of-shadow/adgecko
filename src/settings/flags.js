@@ -279,19 +279,21 @@
   // This page is in a window that another page opened: the worker hears it, for
   // the page that asked. The worker keeps nothing of it. The page can cut the way
   // back (opener). Then a tab without a history can be one too, which only matters
-  // for a site with a window that is always allowed (allow): no other new tab may
-  // wake the worker.
+  // when a window is always allowed somewhere (allow). Without one, no ordinary new
+  // tab wakes the worker.
   let toldOpened = false;
   function tellOpened(allow) {
     try {
       if (toldOpened || window.top !== window) return;
       if (!window.opener) {
-        if (!allow || typeof allow !== "object" || history.length !== 1) return;
-        const from = document.referrer ? new URL(document.referrer).hostname : "";
-        if (!(from ? F.windowsAllowed(allow, from) : Object.keys(allow)).length) return;
+        if (!allow || typeof allow !== "object" || !Object.keys(allow).length || history.length !== 1) return;
       }
       toldOpened = true;
-      chrome.runtime.sendMessage({ source: "adgecko-general", type: "openedPage" }, () => void chrome.runtime.lastError);
+      chrome.runtime.sendMessage({ source: "adgecko-general", type: "openedPage" }, (answer) => {
+        void chrome.runtime.lastError;
+        // Judged by the page that opened it, which cannot close it without the way back.
+        if (answer && answer.close === true && !window.opener) window.close();
+      });
     } catch {
       // nobody hears it
     }
@@ -451,7 +453,7 @@
 
   function load() {
     try {
-      chrome.storage.local.get(ytTop ? KEYS.concat(ST.KEY) : KEYS.concat(ALLOW_KEY, LOOK_KEY, WINDOWS_KEY), (stored) => {
+      chrome.storage.local.get(ytTop ? KEYS.concat(ST.KEY, WINDOWS_KEY) : KEYS.concat(ALLOW_KEY, LOOK_KEY, WINDOWS_KEY), (stored) => {
         void chrome.runtime.lastError;
         try {
           if (ytTop) timingOn = ST.normalize(stored && stored[ST.KEY]).on;

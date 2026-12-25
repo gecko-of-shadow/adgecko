@@ -17,7 +17,7 @@ const asked = [];
 const server = http.createServer((q, s) => {
   asked.push(q.headers.host.split(":")[0] + q.url);
   s.setHeader("content-type", "text/html");
-  s.end(`<!doctype html><meta charset=utf-8><title>page</title><body><a id=l href="/next0" style="display:block;width:600px;height:400px">a link of a one-page site</a><script>let next=0;document.addEventListener('click',(e)=>{e.preventDefault();const u=(window.list||[])[next++];if(u)window.open(u);setTimeout(()=>{history.pushState({},'',l.href);l.href='/next'+Math.random()},50)})</script>`);
+  setTimeout(() => s.end(`<!doctype html><meta charset=utf-8><title>page</title><body><a id=l href="/next0" style="display:block;width:600px;height:400px">a link of a one-page site</a><script>let next=0;document.addEventListener('click',(e)=>{e.preventDefault();const u=(window.list||[])[next++];if(u&&u.to){const w=window.open('about:blank');w.opener=null;setTimeout(()=>{w.location=u.to},100)}else if(u)window.open(u);const go=()=>{history.pushState({},'',l.href);l.href='/next'+Math.random()};if(u&&u.to)go();else setTimeout(go,50)})</script>`), q.url === "/slow" ? 4000 : 0);
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const port = server.address().port;
@@ -162,6 +162,18 @@ try {
   await click(p);
   await sleep(500);
   check(!(await opened("stranger.example")).length, "not another domain");
+  // A window that opens empty, and that the page cuts loose, gets its address later.
+  // The page goes to its link at once: the timers of a page behind another one are slow,
+  // and a link that seems stopped may have that window as its stand-in.
+  for (const [host, rest, want] of [[LONG, "/x", 1], [LONG, "/slow", 1], ["stranger.example", "/x", 0]]) {
+    await evalIn(p.session, `window.list = [{ to: ${JSON.stringify(at(host, rest))} }]; next = 0`);
+    await click(p);
+    await sleep(6500);
+    const n = (await opened(host)).length;
+    check(n === want, "an empty window first, " + (want ? "the allowed domain stays" + (rest === "/slow" ? ", also when it is slow" : "") : "another domain is closed"), n);
+    await closeAll(host);
+    await send("Target.activateTarget", { targetId: p.targetId });
+  }
 
   // 3. Settings: block again.
   const st = await send("Target.createTarget", { url: `chrome-extension://${id}/src/settings.html` });

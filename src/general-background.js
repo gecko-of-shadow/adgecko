@@ -1963,7 +1963,8 @@ function addWindow(entry, w) {
   entry.windows.length = Math.min(entry.windows.length, WINDOWS_KEPT);
 }
 // The whole address of the page that showed up in a window that opened empty: the
-// guard only knows its host. tabId of the opener -> address, in memory only.
+// guard only knows its host. tabId of the opener -> { url, answer }, in memory only.
+// answer: that page still listens (openedPage).
 const landedPages = new Map();
 // Websites that the visitor opened with "Open it" a moment ago: host -> when. And
 // from which tab: that website can go on to another address.
@@ -1992,10 +1993,14 @@ function guardEvent(tabId, kind, documentId, leaving, report, top) {
   }
   // The page says that a website did show up: only when the worker heard it too.
   if (w && w.landed && !report.sure) {
-    const full = FEAT.cleanWindow({ url: landedPages.get(tabId) || "" });
+    const page = landedPages.get(tabId) || { url: "" };
+    const full = FEAT.cleanWindow({ url: page.url });
     landedPages.delete(tabId);
     w.landed = !!full.url && full.host === w.host;
-    if (w.landed) w.url = full.url;
+    if (w.landed) {
+      w.url = full.url;
+      page.answer({ close: true });
+    }
   }
   editTab(tabId, (entry) => {
     // The warning about a command stays until the page is left; the card about
@@ -2171,21 +2176,23 @@ function openedBlank(tabId, sendResponse) {
     sendResponse({ host: null });
   }, 10000);
 }
-function openedPage(sender) {
+function openedPage(sender, sendResponse) {
   const opener = sender.tab.openerTabId;
   const waits = blankWaits.get(opener);
-  if (!waits || sender.frameId !== 0) return;
+  if (!waits || sender.frameId !== 0) return false;
   landedPages.delete(opener);
-  landedPages.set(opener, sender.url);
+  landedPages.set(opener, { url: sender.url, answer: sendResponse });
+  setTimeout(() => sendResponse({ close: false }), 5000);
   if (landedPages.size > SIGNAL_TABS_MAX) landedPages.delete(landedPages.keys().next().value);
   let host = "";
   try {
     host = new URL(sender.url).hostname;
   } catch {
-    return;
+    return false;
   }
   blankWaits.delete(opener);
   for (const answer of waits) answer({ host });
+  return true;
 }
 
 // Tabs where a script opened a window a moment ago: tabId -> { at, top (the site
@@ -2277,8 +2284,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
   if (message.type === "openedBlank" || message.type === "openedPage") {
-    if (!sender.tab || GUARD_RELAY) return;
-    if (message.type === "openedPage") return openedPage(sender);
+    if (!sender.tab) return;
+    if (message.type === "openedPage") return openedPage(sender, sendResponse);
+    if (GUARD_RELAY) {
+      // Firefox closes such tabs itself. Only a page with a window that is always
+      // allowed waits for the answer (emptyBeside in src/guards/popups.js).
+      localGet(["windowAllow"]).then((s) => {
+        if (FEAT.windowsAllowed(s.windowAllow, message.top).length) openedBlank(sender.tab.id, sendResponse);
+        else sendResponse({ host: null });
+      }, () => sendResponse({ host: null }));
+      return true;
+    }
     scriptWindow(sender.tab.id, message.top);
     openedBlank(sender.tab.id, sendResponse);
     return true;
