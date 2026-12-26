@@ -2179,6 +2179,7 @@ const LANDING_MS = 10000;
 // The words of a page and of its new window come on two ways: the question waits this
 // long before a window is picked, and as long again for one that has not reported yet.
 const REPORT_MS = 150;
+const AROUND_MS = 1000; // a worker that has just started hears both words late
 const originOf = (sender) => (typeof sender.origin === "string" ? sender.origin : "");
 function openedPage(sender, answer) {
   if (sender.frameId !== 0) return false;
@@ -2186,7 +2187,8 @@ function openedPage(sender, answer) {
   const tab = emptyTabs.get(id);
   if (!/^https?:/.test(sender.url || "")) {
     if (typeof sender.tab.openerTabId !== "number") return false;
-    if (tab && !tab.page) return false; // empty again (location.replace)
+    // Empty again (location.replace): the same window. After a while it is used anew.
+    if (tab && !tab.page && Date.now() - tab.at < LANDING_MS) return false;
     emptyTabs.delete(id);
     emptyTabs.set(id, { opener: sender.tab.openerTabId, origin: originOf(sender), at: Date.now(), ask: null, page: null });
     if (emptyTabs.size > SIGNAL_TABS_MAX) emptyTabs.delete(emptyTabs.keys().next().value);
@@ -2202,13 +2204,13 @@ function openedPage(sender, answer) {
   return true;
 }
 // The guard asks about a window that it saw opening `ago` milliseconds ago: the newest
-// one of this page that reported by then, or a moment later. Two windows of one click
+// one of this page that reported around then. Two windows of one click
 // open in the same moment, and the guard means the second one.
 async function judgeEmpty(tabId, origin, ago, ask) {
   const opened = Date.now() - ago;
-  for (const later of [REPORT_MS, 2 * REPORT_MS]) {
+  for (const later of [REPORT_MS, AROUND_MS]) {
     await new Promise((resolve) => setTimeout(resolve, REPORT_MS));
-    const mine = [...emptyTabs].filter(([, tab]) => tab.opener === tabId && tab.origin === origin && !tab.ask && tab.at <= opened + later && Date.now() - tab.at < LANDING_MS);
+    const mine = [...emptyTabs].filter(([, tab]) => tab.opener === tabId && tab.origin === origin && !tab.ask && tab.at >= opened - AROUND_MS && tab.at <= opened + later);
     if (!mine.length) continue;
     const [id, tab] = mine.at(-1);
     tab.ask = Object.assign(ask, { at: Date.now() });

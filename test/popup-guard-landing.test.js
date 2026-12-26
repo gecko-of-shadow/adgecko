@@ -132,6 +132,29 @@ quiet("worker: of two empty windows the one is judged that the guard means", asy
   same(await later, "not judged", "the later one");
 });
 
+quiet("worker: a question never falls on a window that opened well before; an old empty window can be judged anew", async () => {
+  let w = await worker();
+  await empty(w, 20); // "Pay": the guard does not ask about it
+  await wait(1300);
+  ask(w, { ago: 0 }); // about a window that never reports
+  await wait(400);
+  same(await Promise.race([land(w, 20, "https://bank.example/"), wait(300).then(() => "not judged")]), "not judged", "the bank");
+  // A named window that stayed empty, and is used again after a while.
+  w = await worker();
+  await empty(w, 21);
+  ask(w);
+  await wait(200);
+  const real = Date.now;
+  Date.now = () => real() + 11000;
+  try {
+    await empty(w, 21);
+    ask(w);
+    same(await land(w, 21, "https://ads.example/"), { close: true }, "used again");
+  } finally {
+    Date.now = real;
+  }
+});
+
 quiet("worker: a frame of another site has no window of the page closed", async () => {
   const w = await worker();
   const frame = from(7, { frameId: 5, url: "https://ads.example/frame", origin: "https://ads.example" });

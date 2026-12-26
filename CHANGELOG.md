@@ -53,7 +53,7 @@ Updating from an older version? Keep Adgecko installed. Replace the files in the
 
 In test browsers (Chromium 159 and Firefox 162), not signed in:
 
-- **Extra windows:** 31 of 31 tricks that open an ad with your click were stopped, and 22 of 22 wanted windows opened, among them forms, share buttons, receipts, and clicks with Ctrl and the middle button. Test pages stood in for the websites, not real sign-ins and payments.
+- **Extra windows:** 31 of 31 tricks that open an ad with your click were stopped, and 23 of 23 wanted windows opened, among them forms, share buttons, receipts, and clicks with Ctrl and the middle button. Test pages stood in for the websites, not real sign-ins and payments.
 - **Blocking:** of 26,949 requests recorded on real websites, uBlock Origin blocks 1,053 (3.9%) that Adgecko lets through. Before, it was 2,314 (8.6%).
 - **Speed:** a page with 40 scripts loaded in 114 ms, against 101 ms with 0.3.34 and 57 ms without Adgecko (middle value of 50 loads each). A click opened its window or link as fast as before.
 - **Memory:** the whole browser used 5 MB more than with 0.3.34 once it had settled. In the first seconds after the browser starts, while the lists are read, it was about 70 MB more.

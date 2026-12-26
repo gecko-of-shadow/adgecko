@@ -69,6 +69,7 @@ const CASES = {
   "WANTED same shop twice": ok("/shop", `<a id=l href="http://shop.example:PORT/shop">link</a>`, `l.onclick=()=>{window.open(SHOP)}`),
   "WANTED button": ok("/shop", `<button>shop</button>`, `on('click',()=>window.open(SHOP))`),
   "WANTED button, empty window first": ok("/shop", `<button>shop</button>`, `on('click',()=>{const w=window.open('about:blank');setTimeout(()=>{w.location=SHOP},300)})`),
+  "WANTED button, empty window first, and an ad with a size": ok("/shop", `<button>shop</button>`, `on('click',()=>{const w=window.open('about:blank');const x=window.open('about:blank','x','width=300,height=300');setTimeout(()=>{w.location=SHOP;if(x)x.location=AD},300)})`),
   "WANTED button, form": ok("/shop", `<form action="http://shop.example:PORT/shop" target=_blank><button>pay</button></form>`, ``),
   "WANTED dummy link": ok("/shop", `<a href="#">pay</a>`, `on('click',()=>window.open(SHOP))`),
   "WANTED receipt beside a link": ok("receipt", LINK, `l.onclick=()=>{const w=window.open('','receipt');w.document.write('<title>receipt</title><p>receipt</p>')}`),
