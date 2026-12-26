@@ -835,15 +835,15 @@ function installPopupGuard(target) {
     const parentGet = getter(protoOf(win.Node), "parentNode");
     const nextGet = getter(protoOf(win.Node), "nextSibling");
     const formLater = (form, send) => {
-      const KEYS = ["action", "target"];
-      const was = [attribute(form, KEYS[0]), attribute(form, KEYS[1])];
+      const PLACE = ["action", "target"];
+      const was = [attribute(form, PLACE[0]), attribute(form, PLACE[1])];
       return () => {
-        const is = [attribute(form, KEYS[0]), attribute(form, KEYS[1])];
+        const is = [attribute(form, PLACE[0]), attribute(form, PLACE[1])];
         const away = (connectedGet ? apply(connectedGet, form, []) : form.isConnected) === false;
         const box = away ? read(parentGet, form, "parentNode") : null;
         const next = box ? read(nextGet, form, "nextSibling") : null;
         try {
-          for (let i = 0; i < 2; i++) putAttribute(form, KEYS[i], was[i]);
+          for (let i = 0; i < 2; i++) putAttribute(form, PLACE[i], was[i]);
           if (away) {
             const root = env.document.documentElement;
             if (appendFn) apply(appendFn, root, [form]);
@@ -853,7 +853,7 @@ function installPopupGuard(target) {
         } catch {
           // not sent
         } finally {
-          for (let i = 0; i < 2; i++) putAttribute(form, KEYS[i], is[i]);
+          for (let i = 0; i < 2; i++) putAttribute(form, PLACE[i], is[i]);
           if (box) {
             if (insertFn) apply(insertFn, box, [form, next]);
             else box.insertBefore(form, next);
