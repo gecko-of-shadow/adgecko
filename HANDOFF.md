@@ -1,6 +1,6 @@
 # Handoff
 
-Branch `fix/wanted-empty-windows` (2026-12-25), after 0.3.35, not released: four cases where a wanted window that opens empty was closed. The guard asks only about a window that is new to it (`isNew` in `src/guards/popups.js`), the worker reads the switches of the site in the address bar and judges no window of a sandboxed frame (`landedIn`, `judgeEmpty` in `src/general-background.js`). The page still learns nothing of the website in the window. Limits: `TODO.md`, "Pop-ups in 0.3.35".
+Updated 2026-12-26 for Adgecko 0.3.36, prepared on `fix/wanted-empty-windows` (PR 106) and not released: wanted windows that 0.3.35 closed by mistake. The worst was a link into a named window that its own script opens (`<a target="pay" onclick="window.open('', 'pay', ...)">`). The guard asks only about a window that is new to it (`isNew` in `src/guards/popups.js`), and the worker reads the switches of the site in the address bar and judges no window of a sandboxed frame (`landedIn`, `judgeEmpty` in `src/general-background.js`). The page still learns nothing of the website in the window. What is left: `TODO.md`, "Pop-ups in 0.3.35 and 0.3.36". Test browsers are muted, by the owner's rule. Next: the owner's yes for the release.
 
 Updated 2026-12-25 for Adgecko 0.3.35, prepared on `trial/one-click` and not released: the blocking audit (PR 101), one click for one page, the ban of Clickadu, and the notice of blocked windows. Next: the owner’s yes for the release (PR 102, which holds PR 101).
 

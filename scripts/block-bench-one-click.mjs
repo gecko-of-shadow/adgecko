@@ -92,8 +92,10 @@ const CASES = {
   "plain text, empty window and ad at once": { want: "ad", noLink: true, html: page(`<div>x</div>`, `on('click',()=>{const w=window.open('about:blank');w.location=AD})`) },
   "plain text, empty window written with a space": { want: "ad", noLink: true, html: page(`<div>x</div>`, `on('click',()=>{const w=window.open(' about:blank');setTimeout(()=>{w.location=AD},300)})`) },
   "plain text, empty window twice": { want: "ad", noLink: true, html: page(`<div>x</div>`, `on('click',()=>{const w=window.open('about:blank');w.location.replace('about:blank');setTimeout(()=>{w.location=AD},300)})`) },
-  // "_blank" is no name: each time a new window, never the link's own
-  ...Object.fromEntries(["mousedown", "click"].flatMap((type) => ["", "about:blank"].map((a) => [`new-tab link, empty window "${a}" with the name _blank, at ${type}`, { want: "ad", html: page(BLANK, `on('${type}',()=>{const w=window.open('${a}','_blank');w.location=AD})`) }]))),
+  // "_blank" is no name: each time a new window, never the link's own. At mousedown the
+  // ad is closed, but Chrome's one window of the click is used up, so the link's new tab
+  // does not come (0.3.35 the same; TODO.md): only the ad counts there.
+  ...Object.fromEntries(["mousedown", "click"].flatMap((type) => ["", "about:blank"].map((a) => [`new-tab link, empty window "${a}" with the name _blank, at ${type}`, { want: "ad", html: page(BLANK, `on('${type}',()=>{const w=window.open('${a}','_blank');w.location=AD})`), noLink: type === "mousedown" }]))),
   // known: the ad's page does not know that a script opened it
   "KNOWN plain text, empty window without a way back": { want: "either", keeps: "-", html: page(`<div>x</div>`, `on('click',()=>{const w=window.open('about:blank');w.opener=null;setTimeout(()=>{w.location=AD},300)})`) },
   // known: Chrome gives the click one window, and the page still holds it
