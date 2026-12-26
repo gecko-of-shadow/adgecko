@@ -4,6 +4,46 @@
 
 Release dates use local time (UTC−6). Filter list and package timestamps use UTC.
 
+## 0.3.36 (2026-12-26)
+
+**Payment, help and sign-in windows that 0.3.35 closed by mistake open again.** If you use 0.3.35, please update. No new browser permissions.
+
+**[Download for Chrome (.zip)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.36/adgecko-0.3.36.zip)** · [First install](https://github.com/gecko-of-shadow/adgecko#install) · [Update and keep your settings](https://github.com/gecko-of-shadow/adgecko#update)
+
+Updating from an older version? Keep Adgecko installed. Replace the files in the original folder, then click the circular **Reload** arrow on Adgecko’s card at `chrome://extensions`.
+
+### Fixed
+
+- **Some payment and help windows:** 0.3.35 closed the small window that some links open for themselves, and nothing opened at all. These links work again.
+- **Windows that open empty and get their page a moment later**, as many banks do it, are no longer closed when a website asks for its window twice, when **Pay** is in a frame of the page, or on a site where you allowed pop-ups.
+- **Menus:** an entry in a website’s menu can open its page in a new tab again.
+- **Forms** that a website sends and removes at once, as some payment pages do, are sent again.
+- **Receipts** that contain only text stay open.
+
+[Download the signed Firefox add-on (.xpi)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.36/adgecko-firefox-0.3.36.xpi) · [Firefox instructions](https://github.com/gecko-of-shadow/adgecko#install-in-firefox)
+
+### Known issues
+
+- A shop’s coupon window that opens beside a link you clicked is stopped too. The menu then offers **Open it** and **Always allow**.
+- In rare cases a window that you wanted is still stopped, for example after a keyboard shortcut of the website or in a chat box on the page. The menu then offers it, or choose **Allow pop-ups here**.
+- On some pages with ads that open while you press the mouse button, the ad is stopped, but the new tab of the link that you clicked doesn’t open either. This was the same in 0.3.35.
+- An ad in a closed-off frame of the page can open a window that starts empty, as in 0.3.34.
+- The other issues listed for [0.3.35](#0335-2026-12-25) are still open. We’re still working on them.
+
+<details>
+<summary>What was tested?</summary>
+
+In test browsers (Chromium 159 and Firefox 162), without sound and not signed in, on test pages that stand in for the websites:
+
+- **Wanted windows:** 36 of 36 opened, among them small payment windows, menus, forms and receipts. With 0.3.35, 13 of these stayed closed.
+- **Ads:** 37 of 37 tricks that open an ad with your click were stopped. In repeated runs, one of them let its ad through once: a click with Ctrl on a page that opens an ad at the same moment.
+- **The menu and the glowing gecko:** 39 of 39 checks passed.
+- **Firefox:** 50 of 50 checks passed.
+
+Everyday Chrome and Firefox profiles, real payment pages and signed-in websites weren’t tested. Speed wasn’t measured again.
+
+</details>
+
 ## 0.3.35 (2026-12-25)
 
 **One click opens one thing, the menu says what was blocked, and fewer ads and trackers get through.** No new browser permissions.
