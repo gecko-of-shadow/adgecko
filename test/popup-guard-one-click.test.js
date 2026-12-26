@@ -483,3 +483,22 @@ Deno.test("one click: Enter on a link that the page handles itself opens the pag
   s.press(link(s));
   await onlyTheLink(s, "Enter on an ordinary link", 1400);
 });
+
+Deno.test("one click: an empty window from the first event of the click that shows the link itself stays", async () => {
+  for (const target of ["_blank", null]) for (const type of ["pointerdown", "mousedown"]) for (const oneWindowPerClick of [false, true]) {
+    const s = setup({ oneWindowPerClick });
+    const label = [type, target, oneWindowPerClick].join(" ");
+    s.on(type, () => { s.empty = s.empty || s.win.open("about:blank"); });
+    s.on("click", (e) => { e.preventDefault(); s.empty.address = "https://shop.example/x"; });
+    s.click(link(s, Object.assign({ href: "https://shop.example/x" }, target ? { target } : {})));
+    await wait(20);
+    s.land("shop.example");
+    await wait(20);
+    assert(!s.empty.closed && s.signals === 0, label + ": " + left(s));
+  }
+  // An ad in it, and the link opens: closed as before.
+  const s = setup();
+  s.on("mousedown", () => { s.empty = s.win.open("about:blank"); });
+  s.click(link(s));
+  await onlyTheLink(s, "an ad beside the link", 20);
+});

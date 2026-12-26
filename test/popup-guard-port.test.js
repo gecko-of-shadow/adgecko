@@ -5,19 +5,22 @@
 // 7d737a8, 2026-12-25). The real file runs here, with a real MessageChannel.
 import popupsSource from "../src/guards/popups.js" with { type: "text" };
 import clipboardSource from "../src/guards/clipboard.js" with { type: "text" };
+import fakeSource from "../src/guards/fake-replies.js" with { type: "text" };
+import manifest from "../manifest.json" with { type: "json" };
 
 function assert(c, l) { if (!c) throw new Error(l); }
 const wait = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 const SECRET = "secret-landing.other.example";
 
 // A page with the guard in it. `say` is the extension's side of the port.
-function page() {
+function page(change) {
   const listeners = {};
   const opened = [];
   const state = { last: null };
   const win = {
-    open(url) {
-      const w = { closed: false, landed: false, close() { w.closed = true; }, get document() { if (w.landed) throw new Error("SecurityError"); return {}; } };
+    open(url, ...more) {
+      state.args = [url, ...more];
+      const w = { shut() { w.closed = true; }, closed: false, landed: false, close() { w.closed = true; }, get document() { if (w.landed) throw new Error("SecurityError"); return {}; } };
       opened.push([String(url ?? ""), w]);
       state.last = w;
       return w;
@@ -27,6 +30,7 @@ function page() {
     dispatchEvent() {},
   };
   win.top = win;
+  if (change) change(win);
   const location = { href: "https://news.example/", hostname: "news.example", origin: "https://news.example", protocol: "https:" };
   new Function("window", "document", "navigator", "location", popupsSource)(win, { baseURI: location.href, querySelector: () => null }, { userActivation: { isActive: true } }, location);
   const channel = new MessageChannel();
@@ -34,7 +38,7 @@ function page() {
   channel.port1.onmessage = (m) => heard.push(m.data);
   for (const f of listeners["gk-p1"]) f(new MessageEvent("gk-p1", { ports: [channel.port2] }));
   return {
-    win, opened, state, heard, say: async (m) => { channel.port1.postMessage(m); await wait(); }, close: () => channel.port1.close(),
+    win, opened, state, heard, port: channel.port2, say: async (m) => { channel.port1.postMessage(m); await wait(); }, close: () => channel.port1.close(),
     click: () => { for (const type of ["pointerdown", "click"]) for (const f of listeners[type]) f({ isTrusted: true, type, target: { closest: () => null, getAttribute: () => null } }); },
   };
 }
@@ -146,4 +150,98 @@ quiet("port: the clipboard guard gives the page nothing of the flags either", as
   });
   assert(!seen.length, "the page read: " + seen);
   channel.port1.close();
+});
+
+// ---- the call stack (review of 2a70269) ----
+
+// Code of the page that the guard calls (a getter on the page's own window, an
+// iterator) can ask V8 for the functions and the `this` of all callers. Strict code
+// and what stands above it is left out of that answer. The page's own code is made
+// with `new Function`, for this file is strict and would hide everything itself.
+const asPage = (body) => new Function("found", "value", `return function () {
+  const was = Error.prepareStackTrace, limit = Error.stackTraceLimit;
+  try {
+    Error.stackTraceLimit = 100;
+    Error.prepareStackTrace = function (e, sites) { return sites; };
+    const sites = new Error().stack;
+    for (let i = 0; i < sites.length; i++) found.push(sites[i].getThis(), sites[i].getFunction());
+  } finally {
+    Error.prepareStackTrace = was;
+    Error.stackTraceLimit = limit;
+  }
+  ${body}
+};`);
+
+Deno.test("stack: the test's own page can read a caller that is not strict", () => {
+  const found = [];
+  const secret = { call: new Function("f", "return f();") };
+  secret.call(asPage("")(found));
+  assert(found.includes(secret), "the check below would see nothing");
+});
+
+quiet("stack: a getter on the page's own empty window gets neither the port nor a function of the guard", async () => {
+  const p = page();
+  await p.say({ f: { guardPopups: true } });
+  p.click();
+  p.win.open("about:blank");
+  const w = p.state.last;
+  const found = [];
+  for (const k of ["closed", "document", "close"]) {
+    const d = Object.getOwnPropertyDescriptor(w, k);
+    const value = () => (d.get ? d.get.call(w) : d.value);
+    Object.defineProperty(w, k, { configurable: true, get: asPage("return value();")(found, value) });
+  }
+  await p.say({ landed: SECRET });
+  assert(!found.includes(p.port) && !found.some((x) => x instanceof MessagePort), "the page has the private port");
+  const guard = found.filter((x) => typeof x === "function" && popupsSource.includes(Function.prototype.toString.call(x)));
+  assert(!guard.length, "the page has functions of the guard: " + guard.map((f) => String(f).slice(0, 60)));
+  p.close();
+});
+
+quiet("stack: an iterator of the page gets nothing of the clipboard guard", async () => {
+  const clipboard = { writeText() {}, write(items) { return Promise.resolve([...items].length); } };
+  class ClipboardItem { get types() { return []; } getType() {} }
+  class Blob { text() {} }
+  const win = { addEventListener() {}, removeEventListener() {}, dispatchEvent() {}, ClipboardItem, Blob };
+  win.top = win;
+  const native = clipboard.write;
+  new Function("window", "document", "navigator", "location", clipboardSource)(win, { addEventListener() {} }, { clipboard }, { hostname: "news.example" });
+  assert(clipboard.write !== native, "guarded");
+  const found = [];
+  await clipboard.write({ [Symbol.iterator]: asPage("return [][Symbol.iterator]();")(found) });
+  assert(!found.some((x) => x === native || (x && typeof x === "object" && typeof x.apply === "function")), "the page has the handler, and with it the browser's own function");
+  assert(!found.some((x) => typeof x === "function" && clipboardSource.includes(Function.prototype.toString.call(x))), "the page has a function of the guard");
+});
+
+Deno.test("stack: every page guard is strict from its first line; no caller of page code can be read", () => {
+  const guards = manifest.content_scripts.filter((c) => c.world === "MAIN").flatMap((c) => c.js).filter((f) => f.startsWith("src/guards/"));
+  assert(guards.length === 3, "guards: " + guards);
+  for (const [name, text] of [["clipboard", clipboardSource], ["popups", popupsSource], ["fake-replies", fakeSource]]) {
+    assert(/^\(\(\) => \{\r?\n"use strict";/m.test(text), name);
+    assert((text.match(/"use strict"/g) || []).length === 1, name + ": once");
+  }
+});
+
+quiet("a window that the page changed is closed with the browser's own close()", async () => {
+  const p = page((win) => { win.close = function () { this.shut(); }; });
+  await p.say({ f: { guardPopups: true } });
+  p.click();
+  p.win.open("about:blank");
+  const w = p.state.last;
+  w.close = () => {};
+  w.landed = true;
+  await p.say({ landed: "ads.example" });
+  assert(w.closed, "still open");
+  p.close();
+});
+
+quiet("the name and the features of a window are read once", async () => {
+  const p = page();
+  await p.say({ f: { guardPopups: true } });
+  let n = 0;
+  const twice = (a, b) => ({ toString: () => (n++ % 2 ? b : a) });
+  p.win.open("https://shop.example/x", twice("_self", "_blank"), twice("popup", "noopener"));
+  assert(p.state.args[1] === "_self" && n === 2, "given on: " + p.state.args[1] + ", read " + n + " times");
+  assert(p.state.args.every((x) => typeof x === "string"), "text only: " + p.state.args.map((x) => typeof x));
+  p.close();
 });

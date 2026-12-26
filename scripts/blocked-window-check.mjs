@@ -22,7 +22,7 @@ const server = http.createServer((q, s) => {
   // site, a frame, and a page that handles Enter itself.
   if (q.url.startsWith("/lab")) return s.end(`<!doctype html><meta charset=utf-8><title>lab</title><script>window.seen=[];for(const k of ['f','landed','close','windows','host','url'])Object.defineProperty(Object.prototype,k,{configurable:true,get(){try{seen.push(JSON.stringify(this))}catch{}},set(v){try{seen.push(JSON.stringify([k,v]))}catch{}Object.defineProperty(this,k,{value:v,writable:true,enumerable:true,configurable:true})}})</script>
 <div id=t style="position:absolute;left:0;top:0;width:300px;height:180px">text</div><a id=l href="/routed" style="position:absolute;left:0;top:200px;width:300px;height:180px">link</a><iframe src="${at("bank.example", "/frame")}" style="position:absolute;left:350px;top:0;width:300px;height:200px"></iframe>
-<script>l.addEventListener('click',(e)=>{e.preventDefault();history.pushState({},'',l.href)});addEventListener('message',(e)=>{if(e.data==='pay')window.open(${JSON.stringify(at("secure.example"))})});t.addEventListener('click',()=>{const w=window.open('about:blank');setTimeout(()=>{w.location=${JSON.stringify(at("secret.example"))}},50)});l.addEventListener('keydown',(e)=>{if(e.key==='Enter'){window.open(${JSON.stringify(at("article.example"))});e.preventDefault()}})</script>`);
+<script>l.addEventListener('click',(e)=>{e.preventDefault();history.pushState({},'',l.href)});addEventListener('message',(e)=>{if(e.data==='pay')window.open(${JSON.stringify(at("secure.example"))})});let trap=null;window.ports=0;t.addEventListener('click',()=>{const w=window.open('about:blank');if(!trap&&location.hash==='#trap'){trap=w;for(const k of ['closed','close'])try{const v=w[k];Object.defineProperty(w,k,{configurable:true,get(){const p=Error.prepareStackTrace;Error.prepareStackTrace=(e,s)=>s;for(const s of new Error().stack)if(s.getThis() instanceof MessagePort)ports++;Error.prepareStackTrace=p;return v}})}catch{}return}setTimeout(()=>{w.location=${JSON.stringify(at("secret.example"))}},50)});l.addEventListener('keydown',(e)=>{if(e.key==='Enter'){window.open(${JSON.stringify(at("article.example"))});e.preventDefault()}})</script>`);
   setTimeout(() => s.end(`<!doctype html><meta charset=utf-8><title>page</title><body><a id=l href="/next0" style="display:block;width:600px;height:400px">a link of a one-page site</a><script>let next=0;document.addEventListener('click',(e)=>{e.preventDefault();const u=(window.list||[])[next++];if(u&&u.to){const w=window.open('about:blank');w.opener=null;setTimeout(()=>{w.location=u.to},100)}else if(u)window.open(u);const go=()=>{history.pushState({},'',l.href);l.href='/next'+Math.random()};if(u&&u.to)go();else setTimeout(go,50)})</script>`), q.url === "/slow" ? 4000 : 0);
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -268,6 +268,16 @@ try {
   check(!(await opened("secret.example")).length && asked.some((x) => x.startsWith("secret.example")), "a window that opened empty is closed when its page shows up");
   const spied = (await evalIn(p.session, "seen")).filter((x) => x && x.includes("secret.example") && !x.includes('"url"'));
   check(!spied.length, "and the page does not learn from Adgecko which host it was", spied);
+  // The page asks V8 who called the getter on its first empty window.
+  await send("Page.navigate", { url: at("lab.example", "/lab2#trap") }, p.session);
+  await sleep(1200);
+  await tap(90);
+  await sleep(600);
+  await send("Target.activateTarget", { targetId: p.targetId });
+  await tap(90);
+  await sleep(2500);
+  check((await evalIn(p.session, "trap ? ports : -1")) === 0, "nor does it get the guard's private port off the call stack", await evalIn(p.session, "trap ? ports : -1"));
+  for (const t of await targets()) if (t.type === "page" && t.url === "about:blank" && t.targetId !== p.targetId) await send("Target.closeTarget", { targetId: t.targetId });
   await send("Target.activateTarget", { targetId: p.targetId });
   await tap(290);
   await sleep(1200);

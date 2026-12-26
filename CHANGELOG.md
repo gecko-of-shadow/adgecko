@@ -60,7 +60,7 @@ In test browsers (Chromium 159 and Firefox 162), not signed in:
 - **The breathing icon** used less than 1% of one processor core. About 30 seconds after it ended, Adgecko was asleep again.
 - **Live:** YouTube, Twitch and Kick played. No ad break came up on Twitch or Kick.
 - **Firefox:** 45 of 45 checks passed.
-- Two independent reviews of the new code found faults: ways for a page to misuse the notice, wanted windows that were stopped, and list rules that were too wide. They are fixed, each with a test, or listed under the known issues.
+- Three independent reviews of the new code found faults: ways for a page to misuse the notice, wanted windows that were stopped, and list rules that were too wide. They are fixed, each with a test, or listed under the known issues.
 
 Everyday Chrome and Firefox profiles, signed-in websites and real pop-up sites weren’t tested.
 

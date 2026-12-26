@@ -594,6 +594,47 @@ slow("breathing: a late last picture does not stay on the next page of a hidden 
   await until(() => w.button.look(7) === "working", "the next page's own icon");
 });
 
+slow("breathing: not in a tab that is hidden already when the report comes", async () => {
+  const still = async (w, label) => { await wait(60); const n = steps(w, 7); await wait(150); assert(steps(w, 7) - n <= 1, label + ": " + (steps(w, 7) - n) + " pictures"); };
+  // The page says so with the report.
+  const w = await world({ setTimeout: fast });
+  await say(w, "guardEvent", { kind: "popup", top: "news.example", hidden: true, window: { url: "https://ads.test/", click: true } }, from(7));
+  await stored(w, 7);
+  await still(w, "hidden before");
+  same(w.button.look(7), "working+dot", "the dot is there");
+  await say(w, "pageSeen", { visible: true }, from(7));
+  await until(() => steps(w, 7) > 8, "it breathes when the tab is shown");
+  // Both words arrive together.
+  const both = await world({ setTimeout: fast });
+  say(both, "guardEvent", { kind: "popup", top: "news.example", hidden: false, window: { url: "https://ads.test/", click: true } }, from(7));
+  say(both, "pageSeen", { visible: false }, from(7));
+  await stored(both, 7);
+  await still(both, "hidden at the same moment");
+  // The page is left, which hides it too: the next page of the tab is in front.
+  const next = await world({ setTimeout: fast });
+  await say(next, "pageSeen", { visible: false }, from(7));
+  await say(next, "pageLeft", {}, from(7));
+  await say(next, "pageSeen", { visible: false }, from(7));
+  await report(next, 7, "https://ads.test/");
+  await until(() => steps(next, 7) > 8, "the next page breathes");
+});
+
+Deno.test("page: a report says whether the page is hidden", async () => {
+  for (const hidden of [false, true]) {
+    const p = openPage({ hidden });
+    await p.say({ g: "popup", w: { url: "https://ads.example/x", click: true } });
+    same(p.events().map((m) => m.hidden), [hidden], "hidden: " + hidden);
+    p.close();
+  }
+  // An ad tab that the worker closes later: this page is told about it, too.
+  const p = openPage();
+  await p.say({ script: true });
+  p.doc.visibilityState = "hidden";
+  p.browser(p.doc, "visibilitychange");
+  same(p.sent.filter((m) => m.type === "pageSeen").map((m) => m.visible), [false], "after a window of a script");
+  p.close();
+});
+
 // ---- the card in the popup ----
 
 const card = async (windows, { about = {}, more = 0, stored = {}, storage, kind = "popup" } = {}) => {

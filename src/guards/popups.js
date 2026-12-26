@@ -48,6 +48,7 @@
 // Switch: flag "guardPopups" from src/settings/flags.js (read at use time).
 // Wrapped in one function so the page sees no globals from this file (L-18).
 (() => {
+"use strict"; // the page cannot read this file's functions and objects off the call stack
 const apply = Reflect.apply;
 const sLower = String.prototype.toLowerCase;
 const sSlice = String.prototype.slice;
@@ -889,6 +890,25 @@ function installPopupGuard(target) {
     // another site would have been stopped here, the guard asks which page
     // shows up in it, and closes it when that is another site.
     let blanks = [];
+    // The page can put its own close() and closed on a window that is still empty.
+    const nativeClose = typeof win.close === "function" ? win.close : null;
+    const closedGet = getter(win, "closed");
+    const closeWindow = (handle) => {
+      try {
+        if (nativeClose) return void apply(nativeClose, handle, []);
+      } catch {
+        // not a window of this browser's kind: its own close()
+      }
+      handle.close();
+    };
+    const isClosed = (handle) => {
+      try {
+        if (closedGet) return apply(closedGet, handle, []);
+      } catch {
+        // as above
+      }
+      return handle.closed;
+    };
     const stillEmpty = (handle) => {
       try {
         return !!handle.document;
@@ -904,17 +924,19 @@ function installPopupGuard(target) {
             const { handle, w } = blanks[i];
             const click = blanks[i].click && (blanks[i].click.windows.click || blanks[i].click);
             const url = "https://" + host + "/";
-            if (handle.closed || (w && w.closed)) continue;
+            if (isClosed(handle) || (w && w.closed)) continue;
             if (click && ownKey(click)) {
               if (w) w.closed = true; // the page's own window
               continue;
             }
             if (stillEmpty(handle)) add(rest, blanks[i]);
-            else if (w && click.link && (stopped(click.link) || siteOf(host) === siteOf(click.link.host))) w.closed = true; // the link's stand-in
+            else if (click && click.link && (stopped(click.link) || siteOf(host) === siteOf(click.link.host))) {
+              if (w) w.closed = true; // the link's stand-in
+            }
             else if (flagOn() && elsewhere(url)) {
               if (w) closeBeside(click, w, url, true);
               else {
-                handle.close();
+                closeWindow(handle);
                 blocked(url, true);
               }
             } else if (w) w.closed = true; // judged: it stays
@@ -938,7 +960,7 @@ function installPopupGuard(target) {
       const fresh = linkClick();
       if (!handle || !fresh || !(fresh.link || fresh.press) || ownKey(fresh)) return;
       const w = {
-        __proto__: null, host: "", url: "", waits: false, timer: false, closed: false, close: () => handle.close(), show: (to) => showLink(handle, to), empty: () => stillEmpty(handle),
+        __proto__: null, host: "", url: "", waits: false, timer: false, closed: false, close: () => closeWindow(handle), show: (to) => showLink(handle, to), empty: () => stillEmpty(handle),
         // The page wrote something into it: a receipt, a print view.
         filled: () => {
           if (!stillEmpty(handle)) return false;
@@ -960,7 +982,7 @@ function installPopupGuard(target) {
       try {
         handle.opener = null;
       } catch {
-        handle.close();
+        closeWindow(handle);
         return;
       }
       handle.location.replace(urlHref ? apply(urlHref, next, []) : next.href);
@@ -970,7 +992,7 @@ function installPopupGuard(target) {
       const host = webHost(url, env.location, baseOf());
       if (!host) return;
       const w = {
-        __proto__: null, host, url, waits: false, closed: false, close: () => handle.close(),
+        __proto__: null, host, url, waits: false, closed: false, close: () => closeWindow(handle),
         show: (to) => showLink(handle, to),
       };
       const fresh = linkClick();
@@ -1074,7 +1096,9 @@ function installPopupGuard(target) {
           // Coerce once outside the fail-open block so a stateful or throwing
           // toString() cannot pass judge() with one URL and open another.
           if (args.length > 0 && args[0] != null) call[0] = StringFn(args[0]);
-          const name = call.length > 1 && call[1] != null ? lower(StringFn(call[1])) : "";
+          // The name and the features too: the browser gets the text that is judged here.
+          for (let i = 1; i < 3; i++) if (call.length > i && call[i] != null) call[i] = StringFn(call[i]);
+          const name = call.length > 1 && call[1] != null ? lower(call[1]) : "";
           const inPlace = name === "_self" || name === "_parent" || name === "_top";
           let empty = false;
           let suspect = false;

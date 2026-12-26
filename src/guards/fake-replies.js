@@ -48,6 +48,7 @@
 // scripts/fake-reply-sources.json. Do not edit it by hand.
 // Wrapped in one function so the page sees no globals from this file (L-18).
 (() => {
+"use strict"; // the page cannot read this file's functions and objects off the call stack
 const TABLE = /*FAKE-REPLY-TABLE-START*/{"cnn.com":["cdn-media.brightline.tv","events.brightline.tv","services.brightline.tv"],"discoveryplus.com":["cdn-media.brightline.tv","events.brightline.tv","services.brightline.tv"],"hbomax.com":["cdn-media.brightline.tv","events.brightline.tv","services.brightline.tv"]}/*FAKE-REPLY-TABLE-END*/;
 const apply = Reflect.apply;
 const StringFn = String;

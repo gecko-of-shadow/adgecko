@@ -1797,7 +1797,7 @@ async function startBreath(tabId, entry) {
   const s = await localGet([BREATH_KEY]).catch(() => ({}));
   if (s[BREATH_KEY] === false || (entry.still && s[BREATH_KEY] !== true) || breathing.has(tabId)) return;
   if (breathing.size >= BREATH_TABS_MAX) stopBreath(breathing.keys().next().value, true);
-  breathing.set(tabId, { until: entry.until, lit: entry.lit === null ? entry.on : entry.lit, visible: true });
+  breathing.set(tabId, { until: entry.until, lit: entry.lit === null ? entry.on : entry.lit, visible: !hiddenTabs.has(tabId) });
   if (breathTimer === null) breathe();
 }
 
@@ -1858,6 +1858,7 @@ function lookAt(tabId, then) {
 const leftTabs = new Set();
 function pageLeft(tabId) {
   landedPages.delete(tabId);
+  hiddenTabs.delete(tabId);
   if (leftTabs.has(tabId)) return;
   leftTabs.add(tabId);
   setTimeout(() => {
@@ -1867,7 +1868,16 @@ function pageLeft(tabId) {
 }
 
 // The page is hidden, or shown again. Chrome can have stopped the worker meanwhile.
+// Its word can come before the breathing begins (hiddenTabs).
+const hiddenTabs = new Set();
+function tabHidden(tabId, hidden) {
+  hiddenTabs.delete(tabId);
+  // A page that is left is hidden too: the next one is in front.
+  if (hidden && !leftTabs.has(tabId)) hiddenTabs.add(tabId);
+  if (hiddenTabs.size > SIGNAL_TABS_MAX) hiddenTabs.delete(hiddenTabs.values().next().value);
+}
 function pageSeen(tabId, visible) {
+  tabHidden(tabId, !visible);
   const b = breathing.get(tabId);
   if (b) {
     b.visible = visible;
@@ -2268,7 +2278,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // Our ISOLATED content script (src/settings/flags.js) reports a page-guard
   // block: only a known kind, only for the sender's own tab, nothing returned.
   if (message.type === "guardEvent") {
-    if (sender.tab && typeof sender.tab.id === "number" && GUARD_KINDS.includes(message.kind)) guardEvent(sender.tab.id, message.kind, sender.documentId, message.leaving, pageReport(message.window), message.top);
+    if (!sender.tab || typeof sender.tab.id !== "number" || !GUARD_KINDS.includes(message.kind)) return;
+    if (typeof message.hidden === "boolean") tabHidden(sender.tab.id, message.hidden);
+    guardEvent(sender.tab.id, message.kind, sender.documentId, message.leaving, pageReport(message.window), message.top);
     return;
   }
   // The same script: a window that its page opened (openedHost).

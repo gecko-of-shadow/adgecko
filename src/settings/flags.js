@@ -188,7 +188,8 @@
         if (w.click && !clickedHere()) w.click = false;
         event.window = w;
         event.top = topHost();
-        watchPage(w.click);
+        event.hidden = document.visibilityState === "hidden"; // no word follows about that
+        watchPage();
       }
       chrome.runtime.sendMessage(event, () => void chrome.runtime.lastError);
     } catch {
@@ -214,8 +215,8 @@
   // addresses) and, while the icon can breathe, when it is hidden or shown.
   let watching = false;
   let clickedAt = 0;
-  function watchPage(click) {
-    if (click) clickedAt = Date.now();
+  function watchPage() {
+    clickedAt = Date.now();
     if (watching) return;
     watching = true;
     const tell = (type, more) => {
@@ -248,7 +249,7 @@
   // The page opened an empty window: which page shows up in it?
   function onBlank(port) {
     if (!mayAsk()) return;
-    watchPage(false);
+    watchPage();
     chrome.runtime.sendMessage({ source: "adgecko-general", type: "openedBlank", top: topHost() }, (answer) => {
       void chrome.runtime.lastError;
       try {
@@ -264,7 +265,7 @@
   // A script of the page opened a window that the guard cannot follow.
   function onScriptWindow() {
     if (!mayAsk()) return;
-    watchPage(false);
+    watchPage();
     chrome.runtime.sendMessage({ source: "adgecko-general", type: "scriptWindow", top: topHost() }, () => void chrome.runtime.lastError);
   }
   // This page has the address of an ad network. It closes itself when the worker
@@ -308,7 +309,7 @@
   }
   function onOpened(host, port) {
     if (typeof host !== "string" || host.length > 253 || !/^[a-z0-9.-]+$/.test(host) || !mayAsk()) return;
-    watchPage(false);
+    watchPage();
     chrome.runtime.sendMessage({ source: "adgecko-general", type: "openedHost", host, top: topHost() }, (answer) => {
       void chrome.runtime.lastError;
       try {
