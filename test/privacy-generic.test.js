@@ -130,6 +130,7 @@ Deno.test("privacy check: public IPs, e-mails, home paths and token shapes are f
 Deno.test("privacy check: a personal word may sit in a quoted hostname, a packed-cross entry or a urlFilter value in src/rules/*.json, and nowhere else", async () => {
   const word = "zqword";
   const ip = j("93.184", ".216.34");
+  const other = j("8.8", ".4.4"); // on no list of personal words
   const host = "\"ads." + word + ".example\"";
   const rule = "src/rules/general-network.json";
   const cross = "src/rules/packed-cross.json";
@@ -154,6 +155,17 @@ Deno.test("privacy check: a personal word may sit in a quoted hostname, a packed
     [cross, listed("b.example", word + ".example,c." + word + ".example"), false],
     [cross, listed(word + ".example", "p=thirdParty|t=|x="), false],
     [cross, listed("b.example", "p=" + word + "|t=|x="), true],
+    // Entries with an IP, and the whole hosts of a scope. An IP itself is still checked.
+    [cross, listed(other, "b.example," + word + ".example"), false],
+    [cross, listed(word + ".example", other), false],
+    [cross, listed(other, word), true],
+    [cross, listed(ip, "b.example"), true],
+    [cross, listed("b.example", "c.example," + ip), true],
+    [cross, listed("b.example", "p=|t=script|x=|i=" + word + ".example,c.example"), false],
+    [cross, listed("b.example", "p=|t=script|x=" + word + ".example|i=c.example"), false],
+    [cross, listed("b.example", "p=|t=script|x=" + word), true],
+    [cross, listed("b.example", "p=|t=script|x=|i=c.example," + word), true],
+    [cross, listed("b.example", "p=|t=" + word + ".example|x="), true],
     [cross, listed("b.example", word), true],
     [cross, listed("b.example", "c.example " + word + ".example"), true],
     [cross, listed("b.example", "c.example\\n" + word + ".example"), true],

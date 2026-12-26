@@ -39,7 +39,8 @@ BINARY_NOISE_BLOBS, and a changed file has a new blob and is scanned again.
 Data files whose job is to list hosts (src/rules/*.json) skip the IP check, and
 their quoted lower-case hostnames and their "urlFilter" values (URL patterns
 of the public filter lists) skip the personal-string check. In
-src/rules/packed-cross.json so do the hostnames of an entry "host\\nhost,host".
+src/rules/packed-cross.json so do the hostnames of an entry "host\\nhost,host"
+and of the "x=" and "i=" lists in a filter scope. An IP there is still checked.
 A line that must keep such a value for a good reason can carry the marker
 "privacy-check: allow" (never honoured for secrets or personal strings).
 --all scans every tracked file (maintainers; not used by CI).
@@ -79,11 +80,17 @@ ALLOW_MARKER = "privacy-check: allow"
 HOST_DATA_RE = re.compile(r"^src/rules/[^/]+\.json$")
 # A whole quoted hostname. The last label starts with a letter, so an IP is not one.
 QUOTED_HOST_RE = re.compile(r'"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z][a-z0-9-]+"')
-# An entry of src/rules/packed-cross.json: a host, "\n", then nothing or more hosts.
-# Before a filter scope ("p=...") only the host goes; the scope is still checked.
+# An entry of src/rules/packed-cross.json: a host or an IP, "\n", then nothing or more
+# of them. Only the hosts go: an IP stays and is still checked. Before a filter scope
+# ("p=...|t=...|x=host,host|i=host,host") the first host and the whole hosts of "x="
+# and "i=" go; the rest of the scope is still checked.
 CROSS_DATA = "src/rules/packed-cross.json"
 _HOST = QUOTED_HOST_RE.pattern.strip('"')
-LISTED_HOST_RE = re.compile(rf'"{_HOST}\\n(?:(?:{_HOST}(?:,{_HOST})*)?"|(?=p=))')
+_IPV4 = r"[0-9]{1,3}(?:\.[0-9]{1,3}){3}"
+_LISTED = rf"(?:{_HOST}|{_IPV4})"
+LISTED_HOST_RE = re.compile(rf'"{_LISTED}\\n(?:(?:{_LISTED}(?:,{_LISTED})*)?"|(?=p=))')
+LISTED_IP_RE = re.compile(rf'(?<=["n,]){_IPV4}(?=["\\,])')
+SCOPE_HOST_RE = re.compile(rf'(?<=\|[xi]=){_HOST}(?:,{_HOST})*(?=["|])')
 # The value of a "urlFilter" key: a URL pattern copied from a public filter
 # list (the URL rules of src/rules/general-network.json). No space, quote or
 # backslash, as scripts/lib/url-rules.mjs writes it. Owner's word of 2026-12-08.
@@ -433,7 +440,8 @@ def kinds_for(line, personal, path=None, generic=True, joins=True):
     if path and HOST_DATA_RE.match(path):
         text = URL_FILTER_VALUE_RE.sub('"urlFilter":""', text)
         if path == CROSS_DATA:
-            text = LISTED_HOST_RE.sub('""', text)
+            text = LISTED_HOST_RE.sub(lambda m: '"' + ",".join(LISTED_IP_RE.findall(m[0])) + '"', text)
+            text = SCOPE_HOST_RE.sub("", text)
         text = QUOTED_HOST_RE.sub('""', text)
     if personal:
         views = (text, split_joins(text), *split_digits(text)) if joins else (text,)
