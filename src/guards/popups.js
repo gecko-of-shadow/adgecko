@@ -508,15 +508,16 @@ function installPopupGuard(target) {
       return false;
     };
     const elsewhere = (url) => !sameSiteOrAllowed(url, env.location, baseOf(), ownOrigin) && !allowedHere(url);
-    const newWindow = (el) => {
+    const targetOf = (el) => {
       let name = attribute(el, "target");
       if (name === null) {
         const doc = env.document;
         const b = queryFn ? apply(queryFn, doc, ["base[target]"]) : doc.querySelector("base[target]");
         name = b ? attribute(b, "target") : "";
       }
-      return lower(StringFn(name || "")) === "_blank";
+      return StringFn(name || "");
     };
+    const newWindow = (el) => lower(targetOf(el)) === "_blank";
     // The address of the link around `node`, when a click on it opens a web
     // page in a new window (`any`: or in this one); else null.
     const blankLink = (node, any) => {
@@ -532,7 +533,16 @@ function installPopupGuard(target) {
       if (!opens && !any) return null;
       const url = StringFn(attribute(el, "href"));
       const host = webHost(url, env.location, baseOf());
-      return host ? { __proto__: null, el, url, host, opens, target: attribute(el, "target") } : null;
+      return host ? { __proto__: null, el, url, host, opens, target: attribute(el, "target"), into: targetOf(el) } : null;
+    };
+    // As the browser reads it: it drops spaces and line ends around an address.
+    const isBlank = (address) => {
+      try {
+        const u = new URLCtor(address);
+        return (urlHref ? apply(urlHref, u, []) : u.href) === "about:blank";
+      } catch {
+        return false; // an address of this site
+      }
     };
     // Two addresses of one page, whatever comes after the #.
     const samePage = (url, other) => {
@@ -705,7 +715,7 @@ function installPopupGuard(target) {
       if (samePage(link.url)) return; // href="#": the page opens a window itself
       // shown: the link needs no window of a script to show in. The browser's own
       // new tab (Ctrl, middle click) counts as the one window of the click too.
-      lastClick.link = { __proto__: null, event: e, el: link.el, host: link.host, url: link.url, opens: link.opens, target: link.target, shown: !link.opens && !ownTab, went: false, ownTab };
+      lastClick.link = { __proto__: null, event: e, el: link.el, host: link.host, url: link.url, opens: link.opens, target: link.target, into: link.into, shown: !link.opens && !ownTab, went: false, ownTab };
       settle(lastClick);
     }
     const beside = "second window in one click";
@@ -943,9 +953,12 @@ function installPopupGuard(target) {
       }
     };
     // An empty window that a script opened from a click on a link.
-    const emptyBeside = (handle) => {
+    const emptyBeside = (handle, name) => {
       const fresh = linkClick();
-      if (!handle || !fresh || !(fresh.link || fresh.press) || ownKey(fresh)) return;
+      const link = fresh && (fresh.link || fresh.press);
+      if (!handle || !link || ownKey(fresh)) return;
+      // <a target="pay" onclick="window.open('', 'pay', 'width=500')">: the link opens in it.
+      if (name && link.into === name) return;
       const w = {
         __proto__: null, host: "", url: "", waits: false, late: false, opened: now(), timer: false, judged: false, closed: false, gone: () => isClosed(handle), close: () => closeWindow(handle), show: (to) => showLink(handle, to), empty: () => stillEmpty(handle),
         // The page wrote something into it: a receipt, a print view.
@@ -1096,10 +1109,11 @@ function installPopupGuard(target) {
           const inPlace = name === "_self" || name === "_parent" || name === "_top";
           let empty = false;
           let suspect = false;
+          let counted = false;
           try {
             if (flagOn()) {
               const address = call.length ? StringFn(call[0] == null ? "" : call[0]) : "";
-              empty = address === "" || lower(address) === "about:blank";
+              empty = address === "" || isBlank(address);
               suspect = empty && verdict("https://example.invalid/", false, true) !== null;
               if (verdict(call[0])) {
                 blocked(address);
@@ -1119,7 +1133,8 @@ function installPopupGuard(target) {
               const click = linkClick();
               const link = click && (click.link || click.press);
               if (link && !empty && !inPlace && samePage(address, link.url)) click.own = true;
-              if (freshClick()) opens += 1;
+              counted = !!freshClick();
+              if (counted) opens += 1;
             }
           } catch {
             // fail open
@@ -1128,11 +1143,13 @@ function installPopupGuard(target) {
           try {
             if (flagOn() && !inPlace) {
               const fresh = !!handle && isNew(handle);
+              // No window opened: the next one is not the second one of the click.
+              if (handle && !fresh && counted) opens -= 1;
               if (suspect) {
                 if (fresh) judgeEmpty();
               }
               else if (empty) {
-                if (fresh) emptyBeside(handle);
+                if (fresh) emptyBeside(handle, call.length > 1 ? call[1] : "");
               }
               else openedWindow(call[0], handle);
               if (empty || !handle) note(empty ? "" : call[0]);

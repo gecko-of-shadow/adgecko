@@ -76,12 +76,15 @@ const CASES = {
   "WANTED empty window for a pay button in a frame": ok("/shop", `<div style="width:300px">text</div><iframe src="http://pay.example:PORT/part/pay" style="${PART}"></iframe>`, `addEventListener('message',(e)=>{if(e.data==='pay'){const w=window.open('');setTimeout(()=>{w.location=SHOP},300)}})`, { clicks: [[150, 900], [450, 80]] }),
   "WANTED empty window of a frame, pop-ups allowed here": ok("/shop", `<iframe src="http://pay.example:PORT/part/open" style="${PART}"></iframe>`, ``, { clicks: [[450, 80]], allow: true }),
   "WANTED empty window of a sandboxed frame beside another": ok("/shop", `<iframe sandbox="allow-scripts allow-popups" src="http://pay.example:PORT/part/open-button" style="${PART}"></iframe><iframe sandbox="allow-scripts allow-popups" src="http://player.example:PORT/part/asks" style="${PART};left:0"></iframe>`, ``, { clicks: [[450, 80]] }),
+  "WANTED link into a named window that a script opens with a size": ok("/shop", `<a id=l href="http://shop.example:PORT/shop" target=pay>pay</a>`, `l.onclick=()=>{window.open('','pay','width=500,height=500')}`),
+  "WANTED empty window, after a frame of the page by its name": ok("/shop", `<button>pay</button><iframe name=part></iframe>`, `on('click',()=>{window.open('','part');const w=window.open('');setTimeout(()=>{w.location=SHOP},300)})`),
   "WANTED button, form": ok("/shop", `<form action="http://shop.example:PORT/shop" target=_blank><button>pay</button></form>`, ``),
   "WANTED dummy link": ok("/shop", `<a href="#">pay</a>`, `on('click',()=>window.open(SHOP))`),
   "WANTED receipt beside a link": ok("receipt", LINK, `l.onclick=()=>{const w=window.open('','receipt');w.document.write('<title>receipt</title><p>receipt</p>')}`),
   "WANTED coupon: new tab, and the page goes to the shop": ok("/shop", BLANK, `l.onclick=()=>{setTimeout(()=>{location.href=SHOP},50)}`),
   // a click on plain text, where nothing but the worker looks at the empty window
   "plain text, empty window and ad at once": { want: "ad", noLink: true, html: page(`<div>x</div>`, `on('click',()=>{const w=window.open('about:blank');w.location=AD})`) },
+  "plain text, empty window written with a space": { want: "ad", noLink: true, html: page(`<div>x</div>`, `on('click',()=>{const w=window.open(' about:blank');setTimeout(()=>{w.location=AD},300)})`) },
   "plain text, empty window twice": { want: "ad", noLink: true, html: page(`<div>x</div>`, `on('click',()=>{const w=window.open('about:blank');w.location.replace('about:blank');setTimeout(()=>{w.location=AD},300)})`) },
   // known: the ad's page does not know that a script opened it
   "KNOWN plain text, empty window without a way back": { want: "either", keeps: "-", html: page(`<div>x</div>`, `on('click',()=>{const w=window.open('about:blank');w.opener=null;setTimeout(()=>{w.location=AD},300)})`) },

@@ -8,6 +8,7 @@ Release dates use local time (UTC−6). Filter list and package timestamps use U
 
 ### Fixed
 
+- **A link that opens in a small window of its own**, as some payment and help pages do, works again. In 0.3.35 the window was closed and nothing opened.
 - **Payment and sign-in windows that open empty first** are no longer closed by mistake in four rare cases: when the page asks for the window twice, when **Pay** is in a frame and you clicked plain text on the page just before, in a frame on a site where you allowed pop-ups, and when two closed-off frames are on one page.
 
 ## 0.3.35 (2026-12-25)

@@ -189,6 +189,13 @@ quiet("wanted: a window that the page asks for twice by its name, and a frame of
   p.win.open("", "part");
   same(await p.stays(pay), true, "a frame of the page");
   p.close();
+  // The other way round: no window opened with that name, so the bank's is the first one.
+  const r = await site(await worker());
+  r.names.set("part", { closed: false, top: r.win, document: {} });
+  r.click(true);
+  r.win.open("", "part");
+  same(await r.stays(r.win.open("about:blank")), true, "the bank after a frame of the page");
+  r.close();
   // A second window of its own is an ad, as before.
   const q = await site(await worker());
   q.click(true);
@@ -196,6 +203,17 @@ quiet("wanted: a window that the page asks for twice by its name, and a frame of
   const second = q.win.open("", "other");
   same([await q.stays(second, "https://ads.example/"), await q.stays(first)], [false, true], "the second window of one click");
   q.close();
+});
+
+quiet("an empty window is one also when its address has a space or a line end around it", async () => {
+  for (const address of [" about:blank", "about:blank\n"]) {
+    const p = await site(await worker());
+    p.click();
+    const x = p.win.open(address);
+    await tell(p.w, "openedPage", {}, from(x.tab, { tab: { id: x.tab, openerTabId: 7 }, url: "about:blank" }));
+    same(await p.stays(x, "https://ads.example/"), false, JSON.stringify(address));
+    p.close();
+  }
 });
 
 quiet("wanted: the page's window after a click in a frame, soon after a click on plain text", async () => {
@@ -277,7 +295,7 @@ async function site(w, { tabId = 7, host = "news.example", top = host, tabs = 10
   new Function("chrome", "window", "location", "document", "navigator", "history", "MutationObserver", flagsSource)(chrome, win, location, doc, navigator, { length: 1 }, class { observe() {} disconnect() {} });
   await wait(60);
   return {
-    win, doc, names, opened, seen, port, close: () => port.close(),
+    w, win, doc, names, opened, seen, port, close: () => port.close(),
     // The website that shows up in a window: does it stay?
     stays: async (x, url = "https://bank.example/3ds") => {
       const r = await Promise.race([tell(w, "openedPage", {}, from(x.tab, { tab: { id: x.tab, openerTabId: tabId }, url })), wait(900)]);

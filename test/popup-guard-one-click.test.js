@@ -491,3 +491,19 @@ Deno.test("one click: an empty window from the first event of the click that sho
   s.click(link(s));
   await onlyTheLink(s, "an ad beside the link", 20);
 });
+
+Deno.test("one click: a link into a named window that a script opens for it", async () => {
+  for (const oneWindowPerClick of [false, true]) for (const type of ["mousedown", "click"]) {
+    const s = setup({ oneWindowPerClick });
+    s.on(type, () => { s.empty = s.empty || s.win.open("", "pay", "width=500,height=600"); });
+    s.click(link(s, { href: "https://bank.example/pay", target: "pay" }));
+    await wait(1300);
+    assert(!s.empty.closed && s.empty.address === "about:blank" && s.signals === 0, type + ": " + left(s));
+  }
+  // A window with another name is a second destination, as before.
+  const s = setup();
+  s.on("click", () => { s.empty = s.win.open("", "ad"); });
+  s.click(link(s, { target: "pay" }));
+  await wait();
+  assert(s.empty.closed && s.signals === 1, "another name: " + left(s));
+});
