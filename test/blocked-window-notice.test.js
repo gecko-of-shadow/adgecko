@@ -572,13 +572,26 @@ slow("breathing: the next page's icon follows the switches, also after the last 
     await report(w, 7, "https://ads.test/");
     await until(() => steps(w, 7) > 4, "it moves");
     w.button.leave(7);
-    await until(() => w.button.look(7) === (on ? "working" : "off"), "the next page");
-    await until(() => rests(w, 7), "and it is still");
-    same(w.button.look(7), on ? "working" : "off", "still the right one");
+    // On a busy PC a picture of the page before can still come: the end counts.
+    await until(async () => (await rests(w, 7)) && w.button.look(7) === (on ? "working" : "off"), "the next page, still, with its own icon");
     await new Promise((r) => w.chrome.storage.local.set({ settings: settings({ network: !on }) }, r));
     await until(() => w.button.look(8) === (on ? "off" : "working"), "every other tab");
     await until(() => w.button.look(7) === (on ? "off" : "working"), "this tab too, from " + (on ? "on to off" : "off to on"));
   }
+});
+
+slow("breathing: a late last picture does not stay on the next page of a hidden tab", async () => {
+  const w = await world({ setTimeout: fast });
+  await report(w, 7, "https://ads.test/");
+  await until(() => steps(w, 7) > 4, "it moves");
+  await say(w, "pageSeen", { visible: false }, from(7));
+  await until(() => rests(w, 7), "hidden");
+  const [, , picture] = w.button.calls.filter(([what, tab]) => what === "icon" && tab === 7).at(-1);
+  w.button.leave(7);
+  w.chrome.action.setIcon({ tabId: 7, imageData: picture });
+  same(w.button.look(7), "working+dot", "the late picture");
+  await say(w, "pageLeft", {}, from(7));
+  await until(() => w.button.look(7) === "working", "the next page's own icon");
 });
 
 // ---- the card in the popup ----

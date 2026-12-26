@@ -1817,8 +1817,13 @@ async function setTabIcon(tabId, icon, b) {
   if (!b) return;
   breathing.delete(tabId);
   // The page was left between the last look and the last picture: that picture may
-  // stand on the next page. It gets an entry, so its icon follows the switches.
-  if (title) editTab(tabId, (entry) => Object.assign(entry, { at: entry.at || Date.now() })).catch(() => {});
+  // stand on the next page.
+  if (title) ownIcon(tabId);
+}
+// The page that is open now gets its own icon, and an entry, so that the icon
+// follows the switches.
+function ownIcon(tabId) {
+  editTab(tabId, (entry) => Object.assign(entry, { at: entry.at || Date.now() })).catch(() => {});
 }
 
 async function breathe() {
@@ -1844,7 +1849,8 @@ function lookAt(tabId, then) {
   looking.add(tabId);
   editTab(tabId, () => false).then((entry) => {
     looking.delete(tabId);
-    if (!entry.kind) breathing.delete(tabId); // of a page that is gone
+    // Of a page that is gone: its last picture may stand on the next one.
+    if (!entry.kind && breathing.delete(tabId)) tabTitle(tabId).then((title) => { if (title) ownIcon(tabId); });
     if (then) then(entry);
   }).catch(() => looking.delete(tabId));
 }
