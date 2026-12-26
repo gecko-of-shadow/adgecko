@@ -78,6 +78,12 @@ const CASES = {
   "WANTED empty window of a sandboxed frame beside another": ok("/shop", `<iframe sandbox="allow-scripts allow-popups" src="http://pay.example:PORT/part/open-button" style="${PART}"></iframe><iframe sandbox="allow-scripts allow-popups" src="http://player.example:PORT/part/asks" style="${PART};left:0"></iframe>`, ``, { clicks: [[450, 80]] }),
   "WANTED link into a named window that a script opens with a size": ok("/shop", `<a id=l href="http://shop.example:PORT/shop" target=pay>pay</a>`, `l.onclick=()=>{window.open('','pay','width=500,height=500')}`),
   "WANTED empty window, after a frame of the page by its name": ok("/shop", `<button>pay</button><iframe name=part></iframe>`, `on('click',()=>{window.open('','part');const w=window.open('');setTimeout(()=>{w.location=SHOP},300)})`),
+  "WANTED named window, and the link gets its target after it": ok("/shop", `<a id=l href="http://shop.example:PORT/shop">pay</a>`, `l.onclick=function(){window.open('','pay','width=500,height=500');this.target='pay'}`),
+  "WANTED named window, and the link gets its target before it": ok("/shop", `<a id=l href="http://shop.example:PORT/shop">pay</a>`, `l.onclick=function(){this.target='pay';window.open('about:blank','pay','width=500,height=500')}`),
+  "WANTED form that is sent and taken out of the page": ok("/shop", LINK, `l.onclick=()=>{const f=document.createElement('form');f.action=SHOP;f.target='_blank';f.innerHTML='<input name=a value=1>';document.body.append(f);f.submit();f.remove();return false}`),
+  "WANTED menu item, made link": ok("/shop", `<div role=menuitem style="cursor:default">open</div>`, `on('click',(e)=>{if(e.isTrusted)made(SHOP).click()})`),
+  "WANTED menu item, empty window first": ok("/shop", `<div role=option style="cursor:default">open</div>`, `on('click',()=>{const w=window.open('');setTimeout(()=>{w.location=SHOP},300)})`),
+  "WANTED receipt of text only beside a link": ok("receipt", LINK, `l.onclick=()=>{const w=window.open('','receipt');w.document.write('receipt 123');w.document.title='receipt'}`),
   "WANTED button, form": ok("/shop", `<form action="http://shop.example:PORT/shop" target=_blank><button>pay</button></form>`, ``),
   "WANTED dummy link": ok("/shop", `<a href="#">pay</a>`, `on('click',()=>window.open(SHOP))`),
   "WANTED receipt beside a link": ok("receipt", LINK, `l.onclick=()=>{const w=window.open('','receipt');w.document.write('<title>receipt</title><p>receipt</p>')}`),
@@ -86,6 +92,8 @@ const CASES = {
   "plain text, empty window and ad at once": { want: "ad", noLink: true, html: page(`<div>x</div>`, `on('click',()=>{const w=window.open('about:blank');w.location=AD})`) },
   "plain text, empty window written with a space": { want: "ad", noLink: true, html: page(`<div>x</div>`, `on('click',()=>{const w=window.open(' about:blank');setTimeout(()=>{w.location=AD},300)})`) },
   "plain text, empty window twice": { want: "ad", noLink: true, html: page(`<div>x</div>`, `on('click',()=>{const w=window.open('about:blank');w.location.replace('about:blank');setTimeout(()=>{w.location=AD},300)})`) },
+  // "_blank" is no name: each time a new window, never the link's own
+  ...Object.fromEntries(["mousedown", "click"].flatMap((type) => ["", "about:blank"].map((a) => [`new-tab link, empty window "${a}" with the name _blank, at ${type}`, { want: "ad", html: page(BLANK, `on('${type}',()=>{const w=window.open('${a}','_blank');w.location=AD})`) }]))),
   // known: the ad's page does not know that a script opened it
   "KNOWN plain text, empty window without a way back": { want: "either", keeps: "-", html: page(`<div>x</div>`, `on('click',()=>{const w=window.open('about:blank');w.opener=null;setTimeout(()=>{w.location=AD},300)})`) },
   // known: Chrome gives the click one window, and the page still holds it
