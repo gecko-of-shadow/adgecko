@@ -36,7 +36,7 @@ Updating from an older version? Keep Adgecko installed. Replace the files in the
 In test browsers (Chromium 159 and Firefox 162), without sound and not signed in, on test pages that stand in for the websites:
 
 - **Wanted windows:** 36 of 36 opened, among them small payment windows, menus, forms and receipts. With 0.3.35, 13 of these stayed closed.
-- **Ads:** 37 of 37 tricks that open an ad with your click were stopped.
+- **Ads:** 37 of 37 tricks that open an ad with your click were stopped. In repeated runs, one of them let its ad through once: a click with Ctrl on a page that opens an ad at the same moment.
 - **The menu and the glowing gecko:** 39 of 39 checks passed.
 - **Firefox:** 50 of 50 checks passed.
 
