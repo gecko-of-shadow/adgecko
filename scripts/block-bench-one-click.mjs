@@ -73,6 +73,11 @@ const CASES = {
   "WANTED dummy link": ok("/shop", `<a href="#">pay</a>`, `on('click',()=>window.open(SHOP))`),
   "WANTED receipt beside a link": ok("receipt", LINK, `l.onclick=()=>{const w=window.open('','receipt');w.document.write('<title>receipt</title><p>receipt</p>')}`),
   "WANTED coupon: new tab, and the page goes to the shop": ok("/shop", BLANK, `l.onclick=()=>{setTimeout(()=>{location.href=SHOP},50)}`),
+  // a click on plain text, where nothing but the worker looks at the empty window
+  "plain text, empty window and ad at once": { want: "ad", noLink: true, html: page(`<div>x</div>`, `on('click',()=>{const w=window.open('about:blank');w.location=AD})`) },
+  "plain text, empty window twice": { want: "ad", noLink: true, html: page(`<div>x</div>`, `on('click',()=>{const w=window.open('about:blank');w.location.replace('about:blank');setTimeout(()=>{w.location=AD},300)})`) },
+  // known: the ad's page does not know that a script opened it
+  "KNOWN plain text, empty window without a way back": { want: "either", keeps: "-", html: page(`<div>x</div>`, `on('click',()=>{const w=window.open('about:blank');w.opener=null;setTimeout(()=>{w.location=AD},300)})`) },
   // known: Chrome gives the click one window, and the page still holds it
   "KNOWN new-tab link, about:blank first, ad 200 ms later": { want: "either", keeps: "/next", html: page(BLANK, `on('click',()=>{const w=window.open('about:blank');setTimeout(()=>{w.location=AD},200)})`) },
   // known: the link opens too, so this is a second destination

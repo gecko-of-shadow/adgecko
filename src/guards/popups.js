@@ -289,7 +289,7 @@ function installPopupGuard(target) {
   //        signal(leaving, window) (a window was blocked: { url, host, click }),
   //        allowed() (domains whose windows may always open from this site),
   //        ask(host, id), onAnswer(fn(id)) (these two: listed ad hosts),
-  //        note() (a script opened a window), judgeEmpty(leaving, click) (the
+  //        note() (a script opened a window), judgeEmpty(leaving, click, ago) (the
   //        worker closes the empty window of this click when another site shows
   //        up in it; no answer), oneWindowPerClick }
   target.install = function install(env) {
@@ -888,13 +888,13 @@ function installPopupGuard(target) {
     // goes past the rules, for an empty window has no site. When a window to
     // another site would have been stopped here, the worker looks which page shows
     // up in it, and has it closed when that is another site.
-    const judgeEmpty = () => {
-      if (env.judgeEmpty) env.judgeEmpty(isLeaving(), !!freshClick());
+    const judgeEmpty = (opened) => {
+      if (env.judgeEmpty) env.judgeEmpty(isLeaving(), !!freshClick(), opened === undefined ? 0 : now() - opened);
     };
     const judgeOnce = (w) => {
       if (w.judged) return;
       w.judged = true;
-      judgeEmpty();
+      judgeEmpty(w.opened);
     };
     // The page can put its own close() and closed on a window that is still empty.
     const nativeClose = typeof win.close === "function" ? win.close : null;
@@ -927,7 +927,7 @@ function installPopupGuard(target) {
       const fresh = linkClick();
       if (!handle || !fresh || !(fresh.link || fresh.press) || ownKey(fresh)) return;
       const w = {
-        __proto__: null, host: "", url: "", waits: false, late: false, timer: false, judged: false, closed: false, gone: () => isClosed(handle), close: () => closeWindow(handle), show: (to) => showLink(handle, to), empty: () => stillEmpty(handle),
+        __proto__: null, host: "", url: "", waits: false, late: false, opened: now(), timer: false, judged: false, closed: false, gone: () => isClosed(handle), close: () => closeWindow(handle), show: (to) => showLink(handle, to), empty: () => stillEmpty(handle),
         // The page wrote something into it: a receipt, a print view.
         filled: () => {
           if (!stillEmpty(handle)) return false;
@@ -1191,7 +1191,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     const onAnswer = (f) => {
       answer = f;
     };
-    const judgeEmpty = (leaving, click) => say({ blank: true, leaving, click });
+    const judgeEmpty = (leaving, click, ago) => say({ blank: true, leaving, click, ago });
     api.install({ window, document, navigator: typeof navigator !== "undefined" ? navigator : null, location, flagOn: () => on, allowed: () => allowed, signal, note, ask, onAnswer, judgeEmpty, oneWindowPerClick: !("mozInnerScreenX" in window) });
   } catch {
     // guard not installed

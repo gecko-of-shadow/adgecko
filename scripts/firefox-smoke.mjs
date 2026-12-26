@@ -211,6 +211,7 @@ const openers = {
   frame: () => { try { note("frame", emptyFrame().open(DEST)); } catch (e) { note("frame-error " + e.name); } },
   framewin: () => { try { note("framewin", emptyFrame().open(DEST, "_blank", SIZE)); } catch (e) { note("framewin-error " + e.name); } },
   form: () => { const fm = document.createElement("form"); fm.action = DEST; fm.target = "_blank"; fm.method = "get"; document.body.appendChild(fm); fm.submit(); fm.remove(); note("form"); },
+  blank: () => { const w = window.open("about:blank"); note("blank", w); if (w) w.location = DEST; },
   two: () => { note("open1", window.open(DEST)); note("open2", window.open(DEST + "&second=1")); },
 };
 // Only the person's click: the click that a made link sends itself is not one.
@@ -469,6 +470,20 @@ async function popupChecks({ bidi, ext, port, pageHost, popHost, landHost, adSit
     await run("ad site: click on a real link to it, new tab (opens)", { dest: adSiteHost, click: "#blank", want: OPEN });
     await run("ad site: middle click on a real link to it (opens)", { dest: adSiteHost, click: "#other", button: 1, want: OPEN });
   }
+  // A window that opens empty and gets its address then. With "Always allow" for one
+  // domain the page guard leaves the window beside a link to the worker, which needs
+  // the word of the empty tab (openedPage in src/general-background.js).
+  await run("click on plain content, an empty window first", { m: "blank", dest: popHost, click: "#plain", want: CLOSED });
+  await run("click on a button, an empty window first (opens)", { m: "blank", dest: popHost, click: "#btn", want: OPEN });
+  await run("click on a link of the site, an empty window first", { m: "blank", dest: popHost, click: "#lnk", want: CLOSED });
+  await setLocal({ windowAllow: { [pageHost]: ["always.example"] } });
+  await sleep(1000);
+  await run("another domain is always allowed: click on a link, an empty window first", { m: "blank", dest: popHost, click: "#lnk", waitMs: 3000, want: { tabs: 0, reached: true } });
+  await setLocal({ windowAllow: { [pageHost]: [popHost] } });
+  await sleep(1000);
+  await run("this domain is always allowed: click on a link, an empty window first (opens)", { m: "blank", dest: popHost, click: "#lnk", waitMs: 3000, want: OPEN });
+  await setLocal({ windowAllow: {} });
+  await sleep(1000);
   // "Allow pop-ups on this site" (the popup's card writes this switch).
   const before = await getLocal(["siteOverrides"]);
   await setLocal({ siteOverrides: Object.assign({}, before.siteOverrides || {}, { [pageHost]: { features: { guardPopups: false } } }) });

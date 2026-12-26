@@ -109,6 +109,7 @@ export function fakeIndexedDB(data = {}) {
 // opts.setTimeout: the timer of the three Firefox files (a test of the start
 // wait makes the 5 seconds short). opts.fetchDelay(path): milliseconds that
 // the fetch of that package file takes.
+// opts.workerTimeout: the timer of the shared worker (none runs without it).
 // opts.hostAccess === false: Firefox withholds the "all websites" permission
 // (setHostAccess(bool) changes it later, as the user would on the Add-ons page).
 export function loadFirefoxBackground(opts = {}) {
@@ -338,7 +339,7 @@ export function loadFirefoxBackground(opts = {}) {
     // And the relay for the toolbar dot (the last lines of firefox/src/popups.js).
     globalThis.GeckoGuardRelay = popups.relay;
     try {
-      new Function("chrome", "importScripts", "setTimeout", "fetch", "console", "createImageBitmap", "OffscreenCanvas", backgroundSource)(api, importScripts, () => 0, pageFetch, quietConsole, canvas.createImageBitmap, canvas.OffscreenCanvas);
+      new Function("chrome", "importScripts", "setTimeout", "fetch", "console", "createImageBitmap", "OffscreenCanvas", backgroundSource)(api, importScripts, opts.workerTimeout || (() => 0), pageFetch, quietConsole, canvas.createImageBitmap, canvas.OffscreenCanvas);
     } finally {
       delete globalThis.GeckoListStore;
       delete globalThis.GeckoCosStore;

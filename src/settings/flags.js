@@ -246,13 +246,13 @@
   }
   // The page opened an empty window, where one to another site would be stopped. The
   // worker looks which page shows up in it, and decides. Nothing goes back: the page
-  // could read it, and the host is another site's secret.
+  // could read it, and the host is another site's secret. ago: since it was opened.
   function onBlank(d) {
     if (!mayAsk()) return;
     watchPage();
     chrome.runtime.sendMessage({
       source: "adgecko-general", type: "openedBlank", top: topHost(), page: siteHost(), leaving: d.leaving === true,
-      click: d.click === true && clickedHere(), still: noMotion(), hidden: document.visibilityState === "hidden",
+      click: d.click === true && clickedHere(), ago: d.ago, still: noMotion(), hidden: document.visibilityState === "hidden",
     }, () => void chrome.runtime.lastError);
   }
   // A script of the page opened a window that the guard cannot follow.

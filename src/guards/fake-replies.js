@@ -623,9 +623,12 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       const portsGet = meGetter("ports");
       const dataOf = dataGet ? (m) => applyFn(dataGet, m, []) : (m) => m && m.data;
       const portsOf = portsGet ? (e) => applyFn(portsGet, e, []) : (e) => e && e.ports;
+      // Only what the browser delivers, not an event that the page made (popups.js).
+      const mark = Object.getOwnPropertyDescriptor(new Event("x"), "isTrusted") || Object.getOwnPropertyDescriptor(Event.prototype, "isTrusted");
+      const trusted = (m) => !mark || typeof mark.get !== "function" || applyFn(mark.get, m, []) === true;
       const flagsOf = (m) => {
-        const d = dataOf(m);
-        return d && typeof d === "object" ? d.f : null;
+        const d = trusted(m) ? dataOf(m) : null;
+        return d && typeof d === "object" && applyFn(hasOwn, d, ["f"]) ? d.f : null;
       };
       const take = (event) => {
         const ps = portsOf(event);

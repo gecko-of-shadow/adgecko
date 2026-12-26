@@ -174,6 +174,24 @@ Deno.test("every proxy of the page guards has a handler without a prototype", ()
   }
 });
 
+quiet("port: a message that the page made itself switches no guard, and runs no code of the page", async () => {
+  let ran = 0;
+  const forged = (name) => new MessageEvent("message", { data: { get f() { ran++; return { [name]: false, windows: ["ads.example"], fakeSkip: [] }; } } });
+  const p = page();
+  await p.say({ f: { guardPopups: true } });
+  p.port.dispatchEvent(forged("guardPopups"));
+  p.click();
+  assert(p.win.open("https://ads.example/x") === null, "the pop-up guard");
+  p.close();
+  for (const [host, source, name] of [["news.example", clipboardSource, "guardClipboard"], ["www.cnn.com", fakeSource, "fakeReplies"]]) {
+    const q = page(null, host, source);
+    await q.say({ f: { [name]: true } });
+    q.port.dispatchEvent(forged(name));
+    q.close();
+  }
+  assert(ran === 0, "read " + ran + " times");
+});
+
 quiet("port: the clipboard guard gives the page nothing of the flags either", async () => {
   const listeners = {};
   const win = { addEventListener(t, f) { (listeners[t] ||= []).push(f); }, removeEventListener() {}, dispatchEvent() {} };

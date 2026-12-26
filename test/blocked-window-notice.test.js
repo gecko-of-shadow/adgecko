@@ -324,7 +324,7 @@ slow("worker: \"it did load\" counts only when the worker saw it", async () => {
 });
 
 slow("worker: a window that is judged is told after a flood of other windows, too", async () => {
-  const w = await world();
+  const w = await world({ setTimeout: (fn, ms) => setTimeout(fn, ms) });
   const tab = { id: EXT, tab: { id: 9, openerTabId: 7 }, frameId: 0 };
   await say(w, "openedPage", {}, { ...tab, url: "about:blank" });
   for (let i = 0; i < 12; i++) await report(w, 7, "https://a" + i + ".test/", {}, { documentId: "d3" });
@@ -524,14 +524,14 @@ slow("Firefox: a tab that the background page closed stands on the card too, and
 });
 
 slow("Firefox: an empty window on a site with an allowed domain is judged by its page too", async () => {
-  const w = loadFirefoxBackground({ local: { settings: settings(), siteOverrides: {}, windowAllow: { "news.example": ["shop.example"] } } });
+  const w = loadFirefoxBackground({ local: { settings: settings(), siteOverrides: {}, windowAllow: { "news.example": ["shop.example"] } }, workerTimeout: (fn, ms) => setTimeout(fn, ms) });
   await w.platform.ready;
   const tell = (type, tab, url, more) => w.send({ source: "adgecko-general", type, ...more }, { id: "@adgecko.test", tab, url, frameId: 0 });
   const word = async (opener, top, host, id) => {
     await tell("openedPage", { id, openerTabId: opener }, "about:blank");
     tell("openedBlank", { id: opener }, "https://" + top + "/", { top, page: top, click: true });
     await wait(50);
-    return await Promise.race([tell("openedPage", { id, openerTabId: opener }, "https://" + host + "/x"), wait(100).then(() => "no word")]);
+    return await Promise.race([tell("openedPage", { id, openerTabId: opener }, "https://" + host + "/x"), wait(600).then(() => "no word")]);
   };
   same(await word(7, "news.example", "shop.example", 20), { close: false }, "the allowed domain");
   same(await word(7, "news.example", "ads.example", 21), { close: true }, "another one");

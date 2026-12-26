@@ -2166,46 +2166,59 @@ async function openedHost(host) {
 }
 
 // Tabs that a script opened empty: such a tab says so itself, before a website shows
-// up in it (tellOpened in src/settings/flags.js). tabId -> { opener, at, ask, page }
-//   ask   the guard of the opener wants it judged: { page, top, click, leaving, still }
-//   page  the first website in it: { url, answer }, which waits for the word
+// up in it (tellOpened in src/settings/flags.js). tabId -> { opener, origin, at, ask, page }
+//   origin  of the page or frame that opened it: an empty window has the same one
+//   ask     the guard of that page wants it judged: { page, top, click, leaving, still }
+//   page    the first website in it: { url, answer }, which waits for the word
 // A tab that the visitor opened (Ctrl, middle button) is never here, so no page can
-// have one judged or closed. The page that opened the window gets no answer: it can
-// only see that its own window is closed. In memory only.
+// have one judged or closed, nor a frame the window of its page. The page that opened
+// the window gets no answer. It can see that its own window is closed, which is one
+// bit: another site, or its own, an allowed or a sign-in one. In memory only.
 const emptyTabs = new Map();
 const LANDING_MS = 10000;
+// The words of a page and of its new window come on two ways: the question waits this
+// long before a window is picked, and as long again for one that has not reported yet.
+const REPORT_MS = 150;
+const originOf = (sender) => (typeof sender.origin === "string" ? sender.origin : "");
 function openedPage(sender, answer) {
   if (sender.frameId !== 0) return false;
   const id = sender.tab.id;
+  const tab = emptyTabs.get(id);
   if (!/^https?:/.test(sender.url || "")) {
     if (typeof sender.tab.openerTabId !== "number") return false;
+    if (tab && !tab.page) return false; // empty again (location.replace)
     emptyTabs.delete(id);
-    emptyTabs.set(id, { opener: sender.tab.openerTabId, at: Date.now(), ask: null, page: null });
+    emptyTabs.set(id, { opener: sender.tab.openerTabId, origin: originOf(sender), at: Date.now(), ask: null, page: null });
     if (emptyTabs.size > SIGNAL_TABS_MAX) emptyTabs.delete(emptyTabs.keys().next().value);
     return false;
   }
-  const tab = emptyTabs.get(id);
   if (!tab || tab.page) return false;
   tab.page = { url: sender.url, answer };
   setTimeout(() => {
-    emptyTabs.delete(id);
+    if (emptyTabs.get(id) === tab) emptyTabs.delete(id);
     answer({ close: false });
   }, LANDING_MS);
   landedIn(id, tab);
   return true;
 }
-// The guard asks about the newest empty window of its tab.
-function judgeEmpty(tabId, ask) {
-  let found = null;
-  for (const [id, tab] of emptyTabs) if (tab.opener === tabId && !tab.ask && Date.now() - tab.at < LANDING_MS) found = [id, tab];
-  if (!found) return;
-  found[1].ask = Object.assign(ask, { at: Date.now() });
-  landedIn(...found);
+// The guard asks about a window that it saw opening `ago` milliseconds ago: the newest
+// one of this page that reported by then, or a moment later. Two windows of one click
+// open in the same moment, and the guard means the second one.
+async function judgeEmpty(tabId, origin, ago, ask) {
+  const opened = Date.now() - ago;
+  for (const later of [REPORT_MS, 2 * REPORT_MS]) {
+    await new Promise((resolve) => setTimeout(resolve, REPORT_MS));
+    const mine = [...emptyTabs].filter(([, tab]) => tab.opener === tabId && tab.origin === origin && !tab.ask && tab.at <= opened + later && Date.now() - tab.at < LANDING_MS);
+    if (!mine.length) continue;
+    const [id, tab] = mine.at(-1);
+    tab.ask = Object.assign(ask, { at: Date.now() });
+    return landedIn(id, tab);
+  }
 }
 // The same rules as sameSiteOrAllowed and allowedHere in src/guards/popups.js.
 async function landedIn(id, tab) {
   if (!tab.ask || !tab.page || Date.now() - tab.ask.at > LANDING_MS) return;
-  emptyTabs.delete(id);
+  if (emptyTabs.get(id) === tab) emptyTabs.delete(id);
   const { page, top, click, leaving, still } = tab.ask;
   const { host } = FEAT.cleanWindow({ url: tab.page.url });
   const s = await localGet(["windowAllow"]).catch(() => ({}));
@@ -2310,16 +2323,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "openedBlank") {
     if (!sender.tab) return;
     const tabId = sender.tab.id;
+    const ago = Number.isInteger(message.ago) && message.ago > 0 ? Math.min(message.ago, LANDING_MS) : 0;
+    const judge = () => judgeEmpty(tabId, originOf(sender), ago, ask).catch(() => {});
     if (typeof message.hidden === "boolean") tabHidden(tabId, message.hidden);
     const ask = { page: message.page, top: message.top, click: message.click === true, leaving: message.leaving === true, still: message.still === true };
     if (!GUARD_RELAY) {
       scriptWindow(tabId, message.top);
-      judgeEmpty(tabId, ask);
+      judge();
       return;
     }
     // Firefox closes such tabs itself, but for a click beside a link only the guard
     // does, and it leaves that to the worker when a window is always allowed there.
-    localGet(["windowAllow"]).then((s) => { if (FEAT.windowsAllowed(s.windowAllow, message.top).length) judgeEmpty(tabId, ask); }, () => {});
+    localGet(["windowAllow"]).then((s) => { if (FEAT.windowsAllowed(s.windowAllow, message.top).length) judge(); }, () => {});
     return;
   }
   // The same script in the top frame: whether ads are blocked on its page.

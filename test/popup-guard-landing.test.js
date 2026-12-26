@@ -17,10 +17,10 @@ const wait = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 const SECRET = "tenant-42.login.other.example";
 const quiet = (name, fn) => Deno.test({ name, sanitizeOps: false, sanitizeResources: false, fn });
 
-const from = (id, more = {}) => Object.assign({ id: EXT, tab: { id }, frameId: 0, documentId: "doc-" + id, url: "https://news.example/" }, more);
+const from = (id, more = {}) => Object.assign({ id: EXT, tab: { id }, frameId: 0, documentId: "doc-" + id, url: "https://news.example/", origin: "https://news.example" }, more);
 const tell = (w, type, more, sender) => w.send(Object.assign({ source: "adgecko-general", type }, more), sender);
 async function worker(store = {}) {
-  const w = loadWorker({ store: Object.assign({ settings: { v: 2, enabled: true, features: {} }, siteOverrides: {} }, store) });
+  const w = loadWorker({ store: Object.assign({ settings: { v: 2, enabled: true, features: {} }, siteOverrides: {} }, store), setTimeout: (fn, ms) => setTimeout(fn, ms) });
   for (let i = 0; i < 200 && w.button.look(0) === "none"; i++) await wait(5);
   return w;
 }
@@ -84,6 +84,66 @@ quiet("worker: a page can have no tab judged that its script did not open empty"
   ask(w);
   same(await land(w, 42, "https://bank.example/"), undefined, "a later one is nobody's business");
   same(await card(w), [], "nothing told");
+});
+
+quiet("worker: a question is not lost when its window has not reported yet, or reports twice", async () => {
+  let w = await worker();
+  ask(w);
+  await wait(50);
+  await empty(w, 20);
+  same(await land(w, 20, "https://ads.example/"), { close: true }, "the question came first");
+  w = await worker();
+  await empty(w, 21);
+  ask(w);
+  await wait(200);
+  await empty(w, 21);
+  same(await land(w, 21, "https://ads.example/"), { close: true }, "empty twice (location.replace)");
+  // A window that stays, and gets another address later on: as if new.
+  w = await worker();
+  await empty(w, 22);
+  ask(w);
+  same(await land(w, 22, "https://www.news.example/"), { close: false }, "its own site");
+  await empty(w, 22);
+  ask(w);
+  await wait(200);
+  same(await land(w, 22, "https://ads.example/"), { close: true }, "then an ad");
+});
+
+quiet("worker: of two empty windows the one is judged that the guard means", async () => {
+  // A button opens a window for the bank, and a script a second one. The question about
+  // the second comes before its own word.
+  let w = await worker();
+  await empty(w, 20);
+  ask(w, { ago: 0 });
+  await wait(20);
+  await empty(w, 21);
+  const bank = Promise.race([land(w, 20, "https://bank.example/"), wait(600).then(() => "not judged")]);
+  same(await land(w, 21, "https://ads.example/"), { close: true }, "the second");
+  same(await bank, "not judged", "the first");
+  // The guard asks late about an earlier one.
+  w = await worker();
+  await empty(w, 30);
+  await wait(500);
+  await empty(w, 31);
+  ask(w, { ago: 500 });
+  await wait(250);
+  const later = Promise.race([land(w, 31, "https://bank.example/"), wait(300).then(() => "not judged")]);
+  same(await land(w, 30, "https://ads.example/"), { close: true }, "the earlier one");
+  same(await later, "not judged", "the later one");
+});
+
+quiet("worker: a frame of another site has no window of the page closed", async () => {
+  const w = await worker();
+  const frame = from(7, { frameId: 5, url: "https://ads.example/frame", origin: "https://ads.example" });
+  ask(w, { page: "ads.example" }, frame);
+  await empty(w, 20);
+  ask(w, { page: "ads.example" }, frame);
+  await wait(250);
+  same(await Promise.race([land(w, 20, "https://bank.example/"), wait(300).then(() => "not judged")]), "not judged", "the page's window");
+  // Its own window, though: an empty window has the origin of the page that opened it.
+  await tell(w, "openedPage", {}, from(21, { tab: { id: 21, openerTabId: 7 }, url: "about:blank", origin: "https://ads.example" }));
+  ask(w, { page: "ads.example" }, frame);
+  same(await land(w, 21, "https://bank.example/"), { close: true }, "the frame's own window");
 });
 
 // ---- the page has the port ----
