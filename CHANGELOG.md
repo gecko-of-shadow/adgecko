@@ -4,6 +4,12 @@
 
 Release dates use local time (UTC−6). Filter list and package timestamps use UTC.
 
+## Unreleased
+
+### Fixed
+
+- **Payment and sign-in windows that open empty first** are no longer closed by mistake in four rare cases: when the page asks for the window twice, when **Pay** is in a frame and you clicked plain text on the page just before, in a frame on a site where you allowed pop-ups, and when two closed-off frames are on one page.
+
 ## 0.3.35 (2026-12-25)
 
 **One click opens one thing, the menu says what was blocked, and fewer ads and trackers get through.** No new browser permissions.

@@ -169,35 +169,121 @@ quiet("worker: a frame of another site has no window of the page closed", async 
   same(await land(w, 21, "https://bank.example/"), { close: true }, "the frame's own window");
 });
 
+// ---- wanted windows that open empty (last review of 0.3.35) ----
+
+quiet("wanted: a window that the page asks for twice by its name, and a frame of the page, are not judged", async () => {
+  for (const pause of [0, 600]) {
+    const p = await site(await worker());
+    p.click(true); // "Pay"
+    const pay = p.win.open("", "pay");
+    await wait(pause);
+    same(p.win.open("", "pay") === pay, true, "the same window");
+    same(await p.stays(pay), true, "asked for again after " + pause + " ms");
+    p.close();
+  }
+  // The name of a frame of the page gives the frame, not a new window.
+  const p = await site(await worker());
+  p.click(true);
+  const pay = p.win.open("about:blank");
+  p.names.set("part", { closed: false, top: p.win, document: {} });
+  p.win.open("", "part");
+  same(await p.stays(pay), true, "a frame of the page");
+  p.close();
+  // A second window of its own is an ad, as before.
+  const q = await site(await worker());
+  q.click(true);
+  const first = q.win.open("", "pay");
+  const second = q.win.open("", "other");
+  same([await q.stays(second, "https://ads.example/"), await q.stays(first)], [false, true], "the second window of one click");
+  q.close();
+});
+
+quiet("wanted: the page's window after a click in a frame, soon after a click on plain text", async () => {
+  const p = await site(await worker());
+  p.click();
+  await wait(700);
+  p.doc.activeElement = { localName: "iframe" }; // the visitor clicks "Pay" in there
+  same(await p.stays(p.win.open("about:blank")), true, "the bank");
+  p.close();
+  // The page puts the focus there itself, in the click: nobody clicked in the frame.
+  const q = await site(await worker());
+  q.click();
+  q.doc.activeElement = { localName: "iframe" };
+  same(await q.stays(q.win.open("about:blank"), "https://ads.example/"), false, "an ad of the click itself");
+  same(q.win.open("https://ads.example/x"), null, "an address is refused, as before");
+  q.close();
+});
+
+quiet("wanted: a frame of another site, where the visitor allows the page's pop-ups", async () => {
+  for (const [label, override, want] of [["Allow pop-ups here", { features: { guardPopups: false } }, true], ["Allow this site", { enabled: false }, true], ["no switch", null, false]]) {
+    const w = await worker(override ? { siteOverrides: { "shop.example": override } } : {});
+    const p = await site(w, { host: "pay.example", top: "shop.example" });
+    p.click();
+    same(await p.stays(p.win.open("about:blank")), want, label);
+    p.close();
+  }
+  // The frame's own host is allowed somewhere else: nothing changes for the page.
+  const w = await worker({ siteOverrides: { "other.example": { features: { guardPopups: false } } } });
+  const p = await site(w, { host: "pay.example", top: "shop.example" });
+  p.click();
+  same(await p.stays(p.win.open("about:blank")), false, "another site's switch");
+  p.close();
+});
+
+quiet("wanted: a sandboxed frame has no window of another one closed", async () => {
+  const w = await worker();
+  const sandboxed = { origin: "null" };
+  await tell(w, "openedPage", {}, from(20, { tab: { id: 20, openerTabId: 7 }, url: "about:blank", ...sandboxed }));
+  ask(w, { page: "" }, from(7, { frameId: 5, url: "https://ads.example/frame", ...sandboxed }));
+  same(await Promise.race([land(w, 20, "https://bank.example/"), wait(700).then(() => "not judged")]), "not judged", "both are \"null\"");
+});
+
 // ---- the page has the port ----
 
 // One page with flags.js, the guard, and a script that caught the port on its way.
-async function site(w, { tabId = 7 } = {}) {
+// host, top: a frame of `host` on the page of `top`. A script's empty window is a new
+// tab that tells the worker, as in Chrome.
+async function site(w, { tabId = 7, host = "news.example", top = host, tabs = 100 } = {}) {
+  const origin = "https://" + host;
+  const names = new Map();
   const win = new EventTarget();
   const heard = [];
   const add = win.addEventListener.bind(win);
   win.addEventListener = (type, f, o) => { heard.push([type, f]); add(type, f, o); };
   const opened = [];
   Object.assign(win, {
-    top: win, origin: "https://news.example", matchMedia: () => ({ matches: false }),
-    open(url) { const x = { closed: false, close() { x.closed = true; }, document: {} }; opened.push(String(url ?? "")); return x; },
+    top: top === host ? win : {}, origin, matchMedia: () => ({ matches: false }),
+    open(url, name) {
+      if (name && names.has(name)) return names.get(name);
+      const x = { closed: false, close() { x.closed = true; }, document: {}, tab: tabs + opened.length };
+      x.top = x;
+      if (name) names.set(name, x);
+      opened.push(String(url ?? ""));
+      if (!url || url === "about:blank") tell(w, "openedPage", {}, from(x.tab, { tab: { id: x.tab, openerTabId: tabId }, url: "about:blank", origin }));
+      return x;
+    },
   });
-  const doc = Object.assign(new EventTarget(), { visibilityState: "visible", baseURI: "https://news.example/", querySelector: () => null, scripts: [] });
-  const location = { href: "https://news.example/", hostname: "news.example", origin: "https://news.example", protocol: "https:" };
+  const doc = Object.assign(new EventTarget(), { visibilityState: "visible", baseURI: origin + "/", querySelector: () => null, scripts: [], activeElement: null });
+  const location = { href: origin + "/", hostname: host, origin, protocol: "https:", ancestorOrigins: top === host ? [] : ["https://" + top] };
   const navigator = { userActivation: { isActive: true, hasBeenActive: true } };
   const seen = []; // whatever the page can read on the port
   let port = null;
   add("gk-p1", (e) => { port = e.ports[0]; port.addEventListener("message", (m) => seen.push(m.data)); }, true);
   const chrome = {
-    runtime: { lastError: undefined, getManifest: () => manifest, getURL: (p) => "chrome-extension://" + EXT + "/" + p, onMessage: { addListener() {} }, sendMessage: (m, cb) => { w.send(m, from(tabId)).then((r) => cb && cb(r)); } },
+    runtime: { lastError: undefined, getManifest: () => manifest, getURL: (p) => "chrome-extension://" + EXT + "/" + p, onMessage: { addListener() {} }, sendMessage: (m, cb) => { w.send(m, from(tabId, { url: origin + "/", origin, frameId: top === host ? 0 : 3 })).then((r) => cb && cb(r)); } },
     storage: { local: { get: (keys, cb) => w.chrome.storage.local.get(keys, cb) }, onChanged: { addListener() {} } },
   };
   new Function("window", "document", "navigator", "location", popupsSource)(win, doc, navigator, location);
   new Function("chrome", "window", "location", "document", "navigator", "history", "MutationObserver", flagsSource)(chrome, win, location, doc, navigator, { length: 1 }, class { observe() {} disconnect() {} });
   await wait(60);
   return {
-    win, opened, seen, port, close: () => port.close(),
-    click: () => { for (const type of ["pointerdown", "click"]) for (const [t, f] of heard) if (t === type) f({ isTrusted: true, type, target: { closest: () => null, getAttribute: () => null } }); },
+    win, doc, names, opened, seen, port, close: () => port.close(),
+    // The website that shows up in a window: does it stay?
+    stays: async (x, url = "https://bank.example/3ds") => {
+      const r = await Promise.race([tell(w, "openedPage", {}, from(x.tab, { tab: { id: x.tab, openerTabId: tabId }, url })), wait(900)]);
+      return !(r && r.close);
+    },
+    click: (button) => { for (const type of ["pointerdown", "click"]) for (const [t, f] of heard) if (t === type) f({ isTrusted: true, type, target: { closest: (sel) => (button && /button/.test(sel) ? {} : null), getAttribute: () => null } }); },
     say: async (m) => { port.postMessage(m); await wait(); },
   };
 }
@@ -206,11 +292,8 @@ quiet("with the port: the page learns no website, whatever it asks", async () =>
   const w = await worker();
   const p = await site(w);
   // The ordinary way first.
-  await empty(w, 20);
   p.click();
-  p.win.open("about:blank");
-  await wait();
-  same(await land(w, 20, "https://" + SECRET + "/"), { close: true }, "the guard works");
+  same(await p.stays(p.win.open("about:blank"), "https://" + SECRET + "/"), false, "the guard works");
   // Then the page itself, with every message that the extension knows.
   for (let i = 0; i < 4; i++) {
     await empty(w, 50 + i);

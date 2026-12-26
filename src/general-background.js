@@ -2207,6 +2207,8 @@ function openedPage(sender, answer) {
 // one of this page that reported around then. Two windows of one click
 // open in the same moment, and the guard means the second one.
 async function judgeEmpty(tabId, origin, ago, ask) {
+  // Every sandboxed frame has the origin "null": nothing says whose window it is.
+  if (!origin || origin === "null") return;
   const opened = Date.now() - ago;
   for (const later of [REPORT_MS, AROUND_MS]) {
     await new Promise((resolve) => setTimeout(resolve, REPORT_MS));
@@ -2223,9 +2225,12 @@ async function landedIn(id, tab) {
   if (emptyTabs.get(id) === tab) emptyTabs.delete(id);
   const { page, top, click, leaving, still } = tab.ask;
   const { host } = FEAT.cleanWindow({ url: tab.page.url });
-  const s = await localGet(["windowAllow"]).catch(() => ({}));
+  const s = await localGet(["windowAllow", "settings", "siteOverrides"]).catch(() => ({}));
+  // "Allow this site" and "Allow pop-ups here" hold for the frames of the page too: a
+  // frame's own guard only knows the switches of its own host.
+  const off = FEAT.isHostName(top) && FEAT.resolve(s.settings, s.siteOverrides, top).guardPopups === false;
   const always = FEAT.windowsAllowed(s.windowAllow, top);
-  const stays = !host || (FEAT.isHostName(page) && siteOf(host) === siteOf(page)) || always.includes(siteOf(host)) || always.includes(host) ||
+  const stays = !host || off || (FEAT.isHostName(page) && siteOf(host) === siteOf(page)) || always.includes(siteOf(host)) || always.includes(host) ||
     FEAT.WINDOW_SITES.some((d) => host === d || host.endsWith("." + d));
   tab.page.answer({ close: !stays });
   if (!stays) guardEvent(tab.opener, "popup", undefined, leaving, { url: tab.page.url, click, still }, top, true);

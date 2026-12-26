@@ -77,6 +77,9 @@ const dateNow = Date.now;
 // only, and a list grows without a plain write to an index.
 const hasOwn = Object.prototype.hasOwnProperty;
 const defineProp = Object.defineProperty;
+const WeakSetCtor = WeakSet;
+const wsHas = WeakSet.prototype.has;
+const wsAdd = WeakSet.prototype.add;
 const own = (o, key) => (o && typeof o === "object" && apply(hasOwn, o, [key]) ? o[key] : undefined);
 const add = (list, value) => {
   defineProp(list, list.length, { __proto__: null, value, writable: true, enumerable: true, configurable: true });
@@ -479,13 +482,16 @@ function installPopupGuard(target) {
       // stays an ordinary frame
     }
     // The rules of window.open for any address.
-    // `made`: a link or form, not window.open.
-    const verdict = (url, made) => {
+    // `made`: a link or form, not window.open. `empty`: a window without an address.
+    // Of a click in a frame the page only knows the focus (linkClick), which a page can
+    // move itself. That is good enough for a window that shows nothing yet ("Pay" in a
+    // frame, and the page opens the bank's window), not for an address.
+    const verdict = (url, made, empty) => {
       if (allowedHere(url)) return null;
       const activation = ua ? (isActiveGet ? apply(isActiveGet, ua, []) : ua.isActive) === true : true;
       // Transient user activation lasts about 5 s in Chrome: a gesture
       // stays the judged one for that long (a delayed popunder).
-      const fresh = freshClick();
+      const fresh = empty ? linkClick() : freshClick();
       if (helperFrame && !fresh && elsewhere(url)) return "a frame that nobody clicked";
       return judge(url, {
         location: env.location, base: baseOf(), origin: ownOrigin, activation, opensThisGesture: fresh ? opened() : 0,
@@ -891,6 +897,20 @@ function installPopupGuard(target) {
     const judgeEmpty = (opened) => {
       if (env.judgeEmpty) env.judgeEmpty(isLeaving(), !!freshClick(), opened === undefined ? 0 : now() - opened);
     };
+    // window.open("", name) gives back a window that is there already, or a frame of
+    // the page. The guard judged that one when it opened, or had no reason to.
+    const known = new WeakSetCtor();
+    const isNew = (handle) => {
+      const seen = apply(wsHas, known, [handle]);
+      if (!seen) apply(wsAdd, known, [handle]);
+      let frame = false;
+      try {
+        frame = !!handle.top && handle.top !== handle;
+      } catch {
+        // a window
+      }
+      return !seen && !frame;
+    };
     const judgeOnce = (w) => {
       if (w.judged) return;
       w.judged = true;
@@ -1080,7 +1100,7 @@ function installPopupGuard(target) {
             if (flagOn()) {
               const address = call.length ? StringFn(call[0] == null ? "" : call[0]) : "";
               empty = address === "" || lower(address) === "about:blank";
-              suspect = empty && verdict("https://example.invalid/") !== null;
+              suspect = empty && verdict("https://example.invalid/", false, true) !== null;
               if (verdict(call[0])) {
                 blocked(address);
                 return null;
@@ -1107,10 +1127,13 @@ function installPopupGuard(target) {
           const handle = apply(fn, self, call);
           try {
             if (flagOn() && !inPlace) {
+              const fresh = !!handle && isNew(handle);
               if (suspect) {
-                if (handle) judgeEmpty();
+                if (fresh) judgeEmpty();
               }
-              else if (empty) emptyBeside(handle);
+              else if (empty) {
+                if (fresh) emptyBeside(handle);
+              }
               else openedWindow(call[0], handle);
               if (empty || !handle) note(empty ? "" : call[0]);
             }

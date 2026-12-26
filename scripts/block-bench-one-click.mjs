@@ -14,6 +14,7 @@ const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.a
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const page = (link, script) => `<!doctype html><meta charset=utf-8><title>t</title><style>body{margin:0;font:16px sans-serif}a,button,div{display:block;width:600px;height:400px;background:#eee}</style>${link}<script>const AD='http://ads.example:PORT/ad',SHOP='http://shop.example:PORT/shop',on=(t,f)=>document.addEventListener(t,f,true),made=(u)=>{const a=document.createElement('a');a.href=u;a.target='_blank';document.body.append(a);return a};${script}</script>`;
 const LINK = `<a id=l href="/next">link</a>`;
+const PART = "position:absolute;left:300px;top:0;width:300px;height:400px;border:0";
 const BLANK = `<a id=l href="/next" target=_blank>link</a>`;
 const ad = (script, more) => ({ want: "ad", html: page(LINK, script), ...more });
 const ok = (keeps, html, script, more) => ({ want: "ok", keeps, html: page(html, script), ...more });
@@ -70,6 +71,11 @@ const CASES = {
   "WANTED button": ok("/shop", `<button>shop</button>`, `on('click',()=>window.open(SHOP))`),
   "WANTED button, empty window first": ok("/shop", `<button>shop</button>`, `on('click',()=>{const w=window.open('about:blank');setTimeout(()=>{w.location=SHOP},300)})`),
   "WANTED button, empty window first, and an ad with a size": ok("/shop", `<button>shop</button>`, `on('click',()=>{const w=window.open('about:blank');const x=window.open('about:blank','x','width=300,height=300');setTimeout(()=>{w.location=SHOP;if(x)x.location=AD},300)})`),
+  // windows that open empty and were closed in 0.3.35 when the bank showed up in them
+  "WANTED empty window, asked for twice by its name": ok("/shop", `<button>pay</button>`, `on('click',()=>{window.open('','pay');setTimeout(()=>{const w=window.open('','pay');w.location=SHOP},400)})`),
+  "WANTED empty window for a pay button in a frame": ok("/shop", `<div style="width:300px">text</div><iframe src="http://pay.example:PORT/part/pay" style="${PART}"></iframe>`, `addEventListener('message',(e)=>{if(e.data==='pay'){const w=window.open('');setTimeout(()=>{w.location=SHOP},300)}})`, { clicks: [[150, 900], [450, 80]] }),
+  "WANTED empty window of a frame, pop-ups allowed here": ok("/shop", `<iframe src="http://pay.example:PORT/part/open" style="${PART}"></iframe>`, ``, { clicks: [[450, 80]], allow: true }),
+  "WANTED empty window of a sandboxed frame beside another": ok("/shop", `<iframe sandbox="allow-scripts allow-popups" src="http://pay.example:PORT/part/open-button" style="${PART}"></iframe><iframe sandbox="allow-scripts allow-popups" src="http://player.example:PORT/part/asks" style="${PART};left:0"></iframe>`, ``, { clicks: [[450, 80]] }),
   "WANTED button, form": ok("/shop", `<form action="http://shop.example:PORT/shop" target=_blank><button>pay</button></form>`, ``),
   "WANTED dummy link": ok("/shop", `<a href="#">pay</a>`, `on('click',()=>window.open(SHOP))`),
   "WANTED receipt beside a link": ok("receipt", LINK, `l.onclick=()=>{const w=window.open('','receipt');w.document.write('<title>receipt</title><p>receipt</p>')}`),
@@ -91,6 +97,15 @@ const server = http.createServer((q, s) => {
   if (q.url.startsWith("/out")) { s.writeHead(302, { location: `http://shop.example:${port}/shop` }); return s.end(); }
   if (q.url.startsWith("/go")) { s.writeHead(302, { location: `http://ads.example:${port}/ad?utm_campaign=x_clickadu_1` }); return s.end(); }
   s.setHeader("content-type", "text/html");
+  // Frames of another site: "Pay" that tells the page, an own empty window after a
+  // click on plain text or on a button, and one that names its own frame all the time.
+  const shop = `const w=window.open('about:blank');setTimeout(()=>{w.location='http://shop.example:${port}/shop'},300)`;
+  const part = {
+    pay: `<button onclick="parent.postMessage('pay','*')">pay</button>`, open: `<div>text</div><script>onclick=()=>{${shop}}</script>`,
+    "open-button": `<button>pay</button><script>document.querySelector('button').onclick=()=>{${shop}}</script>`,
+    asks: `<iframe name=f></iframe><script>setInterval(()=>window.open('','f'),250)</script>`,
+  }[(/^\/part\/([a-z-]+)/.exec(q.url) || [])[1]];
+  if (part) return s.end(`<!doctype html><style>body{margin:0}button,div{display:block;width:300px;height:400px}</style>${part}`);
   const m = /^\/case\/(\d+)/.exec(q.url);
   s.end(m ? Object.values(CASES)[+m[1]].html.replaceAll("PORT", port) : "<!doctype html><title>x</title>other page");
 });
@@ -113,6 +128,22 @@ async function dot() {
   await send("Target.detachFromTarget", { sessionId }).catch(() => {});
   return result.value === true ? "dot" : "no dot";
 }
+// "Allow pop-ups here" for the page of the cases, as the menu saves it.
+let allowed = false;
+async function setAllowed(on) {
+  if (on === allowed) return;
+  allowed = on;
+  const sw = (await send("Target.getTargets")).targetInfos.find((x) => x.type === "service_worker" && x.url.endsWith("/src/general-background.js"));
+  const id = sw ? new URL(sw.url).host : extId;
+  extId = id;
+  const page = await send("Target.createTarget", { url: `chrome-extension://${id}/src/settings.html` });
+  const { sessionId } = await send("Target.attachToTarget", { targetId: page.targetId, flatten: true });
+  await sleep(700);
+  await send("Runtime.evaluate", { awaitPromise: true, expression: `chrome.storage.local.set({ siteOverrides: ${on ? `{ "site.example": { features: { guardPopups: false } } }` : "{}"} })` }, sessionId);
+  await sleep(500);
+  await send("Target.closeTarget", { targetId: page.targetId });
+}
+let extId = "";
 const sum = { ad: [0, 0], ok: [0, 0], either: [0, 0] };
 let i = -1;
 for (const [name, c] of Object.entries(CASES)) {
@@ -123,13 +154,18 @@ for (const [name, c] of Object.entries(CASES)) {
   const before = new Set((await pages()).map((t) => t.targetId));
   await send("Page.enable", {}, sessionId);
   await send("Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId).catch(() => {});
+  if (ext) await setAllowed(c.allow === true);
   await send("Page.navigate", { url: `http://site.example:${port}/case/${i}` }, sessionId);
   await sleep(1000);
   hits = 0;
   const button = c.button || "left";
-  for (const type of ["mousePressed", "mouseReleased"]) {
-    await send("Input.dispatchMouseEvent", { type, x: 300, y: 200, button, buttons: type === "mousePressed" ? (button === "middle" ? 4 : 1) : 0, clickCount: 1, modifiers: c.modifiers || 0 }, sessionId);
-    await sleep(80);
+  // [x, pause after the click in ms]
+  for (const [x, pause] of c.clicks || [[300, 0]]) {
+    for (const type of ["mousePressed", "mouseReleased"]) {
+      await send("Input.dispatchMouseEvent", { type, x, y: 200, button, buttons: type === "mousePressed" ? (button === "middle" ? 4 : 1) : 0, clickCount: 1, modifiers: c.modifiers || 0 }, sessionId);
+      await sleep(80);
+    }
+    await sleep(pause);
   }
   await sleep(1700);
   const now = await pages();
