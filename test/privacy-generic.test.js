@@ -127,11 +127,13 @@ Deno.test("privacy check: public IPs, e-mails, home paths and token shapes are f
   assert(r[0].length === 0 && r[1].includes("obvious secret"), JSON.stringify(r));
 });
 
-Deno.test("privacy check: a personal word may sit in a quoted hostname or a urlFilter value in src/rules/*.json, and nowhere else", async () => {
+Deno.test("privacy check: a personal word may sit in a quoted hostname, a packed-cross entry or a urlFilter value in src/rules/*.json, and nowhere else", async () => {
   const word = "zqword";
   const ip = j("93.184", ".216.34");
   const host = "\"ads." + word + ".example\"";
   const rule = "src/rules/general-network.json";
+  const cross = "src/rules/packed-cross.json";
+  const listed = (first, rest) => "\"" + first + "\\n" + rest + "\"";
   const cases = [
     [rule, "[" + host + ",\"b.example\"]", false],
     ["docs/x.md", host, true],
@@ -147,6 +149,17 @@ Deno.test("privacy check: a personal word may sit in a quoted hostname or a urlF
     [rule, "{\"regexFilter\":\"" + word + "\"}", true],
     [rule, "{\"note\":\"" + word + "\"}", true],
     [rule, j("\"", word, "@", "mail.example\""), true],
+    // An entry of packed-cross.json: one host, "\n", then hosts or the filter's scope.
+    [cross, listed("ads." + word + ".example", ""), false],
+    [cross, listed("b.example", word + ".example,c." + word + ".example"), false],
+    [cross, listed(word + ".example", "p=thirdParty|t=|x="), false],
+    [cross, listed("b.example", "p=" + word + "|t=|x="), true],
+    [cross, listed("b.example", word), true],
+    [cross, listed("b.example", "c.example " + word + ".example"), true],
+    [cross, listed("b.example", "c.example\\n" + word + ".example"), true],
+    [cross, listed(word, "b.example"), true],
+    ["docs/x.md", listed("ads." + word + ".example", ""), true],
+    [rule, listed("ads." + word + ".example", ""), true], // this file only
     [rule, "\"ADS." + word + ".EXAMPLE\"", true],
     [rule, "\"" + ip + "\"", true],
   ];
@@ -154,6 +167,13 @@ Deno.test("privacy check: a personal word may sit in a quoted hostname or a urlF
   const compile = "[m.re.compile(x, m.re.I) for x in data[0]]";
   const got = await pyCall("(lambda P: [m.PERSONAL_KIND in m.kinds_for(l, P, p) for p, l in data[1]])(" + compile + ")", [patterns, cases.map(([p, l]) => [p, l])]);
   cases.forEach(([p, l, want], i) => assert(got[i] === want, p + " | " + l + " -> " + got[i]));
+  // The whole file is one line of thousands of entries. A real personal string in it
+  // is still found, whatever stands around it.
+  const entries = (extra) => JSON.stringify({ lists: { a: { allow: ["ads." + word + ".example", "x.example"], cancel: ["ads." + word + ".example\n", "b.example\n" + word + ".example,c.example", "d.example\np=thirdParty|t=script|x="].concat(extra) } } });
+  const personal = [word, j(word, "@", "mail.example"), j(word, "@", "mail.example\nb.example"), "by " + word, j("C:\\", "Users\\", word), j("/home/", word, "/x"), "b.example\n" + word, word + "\nb.example", "b.example\np=thirdParty|t=" + word + "|x=", "https://" + word + ".example/me"];
+  const whole = await pyCall("(lambda P: [m.PERSONAL_KIND in m.kinds_for(l, P, data[2]) for l in data[1]])(" + compile + ")", [patterns, [entries([])].concat(personal.map((p) => entries([p]))), cross]);
+  assert(whole[0] === false, "host names of the lists only");
+  personal.forEach((p, i) => assert(whole[i + 1] === true, "missed in the whole file: " + JSON.stringify(p)));
   // The exemption does not reach secrets, and it covers removed lines in a diff too.
   const token = j("\"ghp", "_", "B".repeat(36), "\"");
   const secret = await pyCall("(lambda P: m.kinds_for(data[1], P, data[2]))(" + compile + ")", [patterns, host + "," + token, rule]);
