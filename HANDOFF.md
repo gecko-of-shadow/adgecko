@@ -1,6 +1,6 @@
 # Handoff
 
-Updated 2026-12-25 for Adgecko 0.3.35, prepared on `trial/one-click` and not released: the blocking audit (PR 101), one click for one page, the ban of Clickadu, and the notice of blocked windows. Next: the owner’s yes. PR 101’s privacy check fails on host names from public lists; the fix has to be on `main` before the pull request is checked again ("The notice of blocked windows" below).
+Updated 2026-12-25 for Adgecko 0.3.35, prepared on `trial/one-click` and not released: the blocking audit (PR 101), one click for one page, the ban of Clickadu, and the notice of blocked windows. Next: the owner’s yes for the release (PR 102, which holds PR 101).
 
 Before that: 2026-12-24, Adgecko 0.3.34: the Twitch fixes (PR 100), the live exceptions (PR 97), the new look (PR 98) and a reliable `test/race.test.js` (PR 99). The four parts were joined and tried in the owner’s Chrome before the merge. Next: steps 1 to 5 of the blocking audit (`feat/blocking-audit`). Twitch out of sync after ad breaks, the lag after the recording, and blank directory pages. Record: `docs/twitch-ad-breaks-2026-12.md`, section 14. Open points: `TODO.md`, "Twitch out of sync, and blank directory pages". For the next one: the model in `test/twitch-break-pool.test.js` now counts ad segments as Twitch does (`extra`), and "random visits" runs 150 random visits. `ADGECKO_SWEEP=2000` runs more. Run it after each change of the numbers: three reviews found faults that single cases did not show.
 
@@ -38,7 +38,7 @@ Before that: 2026-12-19, Adgecko 0.3.31. [The release](https://github.com/gecko-
 - **Third review:** the page guards are strict code now. Without it, page code that a guard calls (a getter on a window, an iterator) read the guard's private port and functions off the call stack, seen in Chromium 159. Keep `"use strict"` as the first line of each wrapper in `src/guards/`; `test/popup-guard-port.test.js` holds the page's side as sloppy code, for a strict caller hides everything above it.
 - **List rules after that review:** exceptions with a wildcard in the host are kept (`wildHostPattern`), Matomo and Piwik blocks hold only for other sites (`third_party` and `narrow` in `scripts/url-rule-sources.json`), and AdGuard's two expressions for short `.de` and `.in` hosts are left out, for they also match a shop's own interface. uBlock Origin asks for the server's address or a header too, which Chrome cannot.
 - **Repeat the checks:** `scripts/blocked-window-check.mjs` (the card and the icon in a real browser), `scripts/speed-check.mjs` (load, click, processor, memory).
-- **Privacy check:** the new entries of `src/rules/packed-cross.json` are host names from public lists, each proven by text comparison. The checker runs from the base commit, so its fix must be merged first. On pull request 102 it stopped at that file only.
+- **Privacy check:** the new entries of `src/rules/packed-cross.json` are host names from public lists, each proven by text comparison. The checker runs from the base commit; its fix is on `main` since 2026-12-25 (PR 103). On pull request 102 it stopped at that file only.
 - **UNVERIFIED** in the owner's Chrome and Firefox.
 
 ## One click, one destination (2026-12-25), branch `trial/one-click`, for 0.3.35
