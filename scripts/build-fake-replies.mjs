@@ -151,6 +151,17 @@ export function buildTable(inputs) {
     const m = /^(?:\|\||\|https?:\/\/)([a-z0-9.-]+)[\^\/:?]/i.exec(String(f || ""));
     return m ? m[1].toLowerCase().replace(/\.$/, "") : null;
   };
+  // `||name*.site.example/path`, `||site.*/path` (wildHostPattern in
+  // scripts/lib/url-rules.mjs): the host is compared with its wildcards, and the
+  // plain end of the pattern (site.example) as in the other rules, for a fake reply
+  // answers subdomains too. A wildcard that runs on into the path is not followed.
+  const wildHostMisses = (f, host) => {
+    const m = /^\|\|([a-z0-9][a-z0-9.*-]*\*[a-z0-9.*-]*)[\^\/:?]/i.exec(String(f || ""));
+    if (!m) return false;
+    const end = m[1].toLowerCase().split("*").pop().replace(/^\./, "");
+    if (end.includes(".") && related(host, end)) return false;
+    return !new RegExp("(?:^|\\.)" + m[1].toLowerCase().replace(/[.]/g, "\\.").replace(/[*]/g, ".*") + "$").test(host);
+  };
   const allowCovers = (r, page, host) => {
     const c = r.condition || {};
     if (r.action.type === "allowAllRequests") {
@@ -173,6 +184,7 @@ export function buildTable(inputs) {
     if (!c.requestDomains && !c.regexFilter && c.urlFilter) {
       const fh = filterHost(c.urlFilter);
       if (fh && !related(host, fh)) return false;
+      if (!fh && wildHostMisses(c.urlFilter, host)) return false;
     }
     return true;
   };
