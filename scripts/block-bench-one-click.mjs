@@ -80,6 +80,7 @@ const CASES = {
   "WANTED empty window, after a frame of the page by its name": ok("/shop", `<button>pay</button><iframe name=part></iframe>`, `on('click',()=>{window.open('','part');const w=window.open('');setTimeout(()=>{w.location=SHOP},300)})`),
   "WANTED named window, and the link gets its target after it": ok("/shop", `<a id=l href="http://shop.example:PORT/shop">pay</a>`, `l.onclick=function(){window.open('','pay','width=500,height=500');this.target='pay'}`),
   "WANTED named window, and the link gets its target before it": ok("/shop", `<a id=l href="http://shop.example:PORT/shop">pay</a>`, `l.onclick=function(){this.target='pay';window.open('about:blank','pay','width=500,height=500')}`),
+  "WANTED link into a window with the name _new": ok("/shop", `<a id=l href="http://shop.example:PORT/shop" target=_new>pay</a>`, `l.onclick=()=>{window.open('','_new','width=500,height=500')}`),
   "WANTED form that is sent and taken out of the page": ok("/shop", LINK, `l.onclick=()=>{const f=document.createElement('form');f.action=SHOP;f.target='_blank';f.innerHTML='<input name=a value=1>';document.body.append(f);f.submit();f.remove();return false}`),
   "WANTED menu item, made link": ok("/shop", `<div role=menuitem style="cursor:default">open</div>`, `on('click',(e)=>{if(e.isTrusted)made(SHOP).click()})`),
   "WANTED menu item, empty window first": ok("/shop", `<div role=option style="cursor:default">open</div>`, `on('click',()=>{const w=window.open('');setTimeout(()=>{w.location=SHOP},300)})`),
@@ -90,6 +91,7 @@ const CASES = {
   "WANTED coupon: new tab, and the page goes to the shop": ok("/shop", BLANK, `l.onclick=()=>{setTimeout(()=>{location.href=SHOP},50)}`),
   // a click on plain text, where nothing but the worker looks at the empty window
   "plain text, empty window and ad at once": { want: "ad", noLink: true, html: page(`<div>x</div>`, `on('click',()=>{const w=window.open('about:blank');w.location=AD})`) },
+  "a window that says Loading before the ad comes": ad(`l.addEventListener('click',(e)=>{e.preventDefault();const w=window.open('');w.document.write('Loading...');history.pushState({},'',l.href);setTimeout(()=>{w.location=AD},300)})`),
   "plain text, empty window written with a space": { want: "ad", noLink: true, html: page(`<div>x</div>`, `on('click',()=>{const w=window.open(' about:blank');setTimeout(()=>{w.location=AD},300)})`) },
   "plain text, empty window twice": { want: "ad", noLink: true, html: page(`<div>x</div>`, `on('click',()=>{const w=window.open('about:blank');w.location.replace('about:blank');setTimeout(()=>{w.location=AD},300)})`) },
   // "_blank" is no name: each time a new window, never the link's own. At mousedown the

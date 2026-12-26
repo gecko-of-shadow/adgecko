@@ -91,7 +91,7 @@ function setup({ on = true, oneWindowPerClick = false, helperFrame = false, allo
     judgeEmpty: () => worker.judgeEmpty(), oneWindowPerClick,
   });
   return Object.assign(s, {
-    win, activation, land: (h) => worker.land(h), pass: (ms) => { t += ms; },
+    win, doc, activation, land: (h) => worker.land(h), pass: (ms) => { t += ms; },
     el: (tag, attrs, parent) => new HTMLElement(tag, attrs, parent), form: (attrs) => new HTMLFormElement("form", attrs),
     on: (type, h) => { (handlers[type] ||= []).push(h); },
     // The events of one click, as in a browser.
@@ -512,7 +512,7 @@ Deno.test("one click: a link into a named window that a script opens for it", as
 // ---- review of a015d7c ----
 
 Deno.test("one click: \"_blank\" and the other keywords are no name of the link's own window", async () => {
-  for (const oneWindowPerClick of [false, true]) for (const type of ["mousedown", "click"]) for (const address of ["", "about:blank"]) for (const target of ["_blank", "_BLANK", "_new"]) {
+  for (const oneWindowPerClick of [false, true]) for (const type of ["mousedown", "click"]) for (const address of ["", "about:blank"]) for (const target of ["_blank", "_BLANK"]) {
     const s = setup({ oneWindowPerClick });
     s.on(type, () => { s.empty = s.empty || s.win.open(address, target); });
     s.click(link(s, { target }));
@@ -520,6 +520,25 @@ Deno.test("one click: \"_blank\" and the other keywords are no name of the link'
     const label = [oneWindowPerClick, type, address, target].join(" ");
     assert(s.signals === 1 && s.windows.every((w) => w.address === HOME + "next"), label + ": " + left(s));
   }
+});
+
+Deno.test("one click: \"_new\" is a name like any other", async () => {
+  const s = setup();
+  s.on("click", () => { s.empty = s.win.open("", "_new", "width=500"); });
+  s.click(link(s, { href: "https://bank.example/pay", target: "_new" }));
+  await wait(10);
+  assert(!s.empty.closed && s.signals === 0, left(s));
+});
+
+Deno.test("one click: a target that the link gets after this tab went to it does not save an ad", async () => {
+  const s = setup();
+  const a = link(s);
+  s.on("click", () => { s.empty = s.win.open("", "x"); });
+  s.click(a);
+  s.go("/next"); // the browser follows the link in this tab
+  a.setAttribute("target", "x"); // from the page's own navigate listener
+  await wait(10);
+  assert(s.empty.closed && s.signals === 1, left(s));
 });
 
 Deno.test("one click: a link that gets the window's name as its target in its own handler", async () => {
@@ -555,6 +574,19 @@ Deno.test("one click: a form that the page sends and takes away at once is sent 
   await wait(400);
   assert(JSON.stringify(sent) === JSON.stringify([[true, "https://bank.example/pay", "_blank"]]), "sent: " + JSON.stringify(sent));
   assert(form.isConnected === false && form.attrs.action === "/other" && !("target" in form.attrs), "and is as the page left it: " + JSON.stringify([form.isConnected, form.attrs]));
+  // In a box that the page took out: it goes back into it, to its place.
+  for (const root of [true, false]) {
+    const b = setup();
+    const box = { put: [], insertBefore(el, next) { this.put.push([el, next]); el.parentNode = this; el.isConnected = false; } };
+    const f = b.form({ action: "https://bank.example/pay", target: "_blank" });
+    Object.assign(f, { isConnected: true, parentNode: box, nextSibling: "after" });
+    if (!root) b.doc.documentElement = null; // the page has no root just now
+    b.on("click", (e) => { e.preventDefault(); f.submit(); f.isConnected = false; f.attrs.action = "/other"; });
+    b.click(link(b));
+    await wait(400);
+    assert(f.attrs.action === "/other" && f.attrs.target === "_blank", "the form keeps what the page gave it: " + JSON.stringify(f.attrs));
+    if (root) assert(box.put.length === 1 && box.put[0][0] === f && box.put[0][1] === "after", "back in its box");
+  }
 });
 
 Deno.test("one click: a menu item or an option is a control for made links, forms and empty windows, not for an address", async () => {
@@ -588,4 +620,11 @@ Deno.test("one click: a window into which the page wrote only text is not empty"
     await wait(10);
     assert(s.empty.closed !== stays, JSON.stringify(text) + ": " + left(s));
   }
+  // "Loading..." and then an ad: judged by the website that shows up in it.
+  const s = setup();
+  s.on("click", () => { s.empty = s.win.open(""); s.empty.text = "Loading..."; });
+  s.click(link(s));
+  await wait(10);
+  s.land("ads.example");
+  assert(s.empty.closed && s.signals === 1, "an ad after text: " + left(s));
 });

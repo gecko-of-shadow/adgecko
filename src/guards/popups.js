@@ -653,9 +653,10 @@ function installPopupGuard(target) {
             const w = click.windows.list[i];
             if (w.closed || (w.host && siteOf(w.host) === siteOf(click.link.host))) continue;
             // The page's handler can have given the link its target after the window.
-            if (w.name && targetOf(click.link.el) === w.name) continue;
+            if (w.name && !click.link.here && targetOf(click.link.el) === w.name) continue;
             if (w.filled && w.filled()) {
-              if (w.late || w.waits) judgeOnce(w);
+              // Text alone is a receipt, or "Loading..." before an ad.
+              if (w.late || w.waits || !w.marked()) judgeOnce(w);
               continue;
             }
             // The link needs this window (closeBeside), and only an empty one can show it.
@@ -720,7 +721,7 @@ function installPopupGuard(target) {
       if (samePage(link.url)) return; // href="#": the page opens a window itself
       // shown: the link needs no window of a script to show in. The browser's own
       // new tab (Ctrl, middle click) counts as the one window of the click too.
-      lastClick.link = { __proto__: null, event: e, el: link.el, host: link.host, url: link.url, opens: link.opens, target: link.target, into: link.into, shown: !link.opens && !ownTab, went: false, ownTab };
+      lastClick.link = { __proto__: null, event: e, el: link.el, host: link.host, url: link.url, opens: link.opens, target: link.target, into: link.into, shown: !link.opens && !ownTab, went: false, here: false, ownTab };
       settle(lastClick);
     }
     const beside = "second window in one click";
@@ -830,20 +831,36 @@ function installPopupGuard(target) {
     const connectedGet = getter(protoOf(win.Node), "isConnected");
     const appendFn = method(win.Node, "appendChild");
     const removeFn = method(win.Element, "remove");
+    const insertFn = method(win.Node, "insertBefore");
+    const parentGet = getter(protoOf(win.Node), "parentNode");
+    const nextGet = getter(protoOf(win.Node), "nextSibling");
     const formLater = (form, send) => {
       const KEYS = ["action", "target"];
       const was = [attribute(form, KEYS[0]), attribute(form, KEYS[1])];
       return () => {
         const is = [attribute(form, KEYS[0]), attribute(form, KEYS[1])];
         const away = (connectedGet ? apply(connectedGet, form, []) : form.isConnected) === false;
-        for (let i = 0; i < 2; i++) putAttribute(form, KEYS[i], was[i]);
-        const root = env.document.documentElement;
-        if (away) appendFn ? apply(appendFn, root, [form]) : root.appendChild(form);
+        const box = away ? read(parentGet, form, "parentNode") : null;
+        const next = box ? read(nextGet, form, "nextSibling") : null;
         try {
+          for (let i = 0; i < 2; i++) putAttribute(form, KEYS[i], was[i]);
+          if (away) {
+            const root = env.document.documentElement;
+            if (appendFn) apply(appendFn, root, [form]);
+            else root.appendChild(form);
+          }
           send();
+        } catch {
+          // not sent
         } finally {
-          if (away) removeFn ? apply(removeFn, form, []) : form.remove();
           for (let i = 0; i < 2; i++) putAttribute(form, KEYS[i], is[i]);
+          if (box) {
+            if (insertFn) apply(insertFn, box, [form, next]);
+            else box.insertBefore(form, next);
+          } else if (away) {
+            if (removeFn) apply(removeFn, form, []);
+            else form.remove();
+          }
         }
       };
     };
@@ -891,6 +908,8 @@ function installPopupGuard(target) {
         if (!flagOn() || !fresh) return;
         const url = StringFn(read(destinationUrlGet, read(destinationGet, e, "destination"), "url"));
         const link = fresh.link;
+        // This tab goes to the link: no other window is the link's.
+        if (link && samePage(url, link.url)) link.here = true;
         if (link && stopped(link) && samePage(url, link.url)) {
           link.went = true;
           settle(fresh);
@@ -986,7 +1005,8 @@ function installPopupGuard(target) {
       if (!handle || !link || ownKey(fresh)) return;
       // <a target="pay" onclick="window.open('', 'pay', 'width=500')">: the link opens in it.
       // "_blank" and the like are no names: they never mean the same window twice.
-      const own = name && name[0] !== "_" ? name : "";
+      const key = "|" + lower(name || "") + "|";
+      const own = apply(sIndexOf, "||_blank|_self|_parent|_top|", [key]) < 0 ? name : "";
       if (own && link.into === own) return;
       const w = {
         __proto__: null, host: "", url: "", name: own, waits: false, late: false, opened: now(), timer: false, judged: false, closed: false, gone: () => isClosed(handle), close: () => closeWindow(handle), show: (to) => showLink(handle, to), empty: () => stillEmpty(handle),
@@ -997,6 +1017,11 @@ function installPopupGuard(target) {
           if (!body) return false;
           const text = textGet ? apply(textGet, body, []) : body.textContent;
           return body.childElementCount > 0 || apply(sTrim, StringFn(text || ""), []) !== "";
+        },
+        // With elements in it.
+        marked: () => {
+          const body = stillEmpty(handle) ? handle.document.body : null;
+          return !!body && body.childElementCount > 0;
         },
       };
       add(fresh.windows.list, w);
