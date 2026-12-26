@@ -32,6 +32,10 @@ Updating from an older version? Keep Adgecko installed. Replace the files in the
 - **Websites that the lists set free stay free.** After a list download, some were blocked again.
 - **New scam pages** from uBlock Origin’s list are blocked within a day. Until now it could take 5 days.
 
+### Fixed
+
+- A website made for it could get around the guards for pop-ups and copied commands.
+
 [Download the signed Firefox add-on (.xpi)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.35/adgecko-firefox-0.3.35.xpi) · [Firefox instructions](https://github.com/gecko-of-shadow/adgecko#install-in-firefox)
 
 ### Known issues
@@ -51,12 +55,12 @@ In test browsers (Chromium 159 and Firefox 162), not signed in:
 
 - **Extra windows:** 29 of 29 tricks that open an ad with your click were stopped, and 22 of 22 wanted windows opened, among them forms, share buttons, receipts, and clicks with Ctrl and the middle button. Test pages stood in for the websites, not real sign-ins and payments.
 - **Blocking:** of 26,949 requests recorded on real websites, uBlock Origin blocks 1,053 (3.9%) that Adgecko lets through. Before, it was 2,314 (8.6%).
-- **Speed:** a page with 40 scripts loaded in 125 ms, against 117 ms with 0.3.34 and 74 ms without Adgecko (middle value of 50 loads each). A click opened its window or link as fast as before.
-- **Memory:** the whole browser used 8 MB more than with 0.3.34 once it had settled. In the first seconds after the browser starts, while the lists are read, it was about 60 MB more.
+- **Speed:** a page with 40 scripts loaded in 114 ms, against 101 ms with 0.3.34 and 57 ms without Adgecko (middle value of 50 loads each). A click opened its window or link as fast as before.
+- **Memory:** the whole browser used 5 MB more than with 0.3.34 once it had settled. In the first seconds after the browser starts, while the lists are read, it was about 70 MB more.
 - **The breathing icon** used less than 1% of one processor core. About 30 seconds after it ended, Adgecko was asleep again.
 - **Live:** YouTube, Twitch and Kick played. No ad break came up on Twitch or Kick.
 - **Firefox:** 45 of 45 checks passed.
-- An independent review of the new code found ways for a page to misuse the notice. They are fixed, each with a test.
+- Two independent reviews of the new code found faults: ways for a page to misuse the notice, wanted windows that were stopped, and list rules that were too wide. They are fixed, each with a test, or listed under the known issues.
 
 Everyday Chrome and Firefox profiles, signed-in websites and real pop-up sites weren’t tested.
 
