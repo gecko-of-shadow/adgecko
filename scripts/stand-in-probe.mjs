@@ -147,7 +147,7 @@ async function launch({ extDirs, profile, headless = true }) {
     ...(headless ? ["--headless=new"] : []),
     "--remote-debugging-port=0",
     `--user-data-dir=${prof}`,
-    "--no-first-run", "--no-default-browser-check", "--disable-gpu",
+    "--no-first-run", "--mute-audio", "--no-default-browser-check", "--disable-gpu",
     "--disable-component-update", "--disable-background-networking",
     "--enable-unsafe-extension-debugging",
     `--host-resolver-rules=${hostResolverRules(PORT)}`,
