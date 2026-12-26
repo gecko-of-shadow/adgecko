@@ -160,18 +160,17 @@
   // here" ({g: "clipboard" | "popup"}), forwarded to the worker for the
   // toolbar dot, at most once per 2 s per frame, or 5 more when they say which
   // window it was (w, checked by GeckoFeatures.cleanWindow); the host of a window that the
-  // page opened ({opened: host}, see onOpened) or an empty one ({blank: true},
+  // page opened ({opened: host, id}, see onOpened) or an empty one ({blank: true},
   // see onBlank), or any other window ({script: true}); and, in the top YouTube frame only, one YouTube start-time record ({y: ...}, see onStartTime). Anything
   // else is ignored (flags never travel this way).
   const lastPing = {}; // kind -> when
   let pings = 0;
-  let landings = 0; // pages in windows that opened empty: each may be reported once, whatever came before
   function onGuardPing(m) {
     try {
       const d = m && m.data;
       if (d && typeof d === "object" && d.y) return onStartTime(d.y);
-      if (d && typeof d === "object" && d.opened) return onOpened(d.opened, this);
-      if (d && typeof d === "object" && d.blank === true) return onBlank(this);
+      if (d && typeof d === "object" && d.opened) return onOpened(d.opened, d.id, this);
+      if (d && typeof d === "object" && d.blank === true) return onBlank(d);
       if (d && typeof d === "object" && d.script === true) return onScriptWindow();
       if (!d || typeof d !== "object" || (d.g !== "clipboard" && d.g !== "popup")) return;
       const w = d.g === "popup" ? F.cleanWindow(d.w) : null;
@@ -179,8 +178,7 @@
       if (now - (lastPing[d.g] || 0) >= 2000) {
         lastPing[d.g] = now;
         if (w) pings = 0;
-      } else if (!w || (++pings > 5 && !(w.landed && landings > 0))) return;
-      if (w && w.landed && landings > 0) landings--;
+      } else if (!w || ++pings > 5) return;
       const event = { source: "adgecko-general", type: "guardEvent", kind: d.g };
       if (d.leaving === true) event.leaving = true;
       if (w) {
@@ -246,21 +244,16 @@
     questions += 1;
     return questions <= 10;
   }
-  // The page opened an empty window: which page shows up in it?
-  function onBlank(port) {
+  // The page opened an empty window, where one to another site would be stopped. The
+  // worker looks which page shows up in it, and decides. Nothing goes back: the page
+  // could read it, and the host is another site's secret.
+  function onBlank(d) {
     if (!mayAsk()) return;
     watchPage();
-    chrome.runtime.sendMessage({ source: "adgecko-general", type: "openedBlank", top: topHost() }, (answer) => {
-      void chrome.runtime.lastError;
-      try {
-        if (answer && typeof answer.host === "string") {
-          landings++;
-          port.postMessage({ landed: answer.host });
-        }
-      } catch {
-        // the window stays
-      }
-    });
+    chrome.runtime.sendMessage({
+      source: "adgecko-general", type: "openedBlank", top: topHost(), page: siteHost(), leaving: d.leaving === true,
+      click: d.click === true && clickedHere(), still: noMotion(), hidden: document.visibilityState === "hidden",
+    }, () => void chrome.runtime.lastError);
   }
   // A script of the page opened a window that the guard cannot follow.
   function onScriptWindow() {
@@ -282,8 +275,9 @@
       // the tab stays
     }
   }
-  // This page is in a window that another page opened: the worker hears it, for
-  // the page that asked. The worker keeps nothing of it. The page can cut the way
+  // This page is in a window that another page opened: the worker hears it. An empty
+  // window says so too, before any website is in it (match_about_blank), so the worker
+  // knows which tabs a script opened empty. The page can cut the way
   // back (opener). Then a tab without a history can be one too, which only matters
   // when a window is always allowed somewhere (allow). Without one, no ordinary new
   // tab wakes the worker.
@@ -298,22 +292,31 @@
       toldOpened = true;
       chrome.runtime.sendMessage({ source: "adgecko-general", type: "openedPage" }, (answer) => {
         void chrome.runtime.lastError;
-        // Judged by the page that opened it, which cannot close it without the way back.
-        // Never a tab that the visitor used, or one behind (a click with Ctrl).
+        // The worker judged it (landedIn). Never a tab that the visitor used.
         const used = typeof navigator !== "undefined" && navigator.userActivation && navigator.userActivation.hasBeenActive;
-        if (answer && answer.close === true && !window.opener && !used && document.visibilityState === "visible") window.close();
+        if (answer && answer.close === true && !used) window.close();
       });
     } catch {
       // nobody hears it
     }
   }
-  function onOpened(host, port) {
+  // Only a yes goes back, with the number that the guard gave the window. The answer
+  // depends on the visitor's settings for that host, so the page gets one for each
+  // click or key in this frame at most: as many as it can find out with real windows.
+  let gestures = 0;
+  let answered = 0;
+  const onGesture = (e) => { if (e.isTrusted) gestures++; };
+  for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, onGesture, true);
+  function onOpened(host, id, port) {
+    if (!Number.isInteger(id)) return;
+    if (gestures === answered) return onScriptWindow();
     if (typeof host !== "string" || host.length > 253 || !/^[a-z0-9.-]+$/.test(host) || !mayAsk()) return;
+    answered = gestures;
     watchPage();
     chrome.runtime.sendMessage({ source: "adgecko-general", type: "openedHost", host, top: topHost() }, (answer) => {
       void chrome.runtime.lastError;
       try {
-        if (answer && answer.close === true) port.postMessage({ close: host });
+        if (answer && answer.close === true) port.postMessage({ close: id });
       } catch {
         // the window stays
       }

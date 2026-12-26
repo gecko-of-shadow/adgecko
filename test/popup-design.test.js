@@ -96,7 +96,7 @@ Deno.test("screen readers: the question names the Yes / No group, and the live n
 
 Deno.test("guard pings: flags.js forwards only {g: clipboard|popup}, rate-limited, never settings", () => {
   assert(/ch\.port1\.onmessage = onGuardPing;/.test(flagsSource), "port1 listens for pings");
-  assert(/d\.g !== "clipboard" && d\.g !== "popup"/.test(flagsSource) && /now - \(lastPing\[d\.g\] \|\| 0\) >= 2000/.test(flagsSource) && /\+\+pings > 5 && !\(w\.landed && landings > 0\)\)\) return;/.test(flagsSource), "shape check and rate limit");
+  assert(/d\.g !== "clipboard" && d\.g !== "popup"/.test(flagsSource) && /now - \(lastPing\[d\.g\] \|\| 0\) >= 2000/.test(flagsSource) && /\+\+pings > 5\) return;/.test(flagsSource), "shape check and rate limit");
   assert(/type: "guardEvent", kind: d\.g/.test(flagsSource), "forwards the kind");
   assert(/F\.cleanWindow\(d\.w\)/.test(flagsSource) && !/event\.window = d\./.test(flagsSource), "a window only after the check");
 });

@@ -2,6 +2,7 @@
 // link opens, a window that a script opens from the same click is closed or
 // never opens, also when its host is on no list. The same tricks in a real
 // browser: scripts/block-bench-popups.mjs --links.
+import { landingWorker } from "./fixtures/landing-worker.js";
 import popupsSource from "../src/guards/popups.js" with { type: "text" };
 import { unwrapMain } from "./fixtures/main-source.mjs";
 
@@ -18,7 +19,7 @@ function setup({ on = true, oneWindowPerClick = false, helperFrame = false, allo
   const listeners = {};
   const handlers = {};
   const nav = {};
-  const s = { windows, at: HOME, signals: 0, asks: [], landings: 0, tabs: [] };
+  const s = { windows, at: HOME, signals: 0, asks: [], tabs: [] };
   let t = 10000;
   const abs = (u) => new URL(u, HOME).href;
   const openWindow = (u) => {
@@ -30,6 +31,7 @@ function setup({ on = true, oneWindowPerClick = false, helperFrame = false, allo
       location: { replace(to) { w.address = to; } },
     };
     windows.push(w);
+    if (address === "about:blank") worker.opened(w);
     return w;
   };
   class Element {
@@ -80,15 +82,15 @@ function setup({ on = true, oneWindowPerClick = false, helperFrame = false, allo
   win.top = helperFrame ? {} : win;
   const activation = { isActive: false };
   const doc = { baseURI: HOME, querySelector: () => null, activeElement: null };
-  let landed = null;
+  const worker = landingWorker({ page: "news.example", allowed, blocked: () => { s.signals++; } });
   loadPop().install({
     window: win, document: doc, navigator: { userActivation: activation },
     location: helperFrame ? { href: "about:blank", hostname: "", origin: "https://news.example", protocol: "about:" } : { href: HOME, hostname: "news.example", protocol: "https:" },
     now: () => t, flagOn: () => on, allowed: () => allowed, signal: () => { s.signals++; }, ask: (h) => s.asks.push(h), onAnswer() {},
-    askLanding: () => { s.landings++; }, onLanding: (f) => { landed = f; }, oneWindowPerClick,
+    judgeEmpty: () => worker.judgeEmpty(), oneWindowPerClick,
   });
   return Object.assign(s, {
-    win, activation, land: (h) => landed(h), pass: (ms) => { t += ms; },
+    win, activation, land: (h) => worker.land(h), pass: (ms) => { t += ms; },
     el: (tag, attrs, parent) => new HTMLElement(tag, attrs, parent), form: (attrs) => new HTMLFormElement("form", attrs),
     on: (type, h) => { (handlers[type] ||= []).push(h); },
     // The events of one click, as in a browser.
@@ -372,13 +374,10 @@ Deno.test("one click: an empty window on a site with an allowed domain is judged
   const one = open(true);
   await wait();
   assert(!one.empty.closed && one.empty.address === HOME + "next", "the link's page is not lost: " + left(one));
-  // The page cut the way back, so nobody says which page shows up.
-  const cut = open(false);
-  await wait();
-  cut.empty.opener = null;
-  cut.empty.address = AD;
-  await wait(4200);
-  assert(cut.empty.closed && cut.signals === 1, "nobody vouched for it: " + left(cut));
+  // Nothing shows up in it at all: it is no window that the visitor allowed.
+  const none = open(false);
+  await wait(10200);
+  assert(none.empty.closed && none.signals === 1, "empty for 10 seconds: " + left(none));
 });
 
 Deno.test("one click: with an allowed domain, a slow website and the link's own stand-in stay", async () => {
@@ -391,16 +390,6 @@ Deno.test("one click: with an allowed domain, a slow website and the link's own 
   slow.land("shop.example");
   await wait(7600);
   assert(!slow.empty.closed && slow.signals === 0, "the allowed one: stays " + left(slow));
-  // Its page is there just before the look, and the word about it just after.
-  const late = setup({ allowed: ["shop.example"] });
-  late.on("click", () => { late.empty = late.win.open("about:blank"); });
-  late.click(link(late));
-  await wait(2900);
-  late.empty.address = "https://shop.example/x";
-  await wait(300);
-  late.land("shop.example");
-  await wait(1500);
-  assert(!late.empty.closed && late.signals === 0, "a late word: " + left(late));
   // The page stops its link and opens a window in its place, by way of another host.
   for (const oneWindowPerClick of [false, true]) for (const to of ["go.example", "store.example"]) {
     const s = setup({ allowed: ["shop.example"], oneWindowPerClick });

@@ -457,7 +457,7 @@
   const isHostName = (h) => typeof h === "string" && h.length <= 253 && HOST_NAME.test(h);
   function cleanWindow(raw) {
     if (!raw || typeof raw !== "object") return null;
-    const out = { url: "", host: "", click: raw.click === true, landed: raw.landed === true, still: raw.still === true };
+    const out = { url: "", host: "", click: raw.click === true, landed: false, still: raw.still === true };
     if (typeof raw.url === "string" && raw.url.length <= WINDOW_URL_MAX) {
       try {
         const u = new URL(raw.url);
@@ -475,6 +475,14 @@
     if (!out.host && isHostName(raw.host)) out.host = raw.host;
     return out;
   }
+
+  // Sign-in, payment and share windows, which always open. The same list as
+  // ALLOWED_DESTINATIONS in src/guards/popups.js (test/popup-guard-landing.test.js).
+  const WINDOW_SITES = Object.freeze([
+    "accounts.google.com", "login.microsoftonline.com", "login.live.com", "appleid.apple.com", "github.com", "gitlab.com",
+    "paypal.com", "stripe.com", "checkout.stripe.com", "auth0.com", "okta.com",
+    "facebook.com", "twitter.com", "x.com", "linkedin.com", "reddit.com", "pinterest.com", "t.me", "wa.me", "api.whatsapp.com",
+  ]);
 
   // "Always allow" on the popup's card: windowAllow { "<site>": ["<domain>", ...] }.
   // A window to that domain may open from that host (with or without "www."), and
@@ -494,6 +502,6 @@
   root.GeckoFeatures = Object.freeze({
     STREAM_SITES, FEATURES, IDS, byId, normalizeHost, isStreamHost, streamExcludeMatches,
     defaultSettings, normalizeSettings, normalizeOverrides, overrideFor, resolve, featuresAt, adsBlocked, listLines, migrateLegacy, legacyMirror,
-    LIST_TEST_TTL_MS, expireListTests, startTimes, isAdAddress, cleanWindow, windowsAllowed, isHostName,
+    LIST_TEST_TTL_MS, expireListTests, startTimes, isAdAddress, cleanWindow, windowsAllowed, WINDOW_SITES, isHostName,
   });
 })(typeof self !== "undefined" ? self : globalThis);

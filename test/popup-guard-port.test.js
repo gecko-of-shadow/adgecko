@@ -1,19 +1,19 @@
 // The pop-up guard shares its JavaScript world with the page. What comes over the
-// private port (src/settings/flags.js) must not reach the page through
-// Object.prototype or Array.prototype, and the page must not add to it: the host
-// that a window of the page landed on is a secret of another site (review of
-// 7d737a8, 2026-12-25). The real file runs here, with a real MessageChannel.
+// private port (src/settings/flags.js) must not reach the page through the
+// prototypes, the call stack or window.event, and the page must not add to it. The
+// real file runs here, with a real MessageChannel. What a page could do that has the
+// port all the same: test/popup-guard-landing.test.js.
 import popupsSource from "../src/guards/popups.js" with { type: "text" };
 import clipboardSource from "../src/guards/clipboard.js" with { type: "text" };
 import fakeSource from "../src/guards/fake-replies.js" with { type: "text" };
 import manifest from "../manifest.json" with { type: "json" };
 
 function assert(c, l) { if (!c) throw new Error(l); }
+const G = globalThis;
 const wait = (ms = 20) => new Promise((r) => setTimeout(r, ms));
-const SECRET = "secret-landing.other.example";
 
 // A page with the guard in it. `say` is the extension's side of the port.
-function page(change) {
+function page(change, host = "news.example", source = popupsSource) {
   const listeners = {};
   const opened = [];
   const state = { last: null };
@@ -31,15 +31,24 @@ function page(change) {
   };
   win.top = win;
   if (change) change(win);
-  const location = { href: "https://news.example/", hostname: "news.example", origin: "https://news.example", protocol: "https:" };
-  new Function("window", "document", "navigator", "location", popupsSource)(win, { baseURI: location.href, querySelector: () => null }, { userActivation: { isActive: true } }, location);
+  const location = { href: "https://" + host + "/", hostname: host, origin: "https://" + host, protocol: "https:" };
+  new Function("window", "document", "navigator", "location", source)(win, { baseURI: location.href, querySelector: () => null }, { userActivation: { isActive: true } }, location);
   const channel = new MessageChannel();
   const heard = [];
   channel.port1.onmessage = (m) => heard.push(m.data);
+  // The browser sets window.event while a listener runs, for a port too (seen in
+  // Chromium 159). `during` is what the page has laid out for that time.
+  const laid = { during: (run) => run() };
+  const add = channel.port2.addEventListener;
+  channel.port2.addEventListener = (type, f, o) => add.call(channel.port2, type, (m) => laid.during(() => {
+    G.event = m;
+    try { f(m); } finally { delete G.event; }
+  }), o);
   for (const f of listeners["gk-p1"]) f(new MessageEvent("gk-p1", { ports: [channel.port2] }));
   return {
-    win, opened, state, heard, port: channel.port2, say: async (m) => { channel.port1.postMessage(m); await wait(); }, close: () => channel.port1.close(),
-    click: () => { for (const type of ["pointerdown", "click"]) for (const f of listeners[type]) f({ isTrusted: true, type, target: { closest: () => null, getAttribute: () => null } }); },
+    win, opened, state, heard, port: channel.port2, laid, idOf: async () => { await wait(); return heard.findLast((m) => m.opened).id; }, say: async (m) => { channel.port1.postMessage(m); await wait(); }, close: () => channel.port1.close(),
+    // A click on plain text, or on a button.
+    click: (button) => { for (const type of ["pointerdown", "click"]) for (const f of listeners[type]) f({ isTrusted: true, type, target: { closest: (sel) => (button && /button/.test(sel) ? {} : null), getAttribute: () => null } }); },
   };
 }
 // The page puts something on a prototype of its own world, for as long as `run` takes.
@@ -53,24 +62,48 @@ async function poisoned(proto, props, run) {
 }
 const quiet = (name, fn) => Deno.test({ name, sanitizeOps: false, sanitizeResources: false, fn });
 
-quiet("port: no getter or setter of the page sees the host that its window landed on", async () => {
-  const p = page();
-  await p.say({ f: { guardPopups: true } });
-  p.click();
-  p.win.open("about:blank");
-  p.opened[0][1].landed = true;
-  const seen = [];
-  const look = (o) => { try { if (Object.values(o).includes(SECRET)) seen.push(JSON.stringify(o)); } catch { /* not an object */ } };
-  const props = {};
-  for (const k of ["f", "g", "w", "close", "landed", "leaving", "windows", "click", "url", "host", "waits", "timer", "filled", "shown", "went", "look"]) {
-    props[k] = { get() { look(this); return undefined; }, set(v) { look(this); const o = this; if (o && typeof o === "object") { Object.defineProperty(o, k, { value: v, writable: true, enumerable: true, configurable: true }); setTimeout(() => look(o), 0); } } };
-  }
-  await poisoned(Object.prototype, props, () => p.say({ landed: SECRET }));
-  await wait();
-  assert(p.opened[0][1].closed, "the guard did its work");
-  assert(p.heard.some((m) => m.w && m.w.host === SECRET && m.w.landed === true), "and reported it: " + JSON.stringify(p.heard));
-  assert(!seen.length, "the page read: " + seen);
-  p.close();
+// Whatever a guard looks up on the page's global, or on a prototype, while it handles
+// a message, runs code of the page, which then reads window.event: the message and
+// the port. So it looks up nothing.
+quiet("event: no guard runs a getter or setter of the page while it handles a message", async () => {
+  const names = Object.getOwnPropertyNames(globalThis).filter((k) => k !== "event" && Object.getOwnPropertyDescriptor(globalThis, k).configurable);
+  assert(["Date", "Object", "Array", "String", "URL", "Reflect", "setTimeout", "Promise"].every((k) => names.includes(k)), "globals: " + names.length);
+  const KEYS = ["f", "g", "w", "close", "landed", "leaving", "windows", "click", "url", "host", "id", "waits", "late", "timer", "judged", "filled", "shown", "went", "look", "get", "set", "value", "0", "1"];
+  const run = async (host, source, messages, before = () => {}) => {
+    const p = page(null, host, source);
+    const seen = [];
+    let deep = false;
+    const spy = (name) => { if (deep) return; deep = true; try { if (G.event) seen.push(name + " reads " + JSON.stringify(G.event.data)); } finally { deep = false; } };
+    const { defineProperty, getOwnPropertyDescriptor } = Object;
+    const make = (get, set) => { const d = { __proto__: null, configurable: true, enumerable: false }; d.get = get; d.set = set; return d; };
+    p.laid.during = (go) => {
+      const undo = [];
+      const lay = (o, k) => {
+        const old = getOwnPropertyDescriptor(o, k);
+        const value = old && "value" in old ? old.value : undefined;
+        undo[undo.length] = () => (old ? defineProperty(o, k, old) : delete o[k]);
+        defineProperty(o, k, make(() => { spy(k); return value; }, function (v) { spy("set " + k); if (this !== o) defineProperty(this, k, { __proto__: null, value: v, writable: true, enumerable: true, configurable: true }); }));
+      };
+      for (const k of names) lay(globalThis, k);
+      const list = undo.length;
+      for (const o of [Object.prototype, Array.prototype]) for (const k of KEYS) if (!getOwnPropertyDescriptor(o, k)) lay(o, k);
+      try { go(); } finally { for (let i = undo.length - 1; i >= 0; i--) undo[i](); }
+      return list;
+    };
+    await before(p);
+    for (const m of messages) await p.say(typeof m === "function" ? await m(p) : m);
+    p.close();
+    assert(!seen.length, host + ": " + [...new Set(seen)].slice(0, 4).join(" / "));
+    return p;
+  };
+  const done = await run("news.example", popupsSource, [
+    { f: { guardPopups: true, windows: ["shop.example"] } },
+    async (p) => { p.click(true); p.win.open("https://listed.example/x"); return { close: await p.idOf() }; },
+    { landed: "other.example" }, { f: { guardPopups: true } }, "x",
+  ]);
+  assert(done.state.last.closed && done.heard.some((m) => m.w && m.w.host === "listed.example"), "the guard did its work");
+  await run("news.example", clipboardSource, [{ f: { guardClipboard: true }, look: "purple" }, { f: { guardClipboard: false } }, "x"]);
+  await run("www.cnn.com", fakeSource, [{ f: { fakeReplies: true, fakeSkip: ["events.brightline.tv", "x.example"] } }, { f: { fakeReplies: false } }, "x"]);
 });
 
 quiet("port: the page cannot give itself an \"Always allow\", nor close or judge windows", async () => {
@@ -93,9 +126,14 @@ quiet("port: a page that catches writes to arrays cannot keep the guard from its
     p.click();
     p.win.open("about:blank");
   });
-  p.state.last.landed = true;
-  await p.say({ landed: "ads.example" });
-  assert(p.state.last.closed, "closed");
+  await wait();
+  assert(p.heard.some((m) => m.blank === true), "the worker is asked: " + JSON.stringify(p.heard));
+  const q = page();
+  await q.say({ f: { guardPopups: true } });
+  await poisoned(Array.prototype, { 0: { get() { return undefined; }, set() {} } }, async () => { q.win.open("https://listed.example/x"); });
+  await q.say({ close: await q.idOf() });
+  assert(q.state.last.closed, "closed");
+  q.close();
   p.close();
 });
 
@@ -179,19 +217,19 @@ Deno.test("stack: the test's own page can read a caller that is not strict", () 
   assert(found.includes(secret), "the check below would see nothing");
 });
 
-quiet("stack: a getter on the page's own empty window gets neither the port nor a function of the guard", async () => {
+quiet("stack: a getter on the page's own window gets neither the port nor a function of the guard", async () => {
   const p = page();
   await p.say({ f: { guardPopups: true } });
-  p.click();
-  p.win.open("about:blank");
+  p.win.open("https://listed.example/x");
   const w = p.state.last;
   const found = [];
-  for (const k of ["closed", "document", "close"]) {
+  for (const k of ["document", "close"]) {
     const d = Object.getOwnPropertyDescriptor(w, k);
     const value = () => (d.get ? d.get.call(w) : d.value);
     Object.defineProperty(w, k, { configurable: true, get: asPage("return value();")(found, value) });
   }
-  await p.say({ landed: SECRET });
+  await p.say({ close: await p.idOf() });
+  assert(found.length > 0 && w.closed, "the page's getter ran");
   assert(!found.includes(p.port) && !found.some((x) => x instanceof MessagePort), "the page has the private port");
   const guard = found.filter((x) => typeof x === "function" && popupsSource.includes(Function.prototype.toString.call(x)));
   assert(!guard.length, "the page has functions of the guard: " + guard.map((f) => String(f).slice(0, 60)));
@@ -225,12 +263,10 @@ Deno.test("stack: every page guard is strict from its first line; no caller of p
 quiet("a window that the page changed is closed with the browser's own close()", async () => {
   const p = page((win) => { win.close = function () { this.shut(); }; });
   await p.say({ f: { guardPopups: true } });
-  p.click();
-  p.win.open("about:blank");
+  p.win.open("https://listed.example/x");
   const w = p.state.last;
   w.close = () => {};
-  w.landed = true;
-  await p.say({ landed: "ads.example" });
+  await p.say({ close: await p.idOf() });
   assert(w.closed, "still open");
   p.close();
 });

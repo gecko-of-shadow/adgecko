@@ -3,6 +3,7 @@
 // clicks, forms, an invisible link over the page, an ad window next to the
 // window of a clicked link, and a page that goes to an ad behind a new window.
 // The same tricks in a real browser: scripts/block-bench-popups.mjs.
+import { landingWorker } from "./fixtures/landing-worker.js";
 import popupsSource from "../src/guards/popups.js" with { type: "text" };
 import flagsSource from "../src/settings/flags.js" with { type: "text" };
 import "../src/settings/features.js";
@@ -64,7 +65,7 @@ function setup({ on = true, oneWindowPerClick = false } = {}) {
   const nav = {};
   const win = {
     Element, HTMLElement, HTMLFormElement, innerWidth: 1000, innerHeight: 800,
-    open: (u) => { const w = { url: u, closed: false, get document() { if (w.gone) throw new Error("SecurityError"); return {}; }, close() { w.closed = true; opened.splice(opened.indexOf(u), 1); }, opener: win, location: { replace(to) { opened[opened.indexOf(u)] = to; } } }; opened.push(u); return w; },
+    open: (u) => { const w = { url: u, closed: false, get document() { if (w.gone) throw new Error("SecurityError"); return {}; }, close() { w.closed = true; opened.splice(opened.indexOf(u), 1); }, opener: win, location: { replace(to) { opened[opened.indexOf(u)] = to; } } }; opened.push(u); if (!u || u === "about:blank") worker.opened(w); return w; },
     addEventListener: (type, f, c) => { (listeners[type] ||= []).push([f, c === true]); },
     getComputedStyle: (el) => el.look,
     navigation: { addEventListener: (type, f) => { nav[type] = f; } },
@@ -73,15 +74,15 @@ function setup({ on = true, oneWindowPerClick = false } = {}) {
   const activation = { isActive: false };
   const g = loadPop();
   let answer = null;
-  let landed = null;
-  let landings = 0;
+  const ids = {};
+  const worker = landingWorker({ page: "news.example", blocked: () => { signals++; } });
   g.install({
     window: win, document: { baseURI: "https://news.example/", querySelector: () => null }, navigator: { userActivation: activation },
     location: { href: "https://news.example/", hostname: "news.example" }, now: () => t, flagOn: () => on, signal: () => { signals++; },
-    ask: (host) => asks.push(host), onAnswer: (f) => { answer = f; }, askLanding: () => { landings += 1; }, onLanding: (f) => { landed = f; }, oneWindowPerClick,
+    ask: (host, id) => { asks.push(host); ids[host] = id; }, onAnswer: (f) => { answer = f; }, judgeEmpty: () => worker.judgeEmpty(), oneWindowPerClick,
   });
   return {
-    win, opened, asks, answer: (h) => answer(h), land: (w, h) => { w.gone = true; landed(h); }, otherLanding: (h) => landed(h), landings: () => landings, signals: () => signals, advance: (ms) => { t += ms; },
+    win, opened, asks, answer: (h) => answer(ids[h] ?? 999), land: (w, h) => { w.gone = true; worker.land(h, w); }, landings: () => worker.asks, signals: () => signals, advance: (ms) => { t += ms; },
     el: (tag, attrs, parent) => new HTMLElement(tag, attrs, parent),
     form: (attrs) => new HTMLFormElement("form", attrs),
     onClick: (h) => { handlers = [h]; }, event: (target) => fire(target, false),
@@ -344,8 +345,6 @@ Deno.test("empty window first: the same site, a sign-in, a button, and a window 
   const s = setup();
   s.click(text(s));
   let w = s.win.open("about:blank");
-  s.otherLanding("shop.example"); // another window of this tab
-  assert(!w.closed && s.landings() === 2, "still empty: asked again");
   s.land(w, "accounts.google.com");
   assert(!w.closed, "a sign-in");
   s.click(text(s));
@@ -354,8 +353,8 @@ Deno.test("empty window first: the same site, a sign-in, a button, and a window 
   assert(!w.closed, "the same site");
   s.click(s.el("button"));
   w = s.win.open("about:blank");
-  s.otherLanding("shop.example");
-  assert(!w.closed && s.landings() === 3, "a button may open any site: no question");
+  s.land(w, "shop.example");
+  assert(!w.closed && s.landings() === 2, "a button may open any site: no question");
   assert(s.signals() === 0, "no dot");
 });
 
@@ -399,32 +398,27 @@ Deno.test("relay: only a host name goes to the worker, and only a yes comes back
       storage: { local: { get: (_k, cb) => cb({}) }, onChanged: { addListener() {} } },
     },
   };
-  g.window = { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} };
+  const heard = [];
+  g.window = { addEventListener(type, f) { heard.push([type, f]); }, removeEventListener() {}, dispatchEvent() {} };
+  const click = (isTrusted = true) => { for (const [type, f] of heard) if (type === "pointerdown") f({ type, isTrusted }); };
   g.window.top = g.window;
   new Function(...Object.keys(g), flagsSource)(...Object.values(g));
   const port = channels[0].port1;
   const closes = () => (port.got || []).filter((m) => m.close).map((m) => m.close);
-  port.onmessage({ data: { opened: "ads.example" } });
-  port.onmessage({ data: { opened: "shop.example" } });
-  for (const odd of [5, "", "a b", "https://ads.example/", "x".repeat(300)]) port.onmessage({ data: { opened: odd } });
+  port.onmessage({ data: { opened: "ads.example", id: 1 } });
+  click(false);
+  port.onmessage({ data: { opened: "ads.example", id: 2 } });
+  assert(!sent.some((m) => m.type === "openedHost"), "no question without a click of the visitor");
+  click();
+  port.onmessage({ data: { opened: "ads.example", id: 3 } });
+  port.onmessage({ data: { opened: "pop.example", id: 4 } }); // the same click
+  click();
+  port.onmessage({ data: { opened: "shop.example", id: 5 } });
+  for (const odd of [5, "", "a b", "https://ads.example/", "x".repeat(300)]) { click(); port.onmessage({ data: { opened: odd, id: 6 } }); }
+  for (const id of [undefined, "ads.example", 1.5, null]) { click(); port.onmessage({ data: { opened: "ads.example", id } }); }
   const asked = sent.filter((m) => m.type === "openedHost");
   assert(asked.map((m) => m.host).join() === "ads.example,shop.example", "asked: " + JSON.stringify(asked));
-  assert(closes().join() === "ads.example", "answers: " + JSON.stringify(port.got));
-  for (let i = 0; i < 30; i++) port.onmessage({ data: { opened: "h" + i + ".example" } });
+  assert(closes().join() === "3", "only the number of the window: " + JSON.stringify(port.got));
+  for (let i = 0; i < 30; i++) click() || port.onmessage({ data: { opened: "h" + i + ".example", id: i } });
   assert(sent.filter((m) => m.type === "openedHost").length <= 12, "a page that opens windows in a loop does not flood the worker");
-});
-
-Deno.test("worker: the page that shows up in the new window of a tab is told to that tab only, and only its host", async () => {
-  const { w } = await worker();
-  const say = (type, tab, url, more = {}) => w.send({ source: "adgecko-general", type }, { id: EXT_ID(w), tab, frameId: 0, url, ...more });
-  const first = say("openedBlank", { id: 7 }, "https://news.example/");
-  const other = say("openedBlank", { id: 8 }, "https://other.example/");
-  await say("openedPage", { id: 20, openerTabId: 7 }, "https://ads.example/x?id=1", { frameId: 3 });
-  await say("openedPage", { id: 20 }, "https://ads.example/x?id=1");
-  assert(await Promise.race([first, new Promise((r) => setTimeout(() => r("open"), 30))]) === "open", "not a top page, or no opener: no answer yet");
-  say("openedPage", { id: 20, openerTabId: 7 }, "https://ads.example/x?id=1");
-  assert(JSON.stringify(await first) === '{"host":"ads.example"}', JSON.stringify(await first));
-  assert(await Promise.race([other, new Promise((r) => setTimeout(() => r("open"), 30))]) === "open", "another tab gets nothing");
-  say("openedPage", { id: 21, openerTabId: 8 }, "https://b.example/");
-  assert((await other).host === "b.example", "its own new window");
 });

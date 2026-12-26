@@ -341,7 +341,7 @@ function installClipboardGuard(target) {
   target.install = function install(env) {
     const win = env.window;
     const doc = env.document;
-    const now = env.now || (() => apply(dateNow, Date, []));
+    const now = env.now || (() => apply(dateNow, undefined, []));
     const flagOn = env.flagOn || (() => true);
     let lastCopy = null;
     // clipboardData (and its items list) of every trusted copy/cut event seen
@@ -1264,7 +1264,7 @@ function clipboardGuardNotice(doc, showPopover = showPopoverFn, lookOf = () => "
   };
   return () => {
     try {
-      const t = apply(dateNow, Date, []);
+      const t = apply(dateNow, undefined, []);
       if (t - shown < 3000) return;
       shown = t;
       close();

@@ -20,8 +20,9 @@
 //   - the page itself goes to another site after a click on plain page content
 //     that opened a window (the ad stays behind the new window): stopped;
 //   - a window that opens empty (about:blank) and gets its address later: closed
-//     when another site shows up in it. The new page's own content script says
-//     its host, and the worker passes it on (openedPage);
+//     when another site shows up in it. The worker decides that and the new page
+//     closes itself (judgeEmpty, landedIn in src/general-background.js). This file
+//     never hears which site it was: whatever comes here, the page can get;
 //   - a window to a host whose pages the lists block: the browser stops the
 //     page, and the guard closes the empty window. The worker reads the lists
 //     (openedHost in src/general-background.js); the guard only asks.
@@ -285,15 +286,15 @@ function installPopupGuard(target) {
   target.sameSiteOrAllowed = sameSiteOrAllowed;
 
   // env: { window, document, navigator, location, now(), flagOn(),
-  //        signal(leaving, window) (a window was blocked: { url, host, click, landed }),
+  //        signal(leaving, window) (a window was blocked: { url, host, click }),
   //        allowed() (domains whose windows may always open from this site),
-  //        ask(host), onAnswer(fn(host)) (these two: listed ad hosts),
-  //        note() (a script opened a window), askLanding(),
-  //        onLanding(fn(host)) (these two: the page that shows
-  //        up in a window that opened empty), oneWindowPerClick }
+  //        ask(host, id), onAnswer(fn(id)) (these two: listed ad hosts),
+  //        note() (a script opened a window), judgeEmpty(leaving, click) (the
+  //        worker closes the empty window of this click when another site shows
+  //        up in it; no answer), oneWindowPerClick }
   target.install = function install(env) {
     const win = env.window;
-    const now = env.now || (() => apply(dateNow, Date, []));
+    const now = env.now || (() => apply(dateNow, undefined, [])); // the page can put a getter on Date
     const flagOn = env.flagOn || (() => false);
     let lastClick = null;
     let opens = 0;
@@ -418,14 +419,14 @@ function installPopupGuard(target) {
     const prevented = (e) => (preventedGet ? apply(preventedGet, e, []) : e.defaultPrevented) === true;
     // The dot goes with the page. When the clicked link opens the next page of
     // this site in this tab, the worker puts the dot on that page (`leaving`).
-    // `url`: the window's address, for the card in the popup. `landed`: the page
-    // did show up there, so no redirect comes any more.
-    const blocked = (url, landed) => {
-      if (!env.signal) return;
+    const isLeaving = () => {
       const link = lastClick && lastClick.link;
-      const leaving = !!link && !link.opens && !link.ownTab && siteOf(link.host) === siteOf(webHost(baseOf() || env.location.href, env.location, ""));
+      return !!link && !link.opens && !link.ownTab && siteOf(link.host) === siteOf(webHost(baseOf() || env.location.href, env.location, ""));
+    };
+    // `url`: the window's address, for the card in the popup.
+    const blocked = (url) => {
+      if (!env.signal) return;
       const w = { __proto__: null, url: "", host: "", click: !!freshClick() };
-      if (landed) w.landed = true;
       try {
         w.host = url ? webHost(url, env.location, baseOf()) : "";
         if (w.host) {
@@ -436,7 +437,7 @@ function installPopupGuard(target) {
       } catch {
         // the card says that the address is not known
       }
-      env.signal(leaving, w);
+      env.signal(isLeaving(), w);
     };
     // A script opens a window to another site, or an empty one, and the guard
     // cannot follow it: the worker hears that it happened (openedAd).
@@ -597,8 +598,8 @@ function installPopupGuard(target) {
       if (stopped(click.link)) held.run();
       else blocked(held.url);
     };
-    // A second window of the click. `url`, `landed`: the page that showed up in it.
-    const closeBeside = (click, w, url, landed) => {
+    // A second window of the click.
+    const closeBeside = (click, w) => {
       const link = click.link;
       w.closed = true;
       // Chrome opens one window for each click. The page used it for the
@@ -607,7 +608,7 @@ function installPopupGuard(target) {
       if (link && env.oneWindowPerClick && !link.shown) w.show(link.url);
       else w.close();
       if (link) link.shown = true;
-      blocked(url || w.url, landed);
+      blocked(w.url);
     };
     // Each event of a click has an object of its own (track); the last one knows
     // the link. They share the list of windows.
@@ -625,27 +626,24 @@ function installPopupGuard(target) {
           for (let i = 0; i < click.windows.list.length; i++) {
             const w = click.windows.list[i];
             if (w.closed || (w.host && siteOf(w.host) === siteOf(click.link.host))) continue;
-            if (w.filled && w.filled()) continue;
+            if (w.filled && w.filled()) {
+              if (w.late || w.waits) judgeOnce(w);
+              continue;
+            }
             // The link needs this window (closeBeside), and only an empty one can show it.
             if (!w.waits || (env.oneWindowPerClick && !click.link.shown)) closeBeside(click, w);
             else if (!w.timer) {
+              // The worker knows which domains are always allowed. Nothing showed up
+              // in 10 seconds: it is no such window.
               w.timer = true;
-              let seen = false;
-              const look = (last) => {
+              judgeOnce(w);
+              apply(later, win, [() => {
                 try {
-                  if (w.closed || w.filled()) return;
-                  // Still empty: a slow website. The worker waits 10 seconds for it.
-                  if (!last && w.empty()) apply(later, win, [() => look(true), 6500]);
-                  // A page is there: the word about it can come a moment later.
-                  else if (!seen) {
-                    seen = true;
-                    apply(later, win, [() => look(true), 1000]);
-                  } else closeBeside(click, w);
+                  if (!w.closed && !w.gone() && w.empty() && !w.filled()) closeBeside(click, w);
                 } catch {
                   // the window stays
                 }
-              };
-              apply(later, win, [() => look(false), 3000]);
+              }, 10000]);
             }
           }
         } catch {
@@ -870,12 +868,13 @@ function installPopupGuard(target) {
     // Windows to other sites, until the worker says that the lists block the
     // pages of that host.
     let asked = [];
+    let windowIds = 0;
     if (env.onAnswer) {
-      env.onAnswer((host) => {
+      env.onAnswer((id) => {
         try {
           for (let i = 0; i < asked.length; i++) {
             const w = asked[i];
-            if (w.closed || w.host !== host || !flagOn()) continue;
+            if (w.closed || w.id !== id || !flagOn()) continue;
             w.closed = true;
             w.close();
             blocked(w.url);
@@ -887,9 +886,16 @@ function installPopupGuard(target) {
     }
     // A window that opens empty and gets its address later (about:blank first)
     // goes past the rules, for an empty window has no site. When a window to
-    // another site would have been stopped here, the guard asks which page
-    // shows up in it, and closes it when that is another site.
-    let blanks = [];
+    // another site would have been stopped here, the worker looks which page shows
+    // up in it, and has it closed when that is another site.
+    const judgeEmpty = () => {
+      if (env.judgeEmpty) env.judgeEmpty(isLeaving(), !!freshClick());
+    };
+    const judgeOnce = (w) => {
+      if (w.judged) return;
+      w.judged = true;
+      judgeEmpty();
+    };
     // The page can put its own close() and closed on a window that is still empty.
     const nativeClose = typeof win.close === "function" ? win.close : null;
     const closedGet = getter(win, "closed");
@@ -916,51 +922,12 @@ function installPopupGuard(target) {
         return false; // a page of another origin
       }
     };
-    if (env.onLanding) {
-      env.onLanding((host) => {
-        try {
-          const rest = [];
-          for (let i = 0; i < blanks.length; i++) {
-            const { handle, w } = blanks[i];
-            const click = blanks[i].click && (blanks[i].click.windows.click || blanks[i].click);
-            const url = "https://" + host + "/";
-            if (isClosed(handle) || (w && w.closed)) continue;
-            if (click && ownKey(click)) {
-              if (w) w.closed = true; // the page's own window
-              continue;
-            }
-            if (stillEmpty(handle)) add(rest, blanks[i]);
-            else if (click && click.link && (stopped(click.link) || siteOf(host) === siteOf(click.link.host))) {
-              if (w) w.closed = true; // the link's stand-in
-            }
-            else if (flagOn() && elsewhere(url)) {
-              if (w) closeBeside(click, w, url, true);
-              else {
-                closeWindow(handle);
-                blocked(url, true);
-              }
-            } else if (w) w.closed = true; // judged: it stays
-          }
-          blanks = rest;
-          // The answer was about another window of this tab: ask again.
-          if (rest.length) env.askLanding();
-        } catch {
-          // the window stays
-        }
-      });
-    }
-    const emptyWindow = (handle, click, w) => {
-      if (!handle || !env.askLanding) return;
-      blanks = blanks.length < 5 ? blanks : [];
-      add(blanks, { __proto__: null, handle, click, w });
-      env.askLanding();
-    };
     // An empty window that a script opened from a click on a link.
     const emptyBeside = (handle) => {
       const fresh = linkClick();
       if (!handle || !fresh || !(fresh.link || fresh.press) || ownKey(fresh)) return;
       const w = {
-        __proto__: null, host: "", url: "", waits: false, timer: false, closed: false, close: () => closeWindow(handle), show: (to) => showLink(handle, to), empty: () => stillEmpty(handle),
+        __proto__: null, host: "", url: "", waits: false, late: false, timer: false, judged: false, closed: false, gone: () => isClosed(handle), close: () => closeWindow(handle), show: (to) => showLink(handle, to), empty: () => stillEmpty(handle),
         // The page wrote something into it: a receipt, a print view.
         filled: () => {
           if (!stillEmpty(handle)) return false;
@@ -970,11 +937,18 @@ function installPopupGuard(target) {
       };
       add(fresh.windows.list, w);
       // It can become a window that the visitor always allows: the page that shows
-      // up in it decides. When none does, it is closed after 4 seconds (10 when empty).
+      // up in it decides.
       w.waits = !!env.allowed && env.allowed().length > 0;
-      if (w.waits) emptyWindow(handle, fresh, w);
-      if (fresh.link) settle(fresh);
-      if (!w.waits && (!fresh.link || followed(fresh.link))) emptyWindow(handle, fresh);
+      if (fresh.link) {
+        w.late = followed(fresh.link);
+        settle(fresh);
+        return;
+      }
+      // The finger is still down. When no click comes, or none on the link, nothing
+      // else looks at this window (a stopped link keeps it, see settle).
+      apply(later, win, [() => {
+        if (!fresh.windows.click && !ownKey(fresh)) judgeOnce(w);
+      }, 1200]);
     };
     const showLink = (handle, to) => {
       const next = new URLCtor(to, baseOf() || env.location.href);
@@ -992,7 +966,7 @@ function installPopupGuard(target) {
       const host = webHost(url, env.location, baseOf());
       if (!host) return;
       const w = {
-        __proto__: null, host, url, waits: false, closed: false, close: () => closeWindow(handle),
+        __proto__: null, id: ++windowIds, host, url, waits: false, closed: false, close: () => closeWindow(handle),
         show: (to) => showLink(handle, to),
       };
       const fresh = linkClick();
@@ -1003,7 +977,7 @@ function installPopupGuard(target) {
       if (!env.ask) return;
       asked = asked.length < 5 ? asked : [];
       add(asked, w);
-      env.ask(host);
+      env.ask(host, w.id);
     };
     // A gesture is recorded from its first event: pointerdown and mousedown
     // start user activation before the click exists, and a popunder can open
@@ -1133,7 +1107,9 @@ function installPopupGuard(target) {
           const handle = apply(fn, self, call);
           try {
             if (flagOn() && !inPlace) {
-              if (suspect) emptyWindow(handle);
+              if (suspect) {
+                if (handle) judgeEmpty();
+              }
               else if (empty) emptyBeside(handle);
               else openedWindow(call[0], handle);
               if (empty || !handle) note(empty ? "" : call[0]);
@@ -1159,7 +1135,6 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     let port = null;
     let allowed = []; // domains whose windows may always open from this site
     let answer = null; // told which window to close
-    let landed = null; // told which page shows up in an empty window
     // Read events through MessageEvent getters captured now, before any page
     // script runs: a page that later redefines MessageEvent.prototype.data or
     // .ports can then neither rewrite nor read the flags (review of M-1). Outside
@@ -1171,6 +1146,10 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     };
     const dataGet = meGetter("data");
     const portsGet = meGetter("ports");
+    // With the port in its hands the page could send this file a message of its own.
+    // The browser marks its own ones, and nobody can change the mark.
+    const mark = Object.getOwnPropertyDescriptor(new Event("x"), "isTrusted") || Object.getOwnPropertyDescriptor(Event.prototype, "isTrusted");
+    const trusted = (m) => !mark || typeof mark.get !== "function" || applyFn(mark.get, m, []) === true;
     const dataOf = dataGet ? (m) => applyFn(dataGet, m, []) : (m) => m && m.data;
     const portsOf = portsGet ? (e) => applyFn(portsGet, e, []) : (e) => e && e.ports;
     const take = (event) => {
@@ -1180,6 +1159,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       port = p;
       window.removeEventListener(PORT_EVENT, take, true);
       p.addEventListener("message", (m) => {
+        if (!trusted(m)) return;
         const d = dataOf(m);
         const f = own(d, "f");
         const flag = own(f, "guardPopups");
@@ -1188,9 +1168,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
           allowed = own(f, "windows") || [];
         }
         const close = own(d, "close");
-        const host = own(d, "landed");
-        if (answer && typeof close === "string") answer(close);
-        if (landed && typeof host === "string") landed(host);
+        if (answer && typeof close === "number") answer(close);
       });
       p.start();
     };
@@ -1209,15 +1187,12 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     };
     const signal = (leaving, w) => say(leaving === true ? { g: "popup", leaving, w } : { g: "popup", w });
     const note = () => say({ script: true });
-    const ask = (host) => say({ opened: host });
+    const ask = (host, id) => say({ opened: host, id });
     const onAnswer = (f) => {
       answer = f;
     };
-    const askLanding = () => say({ blank: true });
-    const onLanding = (f) => {
-      landed = f;
-    };
-    api.install({ window, document, navigator: typeof navigator !== "undefined" ? navigator : null, location, flagOn: () => on, allowed: () => allowed, signal, note, ask, onAnswer, askLanding, onLanding, oneWindowPerClick: !("mozInnerScreenX" in window) });
+    const judgeEmpty = (leaving, click) => say({ blank: true, leaving, click });
+    api.install({ window, document, navigator: typeof navigator !== "undefined" ? navigator : null, location, flagOn: () => on, allowed: () => allowed, signal, note, ask, onAnswer, judgeEmpty, oneWindowPerClick: !("mozInnerScreenX" in window) });
   } catch {
     // guard not installed
   }

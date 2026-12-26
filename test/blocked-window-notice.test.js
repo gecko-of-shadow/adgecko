@@ -178,15 +178,15 @@ Deno.test("page: a new tab without a way back says so only when a window is alwa
   same(told({ url, stored, ancestors: ["https://news.example"] }), 0, "a frame");
 });
 
-Deno.test("page: a new tab closes itself only when nobody used it and it is in front", () => {
-  const closed = ({ visible = true, used = false } = {}) => {
+Deno.test("page: a new tab closes itself only when nobody used it", () => {
+  const closed = ({ used = false } = {}) => {
     const answers = [];
-    const p = openPage({ url: "https://shop.example/x", stored: { windowAllow: { "news.example": ["shop.example"] } }, answers, used, hidden: !visible });
+    const p = openPage({ url: "https://shop.example/x", stored: { windowAllow: { "news.example": ["shop.example"] } }, answers, used });
     p.close();
     answers[0]({ close: true });
     return p.win.shut === true;
   };
-  same([closed(), closed({ visible: false }), closed({ used: true })], [true, false, false], "a script's window, a tab behind, a tab in use");
+  same([closed(), closed({ used: true })], [true, false], "a script's window, a tab in use");
 });
 
 Deno.test("page: the allowed windows are those of the site in the address bar, also in a frame", async () => {
@@ -323,33 +323,16 @@ slow("worker: \"it did load\" counts only when the worker saw it", async () => {
   same((await ask(w, 7)).windows[0].landed, false, "the page only says so");
 });
 
-slow("worker: a window that its page cannot close any more closes itself, once it is judged", async () => {
-  const w = await world({ setTimeout: (fn, ms) => (ms === 5000 ? setTimeout(fn, 300) : setTimeout(fn, ms)) });
-  const land = async (url) => {
-    const asked = say(w, "openedBlank", { top: "news.example" }, from(7));
-    const page = say(w, "openedPage", {}, { id: EXT, tab: { id: 9, openerTabId: 7 }, frameId: 0, url });
-    await asked;
-    return page;
-  };
-  const ad = land("https://ads.test/long?x=1");
-  await wait(20);
-  await report(w, 7, "https://ads.test/", { landed: true });
-  same(await ad, { close: true }, "blocked");
-  same((await ask(w, 7)).windows[0].url, "https://ads.test/long?x=1", "with its whole address");
-  const shop = land("https://shop.test/");
-  await wait(20);
-  await report(w, 7, "https://ads.test/", { landed: true }, { documentId: "d2" });
-  same(await shop, { close: false }, "another website stays");
-  // After a flood of other windows it is still heard, but only while a page waits.
+slow("worker: a window that is judged is told after a flood of other windows, too", async () => {
+  const w = await world();
+  const tab = { id: EXT, tab: { id: 9, openerTabId: 7 }, frameId: 0 };
+  await say(w, "openedPage", {}, { ...tab, url: "about:blank" });
   for (let i = 0; i < 12; i++) await report(w, 7, "https://a" + i + ".test/", {}, { documentId: "d3" });
-  const last = land("https://late.test/");
-  await wait(20);
-  await report(w, 7, "https://late.test/", { landed: true }, { documentId: "d3" });
-  same(await last, { close: true }, "after a flood");
-  // "Open it" is the visitor's own.
-  await say(w, "visitorOpens", { host: "own.test", tabId: 7 });
-  say(w, "openedBlank", { top: "news.example" }, from(7));
-  same(await say(w, "openedPage", {}, { id: EXT, tab: { id: 9, openerTabId: 7 }, frameId: 0, url: "https://own.test/" }), undefined, "not judged");
+  say(w, "openedBlank", { top: "news.example", page: "news.example", click: true }, from(7));
+  same(await say(w, "openedPage", {}, { ...tab, url: "https://late.test/long?x=1" }), { close: true }, "closed");
+  await wait(50);
+  const [first] = (await ask(w, 7)).windows;
+  same([first.url, first.landed], ["https://late.test/long?x=1", true], "with its whole address");
 });
 
 slow("worker: no answer about the lists is no \"not on any list\"", async () => {
@@ -544,10 +527,15 @@ slow("Firefox: an empty window on a site with an allowed domain is judged by its
   const w = loadFirefoxBackground({ local: { settings: settings(), siteOverrides: {}, windowAllow: { "news.example": ["shop.example"] } } });
   await w.platform.ready;
   const tell = (type, tab, url, more) => w.send({ source: "adgecko-general", type, ...more }, { id: "@adgecko.test", tab, url, frameId: 0 });
-  same(await tell("openedBlank", { id: 5 }, "https://other.example/", { top: "other.example" }), { host: null }, "a site without one: Firefox closes tabs itself");
-  const first = tell("openedBlank", { id: 7 }, "https://news.example/", { top: "news.example" }); // and the page comes at once
-  tell("openedPage", { id: 20, openerTabId: 7 }, "https://shop.example/x");
-  same(await first, { host: "shop.example" }, "the page that asked hears it");
+  const word = async (opener, top, host, id) => {
+    await tell("openedPage", { id, openerTabId: opener }, "about:blank");
+    tell("openedBlank", { id: opener }, "https://" + top + "/", { top, page: top, click: true });
+    await wait(50);
+    return await Promise.race([tell("openedPage", { id, openerTabId: opener }, "https://" + host + "/x"), wait(100).then(() => "no word")]);
+  };
+  same(await word(7, "news.example", "shop.example", 20), { close: false }, "the allowed domain");
+  same(await word(7, "news.example", "ads.example", 21), { close: true }, "another one");
+  same(await word(5, "other.example", "ads.example", 22), "no word", "a site without an allowed window: Firefox closes tabs itself");
 });
 
 slow("breathing: a hidden tab that goes to another page breathes again at the next blocked window", async () => {

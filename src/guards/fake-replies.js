@@ -613,6 +613,8 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       // reads are used.
       const applyFn = Reflect.apply;
       const hasOwn = Object.prototype.hasOwnProperty;
+      const defineProp = Object.defineProperty;
+      const isArray = Array.isArray;
       const meGetter = (k) => {
         const d = Object.getOwnPropertyDescriptor(MessageEvent.prototype, k);
         return d && typeof d.get === "function" ? d.get : null;
@@ -638,9 +640,9 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
           let list = null;
           try {
             const raw = applyFn(hasOwn, f, ["fakeSkip"]) ? f.fakeSkip : null; // never one of the page
-            if (Array.isArray(raw)) {
+            if (isArray(raw)) {
               list = [];
-              for (let i = 0; i < raw.length; i++) if (typeof raw[i] === "string" && raw[i]) list[list.length] = raw[i];
+              for (let i = 0; i < raw.length; i++) if (typeof raw[i] === "string" && raw[i]) defineProp(list, list.length, { __proto__: null, value: raw[i], writable: true, enumerable: true, configurable: true });
             }
           } catch {
             on = false;
