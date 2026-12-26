@@ -253,6 +253,10 @@ Deno.test("a list refresh installs the page blocks as dynamic list rules", async
   const navBlocks = (req) => list.some((x) => x.action.type === "block" && ruleMatches(x, req));
   for (const h of WANT) assert(navBlocks(popped(h)), "installed: " + h);
   for (const h of NEVER.filter((h) => h.endsWith(".example"))) assert(!navBlocks(popped(h)) && !navBlocks(typed(h)), "not installed: " + h);
+  // The worker finds the page blocks again by their ids (the pop-up guard's question).
+  const pages = list.filter((x) => (state.landingRules || []).includes(x.id));
+  for (const h of WANT) assert(pages.some((x) => U.blocksPage(x, h)), "not among the page rules: " + h);
+  assert(pages.length < list.length && pages.every((x) => x.condition.resourceTypes.includes("main_frame")), "only page rules: " + pages.length + " of " + list.length);
 });
 
 // The packer writes the same entries into the packed rules at the next pack.

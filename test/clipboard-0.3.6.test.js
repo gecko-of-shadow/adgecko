@@ -390,3 +390,44 @@ Deno.test("WP-05: the visitor's selection, later changed by a page timer to a co
   p.browserCopy("copy");
   assert(!hasCmd(p.clipboard.text), "command copied: " + p.clipboard.text);
 });
+
+// ---- a list of the guard is not written through the page's Array.prototype ----
+
+// The page has an accessor on index `i` of Array.prototype while `run` starts.
+async function withIndex(i, accessor, run) {
+  Object.defineProperty(Array.prototype, i, Object.assign({ configurable: true }, accessor));
+  let r;
+  try {
+    r = run();
+  } finally {
+    delete Array.prototype[i];
+  }
+  return await r;
+}
+
+Deno.test("array writes: a setter on Array.prototype does not empty the list of parts that write() checks", async () => {
+  const p = writePage();
+  const item = new p.ClipboardItem({ "text/plain": new p.Blob([CMD]) });
+  const items = [item];
+  let r;
+  await withIndex(0, { get() { return undefined; }, set() {} }, () => { r = outcome(p.clipboard.write(items)); });
+  assert(await r === "NotAllowedError" && p.written.length === 0, "written: " + p.written.length);
+});
+
+Deno.test("array writes: setData, items.add and execCommand give on the text that was checked", async () => {
+  const first = { n: 0 };
+  // "hello" for the check, the command for the browser.
+  const twice = (harmless) => ({ get() { return first.n++ ? CMD : harmless; }, set() {} });
+  const p = page();
+  const dt = new p.window.DataTransfer();
+  await withIndex(1, twice("hello"), () => dt.setData("text/plain", CMD, 0));
+  assert(!p.setDataCalls.some((c) => c.length > 1 && Object.hasOwn(c, 1) && hasCmd(c[1])), "setData wrote the command");
+  const added = [];
+  class DataTransferItemList { add(...a) { added.push(a[0] + ""); return {}; } }
+  const window = { DataTransferItemList };
+  loadClip().install({ window, document: { addEventListener() {} }, navigator: {}, location: { hostname: "verify-human.example" }, now: () => clock, notify: () => {}, flagOn: () => true });
+  first.n = 0;
+  const list = new DataTransferItemList();
+  await withIndex(0, twice("hello"), () => list.add(CMD, "text/plain", 0));
+  assert(!added.some(hasCmd), "items.add wrote the command");
+});

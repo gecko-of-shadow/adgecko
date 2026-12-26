@@ -211,6 +211,7 @@ const openers = {
   frame: () => { try { note("frame", emptyFrame().open(DEST)); } catch (e) { note("frame-error " + e.name); } },
   framewin: () => { try { note("framewin", emptyFrame().open(DEST, "_blank", SIZE)); } catch (e) { note("framewin-error " + e.name); } },
   form: () => { const fm = document.createElement("form"); fm.action = DEST; fm.target = "_blank"; fm.method = "get"; document.body.appendChild(fm); fm.submit(); fm.remove(); note("form"); },
+  blank: () => { const w = window.open("about:blank"); note("blank", w); if (w) w.location = DEST; },
   two: () => { note("open1", window.open(DEST)); note("open2", window.open(DEST + "&second=1")); },
 };
 // Only the person's click: the click that a made link sends itself is not one.
@@ -448,11 +449,12 @@ async function popupChecks({ bidi, ext, port, pageHost, popHost, landHost, adSit
   await run("click on plain content, a new window from a new empty frame", { m: "framewin", dest: popHost, click: "#plain", want: CLOSED });
   await run("click on plain content in a frame of another site, a made link", { fm: "anchor", dest: popHost, click: "#plain", clickIn: "frame", want: Object.assign({ dot: true }, CLOSED) });
   // What a person opens on purpose, and the first window of a click on a
-  // button or a link to an ordinary site (by design).
+  // button to an ordinary site (by design).
   await run("click on a real link to another site, new tab (opens)", { dest: popHost, click: "#blank", want: Object.assign({ dot: false }, OPEN) });
   await run("middle click on a real link to another site (opens)", { dest: popHost, click: "#other", button: 1, want: OPEN });
   await run("click on a button, window.open to an ordinary site (opens)", { m: "open", dest: popHost, click: "#btn", want: OPEN });
-  await run("click on a link of the site, window.open to an ordinary site (opens)", { m: "open", dest: popHost, click: "#lnk", want: OPEN });
+  // One click, one destination (2026-12-25): the page guard closes the window beside the link.
+  await run("click on a link of the site, window.open to an ordinary site", { m: "open", dest: popHost, click: "#lnk", want: CLOSED });
   if (landHost) {
     // Rule 1: the lists block the page; the empty tab is closed.
     await run("blocked page: click on a button, window.open", { m: "open", dest: landHost, click: "#btn", want: Object.assign({ dot: true }, CLOSED) });
@@ -468,6 +470,20 @@ async function popupChecks({ bidi, ext, port, pageHost, popHost, landHost, adSit
     await run("ad site: click on a real link to it, new tab (opens)", { dest: adSiteHost, click: "#blank", want: OPEN });
     await run("ad site: middle click on a real link to it (opens)", { dest: adSiteHost, click: "#other", button: 1, want: OPEN });
   }
+  // A window that opens empty and gets its address then. With "Always allow" for one
+  // domain the page guard leaves the window beside a link to the worker, which needs
+  // the word of the empty tab (openedPage in src/general-background.js).
+  await run("click on plain content, an empty window first", { m: "blank", dest: popHost, click: "#plain", want: CLOSED });
+  await run("click on a button, an empty window first (opens)", { m: "blank", dest: popHost, click: "#btn", want: OPEN });
+  await run("click on a link of the site, an empty window first", { m: "blank", dest: popHost, click: "#lnk", want: CLOSED });
+  await setLocal({ windowAllow: { [pageHost]: ["always.example"] } });
+  await sleep(1000);
+  await run("another domain is always allowed: click on a link, an empty window first", { m: "blank", dest: popHost, click: "#lnk", waitMs: 3000, want: { tabs: 0, reached: true } });
+  await setLocal({ windowAllow: { [pageHost]: [popHost] } });
+  await sleep(1000);
+  await run("this domain is always allowed: click on a link, an empty window first (opens)", { m: "blank", dest: popHost, click: "#lnk", waitMs: 3000, want: OPEN });
+  await setLocal({ windowAllow: {} });
+  await sleep(1000);
   // "Allow pop-ups on this site" (the popup's card writes this switch).
   const before = await getLocal(["siteOverrides"]);
   await setLocal({ siteOverrides: Object.assign({}, before.siteOverrides || {}, { [pageHost]: { features: { guardPopups: false } } }) });
@@ -480,7 +496,10 @@ async function popupChecks({ bidi, ext, port, pageHost, popHost, landHost, adSit
   const s = await status().catch(() => null);
   res.status = s && s.popups;
   const cl = (s && s.popups && s.popups.closed) || {};
-  check("popup: the background page counted what it closed, with no error", !!(s && s.popups && s.popups.ready && !s.popups.error && cl.popunder >= 5 && (!landHost || cl.listed >= 5) && (!adSiteHost || cl.adsite >= 2)), res.status || "no pop-up status (an older build?)");
+  // Since 2026-12-25 the page guard stops made links and forms itself, before a
+  // tab exists, and closes the window beside a link: the background page closes
+  // fewer (before: 5, 5 and 2).
+  check("popup: the background page counted what it closed, with no error", !!(s && s.popups && s.popups.ready && !s.popups.error && cl.popunder >= 2 && (!landHost || cl.listed >= 4) && (!adSiteHost || cl.adsite >= 1)), res.status || "no pop-up status (an older build?)");
   return res;
 }
 

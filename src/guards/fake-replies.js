@@ -48,6 +48,7 @@
 // scripts/fake-reply-sources.json. Do not edit it by hand.
 // Wrapped in one function so the page sees no globals from this file (L-18).
 (() => {
+"use strict"; // the page cannot read this file's functions and objects off the call stack
 const TABLE = /*FAKE-REPLY-TABLE-START*/{"cnn.com":["cdn-media.brightline.tv","events.brightline.tv","services.brightline.tv"],"discoveryplus.com":["cdn-media.brightline.tv","events.brightline.tv","services.brightline.tv"],"hbomax.com":["cdn-media.brightline.tv","events.brightline.tv","services.brightline.tv"]}/*FAKE-REPLY-TABLE-END*/;
 const apply = Reflect.apply;
 const StringFn = String;
@@ -611,6 +612,9 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       // script runs (review of M-1). Outside a browser (tests) plain property
       // reads are used.
       const applyFn = Reflect.apply;
+      const hasOwn = Object.prototype.hasOwnProperty;
+      const defineProp = Object.defineProperty;
+      const isArray = Array.isArray;
       const meGetter = (k) => {
         const d = Object.getOwnPropertyDescriptor(MessageEvent.prototype, k);
         return d && typeof d.get === "function" ? d.get : null;
@@ -619,9 +623,12 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       const portsGet = meGetter("ports");
       const dataOf = dataGet ? (m) => applyFn(dataGet, m, []) : (m) => m && m.data;
       const portsOf = portsGet ? (e) => applyFn(portsGet, e, []) : (e) => e && e.ports;
+      // Only what the browser delivers, not an event that the page made (popups.js).
+      const mark = Object.getOwnPropertyDescriptor(new Event("x"), "isTrusted") || Object.getOwnPropertyDescriptor(Event.prototype, "isTrusted");
+      const trusted = (m) => !mark || typeof mark.get !== "function" || applyFn(mark.get, m, []) === true;
       const flagsOf = (m) => {
-        const d = dataOf(m);
-        return d && typeof d === "object" ? d.f : null;
+        const d = trusted(m) ? dataOf(m) : null;
+        return d && typeof d === "object" && applyFn(hasOwn, d, ["f"]) ? d.f : null;
       };
       const take = (event) => {
         const ps = portsOf(event);
@@ -635,10 +642,10 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
           // The list first: when it cannot be read, the switch goes off.
           let list = null;
           try {
-            const raw = f.fakeSkip;
-            if (Array.isArray(raw)) {
+            const raw = applyFn(hasOwn, f, ["fakeSkip"]) ? f.fakeSkip : null; // never one of the page
+            if (isArray(raw)) {
               list = [];
-              for (let i = 0; i < raw.length; i++) if (typeof raw[i] === "string" && raw[i]) list[list.length] = raw[i];
+              for (let i = 0; i < raw.length; i++) if (typeof raw[i] === "string" && raw[i]) defineProp(list, list.length, { __proto__: null, value: raw[i], writable: true, enumerable: true, configurable: true });
             }
           } catch {
             on = false;

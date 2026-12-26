@@ -183,6 +183,14 @@ Deno.test("fake-reply table: rule 7: a packed-cross exception for the parent hos
   assert(same(sub.table, { "cnn.com": ["cdn-media.brightline.tv", "services.brightline.tv"] }), "subdomain allow: " + JSON.stringify(sub.table));
 });
 
+Deno.test("fake-reply table: rule 7: an exception with a wildcard in its host drops the request hosts that it can mean, and no others", () => {
+  const withAllow = (urlFilter) => tableFor([BRIGHTLINE], { general: loadInputs().general.concat({ id: 999991, priority: 1, action: { type: "allow" }, condition: { urlFilter } }) }).table;
+  const all = ["cdn-media.brightline.tv", "events.brightline.tv", "services.brightline.tv"];
+  for (const f of ["||userload.*/ad-banner.js", "||s*.other.example/x.js"]) assert(same(withAllow(f), { "cnn.com": all }), f + ": " + JSON.stringify(withAllow(f)));
+  for (const f of ["||events.*/x.js", "||ev*.brightline.tv/x.js"]) assert(same(withAllow(f), { "cnn.com": [all[0], all[2]] }) || same(withAllow(f), {}), f + ": " + JSON.stringify(withAllow(f)));
+  assert(same(withAllow("||x*.events.brightline.tv/x.js"), { "cnn.com": [all[0], all[2]] }), "a subdomain of a request host");
+});
+
 Deno.test("fake-reply table: rule 5: a threat rule for the parent host or for a subdomain drops the request host", () => {
   const rule = (domains) => loadInputs().threat.concat({ id: 1, priority: 1, action: { type: "block" }, condition: { requestDomains: domains } });
   const parent = tableFor([BRIGHTLINE], { threat: rule(["brightline.tv"]) });

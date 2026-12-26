@@ -15,6 +15,8 @@ function assert(condition, label) {
 // rules (scripts/pack-url-rules.mjs), then the extra tracker rule.
 const listRules = generalRules.filter((r) => r.id >= mergeMeta.block_id_start && r.id < mergeMeta.url_rule_id_start);
 const urlRules = generalRules.filter((r) => r.id >= mergeMeta.url_rule_id_start && r.id < mergeMeta.extra_tracker_rule_id);
+// The one rule that may have no address and no page: EasyPrivacy's "*$ping,third-party".
+const thirdPartyPings = (r) => r.action.type === "block" && r.condition.domainType === "thirdParty" && JSON.stringify(r.condition.resourceTypes) === '["ping"]';
 const isWhole = (r) => Object.keys(r.condition).length === 1 && Array.isArray(r.condition.requestDomains);
 
 Deno.test("meta.json carries the post-merge rule count of general-network.json", () => {
@@ -50,9 +52,11 @@ Deno.test("the URL rules in the packed file match dnr-merge-meta.json and meta.j
   assert(n("block") + n("allow") === urlRules.length, "a URL rule is a block or an allow rule");
   for (const r of urlRules) {
     assert(r.priority === 1 || (r.priority === 2 && r.action.type === "block"), "URL rule " + r.id + " has a list priority");
-    assert(!("requestDomains" in r.condition) && !("regexFilter" in r.condition), "URL rule " + r.id + " has a field of the domain rules");
-    assert(typeof r.condition.urlFilter === "string" || (r.condition.initiatorDomains || []).length > 0, "URL rule " + r.id + " has no urlFilter and no page scope");
+    assert(!("requestDomains" in r.condition), "URL rule " + r.id + " has a field of the domain rules");
+    assert(typeof (r.condition.urlFilter || r.condition.regexFilter) === "string" || (r.condition.initiatorDomains || []).length > 0 || thirdPartyPings(r), "URL rule " + r.id + " has no urlFilter and no page scope");
   }
+  assert(urlRules.filter((r) => r.condition.regexFilter).length === meta.url_rules.regex, "regular expressions");
+  assert(urlRules.filter((r) => !r.condition.urlFilter && !r.condition.regexFilter && !(r.condition.initiatorDomains || []).length).length <= 1, "more than one rule without an address and a page");
   for (const r of listRules) assert(Array.isArray(r.condition.requestDomains) && !("urlFilter" in r.condition), "domain rule " + r.id + " in the URL part");
   const perList = Object.values(meta.url_rules.lists).reduce((a, l) => a + l.block + l.allow, 0);
   assert(perList >= urlRules.length, "the per-list counts cover the rules: " + perList);

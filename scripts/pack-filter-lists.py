@@ -1290,7 +1290,7 @@ def apply_cross_list(buckets: dict, scoped_buckets: dict, lists: list) -> tuple[
     return new_buckets, new_scoped
 
 
-def packed_cross_data(named) -> dict:
+def packed_cross_data(named, url_texts: dict[str, str] | None = None) -> dict:
     """Per list (name -> extract_list result), that list's FULL cross-list
     data: every cancel ($badfilter), allow (unconditional `@@||host^`), limit
     (path / option exception hosts), important and alldoc entry (final
@@ -1308,7 +1308,13 @@ def packed_cross_data(named) -> dict:
     allDoc.has(d)), and the full set (about 12,000 malware hosts) put the
     package over the 8 MB release-gate cap. A missing list's alldoc could
     lift a packed page block only, and the packed "general" ruleset stays
-    enabled during a refresh, so that block applies anyway."""
+    enabled during a refresh, so that block applies anyway.
+
+    "always" (only with url_texts): the $badfilter lines of the URL-only lists
+    (uBlock Origin's unbreak list and others; extract_url_cancels), which the
+    browser never downloads. The runtime applies them to every refresh:
+    without them each refresh blocked again what these lists free. Cancel
+    lines only, never a block or an exception (those are packed URL rules)."""
     allowed: set = set()
     for entry in named.values():
         allowed |= set(getattr(entry, "allow", set()) or ())
@@ -1324,7 +1330,18 @@ def packed_cross_data(named) -> dict:
                 part[key] = values
         if part:
             out[name] = part
-    return {"version": 1, "lists": out}
+    data = {"version": 1, "lists": out}
+    always: dict = {"cancel": set(), "cancelAllow": set(), "popupCancel": set()}
+    for entry in extract_url_cancels(url_texts or {}):
+        always["cancel"] |= entry["cancel"]
+        always["cancelAllow"] |= entry["cancelAllow"]
+    for name, text in (url_texts or {}).items():
+        if URL_RULE_SOURCES.get(name, {}).get("rules", "all") == "all":
+            always["popupCancel"] |= set(popup_hosts(text)[1])
+    always = {k: sorted(v) for k, v in always.items() if v}
+    if always:
+        data["always"] = always
+    return data
 
 
 PACKED_CROSS_JSON = OUT_DIR / "packed-cross.json"
@@ -1611,7 +1628,8 @@ def extract_url_cancels(url_texts: dict[str, str]) -> list[dict]:
     """Extract only $badfilter cancels (cancel and cancelAllow) from URL-only
     lists whose mode is 'all' so ublock_unbreak / ublock_quick_fixes can cancel
     whole-domain or scoped blocks in general-network.blocks.json without leaking
-    URL-only blocks into list-tier counts or packed-cross.json."""
+    URL-only blocks into list-tier counts or packed-cross.json. The cancels
+    themselves go into packed-cross.json ("always") for the runtime refresh."""
     out: list[dict] = []
     for name, text in (url_texts or {}).items():
         src = URL_RULE_SOURCES.get(name, {})
@@ -1969,7 +1987,7 @@ def main() -> int:
     # Each list's full cross-list data, for the runtime refresh while
     # that list has no parsed copy (final review #6). Only after the budget
     # check, so a refused pack writes nothing.
-    if write_packed_cross(packed_cross_data(extracted_by_name)):
+    if write_packed_cross(packed_cross_data(extracted_by_name, url_texts)):
         print(f"wrote {PACKED_CROSS_JSON.relative_to(ROOT)}")
 
     # Block batches only. merge-dnr-rules.py owns general-network.json so the

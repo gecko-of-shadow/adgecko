@@ -65,6 +65,7 @@
 // on until a flag says otherwise.
 // Wrapped in one function so the page sees no globals from this file (L-18).
 (() => {
+"use strict"; // the page cannot read this file's functions and objects off the call stack
 // Captured at load (document_start), before any page script can replace them.
 const apply = Reflect.apply;
 const reExec = RegExp.prototype.exec;
@@ -86,6 +87,11 @@ const defineProp = Object.defineProperty;
 const freeze = Object.freeze;
 const symIterator = Symbol.iterator;
 const hasOwn = Object.prototype.hasOwnProperty;
+// A plain write to a new index asks Array.prototype first, where the page can have
+// an accessor: it would swallow a part to check, or answer differently each time.
+const push = (list, value) => {
+  defineProp(list, list.length, { __proto__: null, value, writable: true, enumerable: true, configurable: true });
+};
 const WeakMapCtor = WeakMap;
 const wmGet = WeakMap.prototype.get;
 const wmSet = WeakMap.prototype.set;
@@ -335,7 +341,7 @@ function installClipboardGuard(target) {
   target.install = function install(env) {
     const win = env.window;
     const doc = env.document;
-    const now = env.now || (() => apply(dateNow, Date, []));
+    const now = env.now || (() => apply(dateNow, undefined, []));
     const flagOn = env.flagOn || (() => true);
     let lastCopy = null;
     // clipboardData (and its items list) of every trusted copy/cut event seen
@@ -606,8 +612,8 @@ function installClipboardGuard(target) {
           let endEl = null;
           try { startEl = elementOf(read(startContainerGet, range, "startContainer")); } catch { startEl = null; }
           try { endEl = elementOf(read(endContainerGet, range, "endContainer")); } catch { endEl = null; }
-          if (startEl) els[els.length] = startEl;
-          if (endEl && endEl !== startEl) els[els.length] = endEl;
+          if (startEl) push(els, startEl);
+          if (endEl && endEl !== startEl) push(els, endEl);
           if (shown(apply(rangeRectFn, range, []), els)) return true;
         }
         return false;
@@ -891,7 +897,7 @@ function installClipboardGuard(target) {
     if (clipOwner && typeof clipOwner.writeText === "function") {
       try {
         const wrapped = new Proxy(clipOwner.writeText, {
-          apply(fn, self, args) {
+          __proto__: null, apply(fn, self, args) {
             if (args.length === 0) return apply(fn, self, args); // native error
             let text;
             try {
@@ -920,7 +926,7 @@ function installClipboardGuard(target) {
     if (writeOwner && typeof writeOwner.write === "function" && typesGet && getTypeFn && blobTextFn) {
       try {
         const wrappedWrite = new Proxy(writeOwner.write, {
-          apply(fn, self, args) {
+          __proto__: null, apply(fn, self, args) {
             if (args.length === 0) return apply(fn, self, args); // native error
             // One synchronous snapshot, taken the way the native sequence
             // conversion reads it (the iterator). The checked items are the
@@ -942,7 +948,7 @@ function installClipboardGuard(target) {
               return apply(promiseReject, PromiseCtor, [error]);
             }
             const call = [list];
-            for (let i = 1; i < args.length; i++) call[i] = args[i];
+            for (let i = 1; i < args.length; i++) push(call, args[i]);
             // No `await` (review 2026-11-16): `await` reads promise.constructor,
             // and a page getter there could throw or hand the check a harmless
             // Blob through its own `then`. The parts are chained with the
@@ -982,7 +988,7 @@ function installClipboardGuard(target) {
                   const types = apply(typesGet, item, []);
                   for (let j = 0; j < types.length; j++) {
                     const type = lower(StringFn(types[j]));
-                    if (type === "text/plain" || type === "text/html") parts[parts.length] = [item, types[j]];
+                    if (type === "text/plain" || type === "text/html") push(parts, [item, types[j]]);
                   }
                 }
               } catch {
@@ -1037,10 +1043,10 @@ function installClipboardGuard(target) {
     if (execOwner && typeof execOwner.execCommand === "function") {
       try {
         const wrappedExec = new Proxy(execOwner.execCommand, {
-          apply(fn, self, args) {
+          __proto__: null, apply(fn, self, args) {
             if (args.length === 0) return apply(fn, self, args); // native error
             const call = [];
-            for (let i = 0; i < args.length; i++) call[i] = args[i];
+            for (let i = 0; i < args.length; i++) push(call, args[i]);
             // Once, outside the fail-open block: when the page's own value
             // throws, the error goes back to the page and the native method
             // never converts that value a second time (review 2026-11-16).
@@ -1082,7 +1088,7 @@ function installClipboardGuard(target) {
     if (itemsDesc && typeof itemsDesc.get === "function" && itemsDesc.configurable) {
       try {
         const wrappedItems = new Proxy(itemsDesc.get, {
-          apply(fn, self, args) {
+          __proto__: null, apply(fn, self, args) {
             const list = apply(fn, self, args);
             try {
               if (isCopyData(self) && isObj(list)) apply(wmSet, copyMap, [list, copyKind(self)]);
@@ -1110,10 +1116,10 @@ function installClipboardGuard(target) {
     if (dtOwner && typeof dtOwner.setData === "function") {
       try {
         const wrappedSet = new Proxy(dtOwner.setData, {
-          apply(fn, self, args) {
+          __proto__: null, apply(fn, self, args) {
             if (args.length < 2) return apply(fn, self, args);
             const call = [];
-            for (let i = 0; i < args.length; i++) call[i] = args[i];
+            for (let i = 0; i < args.length; i++) push(call, args[i]);
             // Once each, in the native order, outside the fail-open block (a
             // throwing value is never passed on to be converted again).
             call[0] = StringFn(args[0]);
@@ -1140,10 +1146,10 @@ function installClipboardGuard(target) {
     if (addOwner && typeof addOwner.add === "function") {
       try {
         const wrappedAdd = new Proxy(addOwner.add, {
-          apply(fn, self, args) {
+          __proto__: null, apply(fn, self, args) {
             if (args.length < 2) return apply(fn, self, args);
             const call = [];
-            for (let i = 0; i < args.length; i++) call[i] = args[i];
+            for (let i = 0; i < args.length; i++) push(call, args[i]);
             // Once each, in the native order, outside the fail-open block.
             call[0] = StringFn(args[0]);
             call[1] = StringFn(args[1]);
@@ -1258,7 +1264,7 @@ function clipboardGuardNotice(doc, showPopover = showPopoverFn, lookOf = () => "
   };
   return () => {
     try {
-      const t = apply(dateNow, Date, []);
+      const t = apply(dateNow, undefined, []);
       if (t - shown < 3000) return;
       shown = t;
       close();
@@ -1340,9 +1346,12 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && typeof n
     const portsGet = meGetter("ports");
     const dataOf = dataGet ? (m) => applyFn(dataGet, m, []) : (m) => m && m.data;
     const portsOf = portsGet ? (e) => applyFn(portsGet, e, []) : (e) => e && e.ports;
+    // Only what the browser delivers, not an event that the page made (popups.js).
+    const mark = Object.getOwnPropertyDescriptor(new Event("x"), "isTrusted") || Object.getOwnPropertyDescriptor(Event.prototype, "isTrusted");
+    const trusted = (m) => !mark || typeof mark.get !== "function" || applyFn(mark.get, m, []) === true;
     const flagsOf = (m) => {
-      const d = dataOf(m);
-      return d && typeof d === "object" ? d.f : null;
+      const d = trusted(m) ? dataOf(m) : null;
+      return d && typeof d === "object" && applyFn(hasOwn, d, ["f"]) ? d.f : null;
     };
     let look = ""; // for the notice: "contrast" or "purple" when that was picked in the settings
     const take = (event) => {
@@ -1354,7 +1363,8 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && typeof n
       p.addEventListener("message", (m) => {
         const f = flagsOf(m);
         if (f && typeof f === "object" && typeof f.guardClipboard === "boolean") on = f.guardClipboard;
-        if (f) look = dataOf(m).look;
+        // Its own key: a getter of the page would see the flags.
+        if (f) look = applyFn(hasOwn, dataOf(m), ["look"]) ? dataOf(m).look : "";
       });
       p.start();
     };

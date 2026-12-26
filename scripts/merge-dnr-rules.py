@@ -224,6 +224,7 @@ def renumber_blocks(blocks: list[dict]) -> list[dict]:
 # Condition fields of a URL rule (scripts/lib/url-rules.mjs, ruleProblem).
 URL_RULE_CONDITION_KEYS = (
     "urlFilter",
+    "regexFilter",
     "isUrlFilterCaseSensitive",
     "resourceTypes",
     "excludedResourceTypes",
@@ -260,9 +261,15 @@ def number_url_rules(rules: list[dict], first_id: int) -> list[dict]:
         if unknown:
             raise ValueError(f"URL rule {len(out)} has condition fields the merger does not accept: {unknown}")
         uf = cond.get("urlFilter")
-        if uf is None:
+        rf = cond.get("regexFilter")
+        if rf is not None:
+            if uf is not None or not isinstance(rf, str) or not rf or not all(0x21 <= ord(c) <= 0x7E for c in rf):
+                raise ValueError(f"URL rule {len(out)} has a regexFilter that Chrome refuses: {rf!r}")
+        elif uf is None:
             if not cond.get("initiatorDomains"):
-                raise ValueError(f"URL rule {len(out)} has no urlFilter and no initiatorDomains")
+                pings_only = (rule.get("action") or {}).get("type") == "block" and cond.get("domainType") == "thirdParty" and cond.get("resourceTypes") == ["ping"]
+                if not pings_only:
+                    raise ValueError(f"URL rule {len(out)} has no urlFilter and no initiatorDomains")
         elif not isinstance(uf, str) or not uf or not all(0x21 <= ord(c) <= 0x7E for c in uf) or uf.startswith("||*"):
             raise ValueError(f"URL rule {len(out)} has a urlFilter that Chrome refuses: {uf!r}")
         if action == "block" and isinstance(uf, str):

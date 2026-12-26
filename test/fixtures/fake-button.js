@@ -67,7 +67,10 @@ export const canvas = {
       const drawn = [];
       let circle = null;
       const g = {
-        fillStyle: "#000000", globalCompositeOperation: "source-over",
+        fillStyle: "#000000", globalCompositeOperation: "source-over", globalAlpha: 1,
+        // The soft light behind the gecko: written down with its strength.
+        createRadialGradient: () => ({ addColorStop() {}, light: true }),
+        fillRect: () => { drawn.push({ light: g.globalAlpha }); },
         drawImage: (b) => { drawn.push({ image: b.file }); },
         beginPath: () => { circle = null; },
         arc: (x, y, r, from, to) => { circle = to - from >= 2 * Math.PI ? { x, y, r } : null; },

@@ -19,7 +19,11 @@ If you don’t answer, the question disappears after 24 hours. **The fix stays i
 <details>
 <summary>Just need a pop-up?</summary>
 
-If Adgecko reports a blocked pop-up, click **Allow pop-ups here** and try the link or button again. Choose **Block pop-ups again** when you’re done. This changes only Adgecko’s pop-up guard.
+The menu shows the website that a blocked window wanted to open. Check its name, then choose:
+
+- **Open it** opens it once.
+- **Always allow** lets this site open windows to that website from now on. **Undo** takes it back, and so does **Block again** in the settings. A website on the malware list has no buttons.
+- **Allow all pop-ups here** turns off Adgecko’s pop-up guard on the whole site. Choose **Block pop-ups again** when you’re done.
 
 </details>
 

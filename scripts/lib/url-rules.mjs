@@ -10,9 +10,19 @@
 // Rule: a filter converts exactly, or it is dropped. Never wider.
 //  - The pattern must be a plain Adblock Plus pattern that Chrome reads the
 //    same way: printable ASCII, `||` or `|` only at the start, `|` only at the
-//    end, `^` and `*` anywhere. A regular expression (`/.../`), a host with a
-//    wildcard (`||ads*.example.com/`, `||example.*^`) and a pattern with a
-//    space are dropped.
+//    end, `^` and `*` anywhere. A block for a host with a wildcard
+//    (`||ads*.example.com/`, `||example.*^`) and a pattern with a space are
+//    dropped. An exception for such a host is kept when it names its pages, is
+//    for the page's own site, or names a path (wildHostPattern): without it the
+//    list's wide blocks (`/gtm.js`) would hold where the list lifts them.
+//  - A regular expression (`/.../`) becomes a `regexFilter` in two cases only:
+//    the filter names the pages it applies to (`$domain=`) and does not match
+//    ordinary script addresses, or it is a narrow pattern of an ad list
+//    (narrowRegex). It never blocks opening a page. A
+//    pattern that Chrome refuses (isRegexSupported, asked by
+//    scripts/check-regex-rules.mjs) is on the list
+//    scripts/regex-refused.json and is left out. Chrome takes 1,000 of them
+//    in all rule files of a package (MAX_REGEX_RULES).
 //  - The options go through src/general/filter-options.js (convertOptions),
 //    the table of the list tier. An option with no exact DNR form drops the
 //    filter (`redirect=`, `csp=`, `removeparam=`, `popup` alone, ...).
@@ -20,7 +30,8 @@
 //    hosts, captcha hosts), and never blocks opening a page of a
 //    navigation-exempt or stream host.
 //  - An unanchored pattern shorter than MIN_GENERIC characters is dropped
-//    unless the filter names the pages it applies to (`$domain=`).
+//    unless the filter names the pages it applies to (`$domain=`), or blocks
+//    third-party pings only (`*$ping,third-party`).
 //  - `$important` on a block filter gets priority 2 (IMPORTANT_PRIORITY), so it
 //    overrides priority-1 `@@` list exceptions while staying well below Allow
 //    this site (10,000), stream allows (2,000,000), threat tier (2,000,010) and
@@ -48,6 +59,7 @@ export const MIN_GENERIC = 4;
 export const MIN_NAV_GENERIC = 8;
 export const BLOCK_PRIORITY = 1;
 export const IMPORTANT_PRIORITY = 2;
+export const MAX_REGEX_RULES = 1000;
 const POPUP_RE = /^(?:popup|popunder)$/i;
 const IMPORTANT_RE = /(?:^|,)\s*important\s*(?:,|$)/i;
 
@@ -68,6 +80,40 @@ export function splitOptions(text) {
   if (!tail || !OPTIONS_RE.test(tail)) return [text, ""];
   return [text.slice(0, i), tail];
 }
+
+// The text of a regular expression pattern (`/.../`), or null. `/ads/` has no
+// sign of one and is dropped as before. Look-around and back references are not
+// in the engine of Chrome (RE2).
+export function regexSource(p) {
+  if (!(p.length > 2 && p.startsWith("/") && p.endsWith("/"))) return null;
+  const src = p.slice(1, -1);
+  if (!ASCII_RE.test(src) || !/[\\[(^$?+|]/.test(src) || /\(\?(?!:)|\\[1-9]/.test(src)) return null;
+  // Not in RE2 either: more than 1,000 repeats. The package would not load.
+  if ((src.match(/\{[\d,]+\}/g) || []).some((m) => m.match(/\d+/g).some((n) => Number(n) > 1000))) return null;
+  try {
+    new RegExp(src);
+  } catch {
+    return null;
+  }
+  return src;
+}
+
+// Narrow enough for every page: scripts and requests of scripts that go to
+// another site, with the address described from its start, and to its end or in
+// exact letters. A fixed path (`cdn.<any>.<any>/app.js`) can be anybody's.
+export function narrowRegex(src, parts, matchCase) {
+  const types = parts.t ? parts.t.split(",") : [];
+  const path = src.replace(/^\^https\??:\\?\/\\?\//, "").split(/\\?\/(.*)/)[1] || "";
+  return parts.p === "thirdParty" && /\[|\\d/.test(path) && types.length > 0 && types.every((t) => t === "script" || t === "xmlhttprequest") &&
+    /^\^https\??:\\?\/\\?\//.test(src) && (src.endsWith("$") || matchCase);
+}
+
+// Ordinary script addresses. A regular expression that matches one says "nearly
+// any script". On a large site such a rule needs somebody who looks after it, so
+// it is left out on named pages too (`*$script,domain=` keeps its `$denyallow=`).
+// The last two: a shop's own interface on a short name of its own. uBlock Origin has
+// these patterns too, but only for certain servers, which Chrome cannot ask for.
+const ORDINARY = ["https://newshop.de/api/cart", "https://partner.in/js/main", "https://cdn.somesite.com/assets/scripts/main.js", "https://static.newshop.net/js/player.min.js?v=12", "https://www.otherpage.org/lib/app-4f2a.js"];
 
 // A list pattern -> { urlFilter, host } or null. host: the host of a
 // `||host...` pattern (lower case), else null. urlFilter "" stands for "every
@@ -99,10 +145,22 @@ export function cleanPattern(p0) {
   return { urlFilter: p.replace(/\*{2,}/g, "*"), host };
 }
 
+// The pattern of an exception with a wildcard in its host (`||gtm.site.*/gtm.js?`),
+// or null. The host needs a dot and a label of 4 characters in plain letters.
+// path: how many characters after the host are no wildcards.
+export function wildHostPattern(p0) {
+  const p = String(p0 || "").replace(/\*+$/, "");
+  const m = /^\|\|([a-z0-9][a-z0-9.*-]*)([\/^?:][^|]*\|?)$/i.exec(p);
+  if (!m || !m[1].includes("*") || !ASCII_RE.test(p) || p.includes("\\")) return null;
+  const plain = m[1].split("*");
+  if (!plain.some((t) => t.includes(".")) || !plain.some((t) => /[a-z0-9-]{4,}/i.test(t))) return null;
+  return { urlFilter: p.replace(/\*{2,}/g, "*"), host: null, wildHost: true, path: m[2].replace(/[*^|]/g, "").length };
+}
+
 const hostUnder = (h, d) => h === d || h.endsWith("." + d);
 
 // One list line -> null (not a network filter, or dropped) or
-// { exception, urlFilter, host, key, cancel, matchCase, domainForm, plain }.
+// { exception, urlFilter, host, key, cancel, matchCase, domainForm, tierReads, plain }.
 //  key: a filter-options.js scope key ("" = every type but the page itself).
 //  domainForm: the line is `||host^` with or without options (the form the
 //  list tier reads). plain: domainForm without options.
@@ -112,7 +170,8 @@ export function parseLine(raw) {
   if (COSMETIC_RE.test(line) || line.includes("##") || line.includes("#@#")) return null;
   const exception = line.startsWith("@@");
   const [pat, opts0] = splitOptions(exception ? line.slice(2) : line);
-  const clean = cleanPattern(pat);
+  const regex = regexSource(pat);
+  const clean = regex ? { urlFilter: pat, host: null } : cleanPattern(pat) || (exception ? wildHostPattern(pat) : null);
   if (!clean) return null;
   // `$popup`: the navigation of the new page. Other types next to it stay.
   const optParts = opts0.split(",").map((o) => o.trim()).filter(Boolean);
@@ -121,15 +180,21 @@ export function parseLine(raw) {
   const res = FO.convertOptions(opts, { exclusionOnly: true });
   if (!res) return null;
   const domainForm = FO.DOMAIN_RE.test(pat);
+  // The list tier has no form for a `||host^` filter that only names pages to
+  // leave alone (`$domain=~host.example`), and drops it. A URL rule has one.
+  const tierReads = domainForm && !!FO.convertOptions(opts);
   return {
     exception,
-    urlFilter: clean.urlFilter,
+    urlFilter: clean.urlFilter, // of a regular expression: its text with the slashes, for the ids
+    regex,
     host: clean.host,
+    wildHost: clean.wildHost ? { path: clean.path } : null,
     key: res.key,
     cancel: res.cancel,
     important: !exception && IMPORTANT_RE.test(opts),
     matchCase: MATCH_CASE_RE.test(opts),
     domainForm,
+    tierReads,
     plain: domainForm && !opts0,
     popup,
   };
@@ -241,7 +306,20 @@ export function toRule(f, env, opt) {
   let key = f.key;
   let parts = key ? FO.parseKey(key) : {};
   const scoped = !!(parts.i);
-  if (!f.urlFilter && !scoped) return null; // "every URL" needs named pages
+  if (f.regex) {
+    const wide = f.exception || (opt && (opt.navigation || opt.leaveOut)) || !narrowRegex(f.regex, parts, f.matchCase);
+    if ((!scoped && wide) || (parts.t || "").includes("main_frame")) return null;
+    if (!f.exception && ORDINARY.some((u) => new RegExp(f.regex, f.matchCase ? "" : "i").test(u))) return null;
+    // The merger takes no regular expression that reaches a captcha host.
+    if (!f.exception && (env.neverBlockHosts || []).some((h) => /captcha/.test(h) && ["", "a.", "widget."].some((l) => ["/", "/1/api.js", "/captcha"].some((p) => new RegExp(f.regex, "i").test("https://" + l + h + p))))) return null;
+    if (env.regexRefused && env.regexRefused(f.regex, f.matchCase)) return null;
+  }
+  // Never the opening of a page: `google.*` is also google.somebody.example.
+  if (f.wildHost && ((!scoped && parts.p !== "firstParty" && f.wildHost.path <= MIN_SHARED_PATH) || (parts.t || "").includes("main_frame"))) return null;
+  // "Every URL" needs named pages. The one exception: a third-party block of
+  // pings only (`*$ping,third-party`). A ping carries no answer to the page.
+  const pingsOnly = !f.exception && !f.urlFilter && parts.t === "ping" && parts.p === "thirdParty";
+  if (!f.urlFilter && !scoped && !pingsOnly) return null;
   if (!f.host && f.urlFilter && !f.urlFilter.startsWith("|") && f.urlFilter.replace(/[*^]/g, "").length < MIN_GENERIC && !scoped) return null;
   if (!f.exception) {
     if (f.host && env.isNeverBlock(f.host)) {
@@ -263,7 +341,8 @@ export function toRule(f, env, opt) {
     }
   }
   const condition = {};
-  if (f.urlFilter) condition.urlFilter = f.urlFilter;
+  if (f.regex) condition.regexFilter = f.regex;
+  else if (f.urlFilter) condition.urlFilter = f.urlFilter;
   Object.assign(condition, FO.keyToCondition(key));
   if (f.exception && !f.host && f.urlFilter && !f.urlFilter.startsWith("|") && !scoped) {
     // An exception that names no host and no page would allow its text on
@@ -285,8 +364,10 @@ export function toRule(f, env, opt) {
     // a page) leaves out every matching never-block host (parent-deduped so
     // redundant children like youtubei.googleapis.com under googleapis.com are
     // not repeated). A narrow pattern (`/ads/banner.`) stays as the lists have it.
-    const re = f.urlFilter ? urlFilterToRegExp(f.urlFilter) : null;
-    const matched = env.neverBlockHosts.filter((h) => NEVER_BLOCK_PATHS.some((p) => !re || re.test("https://" + h + p) || re.test("https://www." + h + p)));
+    // Which hosts a regular expression for every page reaches cannot be told from
+    // a few addresses: it leaves out all of them.
+    const re = f.regex ? new RegExp(f.regex, "i") : f.urlFilter ? urlFilterToRegExp(f.urlFilter) : null;
+    const matched = env.neverBlockHosts.filter((h) => (f.regex && !scoped) || NEVER_BLOCK_PATHS.some((p) => !re || re.test("https://" + h + p) || re.test("https://www." + h + p)));
     if (matched.length) {
       const deduped = matched.filter((h) => !matched.some((p) => h !== p && h.endsWith("." + p)));
       condition.excludedRequestDomains = Array.from(new Set((condition.excludedRequestDomains || []).concat(deduped))).sort();
@@ -303,25 +384,34 @@ export function ruleProblem(rule) {
   if (!c || typeof c !== "object") return "no condition";
   if (!["block", "allow"].includes(rule.action && rule.action.type)) return "action";
   if (rule.action.type === "allow" ? rule.priority !== BLOCK_PRIORITY : ![BLOCK_PRIORITY, IMPORTANT_PRIORITY].includes(rule.priority)) return "priority";
-  if ("urlFilter" in c) {
+  if ("regexFilter" in c) {
+    if ("urlFilter" in c || typeof c.regexFilter !== "string" || !c.regexFilter || !ASCII_RE.test(c.regexFilter)) return "regexFilter text";
+    if ((c.resourceTypes || []).includes("main_frame")) return "regexFilter for a page";
+  } else if ("urlFilter" in c) {
     if (typeof c.urlFilter !== "string" || !c.urlFilter || !ASCII_RE.test(c.urlFilter)) return "urlFilter text";
     if (c.urlFilter.startsWith("||*")) return "urlFilter starts with ||*";
-  } else if (!(Array.isArray(c.initiatorDomains) && c.initiatorDomains.length)) return "no urlFilter and no initiatorDomains";
+  } else if (!(Array.isArray(c.initiatorDomains) && c.initiatorDomains.length) &&
+    !(rule.action.type === "block" && c.domainType === "thirdParty" && JSON.stringify(c.resourceTypes) === '["ping"]')) return "no urlFilter and no initiatorDomains";
   for (const k of ["initiatorDomains", "excludedInitiatorDomains", "excludedRequestDomains", "resourceTypes", "excludedResourceTypes", "requestMethods", "excludedRequestMethods"]) {
     if (k in c && !(Array.isArray(c[k]) && c[k].length && c[k].every((v) => typeof v === "string" && v))) return k;
   }
   if (c.resourceTypes && c.excludedResourceTypes) return "both type lists";
-  if ("requestDomains" in c || "regexFilter" in c) return "field of another tier";
+  if ("requestDomains" in c) return "field of another tier";
   return null;
 }
 
-// sources: [{ name, text, tier, rules, navigation }] in priority order
+// sources: [{ name, text, tier, rules, navigation, leaveOut }] in priority order
 // (navigation: see toRule). tier true: a list
 // that the list tier reads too, so its `||host^` block lines and its plain
 // `@@||host^` lines are left to that tier. rules: "all" (default),
 // "exceptions" (only the `@@` lines) or "blocked-exceptions" (only the `@@`
 // lines that name a host with a packed domain block on it, on a parent or on
-// a subdomain: the exceptions that can lift a block of the list tier). env as
+// a subdomain: the exceptions that can lift a block of the list tier).
+// leaveOut (RegExp, optional): block filters whose pattern matches it are not
+// used; the exceptions of the list stay. thirdParty (RegExp, optional): block
+// filters whose pattern matches it hold only for requests to another site. narrow
+// (optional): { pattern: [longer patterns] }, a block filter that is used for
+// these parts of it only. env as
 // in toRule, plus blockedWhole(host): the host or a parent is a whole-domain
 // block of the packed list rules (a block rule under it adds nothing and is
 // left out), and blockedAny(host) for "blocked-exceptions".
@@ -333,7 +423,7 @@ export function buildUrlRules(sources, env) {
   const partial = new Map();
   const stats = {};
   for (const src of sources) {
-    const st = stats[src.name] = { lines: 0, network: 0, converted: 0, block: 0, allow: 0, covered: 0, guarded: 0, duplicate: 0, cancelled: 0, not_wanted: 0 };
+    const st = stats[src.name] = { lines: 0, network: 0, converted: 0, block: 0, allow: 0, covered: 0, guarded: 0, duplicate: 0, cancelled: 0, not_wanted: 0, left_out: 0 };
     const mode = src.rules || "all";
     if (!["all", "exceptions", "blocked-exceptions"].includes(mode)) throw new Error("unknown rules mode of " + src.name + ": " + mode);
     let dropping = false;
@@ -354,9 +444,23 @@ export function buildUrlRules(sources, env) {
         }
         continue;
       }
-      if (src.tier && f.domainForm && (!f.exception || f.plain)) continue;
+      if (src.tier && f.domainForm && (f.exception ? f.plain : f.tierReads)) continue;
+      // Rules of this list that a page can need (leave_out in the source table).
+      if (src.leaveOut && !f.exception && src.leaveOut.test(f.urlFilter)) { st.left_out++; continue; }
       if (mode !== "all" && (!f.exception || (mode === "blocked-exceptions" && !(f.host && env.blockedAny(f.host))))) { st.not_wanted++; continue; }
-      parsed.push([src.name, f, src]);
+      const whole = f; // as the list has it: a $badfilter line names that one
+      let used = [f];
+      if (!f.exception && src.narrow && Object.hasOwn(src.narrow, f.urlFilter)) {
+        used = src.narrow[f.urlFilter].map((p) => {
+          if (!p.startsWith(f.urlFilter) || p.length === f.urlFilter.length) throw new Error("narrow of " + src.name + ": " + p + " is no part of " + f.urlFilter);
+          return Object.assign({}, f, { urlFilter: p });
+        });
+      }
+      if (!f.exception && src.thirdParty && src.thirdParty.test(f.urlFilter)) {
+        const p = f.key ? FO.parseKey(f.key) : {};
+        if (p.p !== "firstParty") used = used.map((u) => Object.assign({}, u, { key: FO.buildKey(Object.assign({}, p, { p: "thirdParty" })) }));
+      }
+      for (const u of used) parsed.push([src.name, u === whole ? u : Object.assign(u, { whole }), src]);
     }
   }
   const seen = new Map();
@@ -374,11 +478,12 @@ export function buildUrlRules(sources, env) {
   const allows = [];
   for (const [name, f0, src] of parsed) {
     const st = stats[name];
-    if (cancelled.has(filterId(f0))) { st.cancelled++; continue; }
+    if (cancelled.has(filterId(f0.whole || f0))) { st.cancelled++; continue; }
     let f = f0;
     if (partial.size) {
-      const split = FO.initiatorSplit(f0.key);
-      const drop = split ? partial.get(baseFilterId(f0, split[0])) : null;
+      const listed = f0.whole || f0;
+      const split = FO.initiatorSplit(listed.key);
+      const drop = split ? partial.get(baseFilterId(listed, split[0])) : null;
       if (drop) {
         const nextKey = FO.removeInitiators(f0.key, drop);
         if (nextKey === null) { st.cancelled++; continue; }
@@ -392,7 +497,7 @@ export function buildUrlRules(sources, env) {
       if (env.blockedWhole(f.host) || hostCoveredIn(f.host, seenWholeUrl)) { st.covered++; continue; }
       if (typeof env.blockedThirdParty === "function" && env.blockedThirdParty(f.host, parts.i ? parts.i.split(",") : [], parts.p || "")) { st.covered++; continue; }
     }
-    const rule = toRule(f, env, { navigation: !!src.navigation });
+    const rule = toRule(f, env, { navigation: !!src.navigation, leaveOut: !!src.leaveOut });
     if (!rule || ruleProblem(rule)) { st.guarded++; continue; }
     // Filters that differ only in their `$domain=` pages share one rule.
     const { initiatorDomains, ...rest } = rule.condition;

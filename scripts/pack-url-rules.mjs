@@ -15,7 +15,7 @@
 // It stops with exit code 1 and writes nothing when a list is missing from
 // the cache, when a rule breaks a field limit, or when the rules are over
 // the budget of the source table (no silent cut).
-import { buildUrlRules, ruleProblem } from "./lib/url-rules.mjs";
+import { buildUrlRules, MAX_REGEX_RULES, ruleProblem } from "./lib/url-rules.mjs";
 
 const ROOT = new URL("..", import.meta.url);
 const arg = (k, d) => { const i = Deno.args.indexOf(k); return i >= 0 ? Deno.args[i + 1] : d; };
@@ -61,7 +61,7 @@ for (const l of table.lists) {
     console.error(`list ${l.name} is not in the list tier and has no url or file in scripts/url-rule-sources.json`);
     Deno.exit(1);
   }
-  sources.push({ name: l.name, text: text.replace(/\r\n/g, "\n"), tier: TIER.has(l.name), rules: l.rules || "all", navigation: !!l.navigation, dropSection: DROPPED_SECTION_RE });
+  sources.push({ name: l.name, text: text.replace(/\r\n/g, "\n"), tier: TIER.has(l.name), rules: l.rules || "all", navigation: !!l.navigation, leaveOut: l.leave_out ? new RegExp(l.leave_out, "i") : null, thirdParty: l.third_party ? new RegExp(l.third_party, "i") : null, narrow: l.narrow || null, dropSection: DROPPED_SECTION_RE });
 }
 
 // The packed domain blocks: whole-domain hosts, and every host with a block.
@@ -99,7 +99,10 @@ const FILE_TYPE_RE = /^(?:js|mjs|php|html?|css|json|gif|png|jpe?g|svg|xml|aspx?|
 // own (namesOwnPath in scripts/lib/url-rules.mjs).
 const SHARED_HOSTS = JSON.parse(await Deno.readTextFile(new URL("src/rules/never-block-captcha.json", ROOT))).essential
   .filter((e) => e.group === "libraries").map((e) => e.host);
+// Regular expressions that Chrome refuses (scripts/check-regex-rules.mjs).
+const REFUSED = new Set(JSON.parse(await Deno.readTextFile(new URL("scripts/regex-refused.json", ROOT))).refused.map((r) => (r.matchCase ? "1" : "0") + r.regex));
 const env = {
+  regexRefused: (regex, matchCase) => REFUSED.has((matchCase ? "1" : "0") + regex),
   isNeverBlock: (h) => U.isNeverBlock(h),
   isSharedHost: (h) => SHARED_HOSTS.some((s) => h === s || h.endsWith("." + s)),
   isNavBlocked: (h) => FO.isNavExempt(h) || FO.isNavProtected(h),
@@ -125,9 +128,14 @@ for (const r of rules) {
     Deno.exit(1);
   }
 }
+const regexRules = rules.filter((r) => r.condition.regexFilter).length;
+if (regexRules > MAX_REGEX_RULES) {
+  console.error(`ERROR: ${regexRules} rules with a regular expression; Chrome takes ${MAX_REGEX_RULES}`);
+  Deno.exit(1);
+}
 const body = JSON.stringify(rules) + "\n";
 const bytes = new TextEncoder().encode(body).length;
-const summary = { rules: rules.length, block: rules.filter((r) => r.action.type === "block").length, allow: rules.filter((r) => r.action.type === "allow").length, bytes };
+const summary = { rules: rules.length, block: rules.filter((r) => r.action.type === "block").length, allow: rules.filter((r) => r.action.type === "allow").length, regex: regexRules, bytes };
 console.log(JSON.stringify({ ...summary, budget_bytes: table.budget_bytes, budget_rules: table.budget_rules, stats }, null, 2));
 if (bytes > table.budget_bytes || rules.length > table.budget_rules) {
   console.error(`ERROR: the URL rules (${rules.length} rules, ${bytes} bytes) are over the budget of scripts/url-rule-sources.json (${table.budget_rules} rules, ${table.budget_bytes} bytes); nothing written`);

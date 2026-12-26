@@ -96,7 +96,8 @@ function installGeneralAdblockUpdate(target) {
       "https://secure.fanboy.co.nz/easyprivacy.txt",
     ] },
     { name: "hagezi_pro_mini", url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.mini.txt", minDomains: 10000, mirrors: [], hostsList: true },
-    { name: "ublock_badware", url: "https://ublockorigin.github.io/uAssets/filters/badware.txt", minDomains: 500, mirrors: [] },
+    // maxAgeMs: checked daily, although the list's own header says 5 days.
+    { name: "ublock_badware", url: "https://ublockorigin.github.io/uAssets/filters/badware.txt", minDomains: 500, mirrors: [], maxAgeMs: 24 * 3600 * 1000 },
     { name: "dandelion_antimalware", url: "https://raw.githubusercontent.com/DandelionSprout/adfilt/master/Dandelion%20Sprout%27s%20Anti-Malware%20List.txt", minDomains: 1000, mirrors: [] },
     // HaGeZi Fake (owner decision 47, 0.3.21): scam shops, fake streaming
     // sites, subscription traps. threatOnly: it feeds only the threat tier
@@ -531,6 +532,9 @@ function installGeneralAdblockUpdate(target) {
       if (payloads && payloads[n]) continue;
       if (Object.prototype.hasOwnProperty.call(packedLists, n)) sources.push(packedLists[n]);
     }
+    // The cancel lines of uBlock Origin's own lists, which the browser never
+    // downloads: they hold next to every downloaded list.
+    if (packedSrc && packedSrc.always) sources.push(packedSrc.always);
     for (const p of sources) {
       if (!p) continue;
       for (const c of Array.isArray(p.cancel) ? p.cancel : []) cancel.add(String(c));
@@ -771,7 +775,8 @@ function installGeneralAdblockUpdate(target) {
   const POPUP_LANDING_LISTS = ["easylist", "adguard_base"];
   const POPUP_AGREE_LISTS = ["easylist", "easyprivacy", "adguard_base"];
   const MAX_POPUP_LANDING_HOSTS = 8000;
-  function popupLandingEntries(payloads, perList, scoped) {
+  // takenBack: `$popup,badfilter` hosts of the lists that are only packed.
+  function popupLandingEntries(payloads, perList, scoped, takenBack) {
     const FO = filterOptions();
     if (!FO || !FO.DOCUMENT_KEY || !FO.isNavExempt || !FO.isNavProtected) return [];
     const parents = (h) => {
@@ -785,7 +790,7 @@ function installGeneralAdblockUpdate(target) {
     if (POPUP_AGREE_LISTS.some((n) => !(payloads && payloads[n]))) return [];
     const agree = new Set();
     for (const n of POPUP_AGREE_LISTS) for (const d of (perList && perList[n]) || []) agree.add(d);
-    const cancel = new Set();
+    const cancel = new Set(takenBack || []);
     // Exception hosts, and the parents of one (an exception for a subdomain).
     const excepted = new Set();
     const exceptedParent = new Set();
@@ -813,6 +818,16 @@ function installGeneralAdblockUpdate(target) {
       }
     }
     return out;
+  }
+
+  // true when this rule blocks the pages of its hosts, wherever they are
+  // opened from; with `host`, when it blocks the pages of that host.
+  function blocksPage(rule, host) {
+    const c = (rule && rule.condition) || {};
+    if (!rule || !rule.action || rule.action.type !== "block" || !Array.isArray(c.requestDomains) || !(c.resourceTypes || []).includes("main_frame")) return false;
+    if (Object.keys(c).some((k) => k !== "requestDomains" && k !== "resourceTypes")) return false;
+    if (host === undefined) return true;
+    return c.requestDomains.some((d) => host === d || host.endsWith("." + d));
   }
 
   function mergedScope(d, key, whole) {
@@ -1143,12 +1158,13 @@ function installGeneralAdblockUpdate(target) {
   }
 
   // `present`: the list's payload is actually stored (validators are useless,
-  // and a 304 would leave the list empty, when it is not).
-  function listDue(meta, now, manual, present) {
+  // and a 304 would leave the list empty, when it is not). `maxAgeMs`: of the
+  // source, for a list that must be checked sooner than its header asks.
+  function listDue(meta, now, manual, present, maxAgeMs) {
     if (!meta || !meta.fetchedAt || !present) return true;
     if (manual) return true; // still conditional; a 304 costs nothing
     if (meta.fetchedAt > now + CLOCK_SKEW_MS) return true; // clock was set ahead
-    return now - meta.fetchedAt >= (meta.expiresMs || DEFAULT_EXPIRES_MS);
+    return now - meta.fetchedAt >= Math.min(meta.expiresMs || DEFAULT_EXPIRES_MS, maxAgeMs || Infinity);
   }
 
   function listMeta(m) {
@@ -1437,7 +1453,7 @@ function installGeneralAdblockUpdate(target) {
         // Our own files keep their 3 h check when a missing list makes every
         // alarm such a run.
         const fastNow = early && src.fast && !!meta && now - pastTime(meta.fetchedAt, now) >= FAST_MIN_MS;
-        if (!fastOnly && !fastNow && !listDue(meta, now, manual, !!meta)) continue;
+        if (!fastOnly && !fastNow && !listDue(meta, now, manual, !!meta, src.maxAgeMs)) continue;
         attempted += 1;
         try {
           let res = null;
@@ -1817,7 +1833,8 @@ function installGeneralAdblockUpdate(target) {
     }
     // Ad landing pages: main_frame entries for popup-only hosts of the
     // browser ad lists (popupLandingEntries).
-    scoped = scoped.concat(popupLandingEntries(listPayloads, perList, scoped));
+    const always = bundled.packedCross && bundled.packedCross.always;
+    scoped = scoped.concat(popupLandingEntries(listPayloads, perList, scoped, always && always.popupCancel));
     const total = domains.length + scoped.length;
     // Sanity: a refreshed set much smaller than the bundle is a bad download.
     if (total < bundledDomains * 0.5) throw new Error("refreshed list too small");
@@ -1832,6 +1849,9 @@ function installGeneralAdblockUpdate(target) {
     const existing = (await deps.getDynamicRules()) || [];
     const removeRuleIds = existing.filter((r) => isOurRule(r.id)).map((r) => r.id);
     await deps.updateDynamicRules({ removeRuleIds, addRules });
+    // Which of them block whole pages: the worker reads only these rules when
+    // the pop-up guard asks about an opened window (blocksPage).
+    await deps.setState({ landingRules: addRules.filter((r) => blocksPage(r)).map((r) => r.id) });
     // The packed "general" ruleset stays enabled next to the refreshed rules:
     // it is the offline floor (and holds the 2,000,000 stream-site allows), so
     // those never depend on dynamic rules surviving. Only the lists switch
@@ -2036,7 +2056,7 @@ function installGeneralAdblockUpdate(target) {
     removeThreatRules, rebuildThreatRules,
     LIST_RULE_ID_BASE, KEPT_RULE_ID_BASE, ALLOW_RULE_ID_BASE, SOURCES, LIST_TIER_SOURCES, THREAT_ONLY, LIST_HOSTS, MAX_DROPPED_RATIO, MAX_PACKED_RULES_OFF,
     isNeverBlock, NEVER_BLOCK_SUFFIXES, NEVER_BLOCK_EXCEPTIONS, parseList, parseExpires, mergeDomains, hostsListSites, isSiteDomain, THIRD_PARTY_SCOPE, buildListRules, keptBundledRules, isPackedUrlRule, keepsWholeDomain,
-    popupLandingEntries, POPUP_LANDING_LISTS, POPUP_AGREE_LISTS, MAX_POPUP_LANDING_HOSTS,
+    blocksPage, popupLandingEntries, POPUP_LANDING_LISTS, POPUP_AGREE_LISTS, MAX_POPUP_LANDING_HOSTS,
     shouldRun, fastDue, FAST_MIN_MS, OWN_LISTS, OWN_MAX_LINES, OWN_MAX_BYTES, listDue, refresh, describeError, LIST_ALLOW_RULE_ID, listAllowRule, applyEnabled, isListUrl,
   });
 }

@@ -1,6 +1,8 @@
 # Handoff
 
-Updated 2026-12-24 for Adgecko 0.3.34: the Twitch fixes (PR 100), the live exceptions (PR 97), the new look (PR 98) and a reliable `test/race.test.js` (PR 99). The four parts were joined and tried in the owner’s Chrome before the merge. Next: steps 1 to 5 of the blocking audit (`feat/blocking-audit`). Twitch out of sync after ad breaks, the lag after the recording, and blank directory pages. Record: `docs/twitch-ad-breaks-2026-12.md`, section 14. Open points: `TODO.md`, "Twitch out of sync, and blank directory pages". For the next one: the model in `test/twitch-break-pool.test.js` now counts ad segments as Twitch does (`extra`), and "random visits" runs 150 random visits. `ADGECKO_SWEEP=2000` runs more. Run it after each change of the numbers: three reviews found faults that single cases did not show.
+Updated 2026-12-25 for Adgecko 0.3.35, prepared on `trial/one-click` and not released: the blocking audit (PR 101), one click for one page, the ban of Clickadu, and the notice of blocked windows. Next: the owner’s yes for the release (PR 102, which holds PR 101).
+
+Before that: 2026-12-24, Adgecko 0.3.34: the Twitch fixes (PR 100), the live exceptions (PR 97), the new look (PR 98) and a reliable `test/race.test.js` (PR 99). The four parts were joined and tried in the owner’s Chrome before the merge. Next: steps 1 to 5 of the blocking audit (`feat/blocking-audit`). Twitch out of sync after ad breaks, the lag after the recording, and blank directory pages. Record: `docs/twitch-ad-breaks-2026-12.md`, section 14. Open points: `TODO.md`, "Twitch out of sync, and blank directory pages". For the next one: the model in `test/twitch-break-pool.test.js` now counts ad segments as Twitch does (`extra`), and "random visits" runs 150 random visits. `ADGECKO_SWEEP=2000` runs more. Run it after each change of the numbers: three reviews found faults that single cases did not show.
 
 Updated 2026-12-23 for Adgecko 0.3.33: a Twitch stream that stops in a background tab is started again (`TODO.md`, "Twitch pauses after Alt+Tab"). Before that: 2026-12-22, Adgecko 0.3.32 (PR 94), the first section below. PR 90 and 91 are older Twitch work and are superseded.
 
@@ -13,6 +15,41 @@ Before that: 2026-12-19, Adgecko 0.3.31. [The release](https://github.com/gecko-
 - Firefox could close the settings channel before the page guards started. In the first build and 0.3.30, 4 of 24 automatic cross-site popups opened on each. Firefox now loads the guards first. The rebuilt add-on and its two matching test copies passed 46 of 46 each. Across four fresh profiles the change blocked 48 of 48 and let all 16 same-site controls open. Two earlier idle and counter failures remain unexplained. Mozilla signed the published add-on.
 - The published downloads passed 7 of 7 Chrome and 46 of 46 Firefox checks on controlled pages. Two Chrome for Testing upgrades from 0.3.30 reused the folder and Reload button, keeping a setting, an allowed site and an allowed domain. Firefox found the signed update through GitHub and retained a setting.
 - A live Twitch report described little interruption with brief extra refreshes. Track the intermittent [Twitch pause after Alt+Tab](TODO.md#twitch-pauses-after-alttab) separately from the window freeze. Its cause is UNVERIFIED. PR 84 is a diagnostic only. Issue 83 remains unresolved. Android PRs 18, 19, 28 and 29 are a separate app. The separate debug APK passed six tests and the controls on both Android 13 and 16 emulators. On Android 16 the encrypted DNS count rose by one with zero plain fallbacks. Physical Pixel behavior remains UNVERIFIED. Both Spotify prototypes passed nine simulated checks each. They would change the frozen gate. Keep them separate pending a decision and signed-in testing.
+
+## Blocking on ordinary websites: steps 1 to 5 (2026-12-25), for 0.3.35
+
+- **Ask.** The owner on 2026-12-25: "Yes, steps 1 to 5, and raise the package limit in scripts/release-gate.sh to 12.5 MB." Step 6 is for later.
+- **Built** on `feat/blocking-audit`, one commit for each step. Results and limits: `docs/blocking-audit-2026-12.md`, "Results of steps 1 to 5".
+- **Repack:** `scripts/url-rule-sources.json` has `leave_out` for EasyPrivacy. Look at new block rules for `script` before each pack; a page may need one.
+- **Pop-ups:** `src/guards/popups.js` now judges links, forms and moves of the page too. "Allow pop-ups here" switches all of it off for a site.
+- **Not built:** closing the ad window beside an ordinary link. It closes wanted windows of a few sites too, so it is the owner's choice.
+- **UNVERIFIED** in the owner's Chrome and Firefox.
+
+## The notice of blocked windows (2026-12-25), branch `trial/one-click`, for 0.3.35
+
+- **Ask.** The owner: after a click’s extra window was stopped, the toolbar gecko "breathes" for about 5 minutes. The menu shows, right below the logo, what was blocked, what that website is and its domain, with two choices: open it again, or whitelist that click.
+- **Built:** the guard reports the address (`blocked` in `src/guards/popups.js`), `src/settings/flags.js` cleans it (`GeckoFeatures.cleanWindow`), the worker keeps it in `storage.session` for the open page (`addWindow`, `editTab`), the popup shows it (`renderWindows`). The breathing is in `src/general-background.js` (`startBreath`): 8 pictures drawn once, 2 a second, only for the tab in front.
+- **"Always allow"** is `windowAllow` in `storage.local`: a page host and the registrable domains that it may open. It is no pop-up permission for the site.
+- **A page can forge the report.** So: only http and https, text only, 10 entries for each tab, a limit on the rate, and no window without a click in the popup. The card is shown only on the site that it is from.
+- **The system’s "less movement"** keeps the gecko still until the visitor turns on the switch in Settings. The owner’s Windows had its animations off on 2026-12-25.
+- **Checked (2026-12-25):** the whole suite on this branch, the release gate on the packed files (11.9 MB of 12.5 MB), `scripts/firefox-smoke.mjs --popups` 50 of 50, `scripts/block-bench-one-click.mjs` 31 of 31 tricks and 23 of 23 wanted windows, `scripts/chrome-live.mjs --only D,E` (YouTube, Twitch, Kick; no ad break came up on Twitch or Kick), the sign-in page of Dub. An independent review in five rounds; what it found is fixed, except the known cases in `TODO.md`. The last round found that the page could take the browser's own functions out of the guards by `Object.prototype.get`, in the released versions too: each Proxy handler has no prototype now.
+- **Cost against 0.3.34:** 13 ms more for a page with 40 scripts (114 against 101), 5 MB more at rest, about 70 MB more in the first seconds after the start of the browser. Breathing: under 1% of one core; the worker sleeps again after about 30 s.
+- **Second review (7d737a8, four agents):** 11 faults, all but one corrected with a test that failed before; the last is a known limit in `TODO.md`. The guard shares its world with the page, so what comes over the port is read by own keys only, its own objects have no prototype, and lists grow with `add` (`test/popup-guard-port.test.js`).
+- **Third review:** the page guards are strict code now. Without it, page code that a guard calls (a getter on a window, an iterator) read the guard's private port and functions off the call stack, seen in Chromium 159. Keep `"use strict"` as the first line of each wrapper in `src/guards/`; `test/popup-guard-port.test.js` holds the page's side as sloppy code, for a strict caller hides everything above it.
+- **Where an empty window went (after the third review):** the page guard asked, and got the host. Three ways to that answer were found one after the other (prototypes, the call stack, `window.event` through a getter on `Date`, the last two seen in Chromium 159). So it is never sent to the page any more: the worker decides, and the window closes itself. The worker knows such a window by its first word, sent while it is still empty; Chromium 159 and Firefox 162 both send it. Keep it so: whatever comes over the port counts as known to the page (`test/popup-guard-landing.test.js`, with the port in the page's hands).
+- **List rules after that review:** exceptions with a wildcard in the host are kept (`wildHostPattern`), Matomo and Piwik blocks hold only for other sites (`third_party` and `narrow` in `scripts/url-rule-sources.json`), and AdGuard's two expressions for short `.de` and `.in` hosts are left out, for they also match a shop's own interface. uBlock Origin asks for the server's address or a header too, which Chrome cannot.
+- **Repeat the checks:** `scripts/blocked-window-check.mjs` (the card and the icon in a real browser), `scripts/speed-check.mjs` (load, click, processor, memory).
+- **Privacy check:** the new entries of `src/rules/packed-cross.json` are host names from public lists, each proven by text comparison. The checker runs from the base commit; its fix is on `main` since 2026-12-25 (PR 103). On pull request 102 it stopped at that file only.
+- **UNVERIFIED** in the owner's Chrome and Firefox.
+
+## One click, one destination (2026-12-25), branch `trial/one-click`, for 0.3.35
+
+- **Ask.** The owner on 2026-12-25: something that prevents "2 actions happening from 1 click", and a full ban of the ad network Clickadu. First for a trial copy, then for 0.3.35.
+- **Built** on top of `feat/blocking-audit`: the rule in `src/guards/popups.js`, the Clickadu address rule (`isAdAddress`; Chrome: `openedAd` in `src/general-background.js`; Firefox: rule 4 in `firefox/src/popups.js`), list rules that were lost.
+- **Lost list rules:** the option `_` (a separator that says nothing) made the packer drop 18 lines, among them the AdGuard Base rule for Clickadu's changing hosts. Regular expressions were never converted; now those for named pages and the narrow ones are.
+- **After each pack** run `scripts/check-regex-rules.mjs`. With one wrong regular expression Chrome does not load the extension at all.
+- **Privacy check:** a `regexFilter` value has backslashes, so the exemption for `urlFilter` values does not match it.
+- **UNVERIFIED** in the owner's Chrome and Firefox.
 
 ## A better whitelist: live exceptions and outdated blocks (2026-12-23), released with 0.3.34
 

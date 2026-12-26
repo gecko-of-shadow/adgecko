@@ -1,6 +1,6 @@
 # Permissions and privacy
 
-[← Adgecko for Chrome](../README.md) · Version 0.3.34
+[← Adgecko for Chrome](../README.md) · Version 0.3.35
 
 **Adgecko checks pages in your browser.** It doesn’t send your browsing history, page contents or copied text to its developers. Adgecko has no accounts or analytics service. It downloads public filter lists. On Twitch it can request backup streams, also for channels you only see in a list, and remember recent channels.
 
@@ -74,7 +74,7 @@ Select the gear in Adgecko’s toolbar popup to open **Settings**.
 
 | Saved item | Your controls |
 | --- | --- |
-| Sites you allowed or changed | Choose **Block again**, **Undo fix** or **Remove** under **Your sites**. |
+| Sites you allowed or changed, and websites whose windows you always allow from a site | Choose **Block again**, **Undo fix** or **Remove** under **Your sites**. |
 | Downloaded lists | **Check now** looks for newer lists. **Go back to the built-in lists**, under **For troubleshooting**, clears downloaded copies and restores bundled rules. Automatic updates continue. |
 | **YouTube start times** (off by default) | Adgecko can log how long up to 300 videos take to start, without titles or IDs. To clear the log, close YouTube tabs, turn recording off and click **Clear**. |
 
@@ -84,7 +84,8 @@ Removing Adgecko [clears its local Chrome settings](https://developer.chrome.com
 <summary>What exactly stays in the browser?</summary>
 
 - **YouTube timing log** (`ytStartTimes`). Recording has its own switch. It covers visible YouTube watch pages and drops the oldest entries first. Each entry records the UTC minute, Adgecko version, first load or in-page navigation, wait in milliseconds, whether an ad or interruption notice appeared and whether playback timed out after 60 seconds. Waiting rooms, errors and starts paused for a click are skipped. The log excludes the video ID, URL, title, channel and account. If [a YouTube tab saves a new entry](../src/settings/flags.js) as you clear the log, older entries can reappear.
-- **Toolbar.** For a tab whose icon differs from the usual one, Chrome keeps whether ads are blocked on the open page, and the type and time of the last blocked pop-up or copied command. No address is kept. The dot goes when you open the popup, and the report counts only until you leave the page. Restarting Chrome clears it. The look, welcome card and pending **Fix this site** question are local preferences.
+- **Toolbar.** For a tab whose icon differs from the usual one, Chrome keeps whether ads are blocked on the open page, and the type and time of the last blocked pop-up or copied command. The dot goes when you open the popup, and the report counts only until you leave the page. Restarting Chrome clears it. The look, the switch for the breathing icon, welcome card and pending **Fix this site** question are local preferences.
+- **Blocked windows.** When Adgecko stops a window that a page opens on your click, it keeps the window’s address, up to 10 for each tab, so that the popup can show where it wanted to go. The addresses are in Chrome’s session storage, which is kept in memory. They go when you leave the page or close the tab, at most about 3 hours later if a tab ends without a word, and when Chrome closes. They are never sent. What the popup says about a website comes from the lists that Adgecko already has. **Open it** opens the address only when you click it. **Always allow** saves two names on your computer: the site you were on and the website it may open.
 - **Twitch.** Recent and prepared playlists use `gk.twitch.warm` in Twitch’s `localStorage`. The player checks saved addresses against Twitch hosts under `ttvnw.net` and `live-video.net` before reuse. If storage is blocked, it can still prepare backups for the current stream. The script can preserve volume and quality in Twitch site data and record a reload time for the tab.
 - **Empty replies.** On `cnn.com`, `discoveryplus.com` and `hbomax.com`, some blocked ad requests get an empty answer inside the page. This feature keeps no log.
 - **Filter data.** Parsed lists normally use an extension database (IndexedDB, `adgecko-lists`). If it’s unavailable, Adgecko can use `chrome.storage.local`. It doesn’t use Chrome’s sync storage.

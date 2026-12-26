@@ -1,6 +1,6 @@
 {
-  "built_at_utc": "2026-12-08T20:45:12Z",
-  "lists_packed_at_utc": "2026-12-08T20:45:07Z",
+  "built_at_utc": "2026-12-25T19:35:38Z",
+  "lists_packed_at_utc": "2026-12-25T19:35:31Z",
   "priority": 2000010,
   "resource_types": [
     "main_frame",
@@ -20,47 +20,46 @@
   "sources": {
     "urlhaus_hosts": {
       "sha256_matches_meta": true,
-      "whole_domains": 624,
+      "whole_domains": 652,
       "scoped_entries": 0,
-      "threat_hosts": 624,
+      "threat_hosts": 652,
       "popup_only_hosts": 0,
-      "added": 624
+      "added": 652
     },
     "ublock_badware": {
       "sha256_matches_meta": true,
-      "whole_domains": 1116,
-      "scoped_entries": 3257,
-      "threat_hosts": 3300,
+      "whole_domains": 1048,
+      "scoped_entries": 3136,
+      "threat_hosts": 3175,
       "popup_only_hosts": 0,
-      "added": 3298
+      "added": 3173
     },
     "dandelion_antimalware": {
       "sha256_matches_meta": true,
-      "whole_domains": 11782,
-      "scoped_entries": 12082,
-      "threat_hosts": 12080,
+      "whole_domains": 11743,
+      "scoped_entries": 12043,
+      "threat_hosts": 12041,
       "popup_only_hosts": 0,
-      "added": 12046
+      "added": 12029
     },
     "hagezi_fake": {
       "sha256_matches_meta": true,
-      "whole_domains": 10106,
+      "whole_domains": 9665,
       "scoped_entries": 0,
-      "threat_hosts": 10106,
+      "threat_hosts": 9665,
       "popup_only_hosts": 0,
-      "added": 10099
+      "added": 9658
     }
   },
-  "hosts_total": 26062,
+  "hosts_total": 25508,
   "popup_only_hosts_total": 0,
-  "rule_count": 326,
-  "rejected_total": 5,
+  "rule_count": 319,
+  "rejected_total": 4,
   "rejected_by_reason": {
     "public suffix 3utilities.com": 1,
     "public suffix ru.com": 1,
     "public suffix fastvps-server.com": 1,
-    "public suffix webhop.me": 1,
-    "public suffix cprapid.com": 1
+    "public suffix webhop.me": 1
   },
   "rejected": [
     {
@@ -78,10 +77,6 @@
     {
       "host": "webhop.me",
       "reason": "public suffix webhop.me"
-    },
-    {
-      "host": "cprapid.com",
-      "reason": "public suffix cprapid.com"
     }
   ]
 }

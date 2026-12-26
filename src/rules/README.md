@@ -15,5 +15,5 @@ Written by `scripts/pack-filter-lists.py`. Do not edit the generated files by ha
 | `threat-snapshot.json` | Threat host snapshot in feed format. Used only when the feed is set up. | `scripts/build-threat-rules.mjs` |
 | `threat-meta.json` | Source URLs, hashes and counts of the threat build. | `scripts/build-threat-rules.mjs` |
 | `ubo-youtube-network.json` | Static rules of the `ubo-youtube` ruleset (uBlock Origin YouTube filters). | `scripts/sync-ubo-youtube.mjs` |
-| `never-block-captcha.json` | The one list of captcha host suffixes. Not in the zip. | by hand |
+| `never-block-captcha.json` | The one list of captcha host suffixes and of essential hosts. Not in the zip. | by hand |
 | `CREDIT-EasyList.txt` | Credit for the EasyList data. | by hand |

@@ -1526,6 +1526,7 @@ if (chrome.alarms && chrome.alarms.onAlarm) {
     refreshLists(false);
     checkFeedNow();
     expireListTestsNow();
+    dropLeftPages();
   });
 }
 expireListTestsNow();
@@ -1584,6 +1585,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     applyGeneralState();
   }
   if (changes[THREAT_ALLOW_KEY]) syncThreatAllowRules();
+  if (changes[BREATH_KEY] && changes[BREATH_KEY].newValue === false) for (const id of [...breathing.keys()]) stopBreath(id, true);
   // "Pause threat feed": drop the feed rules (cache kept) / put them back.
   if (FC && changes[FC.PAUSE_KEY]) applyCachedFeed();
   if (changes.settings || changes.siteOverrides) syncFromSettings();
@@ -1654,8 +1656,11 @@ async function siteInfo(origin) {
 // extension asks for neither.
 //
 // storage.session (trusted contexts only) holds for each tab what its page said:
-//   tabSignals { <tabId>: { at, lit: true | false | null, kind, seen, on } }
+//   tabSignals { <tabId>: { at, lit: true | false | null, kind, seen, on, until, still, from, windows, more } }
 // lit null = as the switches say (on = what they said when the tab was painted).
+// until: the icon breathes until then (still: the system asks for less movement). windows: the blocked ones, newest first, each
+// domain once; more: how many older ones are not kept; from: the site they are from. An address stays here only,
+// never on the disk, and goes when the page is left (dropLeftPages).
 // The browser drops a tab's own icon and title when the tab goes to another page,
 // a reload included (Chromium 159, Firefox 162). So the title is the mark of the
 // page: an entry counts only while the tab still has the title that belongs to it.
@@ -1663,6 +1668,7 @@ const GUARD_KINDS = ["clipboard", "popup"];
 const SIGNAL_KEY = "tabSignals";
 const SIGNAL_TABS_MAX = 50;
 const DOT_COLOR = "#e81cd8"; // magenta
+const LIGHT_COLOR = "150,70,255"; // the gecko's own purple, as a light on its dark tile
 const TITLE_ON = "Adgecko";
 const TITLE_OFF = "Adgecko – ad blocking is off";
 const TITLE_NOT_HERE = "Adgecko – not blocking ads on this site";
@@ -1673,7 +1679,7 @@ const SIGNAL_TITLES = {
   popup: "Adgecko blocked a pop-up on this page. Click to see it or to allow pop-ups here.",
   clipboard: "Adgecko blocked a copied command on this page. Click to see it.",
 };
-const titleOf = (entry) => SIGNAL_TITLES[entry.kind] || (entry.lit ? TITLE_HERE : TITLE_NOT_HERE);
+const titleOf = (entry) => SIGNAL_TITLES[entry.kind] || ((entry.lit === null ? entry.on : entry.lit) ? TITLE_HERE : TITLE_NOT_HERE);
 const lastSignalAt = new Map();
 
 function sessionArea() {
@@ -1693,19 +1699,35 @@ function tabTitle(tabId) {
   });
 }
 
-// The gecko with a dot, drawn once for each size: { 16: ImageData, ... }.
+// The gecko with a dot, drawn once for each size: { 16: ImageData, ... }. With
+// `light` (0 to 1) a soft light glows on it: one step of the breathing.
 const dotIcons = new Map();
 function dotIcon(lit) {
   if (!dotIcons.has(lit)) dotIcons.set(lit, drawDotIcon(lit ? ICON_WORKING : ICON_OFF));
   return dotIcons.get(lit);
 }
-async function drawDotIcon(files) {
+async function drawDotIcon(files, light) {
   const out = {};
-  for (const [name, file] of Object.entries(files)) {
+  // The browser shows 16 points: 24 and 32 are for sharper screens. Small pictures,
+  // for each step goes to the browser again.
+  const sizes = light === undefined ? Object.entries(files) : [[16, files[16]], [24, files[48]], [32, files[48]]];
+  for (const [name, file] of sizes) {
     const size = Number(name);
     const picture = await fetch(new URL(file, chrome.runtime.getURL("src/")).href);
     const g = new OffscreenCanvas(size, size).getContext("2d");
     g.drawImage(await createImageBitmap(await picture.blob()), 0, 0, size, size);
+    if (light) {
+      const glow = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+      for (const [at, alpha] of [[0, 1], [0.6, 0.8], [1, 0]]) glow.addColorStop(at, "rgba(" + LIGHT_COLOR + "," + alpha + ")");
+      // The picture is one flat tile, so the light is added to it: the dark tile
+      // glows and the lines of the gecko get brighter. It ends before the corners.
+      g.globalCompositeOperation = "screen";
+      g.globalAlpha = light;
+      g.fillStyle = glow;
+      g.fillRect(0, 0, size, size);
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = "source-over";
+    }
     const disc = (radius, mode) => {
       g.globalCompositeOperation = mode;
       g.beginPath();
@@ -1739,6 +1761,134 @@ async function paintTab(tabId, entry) {
   }
 }
 
+// ---- the breathing icon ----
+// After a window was blocked on a click, the gecko breathes: a soft light on it
+// comes and goes, for 5 minutes or until the popup is opened or the page is left.
+// Then the still dot is there. Only while the page says that it can be seen
+// (pageSeen). The switch in settings decides; until the visitor has touched it, the
+// icon stays still when the system asks for less movement. The timer runs only as long as something breathes, so Chrome can
+// stop the worker afterwards.
+const BREATH_KEY = "iconBreathes"; // true or false: picked by the visitor
+const BREATH_MS = 5 * 60 * 1000;
+const BREATH_STEP_MS = 500;
+const BREATH_LIGHT = [0, 0.1, 0.35, 0.6, 0.75, 0.6, 0.35, 0.1]; // one breath: 4 seconds
+const BREATH_TABS_MAX = 5;
+const breathing = new Map(); // tabId -> { until, lit, visible }
+const breathIcons = new Map(); // "true 0.5" -> the pictures
+let breathStep = 0;
+let breathTimer = null;
+
+function breathIcon(lit, light) {
+  const key = lit + " " + light;
+  if (!breathIcons.has(key)) breathIcons.set(key, drawDotIcon(lit ? ICON_WORKING : ICON_OFF, light));
+  return breathIcons.get(key);
+}
+
+function showIcon(tabId, icon) {
+  try {
+    chrome.action.setIcon(Object.assign({ tabId }, icon), () => void chrome.runtime.lastError);
+  } catch {
+    // the tab is gone
+  }
+}
+
+async function startBreath(tabId, entry) {
+  if (breathing.has(tabId)) return;
+  const s = await localGet([BREATH_KEY]).catch(() => ({}));
+  if (s[BREATH_KEY] === false || (entry.still && s[BREATH_KEY] !== true) || breathing.has(tabId)) return;
+  if (breathing.size >= BREATH_TABS_MAX) stopBreath(breathing.keys().next().value, true);
+  breathing.set(tabId, { until: entry.until, lit: entry.lit === null ? entry.on : entry.lit, visible: !hiddenTabs.has(tabId) });
+  if (breathTimer === null) breathe();
+}
+
+// still: the dot stays, without the light.
+function stopBreath(tabId, still) {
+  const b = breathing.get(tabId);
+  if (!b) return;
+  breathing.delete(tabId);
+  if (still) dotIcon(b.lit).then((imageData) => { if (!breathing.has(tabId)) setTabIcon(tabId, { imageData }); }, () => {});
+}
+
+// Never on another page: the browser drops the title with the page.
+async function setTabIcon(tabId, icon, b) {
+  const title = await tabTitle(tabId);
+  if (b && breathing.get(tabId) !== b) return;
+  if (Object.values(SIGNAL_TITLES).includes(title)) return showIcon(tabId, icon);
+  if (!b) return;
+  breathing.delete(tabId);
+  // The page was left between the last look and the last picture: that picture may
+  // stand on the next page.
+  if (title) ownIcon(tabId);
+}
+// The page that is open now gets its own icon, and an entry, so that the icon
+// follows the switches.
+function ownIcon(tabId) {
+  editTab(tabId, (entry) => Object.assign(entry, { at: entry.at || Date.now() })).catch(() => {});
+}
+
+async function breathe() {
+  breathTimer = null;
+  breathStep = (breathStep + 1) % BREATH_LIGHT.length;
+  let moving = false;
+  for (const [tabId, b] of breathing) {
+    if (Date.now() >= b.until) stopBreath(tabId, true);
+    else if (b.visible) {
+      moving = true;
+      breathIcon(b.lit, BREATH_LIGHT[breathStep]).then((imageData) => setTabIcon(tabId, { imageData }, b)).catch(() => breathing.delete(tabId));
+    }
+  }
+  if (moving) breathTimer = setTimeout(breathe, BREATH_STEP_MS);
+  else breathIcons.clear();
+}
+
+// Reads the entry of a tab, which drops it when its page is gone. A page can ask for
+// this as often as it likes, and all tabs share one queue: one look at a time.
+const looking = new Set();
+function lookAt(tabId, then) {
+  if (looking.has(tabId)) return;
+  looking.add(tabId);
+  editTab(tabId, () => false).then((entry) => {
+    looking.delete(tabId);
+    // Of a page that is gone: its last picture may stand on the next one.
+    if (!entry.kind && breathing.delete(tabId)) tabTitle(tabId).then((title) => { if (title) ownIcon(tabId); });
+    if (then) then(entry);
+  }).catch(() => looking.delete(tabId));
+}
+// The page is left. The browser needs a moment to drop its title.
+const leftTabs = new Set();
+function pageLeft(tabId) {
+  hiddenTabs.delete(tabId);
+  if (leftTabs.has(tabId)) return;
+  leftTabs.add(tabId);
+  setTimeout(() => {
+    leftTabs.delete(tabId);
+    lookAt(tabId);
+  }, 500);
+}
+
+// The page is hidden, or shown again. Chrome can have stopped the worker meanwhile.
+// Its word can come before the breathing begins (hiddenTabs).
+const hiddenTabs = new Set();
+function tabHidden(tabId, hidden) {
+  hiddenTabs.delete(tabId);
+  // A page that is left is hidden too: the next one is in front.
+  if (hidden && !leftTabs.has(tabId)) hiddenTabs.add(tabId);
+  if (hiddenTabs.size > SIGNAL_TABS_MAX) hiddenTabs.delete(hiddenTabs.values().next().value);
+}
+function pageSeen(tabId, visible) {
+  tabHidden(tabId, !visible);
+  const b = breathing.get(tabId);
+  if (b) {
+    b.visible = visible;
+    if (!visible) dotIcon(b.lit).then((imageData) => { if (!b.visible) setTabIcon(tabId, { imageData }, b); }, () => {});
+    else if (breathTimer === null) breathe();
+    return;
+  }
+  if (visible) lookAt(tabId, (entry) => {
+    if (entry.kind && !entry.seen && entry.until > Date.now()) startBreath(tabId, Object.assign({ on: true }, entry));
+  });
+}
+
 // Read, change and write the stored entries, one at a time: blocks in several
 // tabs at once each read the map before any wrote it, and the last write kept
 // only its own tab (Chrome for Testing 155: 6 tabs blocked together, 1 to 3
@@ -1761,7 +1911,11 @@ function editTab(tabId, edit) {
       // On a failure the icon still changes.
       if (area) await new Promise((resolve) => area.set({ [SIGNAL_KEY]: entries }, () => { void chrome.runtime.lastError; resolve(); }));
     }
-    if (save) await paintTab(tabId, entry);
+    if (save) {
+      const b = breathing.get(tabId);
+      if (b) b.lit = entry.lit === null ? entry.on : entry.lit;
+      await paintTab(tabId, entry);
+    }
     return entry;
   });
   tabQueue = run.catch(() => {});
@@ -1776,25 +1930,186 @@ function pageIcon(tabId, lit) {
   editTab(tabId, (entry) => Object.assign(entry, { at: Date.now(), lit })).catch(() => {});
 }
 
-function guardEvent(tabId, kind, documentId) {
-  const now = Date.now();
-  const burst = documentId || tabId; // a new page in the tab is a new burst
-  if (now - (lastSignalAt.get(burst) || 0) < 2000) return; // coalesce bursts
-  lastSignalAt.set(burst, now);
-  if (lastSignalAt.size > SIGNAL_TABS_MAX) lastSignalAt.delete(lastSignalAt.keys().next().value);
-  editTab(tabId, (entry) => Object.assign(entry, { at: now, kind, seen: false })).catch(() => {});
+// The dot goes when the page is left. After a click on a link of the same site the
+// block happens while the page is left already: the next page gets the dot too, or
+// the visitor could never bring back a window that they wanted. The worker cannot
+// ask when the next page is there, so it looks a few times.
+const LEAVING_MS = [700, 800, 1500, 3000];
+const leavingTabs = new Map(); // tabId -> what the next page gets
+async function signalNextPage(tabId) {
+  for (const ms of LEAVING_MS) {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    const last = leavingTabs.get(tabId);
+    let next = false;
+    const entry = await editTab(tabId, (now) => {
+      next = !!last && !now.kind;
+      if (next) breathing.delete(tabId); // of the page before
+      return next ? Object.assign(now, last, { lit: now.lit, on: now.on, seen: false }) : false;
+    }).catch(() => null);
+    if (next && entry && entry.until > Date.now()) startBreath(tabId, entry);
+    if (next) break;
+  }
+  leavingTabs.delete(tabId);
 }
+
+// The blocked windows of one page. A page can report as many as it likes: at most 8
+// in 2 seconds are heard, 10 are kept, and the rest is a number. Blocked commands
+// have a count of their own.
+const WINDOWS_KEPT = 10;
+const WINDOWS_SHOWN = 3;
+const WINDOWS_HEARD = 8;
+const heard = new Map(); // kind + tabId -> { from, n }
+function mayReport(kind, tabId, now) {
+  const key = kind + tabId;
+  let h = heard.get(key);
+  if (!h || now - h.from >= 2000) {
+    h = { from: now, n: 0 };
+    heard.delete(key);
+    heard.set(key, h);
+    if (heard.size > SIGNAL_TABS_MAX) heard.delete(heard.keys().next().value);
+  }
+  h.n += 1;
+  return h.n <= WINDOWS_HEARD;
+}
+const siteOf = (host) => (/^[\d.]+$|^\[/.test(host) ? host : self.GeckoPublicSuffix.registrableDomain(host));
+function addWindow(entry, w, from) {
+  const site = w.host ? siteOf(w.host) : "";
+  const old = (entry.windows || []).filter((x) => x.site !== site);
+  entry.windows = [{ host: w.host, site, url: w.url, click: w.click, landed: w.landed, from }].concat(old);
+  entry.more = Math.min(99, (entry.more || 0) + Math.max(0, entry.windows.length - WINDOWS_KEPT));
+  entry.windows.length = Math.min(entry.windows.length, WINDOWS_KEPT);
+}
+// Websites that the visitor opened with "Open it" a moment ago: host -> when. And
+// from which tab: that website can go on to another address.
+const visitorHosts = new Map();
+let visitorTab = { id: null, at: 0 };
+function visitorOpens(host, tabId) {
+  visitorTab = { id: tabId, at: Date.now() };
+  if (!FEAT.isHostName(host)) return;
+  visitorHosts.set(host, Date.now());
+  if (visitorHosts.size > SIGNAL_TABS_MAX) visitorHosts.delete(visitorHosts.keys().next().value);
+}
+
+// report: the window. `landed` (the page did show up in it, so no redirect comes any
+// more) is the worker's own word: cleanWindow drops it from what a page says.
+function guardEvent(tabId, kind, documentId, leaving, report, top, landed) {
+  const now = Date.now();
+  const w = kind === "popup" ? FEAT.cleanWindow(report) : null;
+  if (w && landed === true) w.landed = true;
+  // A flood of windows never hides a blocked command.
+  if (!mayReport(kind, tabId, now) && landed !== true) return;
+  const burst = kind + (documentId || tabId); // a new page in the tab is a new burst
+  const again = now - (lastSignalAt.get(burst) || 0) < 2000;
+  if (again && !w) return; // coalesce bursts
+  if (!again) {
+    lastSignalAt.set(burst, now);
+    if (lastSignalAt.size > SIGNAL_TABS_MAX) lastSignalAt.delete(lastSignalAt.keys().next().value);
+  }
+  editTab(tabId, (entry) => {
+    if (!entry.kind) breathing.delete(tabId); // of the page before, when it was hidden
+    // The warning about a command stays until the page is left; the card about
+    // windows stands beside it.
+    Object.assign(entry, { at: now, kind: entry.kind === "clipboard" ? entry.kind : kind, seen: false });
+    // Of one site only, the one in the address bar; a frame does not always know it.
+    if (w && FEAT.isHostName(top)) {
+      if (entry.windows && siteOf(entry.from) !== siteOf(top)) Object.assign(entry, { windows: undefined, more: 0 });
+      addWindow(entry, w, top);
+      entry.from = top;
+    }
+    // Five minutes from the first one that the visitor has not seen.
+    if (w && w.click && !entry.until) Object.assign(entry, { until: now + BREATH_MS, still: w.still });
+    return true;
+  }).then((entry) => {
+    if (kind === "popup" && (leaving === true || leavingTabs.has(tabId))) {
+      const first = !leavingTabs.has(tabId);
+      leavingTabs.set(tabId, { at: now, kind, until: entry.until, still: entry.still, from: entry.from, windows: entry.windows, more: entry.more });
+      if (first) signalNextPage(tabId);
+    }
+    if (kind === "popup" && entry.until > now) startBreath(tabId, entry);
+  }).catch(() => {});
+  if (w && !again) dropLeftPages();
+}
+
+// The addresses go with their page. The page says when it is left; a tab that ended
+// without a word is found when the next window is blocked, or by the refresh alarm.
+// editTab drops an entry whose page is gone.
+async function dropLeftPages() {
+  const area = sessionArea();
+  if (!area) return;
+  const map = await new Promise((resolve) => area.get(SIGNAL_KEY, (v) => { void chrome.runtime.lastError; resolve((v && v[SIGNAL_KEY]) || {}); }));
+  for (const [id, entry] of Object.entries(map)) if (entry.windows) await editTab(Number(id), () => false).catch(() => {});
+}
+dropLeftPages(); // and each time that the worker starts
 
 // Popup: what a page guard blocked on the page that is open in this tab. The dot
 // goes, for the visitor sees it now. The event stays until the page is left, so
 // the popup says it again when it is opened again.
-function takeTabSignal(tabId) {
+// host: the page of the menu. A window is told and allowed only on the site that it
+// is from: a page can say something at the moment when it goes to another site.
+function takeTabSignal(tabId, host) {
   let first = false;
+  stopBreath(tabId, false);
+  leavingTabs.delete(tabId);
   return editTab(tabId, (entry) => {
     first = !!entry.kind && !entry.seen;
-    if (first) entry.seen = true;
+    if (first) Object.assign(entry, { seen: true, until: 0 });
+    if (entry.windows && host !== undefined && (!FEAT.isHostName(host) || siteOf(host) !== siteOf(entry.from || ""))) {
+      Object.assign(entry, { windows: undefined, more: 0, kind: entry.kind === "popup" ? "" : entry.kind, seen: true });
+      return true;
+    }
     return first;
-  }).then((entry) => ({ ok: true, signal: entry.kind ? { kind: entry.kind, at: entry.at } : null }), () => ({ ok: true, signal: null }));
+  }).then((entry) => {
+    stopBreath(tabId, false);
+    if (!entry.kind) return { ok: true, signal: null };
+    const all = entry.windows || [];
+    const windows = all.slice(0, WINDOWS_SHOWN).map((w) => Object.assign({}, w, { network: FEAT.isAdAddress(w.url) ? "Clickadu" : "" }));
+    return { ok: true, signal: { kind: entry.kind, at: entry.at, windows, more: all.length - windows.length + (entry.more || 0) } };
+  }, () => ({ ok: true, signal: null }));
+}
+
+// Popup: what Adgecko knows about the websites of the blocked windows, from the
+// rules that are in place now. Nothing is asked on the internet.
+//   bad     on a list of malware and scam sites
+//   listed  on the ad lists
+//   stays   the lists block its pages, so opening it would show nothing
+const GENERAL_FILE = "src/rules/general-network.json";
+const THREAT_FILE = "src/rules/threat-network.json";
+async function describeWindows(hostsIn) {
+  const hosts = (Array.isArray(hostsIn) ? hostsIn : []).filter(FEAT.isHostName).slice(0, WINDOWS_SHOWN);
+  const about = Object.fromEntries(hosts.map((h) => [h, { bad: false, listed: false, stays: false }]));
+  const ask = (name) => new Promise((resolve, reject) => {
+    try {
+      // No answer is no "not on any list": the buttons stay off then.
+      chrome.declarativeNetRequest[name]((r) => (chrome.runtime.lastError || !Array.isArray(r) ? reject(new Error(name)) : resolve(r)));
+    } catch (e) {
+      reject(e);
+    }
+  });
+  const file = async (path) => (await fetch(chrome.runtime.getURL(path))).json();
+  const [stored, dynamic, session, on] = await Promise.all([localGet([THREAT_ALLOW_KEY]), ask("getDynamicRules"), ask("getSessionRules"), ask("getEnabledRulesets")]);
+  const allowed = Array.isArray(stored[THREAT_ALLOW_KEY]) ? stored[THREAT_ALLOW_KEY] : [];
+  const lists = dynamic.filter((r) => GU.isOurRule(r.id));
+  const threats = dynamic.filter((r) => GU.isThreatRule(r.id)).concat(session);
+  if (on.includes("threat")) threats.push(...await file(THREAT_FILE));
+  // The packed ad rules count until downloaded ones are in their place.
+  if (!lists.length && on.includes("general")) lists.push(...await file(GENERAL_FILE));
+  for (const host of hosts) {
+    if (allowed.some((d) => host === d || host.endsWith("." + d))) continue;
+    const names = new Set(host.split(".").map((_l, i, all) => all.slice(i).join(".")));
+    // Whole hosts: requestDomains, or the one of a pattern like "||host^".
+    const hostsOf = ({ requestDomains, urlFilter }) => requestDomains || (/^\|\|[a-z0-9.-]+\^$/.test(urlFilter || "") ? [urlFilter.slice(2, -1)] : []);
+    const hits = (r) => r.action.type === "block" && !r.condition.initiatorDomains && hostsOf(r.condition).some((d) => names.has(d));
+    const it = about[host];
+    it.bad = threats.some(hits);
+    for (const r of lists) {
+      if (!hits(r)) continue;
+      it.listed = true;
+      const { urlFilter, domainType, ...rest } = r.condition;
+      if (GU.blocksPage(Object.assign({}, r, { condition: Object.assign(rest, { requestDomains: hostsOf(r.condition) }) }), host)) it.stays = true;
+    }
+    if (it.bad) it.stays = true;
+  }
+  return { ok: true, about };
 }
 
 // A switch in settings changed: tabs whose own icon follows the switches (a page
@@ -1805,7 +2120,7 @@ function repaintTabs(enabled) {
   area.get(SIGNAL_KEY, (got) => {
     void chrome.runtime.lastError;
     for (const [id, entry] of Object.entries((got && got[SIGNAL_KEY]) || {})) {
-      if (entry.lit === null && entry.on !== enabled) editTab(Number(id), (now) => !!now.kind).catch(() => {});
+      if (entry.lit === null && entry.on !== enabled) editTab(Number(id), (now) => now.at > 0).catch(() => {});
     }
   });
 }
@@ -1817,9 +2132,147 @@ function repaintTabs(enabled) {
 // that the page guard blocked. The Chrome build has no such object.
 const GUARD_RELAY = typeof globalThis !== "undefined" && globalThis.GeckoGuardRelay ? globalThis.GeckoGuardRelay : null;
 if (GUARD_RELAY) {
-  GUARD_RELAY.signal = (tabId, kind) => {
-    if (typeof tabId === "number" && GUARD_KINDS.includes(kind)) guardEvent(tabId, kind);
+  GUARD_RELAY.signal = (tabId, kind, report, top) => {
+    if (typeof tabId !== "number" || !GUARD_KINDS.includes(kind)) return;
+    let still = false;
+    try {
+      still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    } catch {
+      // not a page
+    }
+    guardEvent(tabId, kind, undefined, false, report ? Object.assign({ still }, report) : undefined, top);
   };
+}
+
+// The pop-up guard opened a window to another site and asks whether the lists
+// block the pages of that host. The browser stops such a page, but the empty
+// window would stay; on a yes the guard closes it. Only the downloaded rules are
+// read (listState.landingRules), so before the first download the answer is no.
+// The host is not stored. Firefox closes such tabs itself (GUARD_RELAY).
+async function openedHost(host) {
+  const no = { close: false };
+  if (GUARD_RELAY || typeof host !== "string" || host.length > 253 || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host)) return no;
+  const s = await localGet([LIST_STATE_KEY, "settings", "siteOverrides", THREAT_ALLOW_KEY]);
+  const ruleIds = s[LIST_STATE_KEY] && s[LIST_STATE_KEY].landingRules;
+  if (!Array.isArray(ruleIds) || !ruleIds.length) return no;
+  const allowed = Array.isArray(s[THREAT_ALLOW_KEY]) ? s[THREAT_ALLOW_KEY] : [];
+  if (allowed.some((d) => host === d || host.endsWith("." + d))) return no;
+  if (self.GeckoFeatures.resolve(s.settings, s.siteOverrides, host).network === false) return no;
+  const rules = await new Promise((resolve) => chrome.declarativeNetRequest.getDynamicRules({ ruleIds }, (r) => {
+    void chrome.runtime.lastError;
+    resolve(r || []);
+  }));
+  return { close: rules.some((r) => self.GeneralAdblockUpdate.blocksPage(r, host)) };
+}
+
+// Tabs that a script opened empty: such a tab says so itself, before a website shows
+// up in it (tellOpened in src/settings/flags.js). tabId -> { opener, origin, at, ask, page }
+//   origin  of the page or frame that opened it: an empty window has the same one
+//   ask     the guard of that page wants it judged: { page, top, click, leaving, still }
+//   page    the first website in it: { url, answer }, which waits for the word
+// A tab that the visitor opened (Ctrl, middle button) is never here, so no page can
+// have one judged or closed, nor a frame the window of its page. The page that opened
+// the window gets no answer. It can see that its own window is closed, which is one
+// bit: another site, or its own, an allowed or a sign-in one. In memory only.
+const emptyTabs = new Map();
+const LANDING_MS = 10000;
+// The words of a page and of its new window come on two ways: the question waits this
+// long before a window is picked, and as long again for one that has not reported yet.
+const REPORT_MS = 150;
+const AROUND_MS = 1000; // a worker that has just started hears both words late
+const originOf = (sender) => (typeof sender.origin === "string" ? sender.origin : "");
+function openedPage(sender, answer) {
+  if (sender.frameId !== 0) return false;
+  const id = sender.tab.id;
+  const tab = emptyTabs.get(id);
+  if (!/^https?:/.test(sender.url || "")) {
+    if (typeof sender.tab.openerTabId !== "number") return false;
+    // Empty again (location.replace): the same window. After a while it is used anew.
+    if (tab && !tab.page && Date.now() - tab.at < LANDING_MS) return false;
+    emptyTabs.delete(id);
+    emptyTabs.set(id, { opener: sender.tab.openerTabId, origin: originOf(sender), at: Date.now(), ask: null, page: null });
+    if (emptyTabs.size > SIGNAL_TABS_MAX) emptyTabs.delete(emptyTabs.keys().next().value);
+    return false;
+  }
+  if (!tab || tab.page) return false;
+  tab.page = { url: sender.url, answer };
+  setTimeout(() => {
+    if (emptyTabs.get(id) === tab) emptyTabs.delete(id);
+    answer({ close: false });
+  }, LANDING_MS);
+  landedIn(id, tab);
+  return true;
+}
+// The guard asks about a window that it saw opening `ago` milliseconds ago: the newest
+// one of this page that reported around then. Two windows of one click
+// open in the same moment, and the guard means the second one.
+async function judgeEmpty(tabId, origin, ago, ask) {
+  const opened = Date.now() - ago;
+  for (const later of [REPORT_MS, AROUND_MS]) {
+    await new Promise((resolve) => setTimeout(resolve, REPORT_MS));
+    const mine = [...emptyTabs].filter(([, tab]) => tab.opener === tabId && tab.origin === origin && !tab.ask && tab.at >= opened - AROUND_MS && tab.at <= opened + later);
+    if (!mine.length) continue;
+    const [id, tab] = mine.at(-1);
+    tab.ask = Object.assign(ask, { at: Date.now() });
+    return landedIn(id, tab);
+  }
+}
+// The same rules as sameSiteOrAllowed and allowedHere in src/guards/popups.js.
+async function landedIn(id, tab) {
+  if (!tab.ask || !tab.page || Date.now() - tab.ask.at > LANDING_MS) return;
+  if (emptyTabs.get(id) === tab) emptyTabs.delete(id);
+  const { page, top, click, leaving, still } = tab.ask;
+  const { host } = FEAT.cleanWindow({ url: tab.page.url });
+  const s = await localGet(["windowAllow"]).catch(() => ({}));
+  const always = FEAT.windowsAllowed(s.windowAllow, top);
+  const stays = !host || (FEAT.isHostName(page) && siteOf(host) === siteOf(page)) || always.includes(siteOf(host)) || always.includes(host) ||
+    FEAT.WINDOW_SITES.some((d) => host === d || host.endsWith("." + d));
+  tab.page.answer({ close: !stays });
+  if (!stays) guardEvent(tab.opener, "popup", undefined, leaving, { url: tab.page.url, click, still }, top, true);
+}
+
+// Tabs where a script opened a window a moment ago: tabId -> { at, top (the site
+// in its address bar) }. In memory only.
+const scriptWindows = new Map();
+const SCRIPT_WINDOW_MS = 30000;
+function scriptWindow(tabId, top) {
+  scriptWindows.delete(tabId);
+  scriptWindows.set(tabId, { at: Date.now(), top: FEAT.isHostName(top) ? top : "" });
+  if (scriptWindows.size > SIGNAL_TABS_MAX) scriptWindows.delete(scriptWindows.keys().next().value);
+}
+// A page with the address of an ad network (isAdAddress) asks whether it is an ad
+// tab. Only when a script of the tab that opened it opened a window: a link, a
+// bookmark or a typed address is the visitor's own. The page then closes itself.
+// The guard says so only where pop-ups are blocked. Redirects inside one request
+// are not seen, only the page at the end.
+async function openedAd(sender, hasOpener) {
+  const no = { close: false };
+  if (sender.frameId !== 0 || !self.GeckoFeatures.isAdAddress(sender.url)) return no;
+  // "Open it" on the card.
+  const host = FEAT.normalizeHost(new URL(sender.url).hostname);
+  if (Date.now() - (visitorHosts.get(host) || 0) < SCRIPT_WINDOW_MS) return no;
+  if (typeof visitorTab.id === "number" && visitorTab.id === sender.tab.openerTabId && Date.now() - visitorTab.at < SCRIPT_WINDOW_MS) {
+    visitorTab.id = null; // once
+    return no;
+  }
+  const { windowAllow } = await localGet(["windowAllow"]);
+  const fresh = (id) => id !== sender.tab.id && scriptWindows.has(id) && Date.now() - scriptWindows.get(id).at < SCRIPT_WINDOW_MS;
+  for (let i = 0; i < 2; i++) {
+    const opener = sender.tab.openerTabId;
+    // A window of its own (with a size) has no opener tab: each tab that opened
+    // one a moment ago can be it.
+    const from = (typeof opener === "number" ? [opener] : hasOpener ? [...scriptWindows.keys()] : []).filter(fresh);
+    if (from.length) {
+      // "Always allow" on the card: this domain, from that site.
+      if (from.some((id) => FEAT.windowsAllowed(windowAllow, scriptWindows.get(id).top).includes(siteOf(host)))) return no;
+      // Told only where it is sure.
+      if (from.length === 1) guardEvent(from[0], "popup", undefined, false, { url: sender.url, click: true }, scriptWindows.get(from[0]).top, true);
+      return { close: true };
+    }
+    // The other page's word can come a moment later.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  return no;
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -1839,7 +2292,51 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // Our ISOLATED content script (src/settings/flags.js) reports a page-guard
   // block: only a known kind, only for the sender's own tab, nothing returned.
   if (message.type === "guardEvent") {
-    if (sender.tab && typeof sender.tab.id === "number" && GUARD_KINDS.includes(message.kind)) guardEvent(sender.tab.id, message.kind, sender.documentId);
+    if (!sender.tab || typeof sender.tab.id !== "number" || !GUARD_KINDS.includes(message.kind)) return;
+    if (typeof message.hidden === "boolean") tabHidden(sender.tab.id, message.hidden);
+    guardEvent(sender.tab.id, message.kind, sender.documentId, message.leaving, message.window, message.top);
+    return;
+  }
+  // The same script: a window that its page opened (openedHost).
+  if (message.type === "scriptWindow") {
+    if (sender.tab) scriptWindow(sender.tab.id, message.top);
+    return;
+  }
+  // A page with a blocked window is hidden, shown again or left.
+  if (message.type === "pageSeen" || message.type === "pageLeft") {
+    if (!sender.tab) return;
+    const tabId = sender.tab.id;
+    if (message.type === "pageSeen") pageSeen(tabId, message.visible === true);
+    else pageLeft(tabId);
+    return;
+  }
+  if (message.type === "openedAd") {
+    if (!sender.tab || GUARD_RELAY) return;
+    openedAd(sender, message.opener === true).then(sendResponse, () => sendResponse({ close: false }));
+    return true;
+  }
+  if (message.type === "openedHost") {
+    if (!sender.tab) return;
+    scriptWindow(sender.tab.id, message.top);
+    openedHost(message.host).then(sendResponse, () => sendResponse({ close: false }));
+    return true;
+  }
+  if (message.type === "openedPage") return sender.tab ? openedPage(sender, sendResponse) : undefined;
+  if (message.type === "openedBlank") {
+    if (!sender.tab) return;
+    const tabId = sender.tab.id;
+    const ago = Number.isInteger(message.ago) && message.ago > 0 ? Math.min(message.ago, LANDING_MS) : 0;
+    const judge = () => judgeEmpty(tabId, originOf(sender), ago, ask).catch(() => {});
+    if (typeof message.hidden === "boolean") tabHidden(tabId, message.hidden);
+    const ask = { page: message.page, top: message.top, click: message.click === true, leaving: message.leaving === true, still: message.still === true };
+    if (!GUARD_RELAY) {
+      scriptWindow(tabId, message.top);
+      judge();
+      return;
+    }
+    // Firefox closes such tabs itself, but for a click beside a link only the guard
+    // does, and it leaves that to the worker when a window is always allowed there.
+    localGet(["windowAllow"]).then((s) => { if (FEAT.windowsAllowed(s.windowAllow, message.top).length) judge(); }, () => {});
     return;
   }
   // The same script in the top frame: whether ads are blocked on its page.
@@ -1847,6 +2344,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (sender.tab && typeof sender.tab.id === "number" && sender.frameId === 0 && typeof message.lit === "boolean") pageIcon(sender.tab.id, message.lit);
     return;
   }
+  // A web page can also stand outside a tab (in a panel of another extension).
+  if (typeof sender.url === "string" && !sender.url.startsWith(chrome.runtime.getURL(""))) return;
   if (sender.tab) {
     let settingsPage = "";
     try {
@@ -1873,8 +2372,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ ok: false });
       return;
     }
-    takeTabSignal(message.tabId).then(sendResponse);
+    takeTabSignal(message.tabId, message.host).then(sendResponse);
     return true;
+  }
+  if (message.type === "describeWindows") {
+    describeWindows(message.hosts).then(sendResponse, () => sendResponse({ ok: false }));
+    return true;
+  }
+  // "Open it" on the card: that window is the visitor's own, not one of the page.
+  if (message.type === "visitorOpens") {
+    visitorOpens(message.host, message.tabId);
+    return;
   }
   if (message.type === "siteInfo") {
     expireListTestsNow()

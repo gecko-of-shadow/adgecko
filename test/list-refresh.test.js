@@ -395,6 +395,24 @@ Deno.test("automatic refresh refetches expired lists only (listDue expiry)", asy
   assert(d.calls.every((c) => c.headers["If-None-Match"]), "expired lists are fetched with validators");
 });
 
+// uBlock Origin's badware list asks for 5 days, but new scam pages go into it
+// daily (blocking audit of 2026-12, step 4). An unchanged list costs a 304.
+Deno.test("the badware list is checked daily, also with a longer expiry stored by an earlier version; the other lists keep theirs", async () => {
+  const d = fakeDeps({ responses: ok });
+  const t0 = d.t;
+  assert((await U.refresh(d, {})).ok, "first refresh");
+  assert((await d.getState()).lists.ublock_badware.expiresMs === 4 * 86400000, "the stored expiry is the list's own");
+  d.t = t0 + 13 * 3600 * 1000;
+  d.calls.length = 0;
+  await U.refresh(d, {});
+  assert(d.calls.length === 0, "nothing after 13 h: " + d.calls.map((c) => c.url));
+  d.t = t0 + 25 * 3600 * 1000;
+  await U.refresh(d, {});
+  const fetched = [...new Set(d.calls.map((c) => sourceOf(c.url)?.name))];
+  assert(fetched.join() === "ublock_badware", "after 25 h: " + fetched);
+  assert(d.calls.every((c) => c.headers["If-None-Match"]), "with validators");
+});
+
 Deno.test("automatic refresh uses the 1-day default expiry when a list has no Expires header", async () => {
   const noExpires = (url) => ({ ok: true, status: 200, headers: new Headers({ ETag: '"e"' }), text: async () => (url === EXCEPTIONS_URL ? NO_EXCEPTIONS : big(new URL(url).pathname.replace(/[^a-z0-9]/gi, ""), url === OWN_URL ? 2000 : 30000)).replace(/^! Expires:.*\n/, "") });
   const d = fakeDeps({ responses: noExpires });

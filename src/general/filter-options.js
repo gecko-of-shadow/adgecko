@@ -50,7 +50,7 @@
       "~third-party": "firstParty",
       "~3p": "firstParty"
     },
-    "ignore": ["important", "match-case", "all"],
+    "ignore": ["important", "match-case", "all", "_"],
     "narrow": ["popup", "popunder"],
     "cancel": ["badfilter"],
     "initiator": ["domain", "from"],

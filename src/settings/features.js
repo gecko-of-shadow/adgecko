@@ -425,9 +425,83 @@
     isHost: stIsHost, minute: stMinute, entry: stEntry, normalize: stNormalize, append: stAppend, stats: stStats, summary: stSummary, text: stText,
   });
 
+  // The address of a page belongs to the ad network Clickadu, or carries its name
+  // in a parameter (the owner's word, 2026-12-25). Only for a tab that a page
+  // opened: see src/guards/popups.js (the same rule), src/settings/flags.js and
+  // firefox/src/popups.js. A search or share address may hold the word.
+  // Test: test/clickadu.test.js.
+  function isAdAddress(url) {
+    let u;
+    try {
+      u = new URL(url);
+    } catch {
+      return false;
+    }
+    if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+    if (/(^|\.)clickadu\.[a-z]+$/.test(u.hostname)) return true;
+    return u.search.slice(1).toLowerCase().split("&").some((part) => {
+      const at = part.indexOf("clickadu");
+      const eq = part.indexOf("=");
+      if (at < 0) return false;
+      return eq < 0 || at < eq || !/^(q|query|search|s|p|wd|word|k|keywords?|term|text|title|u|url)$/.test(part.slice(0, eq));
+    });
+  }
+
+  // A window that the pop-up guard blocked, as src/guards/popups.js reports it and
+  // src/settings/flags.js passes it on. The page can forge the report, so it is
+  // checked in both places that take it: only a web address, not too long, without
+  // the user name that can make it look like another site. host is the name as the
+  // browser reads it (a lookalike letter shows as xn--...). null: not a report.
+  const WINDOW_URL_MAX = 4096;
+  const HOST_NAME = /^(?:[a-z0-9_-]+(?:\.[a-z0-9_-]+)*|\[[0-9a-f:.]+\])$/;
+  const isHostName = (h) => typeof h === "string" && h.length <= 253 && HOST_NAME.test(h);
+  function cleanWindow(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const out = { url: "", host: "", click: raw.click === true, landed: false, still: raw.still === true };
+    if (typeof raw.url === "string" && raw.url.length <= WINDOW_URL_MAX) {
+      try {
+        const u = new URL(raw.url);
+        const host = normalizeHost(u.hostname);
+        if ((u.protocol === "http:" || u.protocol === "https:") && isHostName(host)) {
+          out.host = host;
+          // Without a name and a secret in front of the host (https://bank.example@ads.example/).
+          const url = u.origin + u.pathname + u.search + u.hash;
+          if (url.length <= WINDOW_URL_MAX) out.url = url;
+        }
+      } catch {
+        // no address
+      }
+    }
+    if (!out.host && isHostName(raw.host)) out.host = raw.host;
+    return out;
+  }
+
+  // Sign-in, payment and share windows, which always open. The same list as
+  // ALLOWED_DESTINATIONS in src/guards/popups.js (test/popup-guard-landing.test.js).
+  const WINDOW_SITES = Object.freeze([
+    "accounts.google.com", "login.microsoftonline.com", "login.live.com", "appleid.apple.com", "github.com", "gitlab.com",
+    "paypal.com", "stripe.com", "checkout.stripe.com", "auth0.com", "okta.com",
+    "facebook.com", "twitter.com", "x.com", "linkedin.com", "reddit.com", "pinterest.com", "t.me", "wa.me", "api.whatsapp.com",
+  ]);
+
+  // "Always allow" on the popup's card: windowAllow { "<site>": ["<domain>", ...] }.
+  // A window to that domain may open from that host (with or without "www."), and
+  // from no other. The domain is a registrable one, compared as such.
+  function windowsAllowed(stored, hostIn) {
+    const host = normalizeHost(hostIn);
+    const out = [];
+    if (!host || !stored || typeof stored !== "object") return out;
+    const bare = host.replace(/^www\./, "");
+    for (const key of [bare, "www." + bare]) {
+      const list = Object.prototype.hasOwnProperty.call(stored, key) ? stored[key] : null;
+      if (Array.isArray(list)) for (const d of list) if (isHostName(d) && !out.includes(d)) out.push(d);
+    }
+    return out;
+  }
+
   root.GeckoFeatures = Object.freeze({
     STREAM_SITES, FEATURES, IDS, byId, normalizeHost, isStreamHost, streamExcludeMatches,
     defaultSettings, normalizeSettings, normalizeOverrides, overrideFor, resolve, featuresAt, adsBlocked, listLines, migrateLegacy, legacyMirror,
-    LIST_TEST_TTL_MS, expireListTests, startTimes,
+    LIST_TEST_TTL_MS, expireListTests, startTimes, isAdAddress, cleanWindow, windowsAllowed, WINDOW_SITES, isHostName,
   });
 })(typeof self !== "undefined" ? self : globalThis);

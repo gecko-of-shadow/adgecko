@@ -4,6 +4,69 @@
 
 Release dates use local time (UTC−6). Filter list and package timestamps use UTC.
 
+## 0.3.35 (2026-12-25)
+
+**One click opens one thing, the menu says what was blocked, and fewer ads and trackers get through.** No new browser permissions.
+
+**[Download for Chrome (.zip)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.35/adgecko-0.3.35.zip)** · [First install](https://github.com/gecko-of-shadow/adgecko#install) · [Update and keep your settings](https://github.com/gecko-of-shadow/adgecko#update)
+
+Updating from an older version? Keep Adgecko installed. Replace the files in the original folder, then click the circular **Reload** arrow on Adgecko’s card at `chrome://extensions`.
+
+### Pop-ups
+
+- **One click, one page.** When you click a link, that page opens and nothing else. An extra window or tab that a website opens from the same click is stopped, also when its address is on no list.
+- **More tricks are stopped:** links that a page makes up during your click, forms, invisible layers over the page, a page that sends itself to an ad while your link opens in a new tab, and windows that open empty first.
+- **The ad network Clickadu** is blocked by the pattern of its addresses, because it changes its domains all the time.
+- **Sign-in, payment, sharing and shop windows** still open, and so do your own clicks with Ctrl or the middle button.
+
+### What was blocked on your click
+
+- **The gecko in the toolbar glows slowly** for up to 5 minutes after a click’s extra window was stopped. It ends when you open the menu or leave the page. If your system asks for less movement, it stays still. **Toolbar gecko breathes after a blocked click** in Settings turns it on or off.
+- **The menu shows the domain** in large letters right below the logo, and what Adgecko’s own lists say about it. Adgecko doesn’t contact the website for that.
+- **You decide:** **Open it** opens it once. **Always allow** lets that domain open from this site only, and Settings can undo it. For known malware and scam sites neither is offered.
+
+### Fewer ads and trackers
+
+- **More trackers are blocked:** Adgecko now also reads the address rules of the EasyPrivacy list, without the ones that pages need to work.
+- **Lines of the public lists that Adgecko couldn’t read** are now used, among them rules for ads that change their address.
+- **Websites that the lists set free stay free.** After a list download, some were blocked again.
+- **New scam pages** from uBlock Origin’s list are blocked within a day. Until now it could take 5 days.
+
+### Fixed
+
+- A website made for it could get around the guards for pop-ups and copied commands.
+
+[Download the signed Firefox add-on (.xpi)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.35/adgecko-firefox-0.3.35.xpi) · [Firefox instructions](https://github.com/gecko-of-shadow/adgecko#install-in-firefox)
+
+### Known issues
+
+- A shop’s coupon window that opens beside a link you clicked is stopped too. The menu then offers **Open it** and **Always allow**.
+- A website can still send its own tab to another address when you haven’t clicked anything.
+- When a link opens in a new tab, an ad that uses an empty window a moment later can still take the link’s place. The menu then says what was blocked, but the ad stays open.
+- A window that a website opens by itself, up to 5 seconds after you clicked a link on it, can be stopped although you wanted it. The menu then offers it.
+- In rare cases, a payment or sign-in window that opens empty first can be closed when its website shows up. The menu then offers **Open it** and **Always allow**. If a payment doesn’t go on, choose **Always allow** and click the button on the page again.
+- With very quick clicks one after the other, an extra window can stay open.
+- The Twitch issues listed for [0.3.34](#0334-2026-12-24) are still open. We’re still working on them.
+- Keep Chrome’s built-in pop-up blocker on. A page can open a pop-up before Adgecko has loaded your settings. The [reported window freeze](https://github.com/gecko-of-shadow/adgecko/issues/83) is still under investigation.
+
+<details>
+<summary>What was tested?</summary>
+
+In test browsers (Chromium 159 and Firefox 162), not signed in:
+
+- **Extra windows:** 31 of 31 tricks that open an ad with your click were stopped, and 23 of 23 wanted windows opened, among them forms, share buttons, receipts, and clicks with Ctrl and the middle button. Test pages stood in for the websites, not real sign-ins and payments.
+- **Blocking:** of 26,949 requests recorded on real websites, uBlock Origin blocks 1,053 (3.9%) that Adgecko lets through. Before, it was 2,314 (8.6%).
+- **Speed:** a page with 40 scripts loaded in 114 ms, against 101 ms with 0.3.34 and 57 ms without Adgecko (middle value of 50 loads each). A click opened its window or link as fast as before.
+- **Memory:** the whole browser used 5 MB more than with 0.3.34 once it had settled. In the first seconds after the browser starts, while the lists are read, it was about 70 MB more.
+- **The breathing icon** used less than 1% of one processor core. About 30 seconds after it ended, Adgecko was asleep again.
+- **Live:** YouTube, Twitch and Kick played. No ad break came up on Twitch or Kick.
+- **Firefox:** 50 of 50 checks passed.
+- Several independent reviews of the new code found faults: ways for a page to misuse the notice, wanted windows that were stopped, and list rules that were too wide. They are fixed, each with a test, or listed under the known issues.
+
+Everyday Chrome and Firefox profiles, signed-in websites and real pop-up sites weren’t tested.
+
+</details>
+
 ## 0.3.34 (2026-12-24)
 
 **Twitch stays in step after ad breaks, fewer websites break, and Adgecko has a clearer look.** No new browser permissions.

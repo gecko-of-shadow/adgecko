@@ -58,6 +58,10 @@ function openPage(url, stored = {}, { top = true, prerendering = false } = {}) {
   const win = new EventTarget();
   win.top = top ? win : {};
   win.origin = origin;
+  // Only the browser can send a trusted event: `comeBack` stands for it.
+  const back = [];
+  const add = win.addEventListener.bind(win);
+  win.addEventListener = (type, fn, o) => { if (type === "pageshow") back.push(fn); add(type, fn, o); };
   const doc = new EventTarget();
   doc.prerendering = prerendering;
   const chrome = {
@@ -72,7 +76,8 @@ function openPage(url, stored = {}, { top = true, prerendering = false } = {}) {
     said: () => said.splice(0).filter((m) => m.type === "pageIcon").map((m) => m.lit),
     change(patch) { Object.assign(store, patch); changed(Object.fromEntries(Object.keys(patch).map((k) => [k, { newValue: patch[k] }])), "local"); },
     show() { doc.prerendering = false; doc.dispatchEvent(new Event("prerenderingchange")); },
-    comeBack() { win.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })); },
+    comeBack() { for (const fn of back) fn({ type: "pageshow", persisted: true, isTrusted: true }); },
+    forge() { win.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })); },
   };
 }
 const page = (name, fn) => Deno.test({ name, sanitizeOps: false, sanitizeResources: false, fn });
@@ -189,6 +194,24 @@ Deno.test("worker: a page guard's block is a round magenta dot in the icon, not 
     assert(x - r >= size / 2 && y - r >= 0 && x + r <= Number(size) && y + r <= size / 2, "in the upper right corner: " + JSON.stringify(dot.circle));
     assert(hole.circle.r > r && hole.circle.x === x, "a gap around it, so it stands out on a light and a dark toolbar");
   }
+});
+
+// One click, one destination (src/guards/popups.js): the ad window is stopped while
+// the clicked link opens the next page of the site.
+Deno.test("worker: a block at the moment the page is left shows on the next page of the site too", async () => {
+  const w = await world({ setTimeout: (fn, ms) => (ms <= 3000 ? setTimeout(fn, ms / 5) : 0) });
+  await blocked(w, 7, "popup");
+  await say(w, "guardEvent", { kind: "popup", leaving: true }, from(8));
+  await shows(w, 7, "working+dot");
+  await shows(w, 8, "working+dot");
+  w.button.leave(7);
+  w.button.leave(8);
+  await shows(w, 8, "working+dot");
+  assert(w.button.look(7) !== "working+dot", "an ordinary block stays with its page");
+  same((await popupAsks(w, 8)).signal.kind, "popup", "the card in the popup");
+  await shows(w, 8, "working");
+  await wait(1300);
+  same(w.button.look(8), "working", "seen: it does not come again");
 });
 
 Deno.test("worker: opening the popup takes the dot away and says what happened, again on the next opening, until the page is left", async () => {

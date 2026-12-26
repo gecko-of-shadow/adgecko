@@ -13,7 +13,7 @@ const KNOWN = Object.freeze([
   "settings", "siteOverrides", "generalEnabled", "generalAllowedOrigins", "threatAllowDomains",
   "listState", "generalListRefresh", "generalListStatus", "generalListUpdatedAt", "generalListUpdateRequestAt",
   "cosG", "cosGF", "cosMeta", "ytStartTimes", "cosKeys", "feedState", "feedCache", "feedPaused",
-  "popupFix", "popupWelcomed", "uiTheme", "tabSignals",
+  "popupFix", "popupWelcomed", "uiTheme", "tabSignals", "windowAllow", "iconBreathes",
 ]);
 // Keys with a variable part: listData:<list>, listData:z:<list> (packed copy), cosS:<host>, cosE:<host>, cosNoG:<host>.
 const KNOWN_PREFIXES = Object.freeze(["listData:", "listData:z:", "cosS:", "cosE:", "cosNoG:"]);

@@ -1,0 +1,269 @@
+// A window that opens empty and gets its address later: which website showed up in it
+// is another site's secret (whether the visitor is signed in there, for example). The
+// worker decides and the window closes itself; the page that opened it is told
+// nothing. These tests assume the worst: the page has the guard's private port.
+// The real worker, the real src/settings/flags.js and the real guard run together.
+import "../src/settings/features.js";
+import flagsSource from "../src/settings/flags.js" with { type: "text" };
+import popupsSource from "../src/guards/popups.js" with { type: "text" };
+import manifest from "../manifest.json" with { type: "json" };
+import { EXT, loadWorker } from "./fixtures/fake-chrome-worker.js";
+import { unwrapMain } from "./fixtures/main-source.mjs";
+
+function assert(c, l) { if (!c) throw new Error(l); }
+function same(a, b, l) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${l}: ${JSON.stringify(a)}, want ${JSON.stringify(b)}`); }
+const F = globalThis.GeckoFeatures;
+const wait = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+const SECRET = "tenant-42.login.other.example";
+const quiet = (name, fn) => Deno.test({ name, sanitizeOps: false, sanitizeResources: false, fn });
+
+const from = (id, more = {}) => Object.assign({ id: EXT, tab: { id }, frameId: 0, documentId: "doc-" + id, url: "https://news.example/", origin: "https://news.example" }, more);
+const tell = (w, type, more, sender) => w.send(Object.assign({ source: "adgecko-general", type }, more), sender);
+async function worker(store = {}) {
+  const w = loadWorker({ store: Object.assign({ settings: { v: 2, enabled: true, features: {} }, siteOverrides: {} }, store), setTimeout: (fn, ms) => setTimeout(fn, ms) });
+  for (let i = 0; i < 200 && w.button.look(0) === "none"; i++) await wait(5);
+  return w;
+}
+// A script's empty window in a new tab says so, then a website shows up in it.
+const empty = (w, id, opener = 7) => tell(w, "openedPage", {}, from(id, { tab: { id, openerTabId: opener }, url: "about:blank" }));
+const land = (w, id, url, opener = 7) => tell(w, "openedPage", {}, from(id, { tab: { id, openerTabId: opener }, url }));
+const ask = (w, more = {}, sender = from(7)) => tell(w, "openedBlank", Object.assign({ page: "news.example", top: "news.example", click: true, still: true }, more), sender);
+const card = async (w, id = 7) => ((await tell(w, "tabSignal", { tabId: id, host: "news.example" })).signal || {}).windows || [];
+
+quiet("worker: another website in a window that opened empty closes it, whichever word comes first; the page that asked hears nothing", async () => {
+  for (const order of ["asked first", "landed first"]) {
+    const w = await worker();
+    await empty(w, 20);
+    let answer = "nothing yet";
+    const said = [];
+    if (order === "asked first") said.push(ask(w));
+    const page = land(w, 20, "https://" + SECRET + "/a?b=1").then((r) => { answer = r; });
+    if (order === "landed first") {
+      await wait();
+      same(answer, "nothing yet", "nobody asked");
+      said.push(ask(w));
+    }
+    await page;
+    same([answer, await said[0]], [{ close: true }, undefined], order);
+    await wait();
+    same((await card(w)).map((x) => [x.host, x.url, x.landed, x.click]), [[SECRET, "https://" + SECRET + "/a?b=1", true, true]], "the menu has the whole address from the worker");
+  }
+});
+
+quiet("worker: the page's own site, a sign-in or payment window and an always allowed domain stay", async () => {
+  const w = await worker({ windowAllow: { "news.example": ["shop.example"], "other.example": ["ads.example"] } });
+  let id = 30;
+  const word = async (host, more) => {
+    await empty(w, ++id);
+    ask(w, more);
+    return (await land(w, id, "https://" + host + "/")).close;
+  };
+  for (const host of ["www.news.example", "accounts.google.com", "www.paypal.com", "m.shop.example"]) same(await word(host), false, host);
+  for (const host of ["ads.example", "news.example.evil.example", "xpaypal.com", "someone.github.io"]) same(await word(host), true, host);
+  same(await word("player.example", { page: "player.example" }), false, "a frame's own site");
+  same(await word("x.example", { page: "" }), true, "a frame without a name");
+  same((await card(w)).length, 3, "told in the menu, the closed ones only");
+});
+
+quiet("worker: a page can have no tab judged that its script did not open empty", async () => {
+  const w = await worker();
+  // The visitor's own new tab (Ctrl): it was never an empty window of a script.
+  for (let i = 0; i < 5; i++) ask(w);
+  same(await land(w, 40, "https://bank.example/"), undefined, "the visitor's new tab");
+  // An empty window of another tab.
+  await empty(w, 41, 8);
+  ask(w);
+  let other = "open";
+  land(w, 41, "https://bank.example/", 8).then((r) => { other = r; });
+  await wait(80);
+  same(other, "open", "the window of another tab");
+  // The first website only; what the visitor opens in that tab later is not judged.
+  await empty(w, 42);
+  ask(w);
+  same(await land(w, 42, "https://www.news.example/"), { close: false }, "the first one stays");
+  ask(w);
+  same(await land(w, 42, "https://bank.example/"), undefined, "a later one is nobody's business");
+  same(await card(w), [], "nothing told");
+});
+
+quiet("worker: a question is not lost when its window has not reported yet, or reports twice", async () => {
+  let w = await worker();
+  ask(w);
+  await wait(50);
+  await empty(w, 20);
+  same(await land(w, 20, "https://ads.example/"), { close: true }, "the question came first");
+  w = await worker();
+  await empty(w, 21);
+  ask(w);
+  await wait(200);
+  await empty(w, 21);
+  same(await land(w, 21, "https://ads.example/"), { close: true }, "empty twice (location.replace)");
+  // A window that stays, and gets another address later on: as if new.
+  w = await worker();
+  await empty(w, 22);
+  ask(w);
+  same(await land(w, 22, "https://www.news.example/"), { close: false }, "its own site");
+  await empty(w, 22);
+  ask(w);
+  await wait(200);
+  same(await land(w, 22, "https://ads.example/"), { close: true }, "then an ad");
+});
+
+quiet("worker: of two empty windows the one is judged that the guard means", async () => {
+  // A button opens a window for the bank, and a script a second one. The question about
+  // the second comes before its own word.
+  let w = await worker();
+  await empty(w, 20);
+  ask(w, { ago: 0 });
+  await wait(20);
+  await empty(w, 21);
+  const bank = Promise.race([land(w, 20, "https://bank.example/"), wait(600).then(() => "not judged")]);
+  same(await land(w, 21, "https://ads.example/"), { close: true }, "the second");
+  same(await bank, "not judged", "the first");
+  // The guard asks late about an earlier one.
+  w = await worker();
+  await empty(w, 30);
+  await wait(500);
+  await empty(w, 31);
+  ask(w, { ago: 500 });
+  await wait(250);
+  const later = Promise.race([land(w, 31, "https://bank.example/"), wait(300).then(() => "not judged")]);
+  same(await land(w, 30, "https://ads.example/"), { close: true }, "the earlier one");
+  same(await later, "not judged", "the later one");
+});
+
+quiet("worker: a question never falls on a window that opened well before; an old empty window can be judged anew", async () => {
+  let w = await worker();
+  await empty(w, 20); // "Pay": the guard does not ask about it
+  await wait(1300);
+  ask(w, { ago: 0 }); // about a window that never reports
+  await wait(400);
+  same(await Promise.race([land(w, 20, "https://bank.example/"), wait(300).then(() => "not judged")]), "not judged", "the bank");
+  // A named window that stayed empty, and is used again after a while.
+  w = await worker();
+  await empty(w, 21);
+  ask(w);
+  await wait(200);
+  const real = Date.now;
+  Date.now = () => real() + 11000;
+  try {
+    await empty(w, 21);
+    ask(w);
+    same(await land(w, 21, "https://ads.example/"), { close: true }, "used again");
+  } finally {
+    Date.now = real;
+  }
+});
+
+quiet("worker: a frame of another site has no window of the page closed", async () => {
+  const w = await worker();
+  const frame = from(7, { frameId: 5, url: "https://ads.example/frame", origin: "https://ads.example" });
+  ask(w, { page: "ads.example" }, frame);
+  await empty(w, 20);
+  ask(w, { page: "ads.example" }, frame);
+  await wait(250);
+  same(await Promise.race([land(w, 20, "https://bank.example/"), wait(300).then(() => "not judged")]), "not judged", "the page's window");
+  // Its own window, though: an empty window has the origin of the page that opened it.
+  await tell(w, "openedPage", {}, from(21, { tab: { id: 21, openerTabId: 7 }, url: "about:blank", origin: "https://ads.example" }));
+  ask(w, { page: "ads.example" }, frame);
+  same(await land(w, 21, "https://bank.example/"), { close: true }, "the frame's own window");
+});
+
+// ---- the page has the port ----
+
+// One page with flags.js, the guard, and a script that caught the port on its way.
+async function site(w, { tabId = 7 } = {}) {
+  const win = new EventTarget();
+  const heard = [];
+  const add = win.addEventListener.bind(win);
+  win.addEventListener = (type, f, o) => { heard.push([type, f]); add(type, f, o); };
+  const opened = [];
+  Object.assign(win, {
+    top: win, origin: "https://news.example", matchMedia: () => ({ matches: false }),
+    open(url) { const x = { closed: false, close() { x.closed = true; }, document: {} }; opened.push(String(url ?? "")); return x; },
+  });
+  const doc = Object.assign(new EventTarget(), { visibilityState: "visible", baseURI: "https://news.example/", querySelector: () => null, scripts: [] });
+  const location = { href: "https://news.example/", hostname: "news.example", origin: "https://news.example", protocol: "https:" };
+  const navigator = { userActivation: { isActive: true, hasBeenActive: true } };
+  const seen = []; // whatever the page can read on the port
+  let port = null;
+  add("gk-p1", (e) => { port = e.ports[0]; port.addEventListener("message", (m) => seen.push(m.data)); }, true);
+  const chrome = {
+    runtime: { lastError: undefined, getManifest: () => manifest, getURL: (p) => "chrome-extension://" + EXT + "/" + p, onMessage: { addListener() {} }, sendMessage: (m, cb) => { w.send(m, from(tabId)).then((r) => cb && cb(r)); } },
+    storage: { local: { get: (keys, cb) => w.chrome.storage.local.get(keys, cb) }, onChanged: { addListener() {} } },
+  };
+  new Function("window", "document", "navigator", "location", popupsSource)(win, doc, navigator, location);
+  new Function("chrome", "window", "location", "document", "navigator", "history", "MutationObserver", flagsSource)(chrome, win, location, doc, navigator, { length: 1 }, class { observe() {} disconnect() {} });
+  await wait(60);
+  return {
+    win, opened, seen, port, close: () => port.close(),
+    click: () => { for (const type of ["pointerdown", "click"]) for (const [t, f] of heard) if (t === type) f({ isTrusted: true, type, target: { closest: () => null, getAttribute: () => null } }); },
+    say: async (m) => { port.postMessage(m); await wait(); },
+  };
+}
+
+quiet("with the port: the page learns no website, whatever it asks", async () => {
+  const w = await worker();
+  const p = await site(w);
+  // The ordinary way first.
+  await empty(w, 20);
+  p.click();
+  p.win.open("about:blank");
+  await wait();
+  same(await land(w, 20, "https://" + SECRET + "/"), { close: true }, "the guard works");
+  // Then the page itself, with every message that the extension knows.
+  for (let i = 0; i < 4; i++) {
+    await empty(w, 50 + i);
+    await p.say({ blank: true, leaving: true, click: true, host: true, page: SECRET, top: SECRET });
+    land(w, 50 + i, "https://" + SECRET + "/");
+    land(w, 60 + i, "https://" + SECRET + "/");
+  }
+  for (const m of [{ landed: true }, { opened: SECRET }, { opened: SECRET, id: 1 }, { opened: "ads.example", id: SECRET }, { script: true }, { g: "popup", w: { url: "https://a.example/", landed: true } }, { f: true }, { windows: true }, "f", null]) await p.say(m);
+  await wait(100);
+  assert(p.seen.length > 0, "the page does listen");
+  assert(!JSON.stringify(p.seen).includes("other.example"), "it read: " + JSON.stringify(p.seen));
+  assert(p.seen.every((m) => Object.keys(m).every((k) => ["f", "look", "close"].includes(k))), "only the switches and a number: " + JSON.stringify(p.seen));
+  p.close();
+});
+
+quiet("with the port: no \"Always allow\", no window that would not open, no tab closed", async () => {
+  const w = await worker();
+  const p = await site(w);
+  const forged = { f: { guardPopups: false, windows: ["ads.example"] }, close: 1 };
+  p.port.dispatchEvent(new MessageEvent("message", { data: forged }));
+  p.port.postMessage(forged);
+  await p.say({ windowAllow: { "news.example": ["ads.example"] } });
+  await p.say({ g: "popup", w: { url: "https://ads.example/", click: true }, always: true });
+  p.click();
+  same([p.win.open("https://ads.example/x"), p.opened], [null, []], "the guard is on, and the list is empty");
+  same([w.store.windowAllow, w.store.siteOverrides], [undefined, {}], "nothing is stored");
+  // Tabs that the page holds no window of.
+  await p.say({ blank: true });
+  same(await land(w, 70, "https://bank.example/"), undefined, "not judged");
+  p.close();
+});
+
+quiet("with the port: one answer about a listed host for each click of the visitor, and only the number of the window", async () => {
+  const w = await worker({ listState: { landingRules: [41] } });
+  w.dnr.dynamic.push({ id: 41, priority: 1, action: { type: "block" }, condition: { requestDomains: ["listed.example"], resourceTypes: ["main_frame"] } });
+  const p = await site(w);
+  const closes = () => p.seen.filter((m) => "close" in m).map((m) => m.close);
+  for (let i = 0; i < 5; i++) await p.say({ opened: "listed.example", id: 10 + i });
+  same(closes(), [], "no click, no answer");
+  p.click();
+  for (let i = 0; i < 5; i++) await p.say({ opened: "listed.example", id: 20 + i });
+  same(closes(), [20], "one");
+  p.close();
+});
+
+Deno.test("the worker's list of sign-in, payment and share sites is the guard's", () => {
+  const api = {};
+  new Function(`${unwrapMain(popupsSource)}\nreturn installPopupGuard;`)()(api);
+  same(F.WINDOW_SITES, api.ALLOWED_DESTINATIONS, "the two lists");
+});
+
+Deno.test("no file sends the page the host of a window", () => {
+  assert(!/\blanded\b/.test(popupsSource), "the guard knows no landed page");
+  const sends = flagsSource.match(/port\.postMessage\([^;]*;/g) || [];
+  same(sends.map((x) => x.replace(/\s+/g, " ")), ["port.postMessage(look ? { f: out, look } : { f: out });", "port.postMessage({ close: id });"], "all that goes to the page");
+});
