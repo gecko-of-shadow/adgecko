@@ -22,10 +22,16 @@ function setup({ on = true, oneWindowPerClick = false, helperFrame = false, allo
   const s = { windows, at: HOME, signals: 0, asks: [], tabs: [] };
   let t = 10000;
   const abs = (u) => new URL(u, HOME).href;
-  const openWindow = (u) => {
+  const openWindow = (u, name = "") => {
     const address = u ? abs(u) : "about:blank";
+    // A window with a name of its own that is still open is used again.
+    const again = name && !name.startsWith("_") && windows.find((x) => x.name === name);
+    if (again) {
+      if (u) again.address = address;
+      return again;
+    }
     const w = {
-      closed: false, address, children: 0, text: "", opener: win,
+      closed: false, address, name, children: 0, text: "", opener: win,
       get document() { if (/^http/.test(w.address)) throw new Error("SecurityError"); return { body: { childElementCount: w.children, textContent: w.text } }; },
       close() { w.closed = true; if (windows.includes(w)) windows.splice(windows.indexOf(w), 1); },
       location: { replace(to) { w.address = to; } },
@@ -91,7 +97,7 @@ function setup({ on = true, oneWindowPerClick = false, helperFrame = false, allo
     judgeEmpty: () => worker.judgeEmpty(), oneWindowPerClick,
   });
   return Object.assign(s, {
-    win, doc, activation, land: (h) => worker.land(h), pass: (ms) => { t += ms; },
+    win, doc, activation, fire, land: (h) => worker.land(h), pass: (ms) => { t += ms; },
     el: (tag, attrs, parent) => new HTMLElement(tag, attrs, parent), form: (attrs) => new HTMLFormElement("form", attrs),
     on: (type, h) => { (handlers[type] ||= []).push(h); },
     // The events of one click, as in a browser.
@@ -108,8 +114,8 @@ function setup({ on = true, oneWindowPerClick = false, helperFrame = false, allo
     // The visitor clicks in a frame of the page: this page hears nothing of it.
     clickInFrame: () => { activation.isActive = true; doc.activeElement = { localName: "iframe" }; },
     // The page moves itself. true: stopped.
-    go: (url) => {
-      const e = { destination: { url: abs(url) }, userInitiated: false, cancelable: true, defaultPrevented: false, preventDefault() { e.defaultPrevented = true; } };
+    go: (url, sameDocument = false) => {
+      const e = { destination: { url: abs(url), sameDocument }, userInitiated: false, cancelable: true, defaultPrevented: false, preventDefault() { e.defaultPrevented = true; } };
       nav.navigate(e);
       if (!e.defaultPrevented) s.at = abs(url);
       return e.defaultPrevented;
@@ -627,4 +633,128 @@ Deno.test("one click: a window into which the page wrote only text is not empty"
   await wait(10);
   s.land("ads.example");
   assert(s.empty.closed && s.signals === 1, "an ad after text: " + left(s));
+});
+
+// ---- second review of ef27ce9 ----
+
+Deno.test("one click: a window with the link's own name is the link's only while the link goes there", async () => {
+  for (const type of ["mousedown", "click"]) {
+    const s = setup();
+    const a = link(s, { target: "x" });
+    s.on(type, () => { s.empty = s.empty || s.win.open("", "x"); });
+    s.on("click", () => { a.removeAttribute("target"); }); // so the link opens in this tab
+    s.click(a);
+    await wait(10);
+    assert(s.empty.closed && s.at === HOME + "next" && s.signals === 1, type + ": " + left(s));
+  }
+  // The tab goes to the link a moment later.
+  const late = setup();
+  late.on("click", () => { late.empty = late.win.open("", "x"); });
+  late.click(link(late, { target: "x" }));
+  await wait(10);
+  assert(!late.empty.closed, "the link's window so far");
+  late.go("/next");
+  await wait(10);
+  assert(late.empty.closed && late.signals === 1, "now this tab shows the link: " + left(late));
+});
+
+Deno.test("one click: a second address in a window that is still open counts as the window of that click", () => {
+  const s = setup();
+  const button = s.el("button");
+  s.on("click", () => { s.first = s.win.open("https://shop.example/a", "x"); s.second = s.win.open(AD); });
+  s.click(button);
+  assert(s.first && s.second === null, "first click: " + left(s));
+  s.pass(20000);
+  s.click(button);
+  assert(s.first && s.second === null && s.windows.length === 1, "second click: " + left(s));
+  // Without an address nothing new opens: "is it still there?", then its page.
+  const twice = setup();
+  twice.win.open("", "pay");
+  twice.on("click", () => { twice.win.open("", "pay"); twice.bank = twice.win.open("https://bank.example/pay", "other"); });
+  twice.click(twice.el("button"));
+  assert(twice.bank, "the page's window opens: " + left(twice));
+});
+
+Deno.test("one click: a form that waits goes where its button says, and a box that refuses it back does no harm", async () => {
+  const s = setup();
+  const sent = [];
+  s.sentForm = (f) => sent.push({ ...f.attrs });
+  const form = s.form({ action: "/basket" });
+  form.isConnected = true;
+  const button = s.el("button", { formaction: "https://bank.example/pay", formtarget: "_blank", formmethod: "post" }, form);
+  s.on("click", (e) => { e.preventDefault(); s.fire("submit", form, { submitter: button }); });
+  s.click(link(s));
+  await wait(400);
+  assert(JSON.stringify(sent) === JSON.stringify([{ action: "https://bank.example/pay", target: "_blank", method: "post" }]), "sent: " + JSON.stringify(sent));
+  assert(JSON.stringify(form.attrs) === JSON.stringify({ action: "/basket" }), "as before: " + JSON.stringify(form.attrs));
+  const b = setup();
+  const f = b.form({ action: "https://bank.example/pay", target: "_blank" });
+  Object.assign(f, { isConnected: true, parentNode: { insertBefore() { throw new Error("NotFoundError"); } }, nextSibling: null });
+  b.on("click", (e) => { e.preventDefault(); f.submit(); f.isConnected = false; });
+  b.click(link(b));
+  await wait(400); // an error in a timer fails the test
+  assert(b.windows.length === 1, "sent: " + left(b));
+});
+
+Deno.test("one click: about:blank in other spellings is an empty window too", async () => {
+  for (const address of ["about:blank", "about:BLANK", "ABOUT:blank", "about:blank#x", "about:blank?x", " about:blank "]) {
+    const s = setup();
+    s.on("click", () => { s.empty = s.win.open(address); });
+    s.click(link(s));
+    await wait(10);
+    assert(s.empty.closed && s.signals === 1, address + ": " + left(s));
+  }
+  const other = setup();
+  other.on("click", () => { other.empty = other.win.open("about:blanket"); });
+  other.click(link(other));
+  await wait(10);
+  assert(!other.empty.closed, "another page of the browser");
+});
+
+Deno.test("one click: the link's own named window stays after a slow press, and when the page only writes the link's address into its own", async () => {
+  for (const oneWindowPerClick of [false, true]) {
+    const bank = { href: "https://bank.example/pay", target: "pay" };
+    const slow = setup({ oneWindowPerClick });
+    slow.on("mousedown", () => { slow.empty = slow.win.open("", "pay", "width=500"); });
+    const a = link(slow, bank);
+    slow.activation.isActive = true;
+    for (const type of ["pointerdown", "mousedown"]) slow.fire(type, a);
+    slow.pass(1400);
+    await wait(1300); // the finger is still down
+    slow.fire("click", a);
+    slow.land("bank.example");
+    await wait(10);
+    assert(!slow.empty.closed && slow.signals === 0, "slow press: " + left(slow));
+    for (const when of ["before", "after", "later"]) {
+      const s = setup({ oneWindowPerClick });
+      const push = () => s.go("/watch/5", true); // history.pushState
+      s.on("click", () => {
+        if (when === "before") push();
+        s.empty = s.win.open("", "player", "width=500");
+        if (when === "after") push();
+      });
+      s.click(link(s, { href: "/watch/5", target: "player" }));
+      await wait(10);
+      if (when === "later") push();
+      await wait(10);
+      assert(!s.empty.closed && s.signals === 0, "pushState " + when + ": " + left(s));
+    }
+  }
+  // A one-page site that stops its link and goes there itself: this tab shows the link.
+  const routed = setup();
+  routed.on("click", (e) => { e.preventDefault(); routed.empty = routed.win.open("", "x"); routed.go("/next", true); });
+  routed.click(link(routed, { target: "x" }));
+  await wait(300);
+  assert(routed.empty.closed && routed.signals === 1, "one-page site: " + left(routed));
+});
+
+Deno.test("one click: with Ctrl or the middle button a named window is never the link's", async () => {
+  for (const more of [{ ctrlKey: true }, { button: 1 }]) for (const oneWindowPerClick of [false, true]) {
+    const s = setup({ oneWindowPerClick });
+    s.on(more.button ? "auxclick" : "click", () => { s.empty = s.win.open("", "x"); });
+    s.click(link(s, { target: "x" }), more);
+    await wait(10);
+    const label = JSON.stringify(more) + " " + oneWindowPerClick + ": ";
+    assert(s.signals === 1 && s.windows.every((w) => w.address === HOME + "next"), label + left(s));
+  }
 });

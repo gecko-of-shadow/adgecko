@@ -6,7 +6,7 @@ Release dates use local time (UTC−6). Filter list and package timestamps use U
 
 ## 0.3.36 (2026-12-26)
 
-**Payment, help and sign-in windows that 0.3.35 closed by mistake open again.** If you use 0.3.35, please update. No new browser permissions.
+**Payment, help and sign-in windows that 0.3.35 closed by mistake open again, and Twitch gets back to live without stutter.** If you use 0.3.35, please update. No new browser permissions.
 
 **[Download for Chrome (.zip)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.36/adgecko-0.3.36.zip)** · [First install](https://github.com/gecko-of-shadow/adgecko#install) · [Update and keep your settings](https://github.com/gecko-of-shadow/adgecko#update)
 
@@ -19,6 +19,8 @@ Updating from an older version? Keep Adgecko installed. Replace the files in the
 - **Menus:** an entry in a website’s menu can open its page in a new tab again.
 - **Forms** that a website sends and removes at once, as some payment pages do, are sent again.
 - **Receipts** that contain only text stay open.
+- **Twitch on a 60 Hz screen:** after an ad break, or when you started on the recording, Adgecko played the stream a little faster until it was live again. On a 60 Hz screen that made the picture stutter, for up to 6 minutes. When Adgecko sees that for two seconds, it now makes one short jump to live instead. You miss the seconds that you were behind. On faster screens nothing changes.
+- **Three ways past the pop-up blocking:** an ad in a window with the clicked link’s own name, a second ad through a window that was still open, and other spellings of an empty address.
 
 [Download the signed Firefox add-on (.xpi)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.36/adgecko-firefox-0.3.36.xpi) · [Firefox instructions](https://github.com/gecko-of-shadow/adgecko#install-in-firefox)
 

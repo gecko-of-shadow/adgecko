@@ -85,10 +85,10 @@ Deno.test("prelude: a page without storage gives no error; outside the worker pa
   assert((back.match(/\bdoc\.\w+/g) || []).every((x) => ["doc.hidden", "doc.addEventListener", "doc.querySelector"].includes(x)) && (back.match(/doc\.querySelector\("#root"\)/g) || []).length === 1, "the background part reads the videos and the player only");
   assert(!/fetch|XMLHttpRequest|localStorage|BroadcastChannel/.test(back), "it sends and stores nothing itself");
   assert((rest.match(/\bdoc\.(?!hidden|querySelectorAll)/g) || []).length === 0 && (rest.match(/doc\.querySelectorAll\(/g) || []).length === 2, "the links of the cards and of the sidebar");
-  // And the catch-up after a covered break reads the page's <video> elements,
+  // And the catch-up after a covered break reads the page's <video> elements and whether the tab is hidden,
   // and only the video it speeds up gets a speed property, removed again at the end
   // (test/twitch-break-pool.test.js, "catch-up").
-  assert((rest.match(/document\./g) || []).length === 1 && rest.includes('win.document.querySelectorAll("video")'), "the catch-up reads the video elements");
+  assert((rest.match(/document\.(?!hidden\b)/g) || []).length === 1 && rest.includes('win.document.querySelectorAll("video")'), "the catch-up reads the video elements");
   const defines = code.match(/Object\.defineProperty\(([a-z]+), "([A-Za-z]+)"/g) || [];
   assert(defines.length === 1 && defines[0] === 'Object.defineProperty(v, "playbackRate"' && code.includes("delete v.playbackRate;"), "one property, on the video, removed again: " + defines.join());
   // It listens on one channel of its own, with a new random name for each page; never to the page's messages.

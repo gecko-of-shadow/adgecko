@@ -504,6 +504,7 @@
         // vendored script handled, it reloads the player itself: no message then.
         // Not on the recording: it brings video each 10 s only, the player needs its distance
         // there. `backToLive` tells the page when the live stream has taken over.
+        tell({ ads: 0 });
         if (ads.reads && !ads.off && !ads.warm && !taped) tell({ covered: true, at: ads.at, channel });
         gone = ads.ids;
         // After a start that a kept session covered, ads that come now are of a new break: the
@@ -602,6 +603,7 @@
       ads.next = true;
       ads.at = t;
       ads.end = t + rest(text);
+      tell({ ads: ads.end });
       say("a new ad break on " + channel + " right after the start: " + ready.filter(usable()).length + " prepared streams");
       return true;
     }
@@ -1110,6 +1112,7 @@
         seed();
         if (!clean) starts = true;
         ads = { start: !clean, at: t, asked: t, end: t + rest(text), shown: new Map(), waiting: new Map(), reads: 0, asks: 0, bad: 0, off: false, spare: null, own: false, warm: false, ids: new Set(), recording: null };
+        tell({ ads: ads.end });
         say("ad break on " + channel + ", about " + Math.round((ads.end - t - TAIL) / 1000) + " s of ads: " + ready.filter(usable()).length + " prepared streams");
       }
       const mine = ads;
@@ -1363,7 +1366,7 @@
   //    to its own. Audio and video stay in step. The worker part says when such
   //    a break ended; then the player's video plays at 1.1x, as the vendored
   //    script does after its own reloads, until the distance it had before the
-  //    break is back. No seek, so no jump. While it runs, a speed that Twitch's
+  //    break is back. While it runs, a speed that Twitch's
   //    player asks for is kept aside and given to it at the end; a speed the
   //    viewer picks in the player's menu plays at once and ends it. A pause, a
   //    stall and a limit of 2 minutes end it at once.
@@ -1371,6 +1374,12 @@
   //    0.3.33 it stayed there for the whole visit. The worker part says when the
   //    live stream has taken over and how close a usual start is; then the same
   //    1.1x brings it back, for 6 minutes at most.
+  //    A screen of 60 Hz has no room for a 60 fps stream at 1.1x: about one picture in
+  //    eleven is left out, 6 times a second (measured 2026-12-27; none at 240 Hz). When
+  //    that shows for two seconds, one jump inside the loaded video does the rest: in
+  //    Twitch's player it holds the picture for about 65 ms and loads nothing. Not in an
+  //    ad break: a prepared session brings video each 10 s only, so the player needs its
+  //    distance there. The worker part tells when a break begins and when it is over.
   function catchUp(win, name) {
     const RATE = 1.1;         // a little faster
     const WAIT = 6000;        // the player is back on its own stream by then
@@ -1379,6 +1388,7 @@
     const SPARE = 1.5;        // less than this much farther behind than before: nothing to do
     const LEAST = 1.5;        // the usual distance is taken as at least this
     const KEEP = 600000;      // the distances of the last 10 minutes, one each second
+    const ROUGH = 0.05;       // more pictures than this left out in a second: it stutters
     try {
       if (typeof win.BroadcastChannel !== "function" || typeof win.setInterval !== "function" || !win.document) return;
       const clock = win.Date || Date;
@@ -1410,11 +1420,14 @@
       let told = 0;           // the last `near`
       let done = 0;           // when it was reached
       let whose = "";         // the channel of the last message
-      let job = null;         // { v, speed, target, end, wanted } while faster
+      let job = null;         // { v, speed, target, end, wanted, shown, rough } while faster
+      let jumps = false;      // this screen stutters at 1.1x: jump
+      let calm = 0;           // but not before this time: a break is on
       const channel = new win.BroadcastChannel(name);
       channel.onmessage = (event) => {
         const d = event && event.data;
-        if (d && d.covered === true && typeof d.at === "number") {
+        if (d && typeof d.ads === "number") calm = d.ads ? d.ads + LIMIT : clock.now() + WAIT; // LIMIT: when the end is never told
+        else if (d && d.covered === true && typeof d.at === "number") {
           at = d.at;
           due = clock.now() + WAIT;
           if (typeof d.channel === "string") whose = d.channel;
@@ -1439,6 +1452,30 @@
           if (restore) speed.set.call(v, typeof wanted === "number" && wanted > 0 && Math.abs(wanted - RATE) > 0.001 ? wanted : 1);
         } catch { /* the video is gone */ }
       };
+      // The pictures so far, and those that the screen left out. A hidden tab shows none.
+      const pictures = (v) => {
+        if (win.document.hidden || typeof v.getVideoPlaybackQuality !== "function") return null;
+        const q = v.getVideoPlaybackQuality();
+        return { all: q.totalVideoFrames, lost: q.droppedVideoFrames };
+      };
+      const stutters = (v) => {
+        const was = job.shown;
+        const is = job.shown = pictures(v);
+        const rough = was && is && is.lost - was.lost > (is.all - was.all) * ROUGH;
+        job.rough = rough ? job.rough + 1 : 0;
+        return job.rough >= 2;
+      };
+      // To `target` seconds behind the newest video, if that place is loaded.
+      const jump = (v, target) => {
+        if (clock.now() < calm) return false;
+        const last = v.buffered.length - 1;
+        const from = v.currentTime;
+        const to = last < 0 ? 0 : v.buffered.end(last) - target;
+        if (!(to > from && to >= v.buffered.start(last))) return false;
+        v.currentTime = to;
+        say("the screen cannot show " + RATE + "x smoothly: one jump of " + (to - from).toFixed(1) + " s, " + target.toFixed(1) + " s behind the newest video");
+        return true;
+      };
       const begin = (v, t) => {
         const before = seen.filter((s) => s.t >= at - 60000 && s.t <= at - 2000).map((s) => s.a).sort((a, b) => a - b);
         seen = [];
@@ -1456,7 +1493,12 @@
           near = 0;
           return;
         }
-        job = { v, speed, target, end: near ? until : t + LIMIT, wanted: rate };
+        if (jumps && jump(v, target)) {
+          if (near) done = t;
+          near = 0;
+          return;
+        }
+        job = { v, speed, target, end: near ? until : t + LIMIT, wanted: rate, shown: pictures(v), rough: 0 };
         const mine = job;
         Object.defineProperty(v, "playbackRate", {
           configurable: true,
@@ -1496,6 +1538,13 @@
           }
           finish(true);
           say("back at normal speed, " + ahead(v).toFixed(1) + " s behind the newest video");
+          return;
+        }
+        if (stutters(v)) jumps = true;
+        if (jumps && jump(v, job.target)) {
+          if (near) done = t;
+          near = 0;
+          finish(true);
         }
       };
       win.setInterval(() => {

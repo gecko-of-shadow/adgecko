@@ -395,6 +395,7 @@ function installPopupGuard(target) {
     const userInitiatedGet = navigateGet("userInitiated");
     const destinationGet = navigateGet("destination");
     const destinationUrlGet = getter(protoOf(win.NavigationDestination), "url");
+    const sameDocumentGet = getter(protoOf(win.NavigationDestination), "sameDocument");
     const cancelableGet = getter(protoOf(win.Event), "cancelable");
     const read = (get, o, key) => (get ? apply(get, o, []) : o[key]);
     let clicking = null; // the element whose click() runs now: judged already
@@ -545,11 +546,13 @@ function installPopupGuard(target) {
       const host = webHost(url, env.location, baseOf());
       return host ? { __proto__: null, el, url, host, opens, target: attribute(el, "target"), into: targetOf(el) } : null;
     };
-    // As the browser reads it: it drops spaces and line ends around an address.
+    // As the browser reads it: it drops spaces and line ends around an address. With
+    // a # or a ? behind it the page is just as empty.
     const isBlank = (address) => {
       try {
         const u = new URLCtor(address);
-        return (urlHref ? apply(urlHref, u, []) : u.href) === "about:blank";
+        const bare = lower(urlHref ? apply(urlHref, u, []) : u.href);
+        return bare === "about:blank" || apply(sIndexOf, bare, ["about:blank#"]) === 0 || apply(sIndexOf, bare, ["about:blank?"]) === 0;
       } catch {
         return false; // an address of this site
       }
@@ -653,7 +656,7 @@ function installPopupGuard(target) {
             const w = click.windows.list[i];
             if (w.closed || (w.host && siteOf(w.host) === siteOf(click.link.host))) continue;
             // The page's handler can have given the link its target after the window.
-            if (w.name && !click.link.here && targetOf(click.link.el) === w.name) continue;
+            if (w.name && !click.link.here && !click.link.ownTab && targetOf(click.link.el) === w.name) continue;
             if (w.filled && w.filled()) {
               // Text alone is a receipt, or "Loading..." before an ad.
               if (w.late || w.waits || !w.marked()) judgeOnce(w);
@@ -834,16 +837,22 @@ function installPopupGuard(target) {
     const insertFn = method(win.Node, "insertBefore");
     const parentGet = getter(protoOf(win.Node), "parentNode");
     const nextGet = getter(protoOf(win.Node), "nextSibling");
-    const formLater = (form, send) => {
-      const PLACE = ["action", "target"];
-      const was = [attribute(form, PLACE[0]), attribute(form, PLACE[1])];
+    // The button that sends it can say where it goes, and how.
+    const formLater = (form, send, button) => {
+      const PLACE = ["action", "target", "method", "enctype"];
+      const was = [];
+      for (let i = 0; i < 4; i++) {
+        const own = button ? attribute(button, "form" + PLACE[i]) : null;
+        add(was, own !== null ? own : attribute(form, PLACE[i]));
+      }
       return () => {
-        const is = [attribute(form, PLACE[0]), attribute(form, PLACE[1])];
+        const is = [];
+        for (let i = 0; i < 4; i++) add(is, attribute(form, PLACE[i]));
         const away = (connectedGet ? apply(connectedGet, form, []) : form.isConnected) === false;
         const box = away ? read(parentGet, form, "parentNode") : null;
         const next = box ? read(nextGet, form, "nextSibling") : null;
         try {
-          for (let i = 0; i < 2; i++) putAttribute(form, PLACE[i], was[i]);
+          for (let i = 0; i < 4; i++) putAttribute(form, PLACE[i], was[i]);
           if (away) {
             const root = env.document.documentElement;
             if (appendFn) apply(appendFn, root, [form]);
@@ -853,13 +862,17 @@ function installPopupGuard(target) {
         } catch {
           // not sent
         } finally {
-          for (let i = 0; i < 2; i++) putAttribute(form, PLACE[i], is[i]);
-          if (box) {
-            if (insertFn) apply(insertFn, box, [form, next]);
-            else box.insertBefore(form, next);
-          } else if (away) {
-            if (removeFn) apply(removeFn, form, []);
-            else form.remove();
+          for (let i = 0; i < 4; i++) putAttribute(form, PLACE[i], is[i]);
+          try {
+            if (box) {
+              if (insertFn) apply(insertFn, box, [form, next]);
+              else box.insertBefore(form, next);
+            } else if (away) {
+              if (removeFn) apply(removeFn, form, []);
+              else form.remove();
+            }
+          } catch {
+            // the page changed that place meanwhile
           }
         }
       };
@@ -884,12 +897,13 @@ function installPopupGuard(target) {
     const onSubmit = (e) => {
       try {
         const form = read(targetGet, e, "target");
-        const url = flagOn() ? blankForm(form, read(submitterGet, e, "submitter") || null) : "";
+        const button = read(submitterGet, e, "submitter") || null;
+        const url = flagOn() ? blankForm(form, button) : "";
         if (!url) return;
         if (verdict(url, true)) {
           prevent(e);
           blocked(url);
-        } else if (!stopForm(url, formLater(form, () => apply(nativeSubmit, form, [])))) {
+        } else if (!stopForm(url, formLater(form, () => apply(nativeSubmit, form, []), button))) {
           prevent(e);
         } else if (freshClick()) {
           if (e.isTrusted !== true) note(url);
@@ -906,10 +920,15 @@ function installPopupGuard(target) {
       try {
         const fresh = freshClick();
         if (!flagOn() || !fresh) return;
-        const url = StringFn(read(destinationUrlGet, read(destinationGet, e, "destination"), "url"));
+        const to = read(destinationGet, e, "destination");
+        const url = StringFn(read(destinationUrlGet, to, "url"));
         const link = fresh.link;
         // This tab goes to the link: no other window is the link's.
-        if (link && samePage(url, link.url)) link.here = true;
+        // history.pushState() beside a link that is not stopped only writes the address.
+        if (link && !link.here && samePage(url, link.url) && (stopped(link) || read(sameDocumentGet, to, "sameDocument") !== true)) {
+          link.here = true;
+          if (!stopped(link)) settle(fresh);
+        }
         if (link && stopped(link) && samePage(url, link.url)) {
           link.went = true;
           settle(fresh);
@@ -956,16 +975,17 @@ function installPopupGuard(target) {
     // window.open("", name) gives back a window that is there already, or a frame of
     // the page. The guard judged that one when it opened, or had no reason to.
     const known = new WeakSetCtor();
+    const isFrame = (handle) => {
+      try {
+        return !!handle.top && handle.top !== handle;
+      } catch {
+        return false; // a window
+      }
+    };
     const isNew = (handle) => {
       const seen = apply(wsHas, known, [handle]);
       if (!seen) apply(wsAdd, known, [handle]);
-      let frame = false;
-      try {
-        frame = !!handle.top && handle.top !== handle;
-      } catch {
-        // a window
-      }
-      return !seen && !frame;
+      return !seen && !isFrame(handle);
     };
     const judgeOnce = (w) => {
       if (w.judged) return;
@@ -1003,11 +1023,11 @@ function installPopupGuard(target) {
       const fresh = linkClick();
       const link = fresh && (fresh.link || fresh.press);
       if (!handle || !link || ownKey(fresh)) return;
-      // <a target="pay" onclick="window.open('', 'pay', 'width=500')">: the link opens in it.
+      // <a target="pay" onclick="window.open('', 'pay', 'width=500')">: the link opens in it,
+      // unless the link goes to this tab after all (settle).
       // "_blank" and the like are no names: they never mean the same window twice.
       const key = "|" + lower(name || "") + "|";
       const own = apply(sIndexOf, "||_blank|_self|_parent|_top|", [key]) < 0 ? name : "";
-      if (own && link.into === own) return;
       const w = {
         __proto__: null, host: "", url: "", name: own, waits: false, late: false, opened: now(), timer: false, judged: false, closed: false, gone: () => isClosed(handle), close: () => closeWindow(handle), show: (to) => showLink(handle, to), empty: () => stillEmpty(handle),
         // The page wrote something into it: a receipt, a print view.
@@ -1036,7 +1056,8 @@ function installPopupGuard(target) {
       // The finger is still down. When no click comes, or none on the link, nothing
       // else looks at this window (a stopped link keeps it, see settle).
       apply(later, win, [() => {
-        if (!fresh.windows.click && !ownKey(fresh)) judgeOnce(w);
+        // (a slow press on a link into this window: its click still comes)
+        if (!fresh.windows.click && !ownKey(fresh) && !(own && targetOf(link.el) === own)) judgeOnce(w);
       }, 1200]);
     };
     const showLink = (handle, to) => {
@@ -1199,8 +1220,9 @@ function installPopupGuard(target) {
           try {
             if (flagOn() && !inPlace) {
               const fresh = !!handle && isNew(handle);
-              // No window opened: the next one is not the second one of the click.
-              if (handle && !fresh && counted) opens -= 1;
+              // No window opened: the next one is not the second one of the click. With an
+              // address, a window that was there already shows a new page: that counts.
+              if (handle && !fresh && counted && (empty || isFrame(handle))) opens -= 1;
               if (suspect) {
                 if (fresh) judgeEmpty();
               }

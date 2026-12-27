@@ -370,3 +370,21 @@ The break was simulated: the test copy gave the worker part the playlists that T
 
 - Not measured in the owner's signed-in Chrome, not at source quality, and not with HEVC.
 - No case was found where sound and picture drift apart.
+
+## 15. Stutter while catching up (2026-12-27, for 0.3.36)
+
+The owner asked for a look at stutter on live streams. Measured in the test browser on the owner's PC, with the graphics card, without sound, not signed in, one channel of 60 fps at 1080p at a time. Dropped frames are the browser's own count (`getVideoPlaybackQuality`).
+
+| Case | Screen | Dropped frames |
+|---|---|---|
+| Normal speed, 120 s, with and without Adgecko, two runs each | from 240 Hz down to 60 Hz | 17 to 19 of about 7,200 in every run |
+| 1.1x, 8 s | 60 Hz | 48 of 527: about 6 each second |
+| 1.1x, 10 s | 240 Hz | 0 of 660 |
+| One jump of 6 to 7 s inside the loaded video, two times | 240 Hz | 0; the picture stood for 63 and 67 ms |
+| One jump of 27 s inside the loaded video | 240 Hz | 0; no stop of more than 60 ms |
+
+- So 1.1x stutters only where the screen has no room for 66 pictures a second. Any other small speed-up leaves out just as many pictures in total, only spread over a longer time.
+- **The change** (`catchUp` in `src/twitch-vendor-prelude.js`): each second at 1.1x it reads how many pictures were left out. More than 5% in two seconds one after the other: one jump to the distance that it was going to, if that place is loaded. Later catch-ups of the page jump at once. A hidden tab is not counted.
+- **Not in an ad break.** A prepared session brings video each 10 s only. The review showed in the model that a jump there makes the picture stand still for up to 7 s. So the worker part now tells the page when a break begins and when it is over (`{ads: time}`, `{ads: 0}`), and the jump waits until 6 s after it.
+- **With the built extension in the real player** (the count of left-out pictures was made up there, for the screen ran at 240 Hz): 10 s farther behind, 1.1x, then a jump of 9.2 s; no reload, no new player, 3.1 s behind afterwards and steady for 35 s. A second catch-up jumped at once. The vendored script takes the jump for a gap ("Position jumped") and asks for its own 1.1x; Twitch's player sets that back at once, as in section 9.
+- UNVERIFIED: a real ad break with the jump, a real 60 Hz screen with the jump, signed in, Firefox. The vendored script's own 1.1x after its reloads is as before (frozen file).
