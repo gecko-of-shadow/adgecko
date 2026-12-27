@@ -1473,7 +1473,7 @@ Deno.test("the worker part keeps to Twitch: same ad markers and token request as
   // Messages, on the page's own channel only: that a covered break ended (catch-up, below), and the
   // player's clean session for the next page of the channel (kept sessions, below).
   assert((part.match(/postMessage\(/g) || []).length === 1 && part.includes("page.postMessage(data);") && part.includes("new self.BroadcastChannel(tag)"), "one place that sends, to the page's channel only");
-  assert((part.match(/\btell\(\{/g) || []).length === 9 && part.includes("tell({ ads: 0 })") && part.includes("tell({ covered: true, at: ads.at, channel })") && part.includes("tell({ behind: true, near: ") && part.includes("tell({ warm: { channel, at: t, urls } })") && part.includes("tell({ turbo })"), "five kinds of message");
+  assert((part.match(/\btell\(\{/g) || []).length === 10 && part.includes("tell({ ads: 0 })") && part.includes("tell({ covered: true, at: ads.at, channel })") && part.includes("tell({ behind: true, near: ") && part.includes("tell({ warm: { channel, at: t, urls } })") && part.includes("tell({ turbo })"), "five kinds of message");
   assert(!/Authorization|Device-Id|Client-Integrity|credentials: ?"include"/.test(part), "no identity header");
 });
 
@@ -2967,7 +2967,13 @@ Deno.test("prepared sessions, then the recording: the page does not speed the pi
   const p = await player(twitch, w);
   await p.poll(18);
   twitch.startBreak();
-  await p.poll(250);
+  // The recording brings video each 10 s only, as a break does: for the page the break is
+  // over when the live stream is back.
+  const over = () => w.told.filter((m) => m.data && m.data.ads === 0).length;
+  for (let i = 0; i < 125 && !over(); i++) await p.poll(2);
+  assert(over() === 1 && !p.text.includes("/recording/"), "told after the recording: " + over());
+  await p.poll(120);
+  assert(over() === 1, "one time");
   assert(p.texts.some((t) => t.includes("/recording/")), "the recording was used");
   assert(!w.told.some((m) => m.data && m.data.covered), "no message to catch up");
 });

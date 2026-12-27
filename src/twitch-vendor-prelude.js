@@ -504,7 +504,8 @@
         // vendored script handled, it reloads the player itself: no message then.
         // Not on the recording: it brings video each 10 s only, the player needs its distance
         // there. `backToLive` tells the page when the live stream has taken over.
-        tell({ ads: 0 });
+        // On the recording the player still gets video each 10 s only (`stay` tells the end).
+        tell({ ads: taped ? t + TTL : 0 });
         if (ads.reads && !ads.off && !ads.warm && !taped) tell({ covered: true, at: ads.at, channel });
         gone = ads.ids;
         // After a start that a kept session covered, ads that come now are of a new break: the
@@ -930,6 +931,7 @@
       const enough = ready.filter((s) => free()(s) && !s.warm && s.born < t - RECENT).length >= EARLY;
       if (enough || taped.off || !joint || joint.live != null || t - taped.at > TTL || t - taped.grew > RECORD_STUCK) {
         taped = null;
+        tell({ ads: 0 });
         return null;
       }
       return tape(taped, rendition);

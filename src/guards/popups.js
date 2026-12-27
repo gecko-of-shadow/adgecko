@@ -1028,6 +1028,8 @@ function installPopupGuard(target) {
       // "_blank" and the like are no names: they never mean the same window twice.
       const key = "|" + lower(name || "") + "|";
       const own = apply(sIndexOf, "||_blank|_self|_parent|_top|", [key]) < 0 ? name : "";
+      // The link's window was open before this click and shows its page: a chat, a player.
+      if (own && link.into === own && !stillEmpty(handle)) return;
       const w = {
         __proto__: null, host: "", url: "", name: own, waits: false, late: false, opened: now(), timer: false, judged: false, closed: false, gone: () => isClosed(handle), close: () => closeWindow(handle), show: (to) => showLink(handle, to), empty: () => stillEmpty(handle),
         // The page wrote something into it: a receipt, a print view.

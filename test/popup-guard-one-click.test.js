@@ -97,7 +97,7 @@ function setup({ on = true, oneWindowPerClick = false, helperFrame = false, allo
     judgeEmpty: () => worker.judgeEmpty(), oneWindowPerClick,
   });
   return Object.assign(s, {
-    win, doc, activation, fire, land: (h) => worker.land(h), pass: (ms) => { t += ms; },
+    win, doc, activation, fire, openWindow, land: (h) => worker.land(h), pass: (ms) => { t += ms; },
     el: (tag, attrs, parent) => new HTMLElement(tag, attrs, parent), form: (attrs) => new HTMLFormElement("form", attrs),
     on: (type, h) => { (handlers[type] ||= []).push(h); },
     // The events of one click, as in a browser.
@@ -756,5 +756,18 @@ Deno.test("one click: with Ctrl or the middle button a named window is never the
     await wait(10);
     const label = JSON.stringify(more) + " " + oneWindowPerClick + ": ";
     assert(s.signals === 1 && s.windows.every((w) => w.address === HOME + "next"), label + left(s));
+  }
+});
+
+Deno.test("one click: a window of the link that shows its page already stays, whatever button is used", async () => {
+  for (const more of [{}, { ctrlKey: true }, { shiftKey: true }, { button: 1 }]) for (const oneWindowPerClick of [false, true]) {
+    const s = setup({ oneWindowPerClick });
+    // Opened before this page was loaded: the guard does not know it.
+    const chat = s.openWindow("https://chat.example/room", "chat");
+    Object.defineProperty(chat, "opener", { set() { throw new Error("SecurityError"); } });
+    s.on(more.button ? "auxclick" : "click", () => { s.win.open("", "chat", "width=500"); });
+    s.click(link(s, { href: "https://chat.example/start", target: "chat" }), more);
+    await wait(10);
+    assert(!chat.closed && s.signals === 0, JSON.stringify(more) + " " + oneWindowPerClick + ": " + left(s));
   }
 });
