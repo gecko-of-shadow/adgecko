@@ -2220,20 +2220,66 @@ async function judgeEmpty(tabId, origin, ago, ask) {
   }
 }
 // The same rules as sameSiteOrAllowed and allowedHere in src/guards/popups.js.
-async function landedIn(id, tab) {
-  if (!tab.ask || !tab.page || Date.now() - tab.ask.at > LANDING_MS) return;
-  if (emptyTabs.get(id) === tab) emptyTabs.delete(id);
-  const { page, top, click, leaving, still } = tab.ask;
-  const { host } = FEAT.cleanWindow({ url: tab.page.url });
+async function mayStay(host, page, top) {
   const s = await localGet(["windowAllow", "settings", "siteOverrides"]).catch(() => ({}));
   // "Allow this site" and "Allow pop-ups here" hold for the frames of the page too: a
   // frame's own guard only knows the switches of its own host.
   const off = FEAT.isHostName(top) && FEAT.resolve(s.settings, s.siteOverrides, top).guardPopups === false;
   const always = FEAT.windowsAllowed(s.windowAllow, top);
-  const stays = !host || off || (FEAT.isHostName(page) && siteOf(host) === siteOf(page)) || always.includes(siteOf(host)) || always.includes(host) ||
+  return !host || off || (FEAT.isHostName(page) && siteOf(host) === siteOf(page)) || always.includes(siteOf(host)) || always.includes(host) ||
     FEAT.WINDOW_SITES.some((d) => host === d || host.endsWith("." + d));
+}
+async function landedIn(id, tab) {
+  if (!tab.ask || !tab.page || Date.now() - tab.ask.at > LANDING_MS) return;
+  if (emptyTabs.get(id) === tab) emptyTabs.delete(id);
+  const { page, top, click, leaving, still } = tab.ask;
+  const { host } = FEAT.cleanWindow({ url: tab.page.url });
+  const stays = await mayStay(host, page, top);
   tab.page.answer({ close: !stays });
   if (!stays) guardEvent(tab.opener, "popup", undefined, leaving, { url: tab.page.url, click, still }, top, true);
+}
+
+// A slow page stopped its link, opened a window `ago` milliseconds ago in its place, and
+// went to the link after all. The page has no handle of that window (noopener, a made link
+// or form), so its tab is looked for: opened by the page's tab, around then, with one page
+// so far, never used. Two such tabs, or one that is still unknown: all stay, for one can be
+// the visitor's own (Ctrl). The page hears nothing.
+const BACK_MS = 5000; // as long as the guard remembers a click
+const newTabs = new Map(); // tab id -> when it began, the last 10 s
+if (chrome.tabs && chrome.tabs.onCreated) {
+  chrome.tabs.onCreated.addListener((tab) => {
+    const t = Date.now();
+    for (const [id, at] of newTabs) if (t - at > 2 * BACK_MS) newTabs.delete(id);
+    newTabs.set(tab.id, t);
+  });
+}
+async function takeBack(tabId, ago, ask) {
+  const opened = Date.now() - ago;
+  const each = (fn) => new Promise((resolve) => fn((r) => {
+    void chrome.runtime.lastError;
+    resolve(r);
+  }));
+  for (const pause of [0, 300, 700, 1500, 2500]) {
+    await new Promise((resolve) => setTimeout(resolve, pause));
+    const tabs = ((await each((done) => chrome.tabs.query({}, done))) || []).filter((t) => t.openerTabId === tabId && t.status !== "unloaded" && t.discarded !== true).slice(0, 20);
+    const pages = await Promise.all(tabs.map((t) => each((done) => chrome.tabs.sendMessage(t.id, { source: "adgecko-general", type: "newTab" }, { frameId: 0 }, done))));
+    const known = (p) => !!p && /^https?:/.test(p.url);
+    if (tabs.some((t, i) => !known(pages[i]) && t.status !== "complete")) continue;
+    const mine = tabs.map((t, i) => ({ id: t.id, page: pages[i] })).filter(({ page: p }) => known(p) && p.first === true && p.used === false && p.start >= opened - AROUND_MS && p.start <= opened + 2 * AROUND_MS);
+    if (!mine.length) continue;
+    // The other one can be the ad too: it shows an error, was used, or went on to another page.
+    if (pages.filter((p) => !known(p) || p.start >= opened - AROUND_MS).length > 1) return;
+    const [{ id, page: { url } }] = mine;
+    // Another tab that began then: it can be the ad, and be gone already.
+    if ([...newTabs].some(([other, at]) => other !== id && at >= opened - AROUND_MS && at <= opened + 2 * AROUND_MS)) return;
+    const { host } = FEAT.cleanWindow({ url });
+    // "Open it" on the card.
+    if (Date.now() - (visitorHosts.get(host) || 0) < SCRIPT_WINDOW_MS || (visitorTab.id === tabId && Date.now() - visitorTab.at < SCRIPT_WINDOW_MS)) return;
+    if (await mayStay(host, ask.page, ask.top)) return;
+    await each((done) => chrome.tabs.remove(id, done));
+    guardEvent(tabId, "popup", undefined, ask.leaving, { url, click: true, still: ask.still }, ask.top, true);
+    return;
+  }
 }
 
 // Tabs where a script opened a window a moment ago: tabId -> { at, top (the site
@@ -2342,6 +2388,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // Firefox closes such tabs itself, but for a click beside a link only the guard
     // does, and it leaves that to the worker when a window is always allowed there.
     localGet(["windowAllow"]).then((s) => { if (FEAT.windowsAllowed(s.windowAllow, message.top).length) judge(); }, () => {});
+    return;
+  }
+  if (message.type === "linkOpened") {
+    if (!sender.tab || !Number.isInteger(message.ago) || message.ago < 0 || message.ago > BACK_MS || !chrome.tabs) return;
+    takeBack(sender.tab.id, message.ago, { page: message.page, top: message.top, leaving: message.leaving === true, still: message.still === true }).catch(() => {});
     return;
   }
   // The same script in the top frame: whether ads are blocked on its page.

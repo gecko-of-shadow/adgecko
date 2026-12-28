@@ -136,6 +136,17 @@ export function loadWorker(opts = {}) {
       onAlarm: { addListener(f) { alarmListeners.push(f); } },
     },
   };
+  // opts.tabs: { list: [{ id, openerTabId, status, page }], closed: [] }. `page` is what the
+  // extension's script in that tab answers; without one nobody does.
+  if (opts.tabs) chrome.tabs = {
+    onCreated: { addListener(fn) { opts.tabs.created = fn; } },
+    query(_q, cb) { later(() => withErr(undefined, cb, opts.tabs.list.map(({ page: _page, ...t }) => ({ ...t })))); },
+    sendMessage(id, message, _o, cb) {
+      const t = opts.tabs.list.find((x) => x.id === id);
+      later(() => withErr(t && t.page ? undefined : { message: "Could not establish connection." }, cb, t && t.page && message.type === "newTab" ? { ...t.page } : undefined));
+    },
+    remove(id, cb) { opts.tabs.closed.push(id); opts.tabs.list = opts.tabs.list.filter((x) => x.id !== id); later(() => withErr(undefined, cb)); },
+  };
   if (opts.alarms) for (const a of opts.alarms) alarms.set(a.name, a);
   const importScripts = (...names) => {
     for (const n of names) (0, eval)(Deno.readTextFileSync(new URL(n, SRC)));

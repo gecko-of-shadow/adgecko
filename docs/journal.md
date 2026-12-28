@@ -15,6 +15,7 @@ Sites change without notice, so each line is true for its date. Unless a line sa
 
 | Date | What we saw | Result | Proof |
 |---|---|---|---|
+| 2026-12-27 | After about a minute in a hidden tab Chrome held back the page’s timers: not one in 200 s after the stream had stopped. Messages from the player’s worker still came each second. | 🔍 Behaviour | [Twitch pauses after Alt+Tab](../TODO.md#twitch-pauses-after-alttab) |
 | 2026-12-27 | Playing at 1.1x to catch up with live: on a 60 Hz screen about 6 pictures a second are left out, at 240 Hz none. One jump inside the loaded video holds the picture for about 65 ms. | ✅ Works | [Section 15](twitch-ad-breaks-2026-12.md#15-stutter-while-catching-up-2026-12-27-for-0336) |
 | 2026-12-24 | After a covered ad break the segment numbers were too high by one for each ad. Twitch’s player took itself for 10 s late, played at 1.03x for good and ran its buffer empty. Keeping the numbers from before the break ends it. | ✅ Works | [Section 14](twitch-ad-breaks-2026-12.md#14-out-of-sync-after-a-covered-break-2026-12-24) |
 | 2026-12-24 | After a start on the recording: 1.1x until live is back. From 26 to 3 s behind in about 4 minutes, without a stop. | ✅ Works | [Section 14](twitch-ad-breaks-2026-12.md#14-out-of-sync-after-a-covered-break-2026-12-24) |

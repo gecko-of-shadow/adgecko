@@ -1473,7 +1473,7 @@ Deno.test("the worker part keeps to Twitch: same ad markers and token request as
   // Messages, on the page's own channel only: that a covered break ended (catch-up, below), and the
   // player's clean session for the next page of the channel (kept sessions, below).
   assert((part.match(/postMessage\(/g) || []).length === 1 && part.includes("page.postMessage(data);") && part.includes("new self.BroadcastChannel(tag)"), "one place that sends, to the page's channel only");
-  assert((part.match(/\btell\(\{/g) || []).length === 10 && part.includes("tell({ ads: 0 })") && part.includes("tell({ covered: true, at: ads.at, channel })") && part.includes("tell({ behind: true, near: ") && part.includes("tell({ warm: { channel, at: t, urls } })") && part.includes("tell({ turbo })"), "five kinds of message");
+  assert((part.match(/\btell\(\{/g) || []).length === 11 && part.includes("tell({ beat: 1 })") && part.includes("tell({ ads: 0 })") && part.includes("tell({ covered: true, at: ads.at, channel })") && part.includes("tell({ behind: true, near: ") && part.includes("tell({ warm: { channel, at: t, urls } })") && part.includes("tell({ turbo })"), "six kinds of message");
   assert(!/Authorization|Device-Id|Client-Integrity|credentials: ?"include"/.test(part), "no identity header");
 });
 
@@ -3459,4 +3459,23 @@ Deno.test("random visits: a live segment keeps its number, and no number falls (
     if (bad.length) failed.push("seed " + seed + " " + JSON.stringify(o) + ": " + bad.slice(0, 3).join("; "));
   }
   assert(failed.length === 0, failed.length + " of " + SEEDS + " visits\n" + failed.slice(0, 6).join("\n"));
+});
+
+Deno.test("the beat for a hidden tab: only while the page asks for it, one timer, each second", () => {
+  const channels = [], timers = new Map(), sent = [];
+  class Channel { constructor() { channels.push(this); } postMessage(d) { sent.push(d); } }
+  const self = { fetch() {}, Date: { now: () => 1 }, console: { log() {} }, BroadcastChannel: Channel,
+    setInterval(fn, ms) { timers.set(timers.size + 1, { fn, ms }); return timers.size; }, clearInterval(id) { timers.delete(id); } };
+  new Function("self", workerPart())(self);
+  const say = (data) => channels[0].onmessage({ data });
+  assert(!timers.size, "none at the start");
+  say({ watch: true }); say({ watch: true });
+  assert(timers.size === 1 && [...timers.values()][0].ms === 1000, "one timer");
+  sent.length = 0;
+  [...timers.values()][0].fn();
+  assert(JSON.stringify(sent) === '[{"beat":1}]', JSON.stringify(sent));
+  say({ seed: {} }); say({ beat: 1 }); say(null);
+  assert(timers.size === 1, "other messages change nothing");
+  say({ watch: false });
+  assert(!timers.size, "ended");
 });

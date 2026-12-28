@@ -4,6 +4,13 @@
 
 Release dates use local time (UTC−6). Filter list and package timestamps use UTC.
 
+## Unreleased
+
+### Fixed
+
+- **Twitch in a background tab:** a stream could stop there until you opened the tab again. Adgecko already started such a stream again, but Chrome can hold back a hidden tab for minutes once its stream is silent, and Adgecko with it. It now stays awake there while the tab is hidden. It also gave up too early in some cases: when the video stood still without a pause, when you left the tab while the stream was still loading, when Twitch showed its error late, and when the connection failed many times.
+- **An ad window on slow websites:** some websites go to your link only a moment after your click. The ad window of that click could stay open, also when you clicked again in the meantime. Adgecko now closes it.
+
 ## 0.3.36 (2026-12-26)
 
 **Payment, help and sign-in windows that 0.3.35 closed by mistake open again, and Twitch gets back to live without stutter.** If you use 0.3.35, please update. No new browser permissions.

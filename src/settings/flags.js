@@ -161,7 +161,7 @@
   // toolbar dot, at most once per 2 s per frame, or 5 more when they say which
   // window it was (w, checked by GeckoFeatures.cleanWindow); the host of a window that the
   // page opened ({opened: host, id}, see onOpened) or an empty one ({blank: true},
-  // see onBlank), or any other window ({script: true}); and, in the top YouTube frame only, one YouTube start-time record ({y: ...}, see onStartTime). Anything
+  // see onBlank), or any other window ({script: true}), or that the page went to its link after all ({back: true}, see onBack); and, in the top YouTube frame only, one YouTube start-time record ({y: ...}, see onStartTime). Anything
   // else is ignored (flags never travel this way).
   const lastPing = {}; // kind -> when
   let pings = 0;
@@ -172,6 +172,7 @@
       if (d && typeof d === "object" && d.opened) return onOpened(d.opened, d.id, this);
       if (d && typeof d === "object" && d.blank === true) return onBlank(d);
       if (d && typeof d === "object" && d.script === true) return onScriptWindow();
+      if (d && typeof d === "object" && d.back === true) return onBack(d);
       if (!d || typeof d !== "object" || (d.g !== "clipboard" && d.g !== "popup")) return;
       const w = d.g === "popup" ? F.cleanWindow(d.w) : null;
       const now = Date.now();
@@ -321,6 +322,31 @@
         // the window stays
       }
     });
+  }
+
+  // A slow page stopped its link, opened a window that nobody holds in its place, and went
+  // to the link after all: the worker closes that window (takeBack). Once for each click
+  // or key in this frame at most, and nothing goes back.
+  let taken = 0;
+  function onBack(d) {
+    if (taken >= gestures || !mayAsk()) return;
+    taken++;
+    watchPage();
+    chrome.runtime.sendMessage({
+      source: "adgecko-general", type: "linkOpened", top: topHost(), page: siteHost(), leaving: d.leaving === true, ago: d.ago, still: noMotion(),
+    }, () => void chrome.runtime.lastError);
+  }
+  // The other side of it: what this tab is. Only the worker can ask.
+  try {
+    if (window.top === window && chrome.runtime.onMessage) {
+      chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+        if (!msg || msg.source !== "adgecko-general" || msg.type !== "newTab" || (sender && sender.tab)) return;
+        const ua = typeof navigator === "undefined" ? null : navigator.userActivation;
+        sendResponse({ start: performance.timeOrigin, url: location.href, first: history.length === 1, used: !!ua && ua.hasBeenActive === true });
+      });
+    }
+  } catch {
+    // such a window stays
   }
 
   // One YouTube start-time record: top YouTube frame only, switch on, at most

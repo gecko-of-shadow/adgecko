@@ -19,8 +19,8 @@ const quiet = (name, fn) => Deno.test({ name, sanitizeOps: false, sanitizeResour
 
 const from = (id, more = {}) => Object.assign({ id: EXT, tab: { id }, frameId: 0, documentId: "doc-" + id, url: "https://news.example/", origin: "https://news.example" }, more);
 const tell = (w, type, more, sender) => w.send(Object.assign({ source: "adgecko-general", type }, more), sender);
-async function worker(store = {}) {
-  const w = loadWorker({ store: Object.assign({ settings: { v: 2, enabled: true, features: {} }, siteOverrides: {} }, store), setTimeout: (fn, ms) => setTimeout(fn, ms) });
+async function worker(store = {}, more = {}) {
+  const w = loadWorker({ ...more, store: Object.assign({ settings: { v: 2, enabled: true, features: {} }, siteOverrides: {} }, store), setTimeout: (fn, ms) => setTimeout(fn, ms) });
   for (let i = 0; i < 200 && w.button.look(0) === "none"; i++) await wait(5);
   return w;
 }
@@ -256,6 +256,87 @@ quiet("wanted: a sandboxed frame has no window of another one closed", async () 
   same(await Promise.race([land(w, 20, "https://bank.example/"), wait(700).then(() => "not judged")]), "not judged", "both are \"null\"");
 });
 
+// ---- a window without a handle, and the page goes to its link after all ----
+
+const tabOf = (id, more = {}, page = {}) => ({ id, openerTabId: 7, status: "complete", page: { start: Date.now() - 900, url: "https://ads.example/x?y=1", first: true, used: false, ...page }, ...more });
+const opens = (w, more = {}, sender = from(7)) => tell(w, "linkOpened", Object.assign({ page: "news.example", top: "news.example", still: true, ago: 900 }, more), sender);
+
+quiet("take back: the one new tab of that page is closed, and the card tells", async () => {
+  const tabs = { list: [tabOf(20), tabOf(21, { openerTabId: 8 }), { id: 7, status: "complete", page: null }], closed: [] };
+  const w = await worker({}, { tabs });
+  same(await opens(w), undefined, "the page hears nothing");
+  await wait(200);
+  same(tabs.closed, [20], "closed");
+  same((await card(w)).map((x) => [x.host, x.url, x.click]), [["ads.example", "https://ads.example/x?y=1", true]], "told");
+});
+
+quiet("take back: a tab that is loading still is waited for", async () => {
+  const tabs = { list: [tabOf(20, { status: "loading", page: null })], closed: [] };
+  const w = await worker({}, { tabs });
+  opens(w);
+  await wait(100);
+  same(tabs.closed, [], "not known yet");
+  tabs.list = [tabOf(20, { status: "loading" })];
+  await wait(500);
+  same(tabs.closed, [20], "then closed");
+});
+
+quiet("take back: never a tab that the visitor used, an older or a later one, a wanted one, nor one of two", async () => {
+  const cases = {
+    "used": [tabOf(20, {}, { used: true })],
+    "it showed another page before": [tabOf(20, {}, { first: false })],
+    "opened long before": [tabOf(20, {}, { start: Date.now() - 60000 })],
+    "opened after": [tabOf(20, {}, { start: Date.now() + 2500 })],
+    "one of two": [tabOf(20), tabOf(21)],
+    // The ad's own tab is no candidate any more, and the other one is the visitor's (Ctrl).
+    "one of two, the other shows an error": [tabOf(20, { page: null }), tabOf(21)],
+    "one of two, the other was used": [tabOf(20, {}, { used: true }), tabOf(21)],
+    "one of two, the other moved on": [tabOf(20, {}, { start: Date.now() + 2500 }), tabOf(21)],
+    "one of two, the other is loading": [tabOf(20), tabOf(21, { status: "loading", page: null })],
+    "its own site": [tabOf(20, {}, { url: "https://www.news.example/a" })],
+    "a sign-in": [tabOf(20, {}, { url: "https://accounts.google.com/a" })],
+    "an allowed domain": [tabOf(20, {}, { url: "https://shop.example/a" })],
+    "no website": [tabOf(20, {}, { url: "about:blank" })],
+  };
+  await Promise.all(Object.entries(cases).map(async ([label, list]) => {
+    const tabs = { list, closed: [] };
+    const w = await worker({ windowAllow: { "news.example": ["shop.example"] } }, { tabs });
+    opens(w);
+    await wait(1300);
+    same([tabs.closed, await card(w)], [[], []], label);
+  }));
+  // "Open it" on the card.
+  const own = { list: [tabOf(20)], closed: [] };
+  const v = await worker({}, { tabs: own });
+  await v.send({ source: "adgecko-general", type: "visitorOpens", host: "ads.example", tabId: 7 });
+  opens(v);
+  await wait(100);
+  same(own.closed, [], "the visitor opened it on the card");
+  // The ad's own window is gone already, or not among the tabs of that page: what is left is the visitor's.
+  for (const [label, ms, closed] of [["just now", 0, []], ["long ago", -4000, [21]]]) {
+    const gone = { list: [tabOf(21)], closed: [] };
+    const g = await worker({}, { tabs: gone });
+    const real = Date.now;
+    Date.now = () => real() - 900 + ms;
+    try { gone.created({ id: 20 }); } finally { Date.now = real; }
+    gone.created({ id: 21, openerTabId: 7 });
+    opens(g);
+    await wait(100);
+    same(gone.closed, closed, "another new tab that is not there any more, " + label);
+  }
+  // Older tabs of that page, asleep or not, are no doubt.
+  const old = { list: [{ id: 18, openerTabId: 7, status: "unloaded" }, { id: 17, openerTabId: 7, status: "complete", discarded: true }, tabOf(19, {}, { start: Date.now() - 60000 }), tabOf(20)], closed: [] };
+  opens(await worker({}, { tabs: old }));
+  await wait(100);
+  same(old.closed, [20], "beside older tabs");
+  // Pop-ups are allowed on the site of the address bar.
+  const tabs = { list: [tabOf(20)], closed: [] };
+  const w = await worker({ siteOverrides: { "news.example": { features: { guardPopups: false } } } }, { tabs });
+  opens(w);
+  await wait(100);
+  same(tabs.closed, [], "pop-ups allowed");
+});
+
 // ---- the page has the port ----
 
 // One page with flags.js, the guard, and a script that caught the port on its way.
@@ -341,6 +422,26 @@ quiet("with the port: no \"Always allow\", no window that would not open, no tab
   // Tabs that the page holds no window of.
   await p.say({ blank: true });
   same(await land(w, 70, "https://bank.example/"), undefined, "not judged");
+  p.close();
+});
+
+quiet("with the port: a tab is taken back once for each click of the visitor at most", async () => {
+  const tabs = { list: [], closed: [] };
+  const w = await worker({}, { tabs });
+  const p = await site(w);
+  tabs.list = [tabOf(20)];
+  await p.say({ back: true, ago: 900 });
+  await wait(60);
+  same(tabs.closed, [], "no click");
+  p.click();
+  await p.say({ back: true, ago: 900 });
+  await wait(60);
+  same(tabs.closed, [20], "the click's one");
+  tabs.list = [tabOf(21)];
+  await p.say({ back: true, ago: 900 });
+  await wait(60);
+  same(tabs.closed, [20], "no second one");
+  assert(!JSON.stringify(p.seen).includes("ads.example"), "the page learns nothing");
   p.close();
 });
 
