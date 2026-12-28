@@ -260,9 +260,9 @@ quiet("wanted: a sandboxed frame has no window of another one closed", async () 
 
 const opens = (w, more = {}, sender = from(7)) => tell(w, "linkOpened", Object.assign({ page: "news.example", top: "news.example", still: true, ago: 900 }, more), sender);
 // A tab with our script in it, that began `began` ms after the page opened its window.
-async function tabThat(w, id, { opener = 7, url = "https://ads.example/x?y=1", began = 100, pages = 1, used = false } = {}) {
+async function tabThat(w, id, { opener = 7, url = "https://ads.example/x?y=1", began = 100, pages = 1, used = false, opened = false } = {}) {
   const t = { closed: false, told: 0, changed: null };
-  const win = Object.assign(new EventTarget(), { opener: null, matchMedia: () => ({ matches: false }), close() { t.closed = true; } });
+  const win = Object.assign(new EventTarget(), { opener: opened ? {} : null, matchMedia: () => ({ matches: false }), close() { t.closed = true; } });
   win.top = win;
   const u = new URL(url);
   const location = { href: url, hostname: u.hostname, origin: u.origin, protocol: u.protocol, ancestorOrigins: [] };
@@ -304,6 +304,7 @@ quiet("late window: never a tab that the visitor used, an older or a later one, 
     "it showed another page before": [{ pages: 2 }],
     "opened long before": [{ began: -60000 }],
     "opened long after": [{ began: 3500 }],
+    "its opener holds it": [{ opened: true }],
     "one of two": [{}, { url: "https://article.example/" }],
     "one of two, the other was used": [{ used: true }, {}],
     "its own site": [{ url: "https://www.news.example/a" }],
@@ -434,7 +435,7 @@ quiet("with the port: a late window is asked for once for each click of the visi
   for (const ago of [-1, 5001, "900", null]) { p.click(); same(await back(ago), false, "ago " + ago); }
   p.click();
   same(await back(), true, "a click again");
-  for (const [label, more] of Object.entries({ "middle button": { button: 1 }, "Ctrl": { ctrlKey: true }, "context menu": { type: "contextmenu" }, "a link into a new tab": { target: { closest: () => ({ getAttribute: () => "_blank" }), getAttribute: () => null } } })) {
+  for (const [label, more] of Object.entries({ "middle button": { button: 1 }, "Ctrl": { ctrlKey: true }, "context menu": { type: "contextmenu" }, "a button": { target: { closest: (sel) => (/button/.test(sel) ? {} : null), getAttribute: () => null } }, "a link into a new tab": { target: { closest: () => ({ getAttribute: () => "_blank" }), getAttribute: () => null } } })) {
     const q = await site(await worker());
     q.click();
     q.own(more);
@@ -452,6 +453,15 @@ quiet("with the port: a late window is asked for once for each click of the visi
     q.close(); o.close();
   }
   assert(!JSON.stringify(p.seen).includes("late"), "the page learns nothing");
+  // The link has loaded in the meantime: a new page in the same tab, and the visitor opens a tab there.
+  const w2 = await worker();
+  opens(w2);
+  await wait(20);
+  const next = await site(w2, { host: "shop.example" });
+  next.own({ button: 1 });
+  await wait(30);
+  same(await asks(w2), false, "a tab of the visitor from the next page");
+  next.close();
   p.close();
 });
 

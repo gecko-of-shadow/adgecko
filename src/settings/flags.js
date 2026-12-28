@@ -336,8 +336,9 @@
   const onOwnTab = (e) => {
     if (!e.isTrusted) return;
     const at = typeof e.composedPath === "function" ? e.composedPath()[0] : e.target;
-    const link = at && typeof at.closest === "function" ? at.closest("a[target], area[target]") : null;
-    const names = link && !/^_(?:self|top|parent)$|^$/i.test(link.getAttribute("target") || "");
+    const near = (sel) => (at && typeof at.closest === "function" ? at.closest(sel) : null);
+    const link = near("a[target], area[target]") || (near("a, area") && document.querySelector("base[target]"));
+    const names = link ? !/^_(?:self|top|parent)$|^$/i.test(link.getAttribute("target") || "") : near("button, input, select, summary, [role=button]");
     if (e.type !== "contextmenu" && e.button !== 1 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !names) return;
     ownTab = Date.now();
     if (ownTab - asked < LATE_MS) chrome.runtime.sendMessage({ source: "adgecko-general", type: "linkOpened", end: true }, () => void chrome.runtime.lastError);
@@ -358,7 +359,9 @@
   let toldLate = false;
   function tellLate(at) {
     try {
-      if (toldLate || window.top !== window || typeof at !== "number" || history.length !== 1) return;
+      // The page that asked can be gone, and the visitor open a tab from this one (onOwnTab).
+      if (typeof at === "number" && Date.now() - at < 2 * LATE_MS) asked = Date.now();
+      if (toldLate || window.top !== window || typeof at !== "number" || window.opener || history.length !== 1) return;
       const start = performance.timeOrigin;
       if (start < at - 1000 || start > at + 3000 || Date.now() > at + 2 * LATE_MS) return;
       toldLate = true;
@@ -514,7 +517,7 @@
 
   function load() {
     try {
-      chrome.storage.local.get(ytTop ? KEYS.concat(ST.KEY, WINDOWS_KEY) : KEYS.concat(ALLOW_KEY, LOOK_KEY, WINDOWS_KEY, LATE_KEY), (stored) => {
+      chrome.storage.local.get(ytTop ? KEYS.concat(ST.KEY, WINDOWS_KEY, LATE_KEY) : KEYS.concat(ALLOW_KEY, LOOK_KEY, WINDOWS_KEY, LATE_KEY), (stored) => {
         void chrome.runtime.lastError;
         try {
           if (ytTop) timingOn = ST.normalize(stored && stored[ST.KEY]).on;

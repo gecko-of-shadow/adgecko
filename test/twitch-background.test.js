@@ -54,7 +54,7 @@ function tab({ broken = {}, online = true } = {}) {
       if (s.later && s.t >= s.later) { s.later = 0; s.load(); }
       if (!video.paused) video.currentTime += 0.5;
       // The player's worker: its timers go on in a hidden tab (three workers: a beat of each).
-      if (s.watch && s.t % 1000 === 0) for (let i = 0; i < 3; i++) for (const c of s.channels) if (c.onmessage) c.onmessage({ data: { beat: 1 } });
+      if (s.watch && s.t % (s.every || 1000) === 0) for (let i = 0; i < 3; i++) for (const c of s.channels) if (c.onmessage) c.onmessage({ data: { beat: 1 } });
       if (s.asleep) continue;
       for (const x of [...s.timers.values()]) if (s.t >= x.due) { x.due = s.t + x.ms; x.fn(); }
     }
@@ -393,4 +393,32 @@ Deno.test("background: the beat ends when nothing is looked after any more", () 
   assert(s.watch, "on");
   s.win.location.pathname = "/other"; s.wait(5);
   assert(!s.watch, "off after a change of channel");
+});
+
+Deno.test("background: looks that come late: an error is still told from a pause by the viewer", () => {
+  for (const every of [1000, 5000, 10000, 60000]) {
+    const s = tab();
+    s.start(); s.hide(true); s.wait(60);
+    s.asleep = true; s.every = every;
+    while ((s.t + 1000) % every) s.wait(0.5);
+    s.fail(); s.wait(600);
+    assert(runs(s), "an error, a look each " + every / 1000 + " s");
+    const v = tab();
+    v.start(); v.hide(true); v.wait(60);
+    v.asleep = true; v.every = every;
+    v.pauseByViewer(); v.wait(600);
+    assert(!runs(v) && !v.plays.length && !v.reloads.length, "a pause, a look each " + every / 1000 + " s");
+  }
+});
+
+Deno.test("background: a short standstill before the flag is an error too, also when its number shows late", () => {
+  const s = tab();
+  s.start(); s.hide(true); s.wait(20);
+  let place = s.video.currentTime, stuck = true;
+  Object.assign(s.video, { readyState: 2, ahead: 0 });
+  Object.defineProperty(s.video, "currentTime", { configurable: true, get: () => place, set(x) { if (!stuck) place = x; } });
+  s.wait(3);
+  s.fail(); s.shows = s.t + 20000; stuck = false;
+  s.wait(60);
+  assert(runs(s), "plays again: " + s.plays.length);
 });

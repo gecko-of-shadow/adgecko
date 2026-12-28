@@ -1699,6 +1699,7 @@
       let sent = [];          // when the last messages went
       let asked = 0;          // the flag says paused since then, 0: it does not
       let calm = false;       // the stream played until the flag was set
+      let final = false;      // it is a pause by the viewer
       let looked = 0;         // the last look
       let place = -1;         // where the video was at the last look
       let moved = 0;          // when it moved last
@@ -1734,6 +1735,7 @@
         if (where === null) return;
         const t = now();
         if (t >= looked && t - looked < LOOK * 0.9) return; // the timer and each worker wake it
+        const last = looked;
         looked = t;
         const player = find();
         if (!player) return; // the page builds it anew: the next look
@@ -1751,11 +1753,16 @@
         const flag = core.paused !== false;
         if (flag && !asked) {
           asked = t;
-          calm = !lost;
+          calm = !lost && moved >= last;
+          final = false;
         }
-        if (asked && calm && t - asked >= TOLD) {
+        // Final only after a look at that time found no number: looks can come late.
+        if (asked && final) {
           if (flag || !runs(video)) return;
-        } else if (flag && (noise || !failed())) return;
+        } else if (flag && (noise || !failed())) {
+          final = calm && t - asked >= TOLD;
+          return;
+        }
         asked = 0;
         const still = video.currentTime === place;
         place = video.currentTime;
