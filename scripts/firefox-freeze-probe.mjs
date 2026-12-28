@@ -187,6 +187,7 @@ async function main() {
     "dom.security.https_first": false,
     "dom.security.https_only_mode": false,
     "browser.shell.checkDefaultBrowser": false,
+    "media.volume_scale": "0.0", // no sound on the PC; a page cannot see it
     "browser.aboutwelcome.enabled": false,
     "browser.startup.homepage_override.mstone": "ignore",
     "datareporting.policy.dataSubmissionEnabled": false,

@@ -28,6 +28,7 @@ export async function openChrome(executablePath, extraArgs = [], opts = {}) {
     "--remote-debugging-port=0",
     `--user-data-dir=${profile}`,
     "--no-first-run",
+    "--mute-audio", // no sound on the PC; a page cannot see it
     "--no-default-browser-check",
     "--disable-gpu",
     "--hide-scrollbars",

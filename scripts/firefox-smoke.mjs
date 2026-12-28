@@ -563,6 +563,7 @@ async function main() {
     // reply of http://youtube.com goes to https and meets the plain local server.
     "network.stricttransportsecurity.preloadlist": false,
     "browser.shell.checkDefaultBrowser": false,
+    "media.volume_scale": "0.0", // no sound on the PC; a page cannot see it
     "browser.aboutwelcome.enabled": false,
     "browser.startup.homepage_override.mstone": "ignore",
     "datareporting.policy.dataSubmissionEnabled": false,

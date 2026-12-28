@@ -325,10 +325,10 @@ slow("worker: \"it did load\" counts only when the worker saw it", async () => {
 
 slow("worker: a window that is judged is told after a flood of other windows, too", async () => {
   const w = await world({ setTimeout: (fn, ms) => setTimeout(fn, ms) });
-  const tab = { id: EXT, tab: { id: 9, openerTabId: 7 }, frameId: 0 };
+  const tab = { id: EXT, tab: { id: 9, openerTabId: 7 }, frameId: 0, origin: "https://news.example" };
   await say(w, "openedPage", {}, { ...tab, url: "about:blank" });
   for (let i = 0; i < 12; i++) await report(w, 7, "https://a" + i + ".test/", {}, { documentId: "d3" });
-  say(w, "openedBlank", { top: "news.example", page: "news.example", click: true }, from(7));
+  say(w, "openedBlank", { top: "news.example", page: "news.example", click: true }, from(7, { origin: "https://news.example" }));
   same(await say(w, "openedPage", {}, { ...tab, url: "https://late.test/long?x=1" }), { close: true }, "closed");
   await wait(50);
   const [first] = (await ask(w, 7)).windows;
@@ -526,10 +526,11 @@ slow("Firefox: a tab that the background page closed stands on the card too, and
 slow("Firefox: an empty window on a site with an allowed domain is judged by its page too", async () => {
   const w = loadFirefoxBackground({ local: { settings: settings(), siteOverrides: {}, windowAllow: { "news.example": ["shop.example"] } }, workerTimeout: (fn, ms) => setTimeout(fn, ms) });
   await w.platform.ready;
-  const tell = (type, tab, url, more) => w.send({ source: "adgecko-general", type, ...more }, { id: "@adgecko.test", tab, url, frameId: 0 });
+  const tell = (type, tab, url, more, origin) => w.send({ source: "adgecko-general", type, ...more }, { id: "@adgecko.test", tab, url, frameId: 0, origin });
   const word = async (opener, top, host, id) => {
-    await tell("openedPage", { id, openerTabId: opener }, "about:blank");
-    tell("openedBlank", { id: opener }, "https://" + top + "/", { top, page: top, click: true });
+    const origin = "https://" + top;
+    await tell("openedPage", { id, openerTabId: opener }, "about:blank", {}, origin);
+    tell("openedBlank", { id: opener }, origin + "/", { top, page: top, click: true }, origin);
     await wait(50);
     return await Promise.race([tell("openedPage", { id, openerTabId: opener }, "https://" + host + "/x"), wait(600).then(() => "no word")]);
   };

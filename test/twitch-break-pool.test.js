@@ -1473,7 +1473,7 @@ Deno.test("the worker part keeps to Twitch: same ad markers and token request as
   // Messages, on the page's own channel only: that a covered break ended (catch-up, below), and the
   // player's clean session for the next page of the channel (kept sessions, below).
   assert((part.match(/postMessage\(/g) || []).length === 1 && part.includes("page.postMessage(data);") && part.includes("new self.BroadcastChannel(tag)"), "one place that sends, to the page's channel only");
-  assert((part.match(/\btell\(\{/g) || []).length === 6 && part.includes("tell({ covered: true, at: ads.at, channel })") && part.includes("tell({ behind: true, near: ") && part.includes("tell({ warm: { channel, at: t, urls } })") && part.includes("tell({ turbo })"), "four kinds of message");
+  assert((part.match(/\btell\(\{/g) || []).length === 10 && part.includes("tell({ ads: 0 })") && part.includes("tell({ covered: true, at: ads.at, channel })") && part.includes("tell({ behind: true, near: ") && part.includes("tell({ warm: { channel, at: t, urls } })") && part.includes("tell({ turbo })"), "five kinds of message");
   assert(!/Authorization|Device-Id|Client-Integrity|credentials: ?"include"/.test(part), "no identity header");
 });
 
@@ -1484,7 +1484,8 @@ Deno.test("the worker part keeps to Twitch: same ad markers and token request as
 // behind the newest video it has, instead of the usual 1 to 2 s, and Twitch's
 // player does not catch up by itself. Audio and video stay in step. The page
 // part plays the video a little faster (1.1x, as the vendored script does after
-// its own reloads) until the usual distance is back: no seek, so no jump.
+// its own reloads) until the usual distance is back. A screen that cannot show 1.1x
+// gets one jump instead (below).
 
 const tagOf = (part) => (/\)\(self, "(gk-twitch-[a-z0-9]+)", /.exec(part) || [])[1];
 const covered = (w) => w.told.filter((m) => m.data && m.data.covered);
@@ -1537,21 +1538,24 @@ class Video {
   get currentTime() { return this.current; }
   set currentTime(x) { this.seeks.push(x); this.current = x; }
   closest(s) { return s === ".persistent-player" && this.small ? {} : null; }
-  get buffered() { return { length: 1, start: () => 0, end: () => this.end }; }
+  get buffered() { return { length: 1, start: () => this.start || 0, end: () => this.end }; }
+  // Frames that came, and those of them that the screen did not show.
+  getVideoPlaybackQuality() { return { totalVideoFrames: this.frames || 0, droppedVideoFrames: this.dropped || 0 }; }
 }
 
 // A page with the player's video. Each simulated second the video plays
 // `playbackRate` seconds and the stream grows 1 s; the page's timers run.
 // `twitch: true`: Twitch's player puts the speed back to 1x whenever it is
 // not 1x, as measured on 2026-12-09.
-function stage({ usual = 1.2, twitch = false, path = "/streamer" } = {}) {
+// `hz`: how many pictures a second the screen shows; the stream has 60.
+function stage({ usual = 1.2, twitch = false, path = "/streamer", hz = 240 } = {}) {
   let t = T0;
   const timers = [];
   const channels = [];
   const logs = [];
   class BroadcastChannel { constructor(name) { this.name = name; channels.push(this); } postMessage() {} }
   const v = new Video(100 + usual);
-  const box = { want: 1 }; // the speed Twitch's player wants
+  const box = { want: 1, hz }; // the speed Twitch's player wants
   const place = { pathname: path };
   const more = []; // other videos of the page
   const extra = {
@@ -1567,7 +1571,11 @@ function stage({ usual = 1.2, twitch = false, path = "/streamer" } = {}) {
   const run = (seconds) => {
     for (let i = 0; i < seconds; i++) {
       t += 1000;
-      if (!v.paused && v.readyState >= 3) v.current += v.rate;
+      if (!v.paused && v.readyState >= 3) {
+        v.current += v.rate;
+        v.frames = (v.frames || 0) + Math.round(60 * v.rate);
+        v.dropped = (v.dropped || 0) + Math.max(0, Math.round(60 * v.rate) - box.hz);
+      }
       v.end += 1;
       for (const x of timers) x.fn();
       if (twitch && v.playbackRate !== box.want) v.playbackRate = box.want;
@@ -1932,6 +1940,119 @@ Deno.test("back to live after the recording: not for another channel or a video 
       assert((s.v.playbackRate === 1.1) === goes, path + " after " + wait + " s: " + s.v.playbackRate);
     }
   }
+});
+
+// ---- a screen that cannot show 1.1x (measured 2026-12-27) ----
+//
+// At 60 pictures a second the screen has no room for the 66 of 1.1x: about one in
+// eleven is left out, 6 times a second, for as long as it runs. In Twitch's real
+// player one jump within the loaded video holds the picture for about 65 ms.
+
+Deno.test("catch-up on a screen of 60 Hz: 1.1x leaves pictures out, so one jump brings the usual distance back", () => {
+  for (const hz of [59, 60]) for (const [name, start, target] of [
+    ["after a break", (s) => { s.run(120); s.coveredBreak(200, 8.2); }, 2],
+    ["after the recording", (s) => { s.v.end = s.v.current + 27; s.run(5); s.tell({ behind: true, near: 3, channel: "streamer" }); }, 3],
+  ]) {
+    const s = stage({ twitch: true, hz });
+    start(s);
+    let faster = 0;
+    for (let i = 0; i < 60; i++) { s.run(1); if (s.v.rate === 1.1) faster++; }
+    const label = name + " at " + hz + " Hz: ";
+    assert(s.seeks.length === 1, label + "one jump: " + s.seeks.length);
+    assert(faster <= 3, label + "seconds at 1.1x: " + faster);
+    assert(s.v.rate === 1 && !Object.getOwnPropertyDescriptor(s.v, "playbackRate"), label + "normal speed");
+    assert(Math.abs(s.ahead() - target) < 0.05, label + s.ahead().toFixed(2) + " s behind the newest video");
+    assert(s.logs.length === 2 && /jump/.test(s.logs[1]), label + s.logs.join(" | "));
+    // The next break of this page: the jump at once.
+    s.coveredBreak(100, 12);
+    faster = 0;
+    for (let i = 0; i < 60; i++) { s.run(1); if (s.v.rate === 1.1) faster++; }
+    assert(s.seeks.length === 2 && faster === 0 && s.ahead() < 4, label + "next break: " + s.seeks.length + " jumps, " + faster + " s at 1.1x, " + s.ahead().toFixed(2));
+  }
+});
+
+Deno.test("catch-up on a screen of 60 Hz: no jump in an ad break, where the player needs its distance; after the break one jump", () => {
+  // In a break a prepared session brings 10 s of video at once, and then nothing for 10 s.
+  for (const shown of [0, 40, 44, 48]) for (const known of [false, true]) {
+    const s = stage({ usual: 27, twitch: true, hz: 60 });
+    if (known) { // this page jumped before
+      s.run(5);
+      s.tell({ behind: true, near: 3, channel: "streamer" });
+      s.run(20);
+      assert(s.seeks.length === 1, "known");
+      s.v.end = s.v.current + 27;
+    }
+    const before = s.seeks.length;
+    s.pg.win.document.hidden = shown > 0;
+    s.run(5);
+    s.tell({ behind: true, near: 3, channel: "streamer" });
+    s.run(shown ? (known ? 3 : 30) : 3);
+    const at = s.now();
+    s.tell({ ads: at + 60000 });
+    let stood = 0;
+    for (let i = 0; i < 60; i++) {
+      if (i === shown) s.pg.win.document.hidden = false;
+      s.v.end -= 1; // run() lets the stream grow each second
+      if (i % 10 === 0) s.v.end += 10;
+      s.v.readyState = s.ahead() > 0.5 ? 4 : 2;
+      if (s.v.readyState < 3) stood++;
+      s.run(1);
+    }
+    const label = "shown at " + shown + (known ? ", known" : "") + ": ";
+    assert(s.seeks.length === before && stood === 0, label + (s.seeks.length - before) + " jumps in the break, " + stood + " s of standstill");
+    s.v.readyState = 4;
+    s.v.end = s.v.current + 14;
+    s.tell({ covered: true, at, channel: "streamer" });
+    s.tell({ ads: 0 });
+    s.run(5);
+    assert(s.seeks.length === before, label + "not before the player is on its own stream again");
+    s.run(12);
+    assert(s.seeks.length === before + 1 && s.ahead() < 3.1 && s.v.rate === 1, label + "after it: " + (s.seeks.length - before) + " jumps, " + s.ahead().toFixed(1));
+  }
+  // The word that the break is over never comes (another player took over): not for good.
+  const lost = stage({ usual: 27, hz: 60 });
+  lost.tell({ ads: lost.now() + 30000 });
+  lost.run(200);
+  lost.tell({ behind: true, near: 3, channel: "streamer" });
+  lost.run(12);
+  assert(lost.seeks.length === 1, "a break of 30 s does not hold it back after 200 s");
+});
+
+Deno.test("the worker part tells the page when a break begins and when it is over", async () => {
+  const twitch = new Twitch({ pod: 60, window: 60 });
+  const w = worker(twitch);
+  const p = await player(twitch, w);
+  await p.poll(120);
+  twitch.startBreak();
+  await p.poll(120);
+  const ads = w.told.filter((m) => m.data && "ads" in m.data);
+  assert(ads.length === 2 && ads[0].data.ads > ads[0].t && ads[1].data.ads === 0 && ads[1].t - ads[0].t >= 50000, JSON.stringify(ads));
+});
+
+Deno.test("catch-up: no jump when the screen shows 1.1x, for one bad second, in a hidden tab, or outside the loaded video", () => {
+  const start = (more) => { const s = stage(more); s.run(120); s.coveredBreak(200, 8.2); s.run(7); assert(s.v.rate === 1.1, "running"); return s; };
+  const fast = start({ hz: 75 });
+  fast.run(90);
+  assert(fast.seeks.length === 0 && fast.v.rate === 1, "75 Hz");
+  const once = start();
+  for (let i = 0; i < 5; i++) { once.v.dropped += 20; once.run(2); }
+  once.run(90);
+  assert(once.seeks.length === 0, "single bad seconds");
+  const hidden = start({ hz: 60 });
+  hidden.pg.win.document.hidden = true;
+  hidden.run(20);
+  assert(hidden.seeks.length === 0 && hidden.v.rate === 1.1, "hidden: nobody sees it");
+  hidden.pg.win.document.hidden = false;
+  hidden.run(4);
+  assert(hidden.seeks.length === 1 && hidden.v.rate === 1, "and seen again: one jump");
+  const gap = start({ hz: 60 });
+  gap.v.start = gap.v.end + 100; // the place to go to is not loaded
+  gap.run(10);
+  assert(gap.seeks.length === 0 && gap.v.rate === 1.1, "not loaded: 1.1x goes on");
+  const old = start({ hz: 60 });
+  old.v.getVideoPlaybackQuality = undefined;
+  old.run(90);
+  assert(old.seeks.length === 0 && old.v.rate === 1, "a browser that does not count them: 1.1x as before");
 });
 
 Deno.test("catch-up: without BroadcastChannel, timers or a document the page part does nothing more than before", () => {
@@ -2846,7 +2967,13 @@ Deno.test("prepared sessions, then the recording: the page does not speed the pi
   const p = await player(twitch, w);
   await p.poll(18);
   twitch.startBreak();
-  await p.poll(250);
+  // The recording brings video each 10 s only, as a break does: for the page the break is
+  // over when the live stream is back.
+  const over = () => w.told.filter((m) => m.data && m.data.ads === 0).length;
+  for (let i = 0; i < 125 && !over(); i++) await p.poll(2);
+  assert(over() === 1 && !p.text.includes("/recording/"), "told after the recording: " + over());
+  await p.poll(120);
+  assert(over() === 1, "one time");
   assert(p.texts.some((t) => t.includes("/recording/")), "the recording was used");
   assert(!w.told.some((m) => m.data && m.data.covered), "no message to catch up");
 });
