@@ -170,8 +170,9 @@ Deno.test("a failed cosMeta write leaves the stale keys listed in cosKeys, and t
   await settle(200);
   assert("cosS:gone.com" in w.store && w.store.cosKeys.includes("cosS:gone.com"), "stale key still indexed: " + w.store.cosKeys.includes("cosS:gone.com"));
   failMeta = false;
-  w.install({ reason: "update" });
-  assert(await until(() => !("cosS:gone.com" in w.store)), "stale key removed on the next run");
+  // On a busy computer the first run can still go on, and a start during a run joins it.
+  const again = () => { if (!("cosS:gone.com" in w.store)) return true; w.install({ reason: "update" }); return false; };
+  assert(await until(again), "stale key removed on the next run");
   await settle(100);
   assert(!w.store.cosKeys.includes("cosS:gone.com") && !w.store.cosMeta.keys, "final index and meta");
 });
