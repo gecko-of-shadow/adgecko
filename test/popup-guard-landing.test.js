@@ -19,8 +19,8 @@ const quiet = (name, fn) => Deno.test({ name, sanitizeOps: false, sanitizeResour
 
 const from = (id, more = {}) => Object.assign({ id: EXT, tab: { id }, frameId: 0, documentId: "doc-" + id, url: "https://news.example/", origin: "https://news.example" }, more);
 const tell = (w, type, more, sender) => w.send(Object.assign({ source: "adgecko-general", type }, more), sender);
-async function worker(store = {}, more = {}) {
-  const w = loadWorker({ ...more, store: Object.assign({ settings: { v: 2, enabled: true, features: {} }, siteOverrides: {} }, store), setTimeout: (fn, ms) => setTimeout(fn, ms) });
+async function worker(store = {}) {
+  const w = loadWorker({ store: Object.assign({ settings: { v: 2, enabled: true, features: {} }, siteOverrides: {} }, store), setTimeout: (fn, ms) => setTimeout(fn, ms) });
   for (let i = 0; i < 200 && w.button.look(0) === "none"; i++) await wait(5);
   return w;
 }
@@ -258,83 +258,78 @@ quiet("wanted: a sandboxed frame has no window of another one closed", async () 
 
 // ---- a window without a handle, and the page goes to its link after all ----
 
-const tabOf = (id, more = {}, page = {}) => ({ id, openerTabId: 7, status: "complete", page: { start: Date.now() - 900, url: "https://ads.example/x?y=1", first: true, used: false, ...page }, ...more });
 const opens = (w, more = {}, sender = from(7)) => tell(w, "linkOpened", Object.assign({ page: "news.example", top: "news.example", still: true, ago: 900 }, more), sender);
+// A tab with our script in it, that began `began` ms after the page opened its window.
+async function tabThat(w, id, { opener = 7, url = "https://ads.example/x?y=1", began = 100, pages = 1, used = false } = {}) {
+  const t = { closed: false, told: 0, changed: null };
+  const win = Object.assign(new EventTarget(), { opener: null, matchMedia: () => ({ matches: false }), close() { t.closed = true; } });
+  win.top = win;
+  const u = new URL(url);
+  const location = { href: url, hostname: u.hostname, origin: u.origin, protocol: u.protocol, ancestorOrigins: [] };
+  const doc = Object.assign(new EventTarget(), { visibilityState: "hidden", baseURI: url, querySelector: () => null, scripts: [], activeElement: null });
+  t.navigator = { userActivation: { isActive: false, hasBeenActive: used } };
+  const chrome = {
+    runtime: { lastError: undefined, getManifest: () => manifest, getURL: (p) => "chrome-extension://" + EXT + "/" + p, onMessage: { addListener() {} },
+      sendMessage: (m, cb) => { if (m.type === "latePage") t.told++; w.send(m, from(id, { url, origin: u.origin, tab: { id, openerTabId: opener } })).then((r) => cb && cb(r)); } },
+    storage: { local: { get: (keys, cb) => w.chrome.storage.local.get(keys, cb) }, onChanged: { addListener(fn) { t.changed = fn; } } },
+  };
+  new Function("chrome", "window", "location", "document", "navigator", "history", "MutationObserver", "performance", flagsSource)(
+    chrome, win, location, doc, t.navigator, { length: pages }, class { observe() {} disconnect() {} }, { timeOrigin: Date.now() - 900 + began, now: () => 0 });
+  await wait(20);
+  t.hear = async () => { const v = await new Promise((r) => w.chrome.storage.local.get(["lateWindow"], r)); t.changed({ lateWindow: { newValue: v.lateWindow } }, "local"); };
+  return t;
+}
 
-quiet("take back: the one new tab of that page is closed, and the card tells", async () => {
-  const tabs = { list: [tabOf(20), tabOf(21, { openerTabId: 8 }), { id: 7, status: "complete", page: null }], closed: [] };
-  const w = await worker({}, { tabs });
-  same(await opens(w), undefined, "the page hears nothing");
-  await wait(200);
-  same(tabs.closed, [20], "closed");
-  same((await card(w)).map((x) => [x.host, x.url, x.click]), [["ads.example", "https://ads.example/x?y=1", true]], "told");
+quiet("late window: the one new tab of that page closes itself, and the card tells", async () => {
+  for (const order of ["it is there already", "it loads later"]) {
+    const w = await worker();
+    const before = order === "it is there already" ? await tabThat(w, 20) : null;
+    const other = await tabThat(w, 21, { opener: 8 });
+    if (before) same(before.told, 0, "an ordinary new tab says nothing");
+    same(await opens(w), undefined, "the page hears nothing");
+    await wait(20);
+    const ad = before || await tabThat(w, 20);
+    if (before) await before.hear();
+    await other.hear();
+    await wait(600);
+    same([ad.closed, other.closed], [true, false], order);
+    same((await card(w)).map((x) => [x.host, x.url, x.click]), [["ads.example", "https://ads.example/x?y=1", true]], "told");
+    same(await new Promise((r) => w.chrome.storage.local.get(["lateWindow"], r)), {}, "nothing is left in the storage");
+  }
 });
 
-quiet("take back: a tab that is loading still is waited for", async () => {
-  const tabs = { list: [tabOf(20, { status: "loading", page: null })], closed: [] };
-  const w = await worker({}, { tabs });
-  opens(w);
-  await wait(100);
-  same(tabs.closed, [], "not known yet");
-  tabs.list = [tabOf(20, { status: "loading" })];
-  await wait(500);
-  same(tabs.closed, [20], "then closed");
-});
-
-quiet("take back: never a tab that the visitor used, an older or a later one, a wanted one, nor one of two", async () => {
+quiet("late window: never a tab that the visitor used, an older or a later one, a wanted one, nor one of two", async () => {
   const cases = {
-    "used": [tabOf(20, {}, { used: true })],
-    "it showed another page before": [tabOf(20, {}, { first: false })],
-    "opened long before": [tabOf(20, {}, { start: Date.now() - 60000 })],
-    "opened after": [tabOf(20, {}, { start: Date.now() + 2500 })],
-    "one of two": [tabOf(20), tabOf(21)],
-    // The ad's own tab is no candidate any more, and the other one is the visitor's (Ctrl).
-    "one of two, the other shows an error": [tabOf(20, { page: null }), tabOf(21)],
-    "one of two, the other was used": [tabOf(20, {}, { used: true }), tabOf(21)],
-    "one of two, the other moved on": [tabOf(20, {}, { start: Date.now() + 2500 }), tabOf(21)],
-    "one of two, the other is loading": [tabOf(20), tabOf(21, { status: "loading", page: null })],
-    "its own site": [tabOf(20, {}, { url: "https://www.news.example/a" })],
-    "a sign-in": [tabOf(20, {}, { url: "https://accounts.google.com/a" })],
-    "an allowed domain": [tabOf(20, {}, { url: "https://shop.example/a" })],
-    "no website": [tabOf(20, {}, { url: "about:blank" })],
+    "used": [{ used: true }],
+    "it showed another page before": [{ pages: 2 }],
+    "opened long before": [{ began: -60000 }],
+    "opened long after": [{ began: 3500 }],
+    "one of two": [{}, { url: "https://article.example/" }],
+    "one of two, the other was used": [{ used: true }, {}],
+    "its own site": [{ url: "https://www.news.example/a" }],
+    "a sign-in": [{ url: "https://accounts.google.com/a" }],
+    "an allowed domain": [{ url: "https://shop.example/a" }],
   };
   await Promise.all(Object.entries(cases).map(async ([label, list]) => {
-    const tabs = { list, closed: [] };
-    const w = await worker({ windowAllow: { "news.example": ["shop.example"] } }, { tabs });
+    const w = await worker({ windowAllow: { "news.example": ["shop.example"] } });
     opens(w);
-    await wait(1300);
-    same([tabs.closed, await card(w)], [[], []], label);
+    await wait(20);
+    const tabs = [];
+    for (const [i, t] of list.entries()) tabs.push(await tabThat(w, 20 + i, t));
+    await wait(700);
+    same([tabs.map((t) => t.closed), await card(w)], [list.map(() => false), []], label);
   }));
-  // "Open it" on the card.
-  const own = { list: [tabOf(20)], closed: [] };
-  const v = await worker({}, { tabs: own });
-  await v.send({ source: "adgecko-general", type: "visitorOpens", host: "ads.example", tabId: 7 });
-  opens(v);
-  await wait(100);
-  same(own.closed, [], "the visitor opened it on the card");
-  // The ad's own window is gone already, or not among the tabs of that page: what is left is the visitor's.
-  for (const [label, ms, closed] of [["just now", 0, []], ["long ago", -4000, [21]]]) {
-    const gone = { list: [tabOf(21)], closed: [] };
-    const g = await worker({}, { tabs: gone });
-    const real = Date.now;
-    Date.now = () => real() - 900 + ms;
-    try { gone.created({ id: 20 }); } finally { Date.now = real; }
-    gone.created({ id: 21, openerTabId: 7 });
-    opens(g);
-    await wait(100);
-    same(gone.closed, closed, "another new tab that is not there any more, " + label);
+  for (const label of ["pop-ups allowed", "opened on the card", "the visitor opened a tab there", "used while it was asked"]) {
+    const w = await worker(label === "pop-ups allowed" ? { siteOverrides: { "news.example": { features: { guardPopups: false } } } } : {});
+    if (label === "opened on the card") await w.send({ source: "adgecko-general", type: "visitorOpens", host: "ads.example", tabId: 7 });
+    opens(w);
+    await wait(20);
+    const t = await tabThat(w, 20);
+    if (label === "the visitor opened a tab there") tell(w, "linkOpened", { end: true }, from(7));
+    if (label === "used while it was asked") t.navigator.userActivation.hasBeenActive = true;
+    await wait(600);
+    same(t.closed, false, label);
   }
-  // Older tabs of that page, asleep or not, are no doubt.
-  const old = { list: [{ id: 18, openerTabId: 7, status: "unloaded" }, { id: 17, openerTabId: 7, status: "complete", discarded: true }, tabOf(19, {}, { start: Date.now() - 60000 }), tabOf(20)], closed: [] };
-  opens(await worker({}, { tabs: old }));
-  await wait(100);
-  same(old.closed, [20], "beside older tabs");
-  // Pop-ups are allowed on the site of the address bar.
-  const tabs = { list: [tabOf(20)], closed: [] };
-  const w = await worker({ siteOverrides: { "news.example": { features: { guardPopups: false } } } }, { tabs });
-  opens(w);
-  await wait(100);
-  same(tabs.closed, [], "pop-ups allowed");
 });
 
 // ---- the page has the port ----
@@ -383,6 +378,7 @@ async function site(w, { tabId = 7, host = "news.example", top = host, tabs = 10
       return !(r && r.close);
     },
     click: (button) => { for (const type of ["pointerdown", "click"]) for (const [t, f] of heard) if (t === type) f({ isTrusted: true, type, target: { closest: (sel) => (button && /button/.test(sel) ? {} : null), getAttribute: () => null } }); },
+    own: (more) => { const e = { isTrusted: true, type: "pointerdown", button: 0, target: { closest: () => null, getAttribute: () => null }, ...more }; for (const [t, f] of heard) if (t === e.type) f(e); },
     say: async (m) => { port.postMessage(m); await wait(); },
   };
 }
@@ -425,23 +421,37 @@ quiet("with the port: no \"Always allow\", no window that would not open, no tab
   p.close();
 });
 
-quiet("with the port: a tab is taken back once for each click of the visitor at most", async () => {
-  const tabs = { list: [], closed: [] };
-  const w = await worker({}, { tabs });
+quiet("with the port: a late window is asked for once for each click of the visitor at most, and not when they opened a tab themselves", async () => {
+  const asks = async (w) => "lateWindow" in await new Promise((r) => w.chrome.storage.local.get(["lateWindow"], r));
+  const end = (w) => tell(w, "linkOpened", { end: true }, from(7));
+  const w = await worker();
   const p = await site(w);
-  tabs.list = [tabOf(20)];
-  await p.say({ back: true, ago: 900 });
-  await wait(60);
-  same(tabs.closed, [], "no click");
+  const back = async (ago = 900) => { await p.say({ back: true, ago }); await wait(20); const r = await asks(w); end(w); await wait(20); return r; };
+  same(await back(), false, "no click");
   p.click();
-  await p.say({ back: true, ago: 900 });
-  await wait(60);
-  same(tabs.closed, [20], "the click's one");
-  tabs.list = [tabOf(21)];
-  await p.say({ back: true, ago: 900 });
-  await wait(60);
-  same(tabs.closed, [20], "no second one");
-  assert(!JSON.stringify(p.seen).includes("ads.example"), "the page learns nothing");
+  same(await back(), true, "a click");
+  same(await back(), false, "no second one");
+  for (const ago of [-1, 5001, "900", null]) { p.click(); same(await back(ago), false, "ago " + ago); }
+  p.click();
+  same(await back(), true, "a click again");
+  for (const [label, more] of Object.entries({ "middle button": { button: 1 }, "Ctrl": { ctrlKey: true }, "context menu": { type: "contextmenu" }, "a link into a new tab": { target: { closest: () => ({ getAttribute: () => "_blank" }), getAttribute: () => null } } })) {
+    const q = await site(await worker());
+    q.click();
+    q.own(more);
+    await q.say({ back: true, ago: 900 });
+    await wait(20);
+    same(await asks(q.w), false, label + " before it");
+    const o = await site(await worker());
+    o.click();
+    await o.say({ back: true, ago: 900 });
+    await wait(20);
+    same(await asks(o.w), true, "asked");
+    o.own(more);
+    await wait(30);
+    same(await asks(o.w), false, label + " after it");
+    q.close(); o.close();
+  }
+  assert(!JSON.stringify(p.seen).includes("late"), "the page learns nothing");
   p.close();
 });
 
