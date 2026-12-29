@@ -11,6 +11,7 @@ function assert(condition, label) { if (!condition) throw new Error(label || "as
 const AD = "https://ads.example/x";
 const HOME = "https://news.example/";
 const wait = (ms = 5) => new Promise((r) => setTimeout(r, ms));
+const until = async (fn) => { for (let i = 0; i < 400 && !fn(); i++) await wait(10); };
 
 // A page with handlers for each event of a click. `windows` are the windows that
 // a script or a link opened and that are still open; `at` is the page's address.
@@ -19,7 +20,7 @@ function setup({ on = true, oneWindowPerClick = false, helperFrame = false, allo
   const listeners = {};
   const handlers = {};
   const nav = {};
-  const s = { windows, at: HOME, signals: 0, asks: [], tabs: [] };
+  const s = { windows, at: HOME, signals: 0, asks: [], tabs: [], back: [] };
   let t = 10000;
   const abs = (u) => new URL(u, HOME).href;
   const openWindow = (u, name = "") => {
@@ -94,7 +95,7 @@ function setup({ on = true, oneWindowPerClick = false, helperFrame = false, allo
     window: win, document: doc, navigator: { userActivation: activation },
     location: helperFrame ? { href: "about:blank", hostname: "", origin: "https://news.example", protocol: "about:" } : { href: HOME, hostname: "news.example", protocol: "https:" },
     now: () => t, flagOn: () => on, allowed: () => allowed, signal: () => { s.signals++; }, ask: (h) => s.asks.push(h), onAnswer() {},
-    judgeEmpty: () => worker.judgeEmpty(), oneWindowPerClick,
+    judgeEmpty: () => worker.judgeEmpty(), takeBack: (leaving, ago) => { s.back.push(ago); s.leaving = leaving; }, oneWindowPerClick,
   });
   return Object.assign(s, {
     win, doc, activation, fire, openWindow, land: (h) => worker.land(h), pass: (ms) => { t += ms; },
@@ -769,5 +770,104 @@ Deno.test("one click: a window of the link that shows its page already stays, wh
     s.click(link(s, { href: "https://chat.example/start", target: "chat" }), more);
     await wait(10);
     assert(!chat.closed && s.signals === 0, JSON.stringify(more) + " " + oneWindowPerClick + ": " + left(s));
+  }
+});
+
+// A page of a slow one-page site stops its link, opens an ad, and goes to the link later on.
+const slowly = (s, ms, act) => s.on("click", (e) => { if (!e.isTrusted) return; e.preventDefault(); act(); setTimeout(() => { s.pass(ms); s.go("/next", true); }, 300); });
+const WITHOUT = {
+  "noopener": (s) => s.win.open(AD, "_blank", "noopener"),
+  "a made link": (s) => s.el("a", { href: AD, target: "_blank" }).click(),
+  "a made form": (s) => s.form({ action: AD, target: "_blank" }).submit(),
+};
+
+Deno.test("one click, slow page: an ad window that nobody holds is handed to the worker when the page goes to its link after all", async () => {
+  for (const [name, act] of Object.entries(WITHOUT)) for (const ms of [400, 3000]) {
+    const s = setup();
+    slowly(s, ms, () => act(s));
+    s.click(link(s));
+    await wait(290);
+    assert(s.windows.length === 1 && !s.back.length, name + ": the stand-in opened: " + left(s));
+    await wait(60);
+    assert(s.back.length === 1 && s.back[0] === ms, name + " after " + ms + ": " + JSON.stringify(s.back));
+    s.go("/next", true);
+    assert(s.back.length === 1, name + ": told once");
+  }
+});
+
+Deno.test("one click, slow page: nothing is handed over when the page stays, goes elsewhere, comes in time or much later", async () => {
+  for (const [label, go, ms] of [["stays", null, 0], ["elsewhere", "/other", 400], ["much later", "/next", 6000]]) {
+    const s = setup();
+    s.on("click", (e) => { if (e.isTrusted) { e.preventDefault(); WITHOUT.noopener(s); } });
+    s.click(link(s));
+    await wait(300);
+    s.pass(ms);
+    if (go) s.go(go, true);
+    assert(!s.back.length && s.windows.length === 1, label + ": " + JSON.stringify(s.back) + left(s));
+  }
+  const s = setup();
+  s.on("click", (e) => { if (e.isTrusted) { e.preventDefault(); WITHOUT.noopener(s); s.go("/next", true); } });
+  s.click(link(s));
+  await wait(300);
+  assert(!s.back.length && !s.windows.length, "in time: it never opened");
+});
+
+Deno.test("one click, slow page: a second click, or a key, before the page went to the link of the first one", async () => {
+  for (const next of ["the same link", "another link", "plain text", "a key"]) {
+    for (const [name, act] of [["with a handle", (s) => s.win.open(AD)], ["noopener", WITHOUT.noopener]]) {
+      const s = setup();
+      let n = 0;
+      s.on("click", (e) => { if (e.isTrusted && !n++) { e.preventDefault(); act(s); } else e.preventDefault(); });
+      const a = link(s);
+      s.click(a);
+      await until(() => s.windows.length);
+      s.pass(1000);
+      if (next === "a key") s.fire("keydown", s.el("input"), { key: "x" });
+      else s.click(next === "the same link" ? a : next === "another link" ? link(s, { href: "/third" }) : s.el("p"));
+      s.pass(500);
+      s.go("/next", true);
+      await wait(10);
+      if (name === "noopener") assert(s.back.length === 1, next + ", " + name + ": " + JSON.stringify(s.back));
+      else assert(!s.windows.length && s.signals === 1, next + ", " + name + ": " + left(s));
+    }
+  }
+});
+
+Deno.test("one click, slow page: the window of a later click stays when the page goes to the link of an earlier one", async () => {
+  const s = setup();
+  let n = 0;
+  s.on("click", (e) => { if (!e.isTrusted) return; e.preventDefault(); s.win.open(n++ ? "https://article.example/" : AD); });
+  s.click(link(s));
+  await until(() => s.windows.length);
+  s.pass(800);
+  s.click(link(s, { href: "/story" }));
+  await until(() => s.windows.length > 1);
+  s.go("/next", true);
+  await wait(10);
+  assert(s.windows.length === 1 && s.windows[0].address === "https://article.example/", left(s));
+});
+
+Deno.test("one click, slow page: a double click whose second click is on plain text: the page goes to the link all the same", async () => {
+  const s = setup();
+  let n = 0;
+  s.on("click", (e) => { if (e.isTrusted && !n++) { e.preventDefault(); WITHOUT.noopener(s); } });
+  s.click(link(s, { href: "https://shop.example/a" }));
+  await wait(60);
+  s.click(s.el("p"));
+  await until(() => s.windows.length);
+  s.go("https://shop.example/a");
+  assert(s.at === "https://shop.example/a" && s.back.length === 1, JSON.stringify([s.at, s.back, s.signals]));
+});
+
+Deno.test("one click, slow page: the notice goes with the visitor to the link of the earlier click", async () => {
+  for (const [href, leaving] of [["/next", true], ["https://shop.example/a", false]]) {
+    const s = setup();
+    let n = 0;
+    s.on("click", (e) => { if (e.isTrusted && !n++) { e.preventDefault(); WITHOUT.noopener(s); } });
+    s.click(link(s, { href }));
+    await until(() => s.windows.length);
+    s.click(s.el("p"));
+    s.go(href);
+    assert(s.back.length === 1 && s.leaving === leaving, href + ": " + JSON.stringify([s.back, s.leaving]));
   }
 });

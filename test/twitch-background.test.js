@@ -8,10 +8,10 @@ function assert(c, l) { if (!c) throw new Error(l); }
 const BLOB = "blob:https://www.twitch.tv/11111111-2222-3333-4444-555555555555";
 
 function tab({ broken = {}, online = true } = {}) {
-  const s = { t: 1000000, hidden: false, online, reloads: [], plays: [], logs: [], timers: new Map(), listeners: {}, ids: 0 };
+  const s = { t: 1000000, hidden: false, online, reloads: [], plays: [], logs: [], timers: new Map(), listeners: {}, ids: 0, channels: [], watch: false, asleep: false };
   const fire = (type, target) => { for (const fn of s.listeners[type] || []) fn({ type, target }); };
   const video = { tagName: "VIDEO", srcObject: {}, src: "", paused: true, ended: false, readyState: 0, currentTime: 0, clientWidth: 700, isConnected: true, ahead: 0, dataset: {},
-    hasAttribute: () => false, buffered: { get length() { return video.ahead > 0 ? 1 : 0; }, end: () => video.currentTime + video.ahead } };
+    hasAttribute: () => false, buffered: { get length() { return video.ahead > 0 ? 1 : 0; }, start: () => 0, end: () => video.currentTime + video.ahead } };
   const run = () => { Object.assign(video, { paused: false, readyState: 4, ahead: 2 }); fire("playing", video); };
   const core = { isLoaded: false, paused: true, postMessage(what) { s.plays.push(s.t); if (what !== "play" || !this.isLoaded || broken.play) return; if (s.online) run(); else s.fail(); } };
   // Twitch's own player: it loads anywhere, it starts only on the screen.
@@ -35,9 +35,15 @@ function tab({ broken = {}, online = true } = {}) {
   class XMLHttpRequest { open() {} overrideMimeType() {} send() {} get status() { return 200; } get responseText() { return "function hookWorkerFetch() {}"; } }
   const win = {
     Worker: class { }, Blob: class { }, URL: { createObjectURL: () => "blob:x", revokeObjectURL() {} }, XMLHttpRequest, document,
-    BroadcastChannel: class { postMessage() {} }, location: { pathname: "/streamer" }, Date: { now: () => s.t }, console: { log: (x) => s.logs.push(x) }, setTimeout: () => 0,
+    BroadcastChannel: class {
+      constructor(name) { this.name = name; s.channels.push(this); }
+      postMessage(d) { if (typeof d.watch === "boolean") s.watch = d.watch; }
+    }, location: { pathname: "/streamer" }, Date: { now: () => s.t }, console: { log: (x) => s.logs.push(x) }, setTimeout: () => 0,
     setInterval(fn, ms) { s.timers.set(++s.ids, { fn, ms, due: s.t + ms }); return s.ids; }, clearInterval(id) { s.timers.delete(id); },
-    reloadTwitchPlayer: () => { s.reloads.push(s.t); if (broken.reload) throw new Error("no"); if (core.paused) { s.refused = (s.refused || 0) + 1; return; } s.drop(); s.later = s.t + 1500; },
+    reloadTwitchPlayer: () => { s.reloads.push(s.t); if (broken.reload) throw new Error("no"); if (core.paused) { s.refused = (s.refused || 0) + 1; return; }
+      // The vendored script leaves a player alone that looks healthy; it does not see whether it moves.
+      if (video.readyState >= 3 && !video.paused && !video.ended && video.ahead <= 7) { s.healthy = (s.healthy || 0) + 1; return; }
+      s.drop(); s.later = s.t + 1500; },
   };
   win.top = win;
   new Function("localStorage", "window", prelude)({ getItem: () => null, setItem() {}, removeItem() {} }, win);
@@ -47,6 +53,9 @@ function tab({ broken = {}, online = true } = {}) {
       s.t += 500;
       if (s.later && s.t >= s.later) { s.later = 0; s.load(); }
       if (!video.paused) video.currentTime += 0.5;
+      // The player's worker: its timers go on in a hidden tab (three workers: a beat of each).
+      if (s.watch && s.t % (s.every || 1000) === 0) for (let i = 0; i < 3; i++) for (const c of s.channels) if (c.onmessage) c.onmessage({ data: { beat: 1 } });
+      if (s.asleep) continue;
       for (const x of [...s.timers.values()]) if (s.t >= x.due) { x.due = s.t + x.ms; x.fn(); }
     }
   };
@@ -211,7 +220,10 @@ Deno.test("background: a stream that starts and stops at once, still loaded: the
   const s = tab();
   s.start(); s.hide(true); s.wait(5);
   for (let i = 0; i < 600; i++) { if (runs(s)) s.nudge(); s.wait(3); }
-  assert(s.plays.length <= 24, "messages in 30 minutes: " + s.plays.length);
+  const n = s.plays.length;
+  assert(n <= 30, "messages in 30 minutes: " + n);
+  for (let i = 0; i < 600; i++) { if (runs(s)) s.nudge(); s.wait(3); }
+  assert(s.plays.length === n, "none in the next 30 minutes");
 });
 
 Deno.test("background: a long network error: the stream script does not refuse the reload", () => {
@@ -220,4 +232,193 @@ Deno.test("background: a long network error: the stream script does not refuse t
   assert(s.reloads.length >= 1 && !s.refused, s.reloads.length + " reloads, refused " + (s.refused || 0));
   s.online = true; s.wait(60);
   assert(runs(s), "plays when the network is back");
+});
+
+// Stands still without a pause: nothing in hand, a hole in the video, or a stuck player.
+const stall = (s, more) => {
+  const at = s.video.currentTime;
+  Object.assign(s.video, { paused: false }, more);
+  let on = true;
+  Object.defineProperty(s.video, "currentTime", { configurable: true, get: () => (on ? at : s.now || 0), set(x) { if (!on) s.now = x; } });
+  const go = () => { if (on) { on = false; s.now = at; } };
+  return go;
+};
+
+Deno.test("background: a stream that stands still without a pause is brought back too", () => {
+  for (const more of [{ readyState: 2, ahead: 0 }, { readyState: 3, ahead: 0.2 }, { readyState: 4, ahead: 5 }]) {
+    // The message alone helps, or only a new load does.
+    for (const cure of ["message", "load"]) {
+      const s = tab();
+      s.start(); s.hide(true); s.wait(20);
+      const go = stall(s, more);
+      const post = s.core.postMessage;
+      s.core.postMessage = function (what) { if (cure === "message") go(); post.call(this, what); };
+      const drop = s.drop;
+      s.drop = () => { go(); drop(); };
+      s.wait(60);
+      const label = JSON.stringify(more) + " " + cure + ": " + JSON.stringify([s.plays.length, s.reloads.length]);
+      assert(runs(s) && s.hidden && s.now > 0, label);
+      assert(s.reloads.length === (cure === "load" ? 1 : 0), "loaded again only when it has to: " + label);
+      const n = s.plays.length + s.reloads.length;
+      s.wait(120);
+      assert(s.plays.length + s.reloads.length === n, "then left alone: " + label);
+    }
+  }
+});
+
+Deno.test("background: the viewer's pause and the end of a recorded video are no standstill", () => {
+  const s = tab();
+  s.start(); s.hide(true); s.wait(20);
+  s.core.paused = true;
+  stall(s, { paused: true, readyState: 4, ahead: 5 });
+  s.wait(120);
+  assert(!s.plays.length && !s.reloads.length, "paused");
+  const e = tab();
+  e.start(); e.hide(true); e.wait(20);
+  stall(e, { ended: true, readyState: 2, ahead: 0 });
+  e.wait(120);
+  assert(!e.plays.length && !e.reloads.length, "ended");
+});
+
+Deno.test("background: a tab that is left while its stream loads again is kept too", () => {
+  for (const how of ["loads again", "waits for video"]) {
+    const s = tab();
+    s.start(); s.wait(20);
+    if (how === "loads again") { s.drop(); s.later = s.t + 1500; } else Object.assign(s.video, { paused: true, readyState: 1, ahead: 0 });
+    s.hide(true);
+    s.wait(30);
+    assert(runs(s) && s.hidden, how + ": " + JSON.stringify([s.plays.length, s.reloads.length]));
+  }
+});
+
+Deno.test("background: a weak connection that stops the stream each half minute is brought back each time", () => {
+  const s = tab();
+  s.start(); s.hide(true); s.wait(10);
+  for (let i = 0; i < 60; i++) { Object.assign(s.video, { paused: true, readyState: 1, ahead: 0 }); s.wait(30); assert(runs(s), "stop " + (i + 1)); }
+});
+
+Deno.test("background: a hole in the video, as after a wait for the network (seen live 2026-12-27): the stream goes on behind it at once", () => {
+  const s = tab();
+  s.start(); s.hide(true); s.wait(20);
+  const hole = s.video.currentTime, next = hole + 30;
+  let at = hole;
+  Object.assign(s.video, { paused: false, readyState: 2, buffered: { length: 2, start: (i) => [0, next][i], end: (i) => [hole, next + 30][i] } });
+  Object.defineProperty(s.video, "currentTime", { configurable: true, get: () => at, set(x) { if (x > hole && x < next) return; at = x; if (x >= next) s.video.readyState = 4; } });
+  s.wait(8);
+  assert(at > next && !s.reloads.length, "behind the hole: " + JSON.stringify([hole, at, s.reloads.length]));
+  assert(!Object.prototype.hasOwnProperty.call(s.video, "x") && s.video.ended === false, "the video is as before");
+});
+
+Deno.test("background: after an error whose number shows late, or never, the stream is brought back as soon as something says that it is one", () => {
+  for (const sign of ["the number", "Twitch wants to play again"]) {
+    const s = tab();
+    s.start(); s.hide(true); s.wait(20);
+    s.online = false;
+    // Measured: nothing in hand for some seconds, then the flag.
+    Object.assign(s.video, { paused: true, readyState: 2, ahead: 0 }); s.wait(1.5); s.fail(); s.shows = 0;
+    s.wait(20);
+    s.online = true;
+    s.wait(20);
+    assert(!runs(s), sign + ": it can be a pause by the viewer so far");
+    // The second one: what Twitch's player does when the network is back, but it starts nothing in a hidden tab.
+    if (sign === "the number") s.shows = s.t; else s.core.paused = false;
+    s.wait(25);
+    assert(runs(s) && s.hidden, sign + ": plays again");
+  }
+});
+
+Deno.test("background: a pause by the viewer lasts, and after their Play key the stream is looked after again", () => {
+  const s = tab();
+  s.start(); s.hide(true); s.wait(10);
+  s.pauseByViewer(); s.wait(600);
+  assert(!runs(s) && !s.reloads.length && !s.plays.length, "not touched for ten minutes");
+  s.core.paused = false; s.core.postMessage("play"); s.wait(10);
+  s.drop(); s.later = s.t + 1500; s.wait(12);
+  assert(runs(s), "a stop after that is brought back");
+});
+
+// Measured live on 2026-12-27: after about a minute in a hidden tab the page's timers did not run
+// once for 200 s, while messages of the player's worker came each second.
+Deno.test("background: the browser holds the page's timers back: the stream is brought back all the same", () => {
+  const s = tab();
+  s.start();
+  assert(!s.watch, "no beat while the tab is on the screen");
+  s.hide(true); s.wait(60);
+  s.asleep = true;
+  s.online = false; s.fail(); s.wait(13); s.online = true;
+  s.wait(20);
+  assert(runs(s) && s.hidden, "plays in the background: " + JSON.stringify([s.plays.length, s.reloads.length]));
+  assert(s.plays.every((t, i) => !i || t - s.plays[i - 1] >= 3000), "three workers, and still 3 s between two messages");
+  s.hide(false);
+  assert(!s.watch, "the beat ends with the return");
+});
+
+Deno.test("background: a worker that starts while the tab is hidden is asked for the beat too, and none is asked on the screen", () => {
+  const s = tab();
+  const begins = () => { s.watch = false; for (const c of s.channels) if (c.onmessage) c.onmessage({ data: { turbo: false } }); return s.watch; };
+  s.start();
+  assert(!begins(), "on the screen");
+  s.hide(true);
+  assert(begins(), "hidden");
+  s.hide(false); s.pauseByViewer(); s.hide(true);
+  assert(!begins(), "a paused stream is not watched");
+});
+
+Deno.test("background: a pause by the viewer of a stream that played is final, whatever shows later", () => {
+  for (const sign of ["an error number", "Twitch wants to play again"]) {
+    const s = tab();
+    s.start(); s.hide(true); s.wait(20);
+    s.pauseByViewer(); s.wait(600);
+    if (sign === "an error number") s.shows = s.t; else s.core.paused = false;
+    s.wait(60);
+    assert(!runs(s) && !s.plays.length && !s.reloads.length, sign + ": " + JSON.stringify([s.plays.length, s.reloads.length]));
+  }
+});
+
+Deno.test("background: the jump is only for a hole: not from inside loaded video, and not far away", () => {
+  for (const [label, at, next, jumps] of [["inside", 40, 80, false], ["far away", 50, 1000, false], ["a hole", 50, 80, true]]) {
+    const s = tab({ broken: { play: true, reload: true } });
+    s.start(); s.hide(true); s.wait(20);
+    let place = at, set = null;
+    Object.assign(s.video, { paused: false, readyState: label === "inside" ? 4 : 2, buffered: { length: 2, start: (i) => [0, next][i], end: (i) => [50, next + 30][i] } });
+    Object.defineProperty(s.video, "currentTime", { configurable: true, get: () => place, set(x) { if (Math.abs(x - place) > 5) { set = x; place = x; } } });
+    s.wait(9);
+    assert((set !== null) === jumps, label + ": " + set);
+  }
+});
+
+Deno.test("background: the beat ends when nothing is looked after any more", () => {
+  const s = tab();
+  s.start(); s.hide(true); s.wait(20);
+  assert(s.watch, "on");
+  s.win.location.pathname = "/other"; s.wait(5);
+  assert(!s.watch, "off after a change of channel");
+});
+
+Deno.test("background: looks that come late: an error is still told from a pause by the viewer", () => {
+  for (const every of [1000, 5000, 10000, 60000]) {
+    const s = tab();
+    s.start(); s.hide(true); s.wait(60);
+    s.asleep = true; s.every = every;
+    while ((s.t + 1000) % every) s.wait(0.5);
+    s.fail(); s.wait(600);
+    assert(runs(s), "an error, a look each " + every / 1000 + " s");
+    const v = tab();
+    v.start(); v.hide(true); v.wait(60);
+    v.asleep = true; v.every = every;
+    v.pauseByViewer(); v.wait(600);
+    assert(!runs(v) && !v.plays.length && !v.reloads.length, "a pause, a look each " + every / 1000 + " s");
+  }
+});
+
+Deno.test("background: a short standstill before the flag is an error too, also when its number shows late", () => {
+  const s = tab();
+  s.start(); s.hide(true); s.wait(20);
+  let place = s.video.currentTime, stuck = true;
+  Object.assign(s.video, { readyState: 2, ahead: 0 });
+  Object.defineProperty(s.video, "currentTime", { configurable: true, get: () => place, set(x) { if (!stuck) place = x; } });
+  s.wait(3);
+  s.fail(); s.shows = s.t + 20000; stuck = false;
+  s.wait(60);
+  assert(runs(s), "plays again: " + s.plays.length);
 });

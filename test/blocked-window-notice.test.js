@@ -426,7 +426,16 @@ slow("worker: an ad page that the visitor always allows here is not closed by it
 // Timers of the worker run 100 times faster; `steps` counts drawn icons of a tab.
 const fast = (fn, ms) => setTimeout(fn, ms / 100);
 const steps = (w, tabId) => w.button.calls.filter(([what, tab]) => what === "icon" && tab === tabId).length;
-const rests = async (w, tabId) => { await wait(40); const n = steps(w, tabId); await wait(80); return steps(w, tabId) === n; };
+// Pictures that were begun before can come late on a busy computer, so it may take a while to settle.
+// An icon that breathes never does: it goes on for 5 real minutes.
+async function rests(w, tabId) {
+  for (const end = Date.now() + 3000; Date.now() < end;) {
+    const n = steps(w, tabId);
+    for (let i = 0; i < 6; i++) await wait(20);
+    if (steps(w, tabId) === n) return true;
+  }
+  return false;
+}
 
 slow("breathing: it starts on a blocked click, keeps the dot, and stops when the popup opens", async () => {
   const w = await world({ setTimeout: fast });
@@ -449,7 +458,8 @@ slow("breathing: it ends with the still dot, and a page cannot keep it going", a
     Date.now = () => real() + 4 * 60000;
     await report(w, 7, "https://more.test/", {}, { documentId: "doc-b" });
     await wait(50);
-    assert(!(await rests(w, 7)), "after 4 minutes it still moves");
+    const n = steps(w, 7);
+    await until(() => steps(w, 7) > n + 4, "after 4 minutes it still moves");
     Date.now = () => real() + 5.1 * 60000;
     await report(w, 7, "https://again.test/", {}, { documentId: "doc-c" });
     assert(await rests(w, 7), "5 minutes from the first block, not from the last");

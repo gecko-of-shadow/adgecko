@@ -2220,20 +2220,69 @@ async function judgeEmpty(tabId, origin, ago, ask) {
   }
 }
 // The same rules as sameSiteOrAllowed and allowedHere in src/guards/popups.js.
-async function landedIn(id, tab) {
-  if (!tab.ask || !tab.page || Date.now() - tab.ask.at > LANDING_MS) return;
-  if (emptyTabs.get(id) === tab) emptyTabs.delete(id);
-  const { page, top, click, leaving, still } = tab.ask;
-  const { host } = FEAT.cleanWindow({ url: tab.page.url });
+async function mayStay(host, page, top) {
   const s = await localGet(["windowAllow", "settings", "siteOverrides"]).catch(() => ({}));
   // "Allow this site" and "Allow pop-ups here" hold for the frames of the page too: a
   // frame's own guard only knows the switches of its own host.
   const off = FEAT.isHostName(top) && FEAT.resolve(s.settings, s.siteOverrides, top).guardPopups === false;
   const always = FEAT.windowsAllowed(s.windowAllow, top);
-  const stays = !host || off || (FEAT.isHostName(page) && siteOf(host) === siteOf(page)) || always.includes(siteOf(host)) || always.includes(host) ||
+  return !host || off || (FEAT.isHostName(page) && siteOf(host) === siteOf(page)) || always.includes(siteOf(host)) || always.includes(host) ||
     FEAT.WINDOW_SITES.some((d) => host === d || host.endsWith("." + d));
+}
+async function landedIn(id, tab) {
+  if (!tab.ask || !tab.page || Date.now() - tab.ask.at > LANDING_MS) return;
+  if (emptyTabs.get(id) === tab) emptyTabs.delete(id);
+  const { page, top, click, leaving, still } = tab.ask;
+  const { host } = FEAT.cleanWindow({ url: tab.page.url });
+  const stays = await mayStay(host, page, top);
   tab.page.answer({ close: !stays });
   if (!stays) guardEvent(tab.opener, "popup", undefined, leaving, { url: tab.page.url, click, still }, top, true);
+}
+
+// A slow page stopped its link, opened a window `ago` milliseconds ago in its place, and
+// went to the link after all. The page has no handle of that window (noopener, a made link
+// or form). So every new, unused tab that began around then is asked through the storage to
+// report (tellLate in src/settings/flags.js), and the one that this page's tab opened closes
+// itself. Two of them: both stay, for one can be the visitor's own. The page hears nothing.
+const LATE_KEY = "lateWindow";
+const LATE_MS = 5000;   // as long as the guard remembers a click
+const SETTLE_MS = 400;  // a second tab can report a moment later
+const lateAsks = new Map(); // the page's tab id -> { ask, pages: tab id -> { url, used, answer } }
+function endLate(tabId, late) {
+  if (!late || lateAsks.get(tabId) !== late) return;
+  lateAsks.delete(tabId);
+  for (const { answer } of late.pages.values()) answer({ close: false });
+  if (!lateAsks.size) localRemove([LATE_KEY]).catch(() => {});
+}
+function linkOpened(tabId, ago, ask) {
+  if (lateAsks.has(tabId)) endLate(tabId, lateAsks.get(tabId));
+  const late = { ask, pages: new Map() };
+  lateAsks.set(tabId, late);
+  localSet({ [LATE_KEY]: Date.now() - ago }).catch(() => {});
+  setTimeout(() => endLate(tabId, late), LATE_MS);
+}
+function latePage(sender, used, answer) {
+  const opener = sender.tab.openerTabId;
+  const late = lateAsks.get(opener);
+  if (sender.frameId !== 0 || !late || !/^https?:/.test(sender.url || "")) return false;
+  const before = late.pages.get(sender.tab.id);
+  if (before) before.answer({ close: false });
+  const page = { url: sender.url, used, answer };
+  late.pages.set(sender.tab.id, page);
+  setTimeout(async () => {
+    const only = () => lateAsks.get(opener) === late && late.pages.size === 1 && late.pages.get(sender.tab.id) === page;
+    if (late.pages.size > 1) return endLate(opener, late);
+    if (!only()) return;
+    const { host } = FEAT.cleanWindow({ url: page.url });
+    // "Open it" on the card.
+    const own = Date.now() - (visitorHosts.get(host) || 0) < SCRIPT_WINDOW_MS || (visitorTab.id === opener && Date.now() - visitorTab.at < SCRIPT_WINDOW_MS);
+    if (used || own || await mayStay(host, late.ask.page, late.ask.top) || !only()) return endLate(opener, late);
+    late.pages.clear();
+    answer({ close: true });
+    endLate(opener, late);
+    guardEvent(opener, "popup", undefined, late.ask.leaving, { url: page.url, click: true, still: late.ask.still }, late.ask.top, true);
+  }, SETTLE_MS);
+  return true;
 }
 
 // Tabs where a script opened a window a moment ago: tabId -> { at, top (the site
@@ -2344,6 +2393,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     localGet(["windowAllow"]).then((s) => { if (FEAT.windowsAllowed(s.windowAllow, message.top).length) judge(); }, () => {});
     return;
   }
+  if (message.type === "linkOpened") {
+    if (!sender.tab) return;
+    // The visitor opened a tab of their own there meanwhile: nothing is closed any more.
+    if (message.end === true) endLate(sender.tab.id, lateAsks.get(sender.tab.id));
+    else if (Number.isInteger(message.ago) && message.ago >= 0 && message.ago <= LATE_MS) {
+      linkOpened(sender.tab.id, message.ago, { page: message.page, top: message.top, leaving: message.leaving === true, still: message.still === true });
+    }
+    return;
+  }
+  if (message.type === "latePage") return sender.tab ? latePage(sender, message.used !== false, sendResponse) : undefined;
   // The same script in the top frame: whether ads are blocked on its page.
   if (message.type === "pageIcon") {
     if (sender.tab && typeof sender.tab.id === "number" && sender.frameId === 0 && typeof message.lit === "boolean") pageIcon(sender.tab.id, message.lit);

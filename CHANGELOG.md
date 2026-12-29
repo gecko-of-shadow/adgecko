@@ -4,6 +4,37 @@
 
 Release dates use local time (UTC−6). Filter list and package timestamps use UTC.
 
+## 0.3.37 (2026-12-28)
+
+**Twitch keeps playing in a background tab, and ad windows on slow websites close.** No new browser permissions.
+
+**[Download for Chrome (.zip)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.37/adgecko-0.3.37.zip)** · [First install](https://github.com/gecko-of-shadow/adgecko#install) · [Update and keep your settings](https://github.com/gecko-of-shadow/adgecko#update)
+
+Updating from an older version? Keep Adgecko installed. Replace the files in the original folder, then click the circular **Reload** arrow on Adgecko’s card at `chrome://extensions`.
+
+### Fixed
+
+- **Twitch in a background tab:** a stream could stop there until you opened the tab again. Adgecko already started such a stream again, but Chrome can hold back a hidden tab for minutes once its stream is silent, and Adgecko with it. It now stays awake there while the tab is hidden. It also gave up too early in some cases: when the video stood still without a pause, when you left the tab while the stream was still loading, when Twitch showed its error late, and when the connection failed many times.
+- **An ad window on slow websites:** some websites go to your link only a moment after your click. The ad window of that click could stay open, also when you clicked again in the meantime. Adgecko now closes it.
+
+[Download the signed Firefox add-on (.xpi)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.37/adgecko-firefox-0.3.37.xpi) · [Firefox instructions](https://github.com/gecko-of-shadow/adgecko#install-in-firefox)
+
+### Known issues
+
+- An ad window on a slow website stays open when the website goes to your link more than 5 seconds after your click, or when you opened a tab of your own from that page around the same time. Adgecko can’t tell the two apart then, so it leaves both open.
+- In Firefox, an ad window on a slow website may still stay open. That wasn’t tested there.
+- The issues listed for [0.3.36](#0336-2026-12-26) are still open. We’re still working on them.
+
+<details>
+<summary>What was tested?</summary>
+
+- **Twitch in a background tab:** in a test browser, without sound and not signed in, the connection was cut for 9 and for 13 seconds. The stream played again 3 to 4 seconds after the connection was back. With the code before this fix it stood still for more than 100 seconds. In everyday use in the maintainer’s own Chrome, a stream in a background tab didn’t freeze any more.
+- **Ad windows on slow websites:** 8 of 8 cases were right on test pages. With 0.3.36, 3 of 8 were.
+- **Other pop-ups:** 37 of 37 tricks were stopped, and 36 of 36 wanted windows opened.
+- **Firefox 162:** the 50 general checks passed. Neither fix was tried there on its own.
+
+</details>
+
 ## 0.3.36 (2026-12-26)
 
 **Payment, help and sign-in windows that 0.3.35 closed by mistake open again, and Twitch gets back to live without stutter.** If you use 0.3.35, please update. No new browser permissions.

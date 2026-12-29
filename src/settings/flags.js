@@ -161,7 +161,7 @@
   // toolbar dot, at most once per 2 s per frame, or 5 more when they say which
   // window it was (w, checked by GeckoFeatures.cleanWindow); the host of a window that the
   // page opened ({opened: host, id}, see onOpened) or an empty one ({blank: true},
-  // see onBlank), or any other window ({script: true}); and, in the top YouTube frame only, one YouTube start-time record ({y: ...}, see onStartTime). Anything
+  // see onBlank), or any other window ({script: true}), or that the page went to its link after all ({back: true}, see onBack); and, in the top YouTube frame only, one YouTube start-time record ({y: ...}, see onStartTime). Anything
   // else is ignored (flags never travel this way).
   const lastPing = {}; // kind -> when
   let pings = 0;
@@ -172,6 +172,7 @@
       if (d && typeof d === "object" && d.opened) return onOpened(d.opened, d.id, this);
       if (d && typeof d === "object" && d.blank === true) return onBlank(d);
       if (d && typeof d === "object" && d.script === true) return onScriptWindow();
+      if (d && typeof d === "object" && d.back === true) return onBack(d);
       if (!d || typeof d !== "object" || (d.g !== "clipboard" && d.g !== "popup")) return;
       const w = d.g === "popup" ? F.cleanWindow(d.w) : null;
       const now = Date.now();
@@ -323,6 +324,57 @@
     });
   }
 
+  // A slow page stopped its link, opened a window that nobody holds in its place, and went
+  // to the link after all: that window closes (linkOpened in the worker). Once for each click
+  // or key in this frame at most, and nothing goes back. Not when the visitor opened a tab of
+  // their own from this frame around then: the worker could take it for the window.
+  const LATE_KEY = "lateWindow";
+  const LATE_MS = 5000;
+  let taken = 0;
+  let ownTab = 0; // the last click or key that can open one
+  let asked = 0;
+  const onOwnTab = (e) => {
+    if (!e.isTrusted) return;
+    const at = typeof e.composedPath === "function" ? e.composedPath()[0] : e.target;
+    const near = (sel) => (at && typeof at.closest === "function" ? at.closest(sel) : null);
+    const link = near("a[target], area[target]") || (near("a, area") && document.querySelector("base[target]"));
+    const names = link ? !/^_(?:self|top|parent)$|^$/i.test(link.getAttribute("target") || "") : near("button, input, select, summary, [role=button]");
+    if (e.type !== "contextmenu" && e.button !== 1 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !names) return;
+    ownTab = Date.now();
+    if (ownTab - asked < LATE_MS) chrome.runtime.sendMessage({ source: "adgecko-general", type: "linkOpened", end: true }, () => void chrome.runtime.lastError);
+  };
+  for (const type of ["pointerdown", "keydown", "contextmenu"]) window.addEventListener(type, onOwnTab, true);
+  function onBack(d) {
+    if (taken >= gestures || !Number.isInteger(d.ago) || d.ago < 0 || d.ago > LATE_MS || !mayAsk()) return;
+    taken++;
+    if (Date.now() - ownTab < d.ago + 2000) return;
+    asked = Date.now();
+    watchPage();
+    chrome.runtime.sendMessage({
+      source: "adgecko-general", type: "linkOpened", top: topHost(), page: siteHost(), leaving: d.leaving === true, ago: d.ago, still: noMotion(),
+    }, () => void chrome.runtime.lastError);
+  }
+  // The other side of it: this can be that window. `at`: when it was opened. A tab that
+  // began then and shows its first page reports, and closes itself when the worker says so.
+  let toldLate = false;
+  function tellLate(at) {
+    try {
+      // The page that asked can be gone, and the visitor open a tab from this one (onOwnTab).
+      if (typeof at === "number" && Date.now() - at < 2 * LATE_MS) asked = Date.now();
+      if (toldLate || window.top !== window || typeof at !== "number" || window.opener || history.length !== 1) return;
+      const start = performance.timeOrigin;
+      if (start < at - 1000 || start > at + 3000 || Date.now() > at + 2 * LATE_MS) return;
+      toldLate = true;
+      const used = () => !navigator.userActivation || navigator.userActivation.hasBeenActive === true;
+      chrome.runtime.sendMessage({ source: "adgecko-general", type: "latePage", used: used() }, (answer) => {
+        void chrome.runtime.lastError;
+        if (answer && answer.close === true && !used()) window.close();
+      });
+    } catch {
+      // the window stays
+    }
+  }
+
   // One YouTube start-time record: top YouTube frame only, switch on, at most
   // one per second (read fresh, append, write). Best effort: the writes are in
   // order inside this tab only. chrome.storage has no atomic append, so two
@@ -465,7 +517,7 @@
 
   function load() {
     try {
-      chrome.storage.local.get(ytTop ? KEYS.concat(ST.KEY, WINDOWS_KEY) : KEYS.concat(ALLOW_KEY, LOOK_KEY, WINDOWS_KEY), (stored) => {
+      chrome.storage.local.get(ytTop ? KEYS.concat(ST.KEY, WINDOWS_KEY, LATE_KEY) : KEYS.concat(ALLOW_KEY, LOOK_KEY, WINDOWS_KEY, LATE_KEY), (stored) => {
         void chrome.runtime.lastError;
         try {
           if (ytTop) timingOn = ST.normalize(stored && stored[ST.KEY]).on;
@@ -481,7 +533,10 @@
         }
         tellIcon(stored);
         // Only when the page starts, not after a change in Settings.
-        if (!started) tellOpened(stored && stored[WINDOWS_KEY]);
+        if (!started) {
+          tellOpened(stored && stored[WINDOWS_KEY]);
+          tellLate(stored && stored[LATE_KEY]);
+        }
         started = true;
       });
     } catch {
@@ -544,6 +599,7 @@
           for (const p of ports) send(p);
         }
       }
+      if (changes[LATE_KEY]) tellLate(changes[LATE_KEY].newValue);
       if (!changes.settings && !changes.siteOverrides && !changes[ALLOW_KEY] && !changes[LOOK_KEY] && !changes[WINDOWS_KEY]) return;
       load();
     });

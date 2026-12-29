@@ -433,8 +433,8 @@ function installPopupGuard(target) {
     const prevented = (e) => (preventedGet ? apply(preventedGet, e, []) : e.defaultPrevented) === true;
     // The dot goes with the page. When the clicked link opens the next page of
     // this site in this tab, the worker puts the dot on that page (`leaving`).
-    const isLeaving = () => {
-      const link = lastClick && lastClick.link;
+    const isLeaving = (click = lastClick) => {
+      const link = click && click.link;
       return !!link && !link.opens && !link.ownTab && siteOf(link.host) === siteOf(webHost(baseOf() || env.location.href, env.location, ""));
     };
     // `url`: the window's address, for the card in the popup.
@@ -604,7 +604,7 @@ function installPopupGuard(target) {
     const hold = (url, run) => {
       const click = lastClick;
       if (click.held && !click.held.done) return blocked(url);
-      const held = { __proto__: null, run, url, done: false };
+      const held = { __proto__: null, run, url, done: false, ran: 0 };
       click.held = held;
       if (click.link && read(phaseGet, click.link.event, "eventPhase") === 0) return apply(later, win, [() => letGo(click), 250]);
       if (click.key) {
@@ -624,7 +624,10 @@ function installPopupGuard(target) {
       if (!held || held.done) return;
       held.done = true;
       // The page stopped its link: this window is the link's stand-in.
-      if (stopped(click.link)) held.run();
+      if (stopped(click.link)) {
+        held.ran = now();
+        held.run();
+      }
       else blocked(held.url);
     };
     // A second window of the click.
@@ -913,26 +916,53 @@ function installPopupGuard(target) {
         // fail open
       }
     };
+    // Clicks on a link that the page stopped, from before the newest click or key: on a
+    // slow page the visitor clicks again before the page goes to the link.
+    let earlier = [];
+    const keepClick = () => {
+      const old = lastClick;
+      if (!old || !old.link || !stopped(old.link)) return;
+      const list = [old];
+      for (let i = 0; i < earlier.length && i < 4; i++) add(list, earlier[i]);
+      earlier = list;
+    };
+    // The page stopped its link and goes there now: no window of that click is the link's.
+    const arrived = (click) => {
+      click.link.here = true;
+      click.link.went = true;
+      settle(click);
+      const held = click.held;
+      if (!held || !held.ran) return;
+      // Its stand-in opened after the wait (letGo) and gave no handle: the worker closes it.
+      const ago = now() - held.ran;
+      held.ran = 0;
+      if (env.takeBack) env.takeBack(isLeaving(click), ago);
+    };
     // The page goes to another site by itself, behind the window that the same
     // click opened. Only after a click on plain page content: a coupon button
     // opens the code in a new window and goes to the shop.
     const onNavigate = (e) => {
       try {
+        if (!flagOn()) return;
         const fresh = freshClick();
-        if (!flagOn() || !fresh) return;
         const to = read(destinationGet, e, "destination");
         const url = StringFn(read(destinationUrlGet, to, "url"));
+        let came = false;
+        for (let i = 0; i < earlier.length; i++) {
+          const old = earlier[i];
+          if (now() - old.at >= 5000 || !stopped(old.link) || !samePage(url, old.link.url)) continue;
+          arrived(old);
+          came = true;
+        }
+        if (!fresh) return;
         const link = fresh.link;
         // This tab goes to the link: no other window is the link's.
         // history.pushState() beside a link that is not stopped only writes the address.
-        if (link && !link.here && samePage(url, link.url) && (stopped(link) || read(sameDocumentGet, to, "sameDocument") !== true)) {
+        if (link && stopped(link) && samePage(url, link.url)) return arrived(fresh);
+        if (came) return;
+        if (link && !link.here && samePage(url, link.url) && read(sameDocumentGet, to, "sameDocument") !== true) {
           link.here = true;
-          if (!stopped(link)) settle(fresh);
-        }
-        if (link && stopped(link) && samePage(url, link.url)) {
-          link.went = true;
           settle(fresh);
-          return;
         }
         // The link's page went to a new window by script, and this one goes to
         // the ad. A link with a new window of its own is often a coupon.
@@ -1105,6 +1135,7 @@ function installPopupGuard(target) {
         const clicked = type === "click" || type === "auxclick";
         const sameGesture = lastClick && lastClick.down && type !== "pointerdown" && at - lastClick.at < (lastClick.press ? 5000 : 1000);
         const was = sameGesture ? lastClick : null;
+        keepClick();
         lastClick = {
           __proto__: null, link: null, key: null, layer: false, frame: focusedFrame(),
           at: was ? was.at : at, target: t, interactive: interactive(t), down: !clicked, windows: was ? was.windows : { __proto__: null, list: [], click: null },
@@ -1148,6 +1179,7 @@ function installPopupGuard(target) {
           const name = nameOf(t);
           // Enter on a link: the browser's click comes next.
           const press = flagOn() && read(keyGet, e, "key") === "Enter" ? webLink(t) : null;
+          keepClick();
           lastClick = {
             __proto__: null, link: null, key: press ? e : null, layer: false, frame: focusedFrame(),
             at: now(), target: t, interactive: name !== "" && name !== "body" && name !== "html", down: press !== null,
@@ -1312,7 +1344,8 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       answer = f;
     };
     const judgeEmpty = (leaving, click, ago) => say({ blank: true, leaving, click, ago });
-    api.install({ window, document, navigator: typeof navigator !== "undefined" ? navigator : null, location, flagOn: () => on, allowed: () => allowed, signal, note, ask, onAnswer, judgeEmpty, oneWindowPerClick: !("mozInnerScreenX" in window) });
+    const takeBack = (leaving, ago) => say({ back: true, leaving, ago });
+    api.install({ window, document, navigator: typeof navigator !== "undefined" ? navigator : null, location, flagOn: () => on, allowed: () => allowed, signal, note, ask, onAnswer, judgeEmpty, takeBack, oneWindowPerClick: !("mozInnerScreenX" in window) });
   } catch {
     // guard not installed
   }

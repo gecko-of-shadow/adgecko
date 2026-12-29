@@ -1346,9 +1346,16 @@
     // message sent here asks the page for the list.
     try {
       page = new self.BroadcastChannel(tag);
+      let beat = null;
       page.onmessage = (event) => {
-        const list = event && event.data && event.data.seed;
+        const data = event && event.data;
+        const list = data && data.seed;
         if (list && typeof list === "object") warm = list;
+        // The page is hidden and looks after its stream (keepPlaying). The browser holds back
+        // the timers of a hidden page, but not the ones of a worker: this one wakes it.
+        if (!data || typeof data.watch !== "boolean") return;
+        if (beat !== null) self.clearInterval(beat);
+        beat = data.watch ? self.setInterval(() => tell({ beat: 1 }), 1000) : null;
       };
     } catch { /* the list of the start text stays */ }
     tell({ turbo });
@@ -1656,16 +1663,25 @@
   //    pause by the viewer sets it, and then nothing is done. An error sets it too, some
   //    seconds before Twitch shows its number in the player ("#2000"): then the player is
   //    asked to play, as the Play key does.
-  function keepPlaying(win) {
+  //    A video can also stand still without a pause (nothing in hand, a hole, a stuck player),
+  //    and a tab can be left while its stream loads: both are kept too (2026-12-27).
+  //    The page's own timer is not enough: Chrome stops the timers of a hidden page that makes
+  //    no sound and has used much time, for minutes (measured 2026-12-27: not one in 200 s).
+  //    That is the case just when a stream has stopped. So the worker part sends a beat each
+  //    second while the tab is hidden, and a look follows each of them.
+  function keepPlaying(win, name) {
     const LOOK = 1000;
     const FIRST = 2000;       // Twitch or the vendored script can still act themselves
     const LOAD = 10000;       // time to load, before the first reload and after each
     const WAITS = [0, 10000, 20000, 40000, 80000, 160000, 300000]; // more before each reload
     const PLAYS = 3;          // messages for one loaded stream
     const STEADY = 60000;     // it played this long: the next stop is a new one
-    const TOLD = 8000;        // an error shows its number within this time (measured: 3 s)
     const ERROR = /(?:Error|Fehler|Erreur)\s*#[1-4]000\b|\([^()#]{2,30}#[1-4]000\s*\)/i; // "(Error #2000)", not a number in a title
-    const SENT = 24;          // messages until it played steadily again
+    const TOLD = 8000;        // an error that comes at once shows its number within this time (measured: 3 s)
+    const HOLE = 60;          // seconds: a hole after a wait for the network is not longer
+    const STILL = 4000;       // it stands still this long without a pause: no short wait for video
+    const SENT = 24;          // messages in SPAN: more, and it starts and stops without end
+    const SPAN = 600000;
     try {
       const doc = win.document;
       if (!doc || typeof doc.addEventListener !== "function" || typeof doc.querySelector !== "function" || typeof win.setInterval !== "function" || typeof win.clearInterval !== "function") return;
@@ -1680,9 +1696,15 @@
       let load = 0;           // the next reload, not before
       let plays = 0;
       let reloads = 0;
-      let sent = 0;
-      let noise = false;      // such a text was there while the stream played: it is no error
+      let sent = [];          // when the last messages went
       let asked = 0;          // the flag says paused since then, 0: it does not
+      let calm = false;       // the stream played until the flag was set
+      let final = false;      // it is a pause by the viewer
+      let looked = 0;         // the last look
+      let place = -1;         // where the video was at the last look
+      let moved = 0;          // when it moved last
+      let played = null;      // the page's path when a video last started to play
+      let noise = false;      // such a text was there while the stream played: it is no error
 
       // The player object of Twitch's page, as the vendored script finds it.
       const find = () => {
@@ -1712,6 +1734,9 @@
       const look = () => {
         if (where === null) return;
         const t = now();
+        if (t >= looked && t - looked < LOOK * 0.9) return; // the timer and each worker wake it
+        const last = looked;
+        looked = t;
         const player = find();
         if (!player) return; // the page builds it anew: the next look
         const { core, video } = player;
@@ -1720,23 +1745,51 @@
           where = null;
           return;
         }
-        // Paused: by an error, or by the viewer.
-        if (core.paused === false || (failed() && !noise)) asked = 0;
-        else {
-          asked = asked || t;
-          if (t - asked >= TOLD) where = null;
+        // Paused: by the viewer, or by an error. A stream that had stopped before the flag was
+        // set has an error: its number can show late (measured: 3 to 40 s), and when the network
+        // is back Twitch's player itself wants to play again, but starts nothing in a hidden
+        // tab. Nothing is done before one of them says so. One that played until then was
+        // paused by the viewer, unless the number shows soon: it stays so until it plays again.
+        const flag = core.paused !== false;
+        if (flag && !asked) {
+          asked = t;
+          calm = !lost && moved >= last;
+          final = false;
+        }
+        // Final only after a look at that time found no number: looks can come late.
+        if (asked && final) {
+          if (flag || !runs(video)) return;
+        } else if (flag && (noise || !failed())) {
+          final = calm && t - asked >= TOLD;
           return;
         }
-        if (runs(video)) {
+        asked = 0;
+        const still = video.currentTime === place;
+        place = video.currentTime;
+        if (!still) moved = t;
+        // One look without a move is no stop yet, and a stop is over only when it moves.
+        if (runs(video) && (!still || (!lost && t - moved < STILL))) {
           if (lost) say("the stream plays again in the background");
           lost = 0;
           since = since || t;
           noise = failed();
-          if (t - since >= STEADY) reloads = sent = 0;
+          if (t - since >= STEADY) reloads = 0;
           return;
         }
         since = 0;
         if (!lost) {
+          // A hole in the loaded video, as after a wait for the network: on behind it.
+          for (let i = 0; !video.paused && i < video.buffered.length; i++) {
+            const next = video.buffered.start(i);
+            if (next <= video.currentTime) {
+              if (video.buffered.end(i) > video.currentTime + 0.5) break; // no hole: video is there
+              continue;
+            }
+            if (next - video.currentTime > HOLE) break;
+            say("the stream stood still at a hole of " + (next - video.currentTime).toFixed(1) + " s in the background: it goes on behind it");
+            video.currentTime = next + 0.1;
+            break;
+          }
           lost = t;
           due = t + FIRST;
           load = t + LOAD + (WAITS[reloads] || 0);
@@ -1746,11 +1799,12 @@
         if (!core.isLoaded) plays = 0; // something loads it: a new stream, new messages
         if (core.isLoaded && plays < PLAYS) {
           if (t < due) return;
-          if (sent >= SENT) {
+          sent = sent.filter((x) => t - x < SPAN);
+          if (sent.length >= SENT) {
             where = null; // it starts and stops again and again
             return;
           }
-          sent++;
+          sent.push(t);
           plays++;
           due = t + 3000;
           load = Math.max(load, t + LOAD);
@@ -1770,20 +1824,52 @@
         load = t + LOAD + (WAITS[reloads] || 0);
         say("the stream stopped in the background: it is loaded again (try " + reloads + ")");
         if (core.paused !== false) core.play(); // after an error; the vendored script reloads no paused player
-        win.reloadTwitchPlayer();
+        // The vendored script reloads no player that looks healthy, and it does not look whether
+        // the video moves. For this one call the video says that it is over.
+        try {
+          if (runs(video)) Object.defineProperty(video, "ended", { configurable: true, value: true });
+          win.reloadTwitchPlayer();
+        } finally {
+          if (video.ended === true) delete video.ended;
+        }
       };
+      const wake = () => { try { look(); } catch { /* the next look tries again */ } };
+      let channel = null;
+      const watch = (on) => { try { if (channel) channel.postMessage({ watch: on }); } catch { /* the timer only */ } };
+      try {
+        channel = new win.BroadcastChannel(name);
+        channel.onmessage = (event) => {
+          const d = event && event.data;
+          if (!d) return;
+          if (where === null) {
+            if (d.beat) watch(false);
+            return;
+          }
+          if (d.beat) wake();
+          else if (typeof d.turbo === "boolean") watch(true); // a worker that has just started
+        };
+      } catch { /* the timer only */ }
+      doc.addEventListener("playing", () => { played = path(); }, true);
       doc.addEventListener("visibilitychange", () => {
         try {
           if (timer !== null) win.clearInterval(timer);
+          if (timer !== null) watch(false);
           timer = null;
           where = null;
           if (!doc.hidden) return;
           const player = find();
-          if (!player || !runs(player.video)) return; // paused or not started: it stays so
+          // Paused or never started: it stays so. Between two loads, or while it waits for video
+          // (the player's own flag still says "play"), it is kept.
+          if (!player || player.video.ended || (!runs(player.video) && (player.core.paused !== false || played !== path()))) return;
           where = path();
-          since = lost = reloads = sent = asked = 0;
+          since = lost = reloads = asked = 0;
+          sent = [];
+          place = -1;
+          moved = now();
           noise = failed();
-          timer = win.setInterval(() => { try { look(); } catch { /* the next look tries again */ } }, LOOK);
+          looked = 0;
+          timer = win.setInterval(wake, LOOK);
+          watch(true);
         } catch { /* the stream waits for the viewer, as before */ }
       }, true);
     } catch { /* the stream waits for the viewer, as before */ }
@@ -2042,7 +2128,7 @@
         listening = true;
         catchUp(window, tag);
         keepWarm(window, tag);
-        keepPlaying(window);
+        keepPlaying(window, tag);
       }
       // JSON of plain data only; "<" is escaped so the text cannot end a script.
       const warm = stringify(warmList()).replace(/</g, "\\u003c");
