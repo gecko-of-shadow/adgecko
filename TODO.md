@@ -9,6 +9,12 @@ Updated 2026-12-22 for 0.3.32.
 - The full network refresh is packed since 2026-12-25 (`feat/blocking-audit`). The threat list of that day adds no public address to the generated files: each address in them was there before.
 - The window freeze in issue 83 is unresolved. For video freezes, distinguish a stalled picture from an unresponsive window. Check audio, address bar response and recovery after switching windows. The diagnostic in PR 84 stays separate. Android and Spotify remain separate from the browser package.
 
+## Speed: few rules with many hosts (0.3.38)
+
+- [x] Chrome looks at every rule that has no URL pattern for each request. A list rule now names up to 5,000 hosts, not 80, in the packed file, the downloaded lists and the malware rules. Chrome's own timer in a test browser (Chrome for Testing, 3,000 requests a run, two runs each): Adgecko as a whole 0.80 and 1.03 ms per request before, 0.09 ms after; the downloaded rules alone 0.78 and 1.03 ms before, 0.05 ms after. The same hosts with the same conditions are in the file, and 8,070 sample requests got the same answer.
+- [x] In the owner's Chrome (2026-12-31, test copy build 8): seven ad and tracker addresses blocked, four ordinary ones load, YouTube plays as before. How much sooner whole pages are ready was not measured. After an update the downloaded rules keep the old layout until the lists change the next time.
+- [ ] `test/firefox-platform.test.js`, "Allow this site passes the site's requests and nothing else", fails on a busy computer (17 of 24 runs with 12 at once, the same with the released code): the worker never removes the allow rule. Find out whether a quick change of a setting can get lost in the extension or only in the test's stand-in browser.
+
 ## Pop-ups in 0.3.35 and 0.3.36
 
 Seen in test browsers only. UNVERIFIED in the owner's own Chrome and Firefox (`HANDOFF.md`, first sections):

@@ -284,6 +284,7 @@ Deno.test("merger copies every narrowing field and refuses a field it does not k
 Deno.test("packer: no silent cut at the rule budget (main() refuses an over-budget pack instead)", async () => {
   const out = await runPython(PY_LOAD("scripts/pack-filter-lists.py", "pfl") + "\n" + [
     "mod.MAX_DNR_RULES = 2",
+    "mod.DOMAINS_PER_RULE = 80",
     "rules = mod.domains_to_dnr_rules(['a%d.example.com' % i for i in range(81)], [['s.example.com', 'p=|t=script|x=|i=a.test']])",
     "src = Path('scripts/pack-filter-lists.py').read_text(encoding='utf-8')",
     "print(json.dumps({'n': len(rules), 'check': 'if len(rules) > MAX_DNR_RULES:' in src and src.index('if len(rules) > MAX_DNR_RULES:') < src.index('blocks_path.write_text(')}))",

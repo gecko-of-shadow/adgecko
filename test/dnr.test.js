@@ -43,7 +43,12 @@ Deno.test("ruleset id is general (popup contract) pointing at general-network.js
 Deno.test("merged DNR rules stay under Chrome's 30k floor", () => {
   assert(rules.length <= 30000, `count ${rules.length}`);
   assertEquals(mergeMeta.rule_count, rules.length);
-  assert(mergeMeta.block_rules >= 1000, "list-pack blocks present");
+  const hosts = rules.reduce((n, r) => n + (r.action.type === "block" && r.priority === 1 ? (r.condition.requestDomains || []).length : 0), 0);
+  assert(hosts >= 200000, "list-pack blocks present: " + hosts);
+  // Chrome looks at each rule without a URL pattern for each request
+  // (DOMAINS_PER_RULE in src/general/update.js): keep them few.
+  const everyRequest = rules.filter((r) => !r.condition.urlFilter && !r.condition.regexFilter).length;
+  assert(everyRequest <= 600, "rules looked at for every request: " + everyRequest);
   assertEquals(mergeMeta.allow_rules, 3);
 });
 

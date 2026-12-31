@@ -12,7 +12,8 @@
   const THREAT_TYPES = Object.freeze(["main_frame", "sub_frame", "script", "xmlhttprequest", "ping", "media", "websocket", "other"]);
   // Explicit (an omitted resourceTypes would leave out main_frame).
   const ALL_TYPES = Object.freeze(["main_frame", "sub_frame", "stylesheet", "script", "image", "font", "object", "xmlhttprequest", "ping", "csp_report", "media", "websocket", "webtransport", "webbundle", "other"]);
-  const HOSTS_PER_RULE = 80;
+  // As DOMAINS_PER_RULE in src/general/update.js: few rules with many hosts.
+  const HOSTS_PER_RULE = 5000;
   // Public lists whose entries are known-bad hosts (role "malware_threat").
   // Curben's phishing-filter is gone for good (OpenPhish-derived, 2026-11-02).
   const THREAT_LISTS = Object.freeze(["urlhaus_hosts", "ublock_badware", "dandelion_antimalware", "hagezi_fake"]);

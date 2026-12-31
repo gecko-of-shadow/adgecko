@@ -38,11 +38,15 @@ Deno.test("parser rejects CGNAT (100.64.0.0/10) IP literals and keeps the addres
   assert(JSON.stringify(U.parseList(text)) === JSON.stringify(kept), "boundary addresses: " + JSON.stringify(U.parseList(text)));
 });
 
-Deno.test("merge drops stream domains and dupes; 80 domains per rule", () => {
+Deno.test("merge drops stream domains and dupes; few rules with many domains", () => {
   const merged = U.mergeDomains({ peter_lowe: ["a.com", "googlevideo.com", "r1.googlevideo.com"], easylist: ["a.com", "b.com", "x.twitch.tv"] });
   assert(JSON.stringify(merged) === '["a.com","b.com"]', JSON.stringify(merged));
-  const rules = U.buildListRules(Array.from({ length: 161 }, (_, i) => "d" + i + ".com"));
-  assert(rules.length === 3 && rules[0].condition.requestDomains.length === 80 && rules[0].id === U.LIST_RULE_ID_BASE, "chunking");
+  const N = U.DOMAINS_PER_RULE;
+  const rules = U.buildListRules(Array.from({ length: 2 * N + 1 }, (_, i) => "d" + i + ".com"));
+  assert(rules.length === 3 && rules[0].condition.requestDomains.length === N && rules[0].id === U.LIST_RULE_ID_BASE, "chunking");
+  // Chrome looks at every rule without a URL pattern for each request: a real
+  // set (162,000 hosts) must stay a few dozen rules, not two thousand.
+  assert(Math.ceil(162000 / N) <= 50, "domains per rule " + N);
   const kept = U.keptBundledRules(bundled, [EXTRA_ID]);
   assert(kept.length === 5 && kept.every((r) => r.id >= U.KEPT_RULE_ID_BASE && r.id < U.ALLOW_RULE_ID_BASE), "allows + extra tracker + priority blocks kept");
   // The YouTube doubleclick block outranks the YouTube allowAllRequests; losing it on refresh lets ads load.

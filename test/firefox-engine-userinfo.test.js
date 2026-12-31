@@ -104,7 +104,7 @@ Deno.test("firefox engine: with the shipped rules, a user name never changes the
   }
   const blockHosts = [];
   for (const r of threat) {
-    if (r.action.type === "block" && r.condition.requestDomains) blockHosts.push(r.condition.requestDomains[0]);
+    if (r.action.type === "block" && r.condition.requestDomains) blockHosts.push(...r.condition.requestDomains.slice(0, 40 - blockHosts.length));
     if (blockHosts.length >= 40) break;
   }
   assert(allows.length >= 20, "allow hosts found: " + allows.length);

@@ -6,8 +6,8 @@
   "scoped_covered_by_parent": 186,
   "scoped_entries_total": 60810,
   "popup_landing_entries": 1099,
-  "dnr_rules_total": 2961,
-  "domains_per_rule": 80,
+  "dnr_rules_total": 224,
+  "domains_per_rule": 5000,
   "max_dnr_rules_budget": 28000,
   "headroom_note": "Reserve remaining static rule quota for stream-site allow rules (DNR agent).",
   "sources": {
@@ -270,6 +270,6 @@
       }
     }
   },
-  "general_network_rules_total": 27539,
-  "general_network_merged_at_utc": "2026-12-25T23:25:10Z"
+  "general_network_rules_total": 24802,
+  "general_network_merged_at_utc": "2026-12-31T06:10:24Z"
 }
