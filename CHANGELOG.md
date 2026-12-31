@@ -4,6 +4,36 @@
 
 Release dates use local time (UTC−6). Filter list and package timestamps use UTC.
 
+## 0.3.38 (2026-12-31)
+
+**Adgecko checks each request of a website about ten times faster.** What it blocks stays the same. No new browser permissions.
+
+**[Download for Chrome (.zip)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.38/adgecko-0.3.38.zip)** · [First install](https://github.com/gecko-of-shadow/adgecko#install) · [Update and keep your settings](https://github.com/gecko-of-shadow/adgecko#update)
+
+Updating from an older version? Keep Adgecko installed. Replace the files in the original folder, then click the circular **Reload** arrow on Adgecko’s card at `chrome://extensions`.
+
+### Changed
+
+- **Less work for Chrome:** for every picture, script and page that a website asks for, Chrome looked through about 3,300 of Adgecko’s rules. The same blocked addresses now fit in about 230 rules. In a test browser the check of one request went from about 0.9 to 0.09 thousandths of a second. A website with hundreds of requests gains the most. How much sooner a whole page is ready depends on the website, and we haven’t measured that.
+- After the update, Chrome can keep the old, slower rules for a few hours, until Adgecko downloads a changed list.
+- In Firefox nothing gets faster, because Adgecko finds its rules in another way there.
+
+[Download the signed Firefox add-on (.xpi)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.38/adgecko-firefox-0.3.38.xpi) · [Firefox instructions](https://github.com/gecko-of-shadow/adgecko#install-in-firefox)
+
+### Known issues
+
+- The issues listed for [0.3.37](#0337-2026-12-28) are still open. We’re still working on them.
+
+<details>
+<summary>What was tested?</summary>
+
+- **Speed:** Chrome’s own timer in a test browser, 3,000 requests a run, two runs each: 0.80 and 1.03 thousandths of a second per request before, 0.09 after.
+- **Blocking:** every blocked address was compared with 0.3.37, and 8,070 sample requests got the same answer from both versions.
+- **In the maintainer’s own Chrome:** seven ad and tracker addresses were blocked, four ordinary ones loaded, and YouTube played as before.
+- **Firefox 162:** all 50 general checks passed.
+
+</details>
+
 ## 0.3.37 (2026-12-28)
 
 **Twitch keeps playing in a background tab, and ad windows on slow websites close.** No new browser permissions.
