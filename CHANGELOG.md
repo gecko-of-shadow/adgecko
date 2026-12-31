@@ -39,7 +39,7 @@ Updating from an older version? Keep Adgecko installed. Replace the files in the
 
 **Payment, help and sign-in windows that 0.3.35 closed by mistake open again, and Twitch gets back to live without stutter.** If you use 0.3.35, please update. No new browser permissions.
 
-**[Download for Chrome (.zip)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.36/adgecko-0.3.36.zip)** · [First install](https://github.com/gecko-of-shadow/adgecko#install) · [Update and keep your settings](https://github.com/gecko-of-shadow/adgecko#update)
+[First install](https://github.com/gecko-of-shadow/adgecko#install) · [Update and keep your settings](https://github.com/gecko-of-shadow/adgecko#update)
 
 Updating from an older version? Keep Adgecko installed. Replace the files in the original folder, then click the circular **Reload** arrow on Adgecko’s card at `chrome://extensions`.
 
@@ -53,7 +53,7 @@ Updating from an older version? Keep Adgecko installed. Replace the files in the
 - **Twitch on a 60 Hz screen:** after an ad break, or when you started on the recording, Adgecko played the stream a little faster until it was live again. On a 60 Hz screen that made the picture stutter, for up to 6 minutes. When Adgecko sees that for two seconds, it now makes one short jump to live instead. You miss the seconds that you were behind. On faster screens nothing changes.
 - **Three ways past the pop-up blocking:** an ad in a window with the clicked link’s own name, a second ad through a window that was still open, and other spellings of an empty address.
 
-[Download the signed Firefox add-on (.xpi)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.36/adgecko-firefox-0.3.36.xpi) · [Firefox instructions](https://github.com/gecko-of-shadow/adgecko#install-in-firefox)
+[Firefox instructions](https://github.com/gecko-of-shadow/adgecko#install-in-firefox)
 
 ### Known issues
 
@@ -81,7 +81,7 @@ Everyday Chrome and Firefox profiles, real payment pages and signed-in websites 
 
 **One click opens one thing, the menu says what was blocked, and fewer ads and trackers get through.** No new browser permissions.
 
-**[Download for Chrome (.zip)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.35/adgecko-0.3.35.zip)** · [First install](https://github.com/gecko-of-shadow/adgecko#install) · [Update and keep your settings](https://github.com/gecko-of-shadow/adgecko#update)
+[First install](https://github.com/gecko-of-shadow/adgecko#install) · [Update and keep your settings](https://github.com/gecko-of-shadow/adgecko#update)
 
 Updating from an older version? Keep Adgecko installed. Replace the files in the original folder, then click the circular **Reload** arrow on Adgecko’s card at `chrome://extensions`.
 
@@ -109,7 +109,7 @@ Updating from an older version? Keep Adgecko installed. Replace the files in the
 
 - A website made for it could get around the guards for pop-ups and copied commands.
 
-[Download the signed Firefox add-on (.xpi)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.35/adgecko-firefox-0.3.35.xpi) · [Firefox instructions](https://github.com/gecko-of-shadow/adgecko#install-in-firefox)
+[Firefox instructions](https://github.com/gecko-of-shadow/adgecko#install-in-firefox)
 
 ### Known issues
 
@@ -144,7 +144,7 @@ Everyday Chrome and Firefox profiles, signed-in websites and real pop-up sites w
 
 **Twitch stays in step after ad breaks, fewer websites break, and Adgecko has a clearer look.** No new browser permissions.
 
-**[Download for Chrome (.zip)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.34/adgecko-0.3.34.zip)** · [First install](https://github.com/gecko-of-shadow/adgecko#install) · [Update and keep your settings](https://github.com/gecko-of-shadow/adgecko#update)
+[First install](https://github.com/gecko-of-shadow/adgecko#install) · [Update and keep your settings](https://github.com/gecko-of-shadow/adgecko#update)
 
 Updating from an older version? Keep Adgecko installed. Replace the files in the original folder, then click the circular **Reload** arrow on Adgecko’s card at `chrome://extensions`.
 
@@ -175,7 +175,7 @@ Updating from an older version? Keep Adgecko installed. Replace the files in the
 - **Firefox:** The scripts panel broke site names into one letter per line, and its pages ignored **High contrast**.
 - **Block again** couldn’t be read while the mouse was on it.
 
-[Download the signed Firefox add-on (.xpi)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.34/adgecko-firefox-0.3.34.xpi) · [Firefox instructions](https://github.com/gecko-of-shadow/adgecko#install-in-firefox)
+[Firefox instructions](https://github.com/gecko-of-shadow/adgecko#install-in-firefox)
 
 ### Known issues
 
@@ -203,14 +203,14 @@ In a test browser on live channels, not signed in, with the old and the new code
 
 **A Twitch stream that stops in a background tab starts again by itself.** Until now it stayed paused until you opened the tab. No new browser permissions.
 
-**[Download for Chrome (.zip)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.33/adgecko-0.3.33.zip)** · [First install](https://github.com/gecko-of-shadow/adgecko#install) · [Update and keep your settings](https://github.com/gecko-of-shadow/adgecko#update)
+[First install](https://github.com/gecko-of-shadow/adgecko#install) · [Update and keep your settings](https://github.com/gecko-of-shadow/adgecko#update)
 
 Updating from an older version? Keep Adgecko installed. Replace the files in the original folder, then click the circular **Reload** arrow on Adgecko’s card at `chrome://extensions`.
 
 ### What changed
 
 - **Twitch in the background:** Twitch’s player starts a stream only in a tab that you’re looking at. After a short network problem, or after some ad breaks, the sound stayed off until you came back. Adgecko now starts the stream again. A stream that you paused yourself stays paused.
-- **Firefox** gets the same change. [Download the signed Firefox add-on (.xpi)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.33/adgecko-firefox-0.3.33.xpi) · [Firefox instructions](https://github.com/gecko-of-shadow/adgecko#install-in-firefox)
+- **Firefox** gets the same change. [Firefox instructions](https://github.com/gecko-of-shadow/adgecko#install-in-firefox)
 
 ### Known issues
 
@@ -234,7 +234,7 @@ Chrome slows down silent background tabs. If a tab has been in the background fo
 
 **Twitch channels that open with an ad start playing right away.** Until now the player could stay black for about half a minute. No new browser permissions.
 
-**[Download for Chrome (.zip)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.32/adgecko-0.3.32.zip)** · [First install](https://github.com/gecko-of-shadow/adgecko#install) · [Update and keep your settings](https://github.com/gecko-of-shadow/adgecko#update)
+[First install](https://github.com/gecko-of-shadow/adgecko#install) · [Update and keep your settings](https://github.com/gecko-of-shadow/adgecko#update)
 
 Updating from an older version? Keep Adgecko installed. Replace the files in the original folder, then click the circular **Reload** arrow on Adgecko’s card at `chrome://extensions`.
 
@@ -245,7 +245,7 @@ Updating from an older version? Keep Adgecko installed. Replace the files in the
 - **An ad break soon after you open a channel** no longer freezes the picture where a recording exists.
 - **While a channel starts**, you see Twitch’s preview picture of it instead of a black box.
 - **Picture ads beside the stream** no longer shrink the video.
-- **Firefox** gets the same changes. [Download the signed Firefox add-on (.xpi)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.32/adgecko-firefox-0.3.32.xpi) · [Firefox instructions](https://github.com/gecko-of-shadow/adgecko#install-in-firefox)
+- **Firefox** gets the same changes. [Firefox instructions](https://github.com/gecko-of-shadow/adgecko#install-in-firefox)
 
 ### Known issues
 
@@ -271,7 +271,7 @@ Earlier builds had more failures. Two of them have no known cause yet. All resul
 
 **Twitch streams can resume faster when you reload.** Adgecko also uses less space for its filter lists. No new browser permissions.
 
-**[Download for Chrome (.zip)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.31/adgecko-0.3.31.zip)** · [First install](https://github.com/gecko-of-shadow/adgecko#install) · [Update and keep your settings](https://github.com/gecko-of-shadow/adgecko#update)
+[First install](https://github.com/gecko-of-shadow/adgecko#install) · [Update and keep your settings](https://github.com/gecko-of-shadow/adgecko#update)
 
 Updating from an older version? Keep Adgecko installed. Replace the files in the original folder, then click the circular **Reload** arrow on Adgecko’s card at `chrome://extensions`.
 
@@ -283,7 +283,7 @@ Updating from an older version? Keep Adgecko installed. Replace the files in the
 - **Websites** are less likely to lose buttons or other content by mistake. Exceptions now apply more precisely to the pages you intended.
 - **Protection** catches more attempts to copy disguised commands. Sign-in and verification pages get fewer accidental blocks.
 - **Filter lists** take up less storage. The built-in rules keep working while Adgecko waits for the first successful update.
-- **Firefox** starts its pop-up checks sooner and applies script settings more reliably. [Download the signed Firefox add-on (.xpi)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.31/adgecko-firefox-0.3.31.xpi) · [Firefox instructions](https://github.com/gecko-of-shadow/adgecko#install-in-firefox)
+- **Firefox** starts its pop-up checks sooner and applies script settings more reliably. [Firefox instructions](https://github.com/gecko-of-shadow/adgecko#install-in-firefox)
 
 ### Known issues
 
@@ -1206,7 +1206,7 @@ A bug hunt found 38 bugs, each proven by a failing test (`test/nightly-*.test.js
 
 ### Roll back to 0.3.4
 
-1. Download `adgecko-0.3.4.zip` from the existing v0.3.4 release: <https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.4/adgecko-0.3.4.zip>
+1. Download `adgecko-0.3.4.zip` from the v0.3.4 release (no longer available).
 2. Unzip it to a folder. In Windows PowerShell 5.1:
 
 ```powershell
@@ -1234,7 +1234,7 @@ Fixes made after the 0.3.3 zip was published (merged in PR #8), and freshly pack
 
 ### Roll back to 0.3.3
 
-1. Download `adgecko-0.3.3.zip` from the existing v0.3.3 release: <https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.3/adgecko-0.3.3.zip>
+1. Download `adgecko-0.3.3.zip` from the v0.3.3 release (no longer available).
 2. Unzip it to a folder. In Windows PowerShell 5.1:
 
 ```powershell
@@ -1264,7 +1264,7 @@ Expand-Archive -LiteralPath "$env:USERPROFILE\Downloads\adgecko-0.3.3.zip" -Dest
 
 ### Roll back to 0.3.2
 
-1. Download `adgecko-0.3.2.zip` from the existing v0.3.2 release: <https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.2/adgecko-0.3.2.zip>
+1. Download `adgecko-0.3.2.zip` from the v0.3.2 release (no longer available).
 2. Unzip it to a folder. In Windows PowerShell 5.1:
 
 ```powershell
@@ -1289,7 +1289,7 @@ Expand-Archive -LiteralPath "$env:USERPROFILE\Downloads\adgecko-0.3.2.zip" -Dest
 
 ### Roll back to 0.3.1
 
-1. Download `adgecko-0.3.1.zip` from the existing v0.3.1 release: <https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.1/adgecko-0.3.1.zip>
+1. Download `adgecko-0.3.1.zip` from the v0.3.1 release (no longer available).
 2. Unzip it to a folder. In Windows PowerShell 5.1:
 
 ```powershell
