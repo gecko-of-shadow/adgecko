@@ -33,6 +33,16 @@ Deno.test("meta.json list-rule and entry totals match the list rules in the pack
   assert(whole === meta.domains_total, "whole-domain entries " + whole + " vs meta.domains_total " + meta.domains_total);
   assert(scoped === meta.scoped_entries_total, "scoped entries " + scoped + " vs meta.scoped_entries_total " + meta.scoped_entries_total);
   for (const r of listRules) assert(r.condition.requestDomains.length <= meta.domains_per_rule, "rule " + r.id + " over domains_per_rule");
+  // Rules that differ in their hosts only belong in one rule: Chrome looks at
+  // each rule without a URL pattern for each request.
+  const small = new Map();
+  for (const r of listRules) {
+    if (r.condition.requestDomains.length >= meta.domains_per_rule) continue;
+    const { requestDomains: _, ...rest } = r.condition;
+    const key = JSON.stringify(rest);
+    assert(!small.has(key), "rules " + small.get(key) + " and " + r.id + " could be one");
+    small.set(key, r.id);
+  }
 });
 
 Deno.test("dnr-merge-meta.json parts add up to the file, and the extra tracker rule is the last one", () => {

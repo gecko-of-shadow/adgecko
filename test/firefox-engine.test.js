@@ -55,7 +55,8 @@ Deno.test("firefox engine: 1,500 generated requests against the packed rules mat
   const ruleHosts = [];
   for (const r of PACKED) {
     const d = r.condition.requestDomains;
-    if (d) ruleHosts.push(pick(d));
+    // One host for each 80: a rule with thousands of hosts counts for more.
+    if (d) for (let i = 0; i < d.length; i += 80) ruleHosts.push(pick(d));
     for (const k of ["initiatorDomains", "excludedInitiatorDomains", "excludedRequestDomains"]) if (r.condition[k]) ruleHosts.push(pick(r.condition[k]));
   }
   const plain = ["example.org", "news.example", "www.youtube.com", "www.twitch.tv", "kick.com", "open.spotify.com", "shop.example.co.uk", "localhost"];

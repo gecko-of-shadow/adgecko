@@ -129,7 +129,9 @@ Deno.test("runtime rebuild of the packed rules: only explicit main_frame rules c
   const r = await U.refresh(deps, { manual: true });
   assert(r.ok && r.ran, "swap ran: " + JSON.stringify(r));
   const list = dynamic.filter((x) => x.id >= U.LIST_RULE_ID_BASE && x.id < U.KEPT_RULE_ID_BASE);
-  assert(list.length > 2000, "rebuilt list rules: " + list.length);
+  const rebuiltHosts = list.reduce((n, x) => n + (x.condition.requestDomains || []).length, 0);
+  assert(rebuiltHosts > 160000, "rebuilt list hosts: " + rebuiltHosts);
+  assert(list.length <= 600, "rebuilt list rules, each looked at for every request: " + list.length);
   const excludedOnly = list.filter((x) => x.condition.excludedResourceTypes && !x.condition.resourceTypes);
   assert(excludedOnly.length > 0, "the packed data has excluded-only scopes to check");
   let navRules = 0;

@@ -101,14 +101,24 @@ const out = {
 await Deno.writeTextFile(new URL("src/rules/threat-network.json", ROOT), JSON.stringify(compiled.rules) + "\n");
 // Offline fallback for the signed feed client (src/feed/client.js): the same
 // hosts in feed-entry form. Used only when a feed is configured and its saved
-// copy is missing or expired.
+// copy is missing or expired. The feed format allows 80 hosts per entry
+// (src/feed/schema.js), fewer than a rule of the threat ruleset.
+const FEED_HOSTS = 80;
+const feedEntries = [];
+for (const r of compiled.rules) {
+  const hosts = r.condition.requestDomains;
+  const all = r.condition.resourceTypes.length === TC.THREAT_TYPES.length;
+  for (let i = 0; i < hosts.length; i += FEED_HOSTS) {
+    const entry = { id: feedEntries.length + 1, requestDomains: hosts.slice(i, i + FEED_HOSTS) };
+    if (!all) entry.resourceTypes = r.condition.resourceTypes;
+    feedEntries.push(entry);
+  }
+}
 const snapshot = {
   format: 1,
   snapshot: true,
   createdAt: out.built_at_utc,
-  dnr: compiled.rules.map((r, i) => (r.condition.resourceTypes.length === TC.THREAT_TYPES.length
-    ? { id: i + 1, requestDomains: r.condition.requestDomains }
-    : { id: i + 1, requestDomains: r.condition.requestDomains, resourceTypes: r.condition.resourceTypes })),
+  dnr: feedEntries,
 };
 if (snapshot.dnr.length > 4500) {
   console.error("threat snapshot has more than 4500 entries");

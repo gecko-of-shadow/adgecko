@@ -32,7 +32,14 @@ function installGeneralAdblockUpdate(target) {
   // it is ignored, else automatic refreshes stop until the clock reaches it.
   const CLOCK_SKEW_MS = 5 * 60 * 1000;
   const DEFAULT_EXPIRES_MS = 24 * 60 * 60 * 1000;
-  const DOMAINS_PER_RULE = 80;
+  // Many hosts in one rule, not many rules with few: Chrome looks at EVERY
+  // rule that has no URL pattern for each request, and searches the hosts
+  // inside one rule by halves. With 80 hosts per rule (to 0.3.37) the packed
+  // rules took about 1 ms per request, with 5,000 about 0.08 ms (Chrome's own
+  // timer, 2026-12-31). Not one rule for all: a rule that the browser refuses
+  // takes all its hosts with it.
+  const DOMAINS_PER_RULE = 5000;
+  const MAX_LIST_DOMAINS = 2000000; // far above any real set of lists
   const MAX_LIST_RULES = 25000; // dynamic limit is 30000; leave room for allows
   const LIST_RULE_ID_BASE = 100000;
   const KEPT_RULE_ID_BASE = 800000; // copies of bundled allow / extra rules
@@ -706,7 +713,7 @@ function installGeneralAdblockUpdate(target) {
         ordered.push(d);
         kept += 1;
         if (src.maxDomains && kept >= src.maxDomains) break;
-        if (ordered.length >= MAX_LIST_RULES * DOMAINS_PER_RULE) return ordered;
+        if (ordered.length >= MAX_LIST_DOMAINS) return ordered;
       }
     }
     return ordered;
@@ -1816,7 +1823,7 @@ function installGeneralAdblockUpdate(target) {
       // protection and never widens a packed scoped rule.
       const seen = new Set(domains);
       for (const d of packed) if (!seen.has(d) && !isNeverBlock(d) && cross.keepWhole(d)) { seen.add(d); domains.push(d); }
-      domains = domains.slice(0, MAX_LIST_RULES * DOMAINS_PER_RULE);
+      domains = domains.slice(0, MAX_LIST_DOMAINS);
       const seenScoped = new Set(scoped.map(([d, k]) => d + "\n" + k));
       const whole = new Set(domains);
       for (const [d, k1] of packedScoped) {

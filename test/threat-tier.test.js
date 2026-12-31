@@ -66,12 +66,13 @@ async function worldWith(opts = {}) {
 const url = (h, path = "/x.js") => "https://" + h + path;
 
 Deno.test("threat rules: exact priority, types, size; no initiator conditions; manifest wires the ruleset last", () => {
-  assert(threat.length > 50 && threatMeta.rule_count === threat.length, "static threat set present: " + threat.length);
+  assert(threatMeta.rule_count === threat.length && threatMeta.hosts_total > 5000 && threat.reduce((n, r) => n + r.condition.requestDomains.length, 0) === threatMeta.hosts_total + threatMeta.popup_only_hosts_total, "static threat set present: " + threatMeta.hosts_total);
+  assert(threat.length <= 20, "Chrome looks at each of these rules for each request: " + threat.length);
   const types = ["main_frame", "sub_frame", "script", "xmlhttprequest", "ping", "media", "websocket", "other"];
   for (const r of threat.concat(dynThreat)) {
     assert(r.priority === 2000010 && r.action.type === "block", "priority/action " + r.id);
     assert(JSON.stringify(r.condition.resourceTypes) === JSON.stringify(types), "types " + r.id);
-    assert(r.condition.requestDomains.length >= 1 && r.condition.requestDomains.length <= 80, "hosts per rule " + r.id);
+    assert(r.condition.requestDomains.length >= 1 && r.condition.requestDomains.length <= threatMeta.hosts_per_rule, "hosts per rule " + r.id);
     assert(Object.keys(r.condition).sort().join() === "requestDomains,resourceTypes", "no other conditions " + r.id);
   }
   const res = manifest.declarative_net_request.rule_resources;
@@ -230,7 +231,7 @@ Deno.test("limits: static rules under 30,000, dynamic stays under 30,000 with th
   const res = await U.applyThreatRules(deps, { urlhaus_hosts: { domains: hosts, scoped: [] } }, 1);
   assert(res.ok && dynamic.length <= U.DYNAMIC_RULE_LIMIT, "dynamic total " + dynamic.length);
   // Realistic: list rules + kept + threat refresh stay well under the cap.
-  const realistic = 2406 + 10 + Math.ceil(threatMeta.hosts_total / 80) + 1;
+  const realistic = 2406 + 10 + Math.ceil(threatMeta.hosts_total / threatMeta.hosts_per_rule) + 1;
   assert(realistic < 30000 * 0.2, "realistic dynamic " + realistic);
 });
 

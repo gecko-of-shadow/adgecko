@@ -30,7 +30,7 @@ Owner decisions about the sources:
 | **Allow this site** | 10,000 | Does **not** let threat hosts through |
 | YouTube and Kick frame `allowAllRequests`, Twitch and player-CDN allows | 2,000,000 | Stream pages keep playing |
 | YouTube doubleclick block | 2,000,001 | |
-| **Threat blocks** | **2,000,010** | `main_frame, sub_frame, script, xmlhttprequest, ping, media, websocket, other`; 80 hosts for each rule; no initiator condition |
+| **Threat blocks** | **2,000,010** | `main_frame, sub_frame, script, xmlhttprequest, ping, media, websocket, other`; up to 5,000 hosts for each rule (80 up to 0.3.37); no initiator condition |
 | **Never block** | **2,000,020** | Every resource type, also `main_frame`; storage key `threatAllowDomains` |
 | List-download allow | 3,000,000 | The extension's own downloads |
 

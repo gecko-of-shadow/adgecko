@@ -23,10 +23,11 @@ CACHE_DIR = ROOT / "scripts" / ".list-cache"
 
 # Leave headroom for allow/exception rules the DNR agent adds.
 MAX_DNR_RULES = 28_000
-# Batch domains per rule to keep the zip small (one-domain rules blow past 5 MB).
-DOMAINS_PER_RULE = 80
-# Soft cap on domains after priority merge (rule count = ceil(n / batch)).
-MAX_DOMAINS = MAX_DNR_RULES * DOMAINS_PER_RULE
+# Hosts per rule, the same number as in src/general/update.js (the reason is
+# there: Chrome looks at every rule without a URL pattern for each request).
+DOMAINS_PER_RULE = 5000
+# Soft cap on domains after priority merge.
+MAX_DOMAINS = 2_240_000
 
 SOURCES = OrderedDict(
     [

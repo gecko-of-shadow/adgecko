@@ -12,7 +12,7 @@
     "websocket",
     "other"
   ],
-  "hosts_per_rule": 80,
+  "hosts_per_rule": 5000,
   "scopes_used": [
     "",
     "p=|t=main_frame|x="
@@ -53,7 +53,7 @@
   },
   "hosts_total": 25508,
   "popup_only_hosts_total": 0,
-  "rule_count": 319,
+  "rule_count": 6,
   "rejected_total": 4,
   "rejected_by_reason": {
     "public suffix 3utilities.com": 1,
