@@ -374,6 +374,9 @@ function syncFromSettings() {
         if ("feedPaused" in patch) applyCachedFeed();
       }
     }
+    // No mirror write means no rule update, but the rules can still be wrong:
+    // an update that ran between two quick changes used the value in between.
+    if (!("generalEnabled" in patch || "generalAllowedOrigins" in patch)) catchUpGeneralState().catch(() => {});
     const nextThreat = s.enabled && s.features.threatTier;
     if (nextThreat !== threatOn) {
       // One DNR queue section: a list swap running now finishes first (and
@@ -538,6 +541,18 @@ function applyGeneralState() {
   return dnrExclusive(applyGeneralStateNow);
 }
 
+// What the last rule update of this worker read (readListsState), as text.
+// null: none ran yet.
+let listsApplied = null;
+// Runs a rule update only when the last one used other settings than the
+// stored ones. It looks inside the queue, so after every update that is under way.
+function catchUpGeneralState() {
+  return dnrExclusive(async () => {
+    if (listsApplied === null || JSON.stringify(await readListsState()) === listsApplied) return;
+    await applyGeneralStateNow();
+  });
+}
+
 async function applyGeneralStateNow() {
   await ensureListAllowRule();
   // The user's "Never block" override first: the lists work below can
@@ -545,6 +560,7 @@ async function applyGeneralStateNow() {
   // wait for that. Independent of the lists switch. Never rejects.
   await syncThreatAllowRulesNow();
   const lists = await readListsState();
+  listsApplied = JSON.stringify(lists);
   const enabled = lists.enabled;
   currentEnabled = enabled;
   setIcon(enabled);
