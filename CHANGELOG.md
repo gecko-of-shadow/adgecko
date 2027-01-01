@@ -38,7 +38,7 @@ Updating from an older version? Keep Adgecko installed. Replace the files in the
 
 **Twitch keeps playing in a background tab, and ad windows on slow websites close.** No new browser permissions.
 
-**[Download for Chrome (.zip)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.37/adgecko-0.3.37.zip)** · [First install](https://github.com/gecko-of-shadow/adgecko#install) · [Update and keep your settings](https://github.com/gecko-of-shadow/adgecko#update)
+[First install](https://github.com/gecko-of-shadow/adgecko#install) · [Update and keep your settings](https://github.com/gecko-of-shadow/adgecko#update)
 
 Updating from an older version? Keep Adgecko installed. Replace the files in the original folder, then click the circular **Reload** arrow on Adgecko’s card at `chrome://extensions`.
 
@@ -46,8 +46,6 @@ Updating from an older version? Keep Adgecko installed. Replace the files in the
 
 - **Twitch in a background tab:** a stream could stop there until you opened the tab again. Adgecko already started such a stream again, but Chrome can hold back a hidden tab for minutes once its stream is silent, and Adgecko with it. It now stays awake there while the tab is hidden. It also gave up too early in some cases: when the video stood still without a pause, when you left the tab while the stream was still loading, when Twitch showed its error late, and when the connection failed many times.
 - **An ad window on slow websites:** some websites go to your link only a moment after your click. The ad window of that click could stay open, also when you clicked again in the meantime. Adgecko now closes it.
-
-[Download the signed Firefox add-on (.xpi)](https://github.com/gecko-of-shadow/adgecko/releases/download/v0.3.37/adgecko-firefox-0.3.37.xpi) · [Firefox instructions](https://github.com/gecko-of-shadow/adgecko#install-in-firefox)
 
 ### Known issues
 
