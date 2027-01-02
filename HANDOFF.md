@@ -22,6 +22,13 @@ Before that: 2026-12-19, Adgecko 0.3.31. [The release](https://github.com/gecko-
 - The published downloads passed 7 of 7 Chrome and 46 of 46 Firefox checks on controlled pages. Two Chrome for Testing upgrades from 0.3.30 reused the folder and Reload button, keeping a setting, an allowed site and an allowed domain. Firefox found the signed update through GitHub and retained a setting.
 - A live Twitch report described little interruption with brief extra refreshes. Track the intermittent [Twitch pause after Alt+Tab](TODO.md#twitch-pauses-after-alttab) separately from the window freeze. Its cause is UNVERIFIED. PR 84 is a diagnostic only. Issue 83 remains unresolved. Android PRs 18, 19, 28 and 29 are a separate app. The separate debug APK passed six tests and the controls on both Android 13 and 16 emulators. On Android 16 the encrypted DNS count rose by one with zero plain fallbacks. Physical Pixel behavior remains UNVERIFIED. Both Spotify prototypes passed nine simulated checks each. They would change the frozen gate. Keep them separate pending a decision and signed-in testing.
 
+## Test copies and releases: what was forgotten before
+
+- The owner's Chrome loads the folder `adgecko-test-blocking` in Documents. Each test build and each release goes into that same folder, not into a new one. It runs only after one **Reload** on the extension card. The card then shows the version.
+- The owner wants only the newest release public. An older one becomes a draft, not deleted, after the owner's yes. The pull request of the new release also removes the download links of the old version from `CHANGELOG.md`, because they stop working.
+- `firefox-sign` runs after the release run. The Firefox file is public only when it has passed. It can be started again by hand without a second upload (`docs/firefox.md`, section 8).
+- Last, signed out: the release page shows only the new version, and the Chrome, Firefox and update files download. Mozilla writes `manifest.json` again when it signs, so compare its data, not its bytes.
+
 ## Blocking on ordinary websites: steps 1 to 5 (2026-12-25), for 0.3.35
 
 - **Ask.** The owner on 2026-12-25: "Yes, steps 1 to 5, and raise the package limit in scripts/release-gate.sh to 12.5 MB." Step 6 is for later.
