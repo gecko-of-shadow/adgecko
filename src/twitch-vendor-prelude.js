@@ -1881,11 +1881,15 @@
   //    one time. If that read has an ad, the session is kept with the time when it is past
   //    the ad. If not, the channel has no ad at its start and nothing is kept. One channel
   //    at a time, only in the visible tab, at most TRIES in 8 minutes for each page.
+  //    Left alone for 12 minutes, a session gets an ad again. Read each 5 to 8 minutes it
+  //    stays clean (section 16). So a channel that was in view, or was watched, is read on
+  //    for an hour, also in a hidden tab.
   function prepareSeen(win, name) {
     const LOOK = 1000;        // a link must be in view at three looks
     const ROOM = 8;           // channels in view with a kept session: then no more are prepared
     const TRIES = 20;
-    const RENEW = 360000;     // a kept session of a channel in view is read again after 6 minutes
+    const RENEW = 360000;     // a kept session is read again after 6 minutes
+    const STAY = 3600000;     // for this long after its channel was in view or watched
     const AFTER = 11000;      // enough live segments follow the ad then (pastAd in the worker part)
     const PAUSE = 30000;      // after a failed request, doubled each time, up to 8 minutes
     const LIMIT = 10000;      // a request without an answer ends after this time
@@ -1914,6 +1918,7 @@
       let hold = 0;
       let fails = 0;
       let busy = false;
+      const met = new Map();   // name -> when it was in view or watched, in this page
       const facts = new Map(); // name -> { need, until }: nothing more is asked about it before `until`
       channel.onmessage = (event) => {
         const d = event && event.data;
@@ -2006,30 +2011,32 @@
           channel.postMessage({ seed: list });
         }
         const t = now();
-        if (doc.hidden || turbo) {
+        if (turbo) {
           last = [];
           before = [];
           return;
         }
         const watched = win.location.pathname.split("/")[1].toLowerCase();
-        const seen = [...new Set([
+        const seen = doc.hidden ? [] : [...new Set([
           ...inView(doc.querySelectorAll('article a[href^="/"]')),
           ...inView(doc.querySelectorAll('[data-a-target="side-nav-bar"] a[href^="/"]')),
         ])].filter((n) => n !== watched && n !== "directory");
         const names = seen.filter((n) => last.includes(n) && before.includes(n));
-        before = last;
+        before = doc.hidden ? [] : last;
         last = seen;
+        for (const n of [...names, watched]) met.set(n, t);
+        for (const [n, at] of met) if (t - at >= STAY) met.delete(n);
         if (busy || t < hold) return;
         busy = true;
         let login = "";
         try {
           tries = tries.filter((x) => t - x < WARM_TTL);
           for (const [n, f] of facts) if (!f.need && t >= f.until) facts.delete(n);
-          const old = names.find((n) => list[n] && t - list[n].at >= RENEW);
+          const old = Object.keys(list).filter((n) => n !== watched && met.has(n) && t - list[n].at >= RENEW);
           const unknown = names.filter((n) => !facts.has(n)).slice(0, 15);
-          if (old) {
-            login = old;
-            await renew(old, list[old]);
+          if (old.length) {
+            // All that are due: in a hidden tab the next look can be a minute away.
+            for (const n of old) await renew(n, list[n]);
           } else if (unknown.length) {
             await learnFacts(unknown);
           } else if (tries.length < TRIES && names.filter((n) => list[n]).length < ROOM) {

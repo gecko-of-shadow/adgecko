@@ -2235,7 +2235,7 @@ function directory(twitch, { cards = [], sidebar = [], path = "/directory/catego
   d.pass = async (secondsToPass) => {
     for (let i = 0; i < secondsToPass; i++) {
       twitch.now += 1000;
-      for (const t of timers) if (twitch.now >= t.due) { t.due = twitch.now + t.ms; t.fn(); }
+      for (const t of timers) if (twitch.now >= t.due) { t.due = twitch.now + Math.max(t.ms, d.slowest || 0); t.fn(); }
       for (let k = 0; k < 12; k++) await new Promise((ok) => setImmediate(ok));
     }
   };
@@ -2351,6 +2351,49 @@ Deno.test("seen channels: a kept session in view is renewed by one read after 6 
   twitch.sessions.set("dead", {}); // the next session gets a new name
   await d.pass(364);
   assert(d.kept().c1 === undefined || d.kept().c1.urls[0][1] !== first.urls[0][1], "a dead session is not kept");
+});
+
+// Measured on 2027-01-01 (docs/twitch-ad-breaks-2026-12.md, section 16): a session that is left
+// alone for 12 minutes or more gets an ad again, one that is read each 5 to 8 minutes does not.
+Deno.test("seen channels: a channel out of view stays ready for an hour, then its session is let go", async () => {
+  const twitch = new Twitch({ preroll: 30 });
+  const d = directory(twitch, { cards: ["c1"] });
+  await d.pass(80);
+  const first = d.kept().c1.urls[0][1];
+  d.view.cards = [];
+  await d.pass(3000);
+  assert(d.kept().c1 && d.kept().c1.urls[0][1] === first && d.tried().length === 1, "the same session after 50 minutes out of view");
+  assert(d.seen.length <= 4 + 9, "one read each 6 minutes: " + d.seen.length);
+  await d.pass(1200);
+  const asked = d.seen.length;
+  assert(!d.kept().c1, "not kept for more than about an hour");
+  await d.pass(600);
+  assert(d.seen.length === asked, "nothing more is asked about it");
+});
+
+Deno.test("seen channels: in a hidden tab, where a timer runs once a minute, all 8 channels stay ready and no new one is prepared", async () => {
+  const twitch = new Twitch({ preroll: 30 });
+  const d = directory(twitch, { cards: Array.from({ length: 8 }, (_, i) => "c" + i) });
+  await d.pass(120);
+  assert(Object.keys(d.kept()).length === 8, "prepared: " + Object.keys(d.kept()).length);
+  d.document.hidden = true;
+  d.slowest = 60000;
+  d.view.cards.push("later");
+  await d.pass(1800);
+  assert(Object.keys(d.kept()).length === 8 && d.tried().length === 8, "after 30 minutes: " + Object.keys(d.kept()).length + " kept, " + d.tried().length + " tried");
+});
+
+Deno.test("seen channels: the channel watched last stays ready after the viewer left it; one this page never saw is left alone", async () => {
+  const twitch = new Twitch({ preroll: 30 });
+  const d = directory(twitch, { cards: ["c1"] });
+  await d.pass(80);
+  const c1 = d.kept().c1;
+  const e = directory(twitch, { path: "/mine", ls: storage({ "gk.twitch.warm": JSON.stringify({ mine: { at: twitch.now, urls: c1.urls }, other: { at: twitch.now, urls: c1.urls } }) }) });
+  await e.pass(5);
+  assert(e.seen.length === 0, "the open channel is not read");
+  e.win.location.pathname = "/directory";
+  await e.pass(900);
+  assert(e.kept().mine && !e.kept().other, "kept: " + Object.keys(e.kept()).join());
 });
 
 Deno.test("seen channels: a channel Twitch refuses is left aside alone; without a network the tries become rarer", async () => {
