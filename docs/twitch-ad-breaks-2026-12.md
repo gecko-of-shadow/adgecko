@@ -388,3 +388,51 @@ The owner asked for a look at stutter on live streams. Measured in the test brow
 - **Not in an ad break.** A prepared session brings video each 10 s only. The review showed in the model that a jump there makes the picture stand still for up to 7 s. So the worker part now tells the page when a break begins and when it is over (`{ads: time}`, `{ads: 0}`), and the jump waits until 6 s after it. When the break ends on the recording, which brings video each 10 s too, the end is told when the live stream is back.
 - **With the built extension in the real player** (the count of left-out pictures was made up there, for the screen ran at 240 Hz): 10 s farther behind, 1.1x, then a jump of 9.2 s; no reload, no new player, 3.1 s behind afterwards and steady for 35 s. A second catch-up jumped at once. The vendored script takes the jump for a gap ("Position jumped") and asks for its own 1.1x; Twitch's player sets that back at once, as in section 9.
 - UNVERIFIED: a real ad break with the jump, a real 60 Hz screen with the jump, signed in, Firefox. The vendored script's own 1.1x after its reloads is as before (frozen file).
+
+## 16. How long a prepared session stays ready (2027-01-01)
+
+The owner reported a channel that stood still for about 24 s after it was opened. Their log shows the open case of `TODO.md`: ads at the start, no recording of the running stream, no prepared session that was past its ad, ads on all nine backup types. The player had no video until another session was past its ad.
+
+### Measured (raw requests, not signed in)
+
+| Question | Result |
+|---|---|
+| Are some start ads shorter, so that the shortest of several sessions could be shown? | No. 56 sessions on 7 channels (`site`) and 40 sessions of 6 types on 5 channels: one ad of 30.235 s each. First live segment after 26 to 34 s |
+| Is the ad over sooner when the session is not read during it? | No. Second read after 10, 16 and 22 s: still the ad on 12 of 12 channels. After 28 s: on 11 of 12 |
+| Does the ad run while the session has not been read at all? | No. First read 40 s after the session was opened: the ad starts then, 12 of 12 |
+| Other player types and platforms, in minutes when all types have the ad | 20 more pairs on 4 channels: the ad on all 80 |
+
+A session past its ad, on 8 channels whose new sessions still started with an ad (but where noted):
+
+| Reads after the ad | Clean |
+|---|---|
+| None for 10 minutes | 8 of 8 |
+| None for 12 minutes | 2 of 8 |
+| None for 14, 16, 18 minutes | 0, 0 and 1 of 8 |
+| None for 20, 30, 40, 50 minutes | 0, 1, 0 and 1 of 8. The two clean ones were on channels whose new sessions had no ad by then |
+| One each 5 minutes, for 40 minutes | 8 of 8 until 15 minutes, 6 of 8 at the end. The other two were gone (status 404), none had an ad |
+| One each 8 minutes, for 40 minutes | The same: 6 of 8 at the end, two gone, none had an ad |
+
+So the limit is the time since the last read, somewhere between 10 and 14 minutes, and not the age.
+
+### The change
+
+- `prepareSeen` in `src/twitch-vendor-prelude.js` read a kept session again only while its channel was in view in the visible tab. Otherwise it was let go after 8 minutes. Now each page reads on, each 6 minutes, the sessions of channels that were in view or were watched in that page within the last hour, also in a hidden tab.
+- A timer in a hidden tab can run once a minute only. So all sessions that are due are read at one look.
+- Cost: one playlist request for each such channel in 6 minutes, at most 16 channels. No more sessions are opened than before.
+
+### Live check (2027-01-02, Chromium, not signed in)
+
+0.3.38 and this build side by side, each with the extension loaded. The card of a channel without a recording was in view for 75 s, then the page showed the list of categories for 17 minutes, then the card was clicked. New sessions of that channel still started with an ad.
+
+| Build | Session kept after 12 minutes | First picture after the click | Twitch's ad text |
+|---|---|---|---|
+| 0.3.38 | no | 36.0 s | yes |
+| This build | yes | 2.6 s | no |
+
+One channel, one visit of each build. UNVERIFIED: signed in, an installed build, Firefox, a real hidden tab (only in the model of the tests).
+
+### Limits
+
+- The first time that a channel without a recording comes into view, a click within about 40 s still waits for Twitch's ad. Nothing that was measured shortens that.
+- When all Twitch tabs were closed for 8 minutes, nothing is ready.
